@@ -45,11 +45,65 @@ const members = shallowRef<CaptureMember[]>([])
 const membersNext = shallowRef('')
 const membersLoading = shallowRef(false)
 const membersError = shallowRef('')
-const filter = shallowRef<'problem' | ''>('')
-const filters = [
-  { value: '', label: '全部帖子' },
-  { value: 'problem', label: '有问题的帖子' },
-] as const
+type Filter = 'added' | 'updated' | 'problem' | 'pending' | ''
+interface FilterOption {
+  value: Filter
+  label: string
+  count: number
+}
+/** Unset until the record loads, and while no tab has posts. */
+const filter = shallowRef<Filter>()
+/**
+ * Only tabs with posts are shown, so an empty one says nothing at all.
+ * Running members are only under 正在采集, shown while there are any; once
+ * finished they move to the tab of their outcome. New and updated count
+ * finished members only, like the record's counts. A record with members
+ * from before new and updated were told apart lists them all instead.
+ */
+const filters = computed((): FilterOption[] => {
+  const m = record.value?.members
+  if (!m) return []
+  const options: FilterOption[] =
+    m.added !== undefined && m.updated !== undefined
+      ? [
+          {
+            value: 'added',
+            label: '新增记录',
+            count: m.added,
+          },
+          {
+            value: 'updated',
+            label: '更新记录',
+            count: m.updated,
+          },
+        ]
+      : [
+          {
+            value: '',
+            label: '全部',
+            count: m.complete + m.partial + m.failed + m.pending,
+          },
+        ]
+  options.push({
+    value: 'problem',
+    label: '异常记录',
+    count: m.failed + m.partial,
+  })
+  // Last, so the other tabs stay put when it goes away.
+  options.push({ value: 'pending', label: '正在采集', count: m.pending })
+  return options.filter((option) => option.count)
+})
+/**
+ * A lone tab has nothing to switch to, so it becomes the list's heading;
+ * 全部 alone just means the posts.
+ */
+const heading = computed(() => {
+  const [only, other] = filters.value
+  if (!only || other) return undefined
+  return only.value ? only.label : '帖子'
+})
+/** Pages loaded per tab, so going back to a tab shows it at once. */
+const cache = new Map<Filter, { items: CaptureMember[]; next: string }>()
 
 const status = computed(() => record.value && recordStatus(record.value))
 const counts = computed(() => (record.value ? recordCounts(record.value) : ''))
@@ -105,8 +159,25 @@ async function load() {
     const progressed =
       !!before?.members && before.members.pending !== result.members?.pending
     if (settled) emit('saved')
+    const options = filters.value
+    // Open on the first tab; keep the one chosen while it still has posts.
+    const kept = options.some((option) => option.value === filter.value)
+    if (!kept) {
+      filter.value = options[0]?.value
+      members.value = []
+      membersNext.value = ''
+      // With no tab left, retire a page still loading for the last one.
+      if (filter.value === undefined) {
+        ++membersRun
+        membersLoading.value = false
+        membersError.value = ''
+      }
+    }
     // Members settle while the record runs; keep the list in step with them.
-    if (result.members && (!before || settled || progressed)) void loadMembers()
+    if (result.members && (!before || !kept || settled || progressed)) {
+      cache.clear()
+      void loadMembers()
+    }
     if (!result.done && visible) timer = setTimeout(load, 2500)
   } catch (e) {
     if (current !== run) return
@@ -121,6 +192,8 @@ async function load() {
 let membersRun = 0
 async function loadMembers(more = false) {
   if (more && (membersLoading.value || !membersNext.value)) return
+  const state = filter.value
+  if (state === undefined) return
   const current = ++membersRun
   membersLoading.value = true
   membersError.value = ''
@@ -129,7 +202,7 @@ async function loadMembers(more = false) {
       client.captures[':id'].members.$get({
         param: { id: props.id },
         query: {
-          ...(filter.value ? { state: filter.value } : {}),
+          ...(state ? { state } : {}),
           ...(more ? { cursor: membersNext.value } : {}),
         },
       }),
@@ -137,15 +210,26 @@ async function loadMembers(more = false) {
     if (current !== membersRun) return
     members.value = more ? [...members.value, ...page.items] : page.items
     membersNext.value = page.next_cursor || ''
+    cache.set(state, { items: members.value, next: membersNext.value })
   } catch (e) {
     if (current === membersRun) membersError.value = errorText(e)
   } finally {
     if (current === membersRun) membersLoading.value = false
   }
 }
-function setFilter(value: 'problem' | '') {
+function setFilter(value: Filter) {
   if (filter.value === value) return
   filter.value = value
+  const cached = cache.get(value)
+  if (cached) {
+    // Retires a page still loading for the tab left behind.
+    ++membersRun
+    membersLoading.value = false
+    membersError.value = ''
+    members.value = cached.items
+    membersNext.value = cached.next
+    return
+  }
   members.value = []
   membersNext.value = ''
   void loadMembers()
@@ -158,7 +242,8 @@ watch(
     membersNext.value = ''
     error.value = ''
     showAllMedia.value = false
-    filter.value = ''
+    filter.value = undefined
+    cache.clear()
     membersError.value = ''
     ++membersRun
     void load()
@@ -239,6 +324,7 @@ async function retryFailed(member?: CaptureMember) {
       }),
     )
     toast(count ? `正在重试 ${count} 条失败的帖子。` : '没有可重试的帖子。')
+    cache.clear()
     await Promise.all([load(), loadMembers()])
   } catch (e) {
     toast(errorText(e))
@@ -391,8 +477,8 @@ function openCollection(id: string, event?: MouseEvent) {
         @select="showAllMedia = true"
       />
     </ListSection>
-    <template v-if="record.members">
-      <div class="tabs" role="tablist" aria-label="帖子明细">
+    <template v-if="record.members && filters.length">
+      <div v-if="!heading" class="tabs" role="tablist" aria-label="帖子明细">
         <button
           v-for="option in filters"
           :key="option.value"
@@ -403,10 +489,10 @@ function openCollection(id: string, event?: MouseEvent) {
           :aria-selected="filter === option.value"
           @click="setFilter(option.value)"
         >
-          {{ option.label }}
+          {{ option.label }} <span class="tab-count">{{ option.count }}</span>
         </button>
       </div>
-      <ListSection>
+      <ListSection :title="heading">
         <div v-for="m in members" :key="m.job_id" class="member">
           <button
             type="button"
@@ -440,11 +526,8 @@ function openCollection(id: string, event?: MouseEvent) {
             重试
           </button>
         </div>
-        <p
-          v-if="!members.length && (membersLoading || filter)"
-          class="line muted"
-        >
-          {{ membersLoading ? '加载中…' : '没有问题。' }}
+        <p v-if="!members.length && membersLoading" class="line muted">
+          加载中…
         </p>
       </ListSection>
       <InfiniteLoader
@@ -624,17 +707,32 @@ function openCollection(id: string, event?: MouseEvent) {
 }
 .tab {
   flex: 1;
+  /* Four tabs may not fit a narrow phone on one line; the count wraps. */
+  min-width: 0;
+  padding: 4px;
   min-height: 32px;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   text-align: center;
   color: var(--subtle);
+  transition:
+    background 160ms ease,
+    color 160ms ease;
 }
 .tab.on {
   background: var(--card);
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  /* The ring keeps it apart in dark themes, where the card is darker than
+     the track. */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+    0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.tab-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
 }
 .tab:focus-visible {
   outline: 2px solid var(--link);
