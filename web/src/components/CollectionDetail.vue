@@ -13,6 +13,7 @@ import {
   type VideoRemoval,
   type Watch,
 } from '../api'
+import { useAside } from '../aside'
 import { profileHandle } from '../captures'
 import { useCollectionDetail } from '../composables/useCollectionDetail'
 import { toast } from '../composables/useToast'
@@ -220,6 +221,25 @@ const {
     ? { target: 'collection', id: props.id }
     : undefined,
 )
+// The desktop sidebar shows what this page loaded, beside it.
+useAside(() => ({
+  id: props.id,
+  collection: collection.value,
+  savedAt: savedAt.value,
+  follows: follows.value,
+  points: points.value,
+  morePoints: !!next.value,
+  record: record.value,
+  updating: updating.value,
+  pages: {
+    stats: trendable.value,
+    changes: !!changesPage.value,
+    follows: followChangeable.value,
+  },
+  watch: watchTrailing.value
+    ? { label: watchTrailing.value, hint: watchHint.value }
+    : undefined,
+}))
 const watchSheet = shallowRef(false)
 watch(
   () => props.id,
