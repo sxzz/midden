@@ -269,10 +269,10 @@ const shownTotal = computed(() => {
   const total = list.collection.total.value
   return total === undefined
     ? ''
-    : `${total.toLocaleString('zh-CN')} ${listsProfiles(list.query.value) ? '个账号' : '条'}`
+    : `${total.toLocaleString('zh-CN')}${listsProfiles(list.query.value) ? '个账号' : '条'}`
 })
 const usedText = computed(() =>
-  usage.value ? `已用 ${storageSize(usage.value.used_bytes)}` : '',
+  usage.value ? `已用${storageSize(usage.value.used_bytes)}` : '',
 )
 /**
  * Under the title on a desktop, as X's header gives a count or a handle.
