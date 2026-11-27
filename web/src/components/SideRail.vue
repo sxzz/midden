@@ -1,6 +1,8 @@
 <script setup vapor lang="ts">
+import { computed } from 'vue'
 import { useTabLinks } from '../composables/useTabLinks'
 import { tabs } from '../tabbar'
+import { darkTheme, toggleTheme } from '../theme'
 import { currentUser } from '../user'
 import RailUser from './RailUser.vue'
 import AppLink from './ui/AppLink.vue'
@@ -9,6 +11,14 @@ import TabIcon from './ui/TabIcon.vue'
 // tabs, and who is signed in. Icons only until 1280px,
 // labels beside them from there.
 const { active, links, tap } = useTabLinks()
+/** Light or dark, named by what it switches to; none inside Telegram. */
+const theme = computed(() => {
+  const dark = darkTheme.value
+  if (!dark) return undefined
+  return dark.value
+    ? { dark: true, label: '切换到浅色模式' }
+    : { dark: false, label: '切换到深色模式' }
+})
 </script>
 
 <template>
@@ -54,7 +64,37 @@ const { active, links, tap } = useTabLinks()
           <span class="label">{{ tab.label }}</span>
         </AppLink>
       </nav>
-      <RailUser :user="currentUser()" />
+      <div class="foot">
+        <button
+          v-if="theme"
+          type="button"
+          class="theme"
+          :aria-label="theme.label"
+          :title="theme.label"
+          @click="toggleTheme"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <template v-if="theme.dark">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
+              />
+            </template>
+            <path v-else d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+          </svg>
+        </button>
+        <RailUser :user="currentUser()" />
+      </div>
     </div>
   </header>
 </template>
@@ -98,6 +138,34 @@ const { active, links, tap } = useTabLinks()
 .logo {
   margin: 2px 0 4px;
 }
+/* Who is signed in, at the rail's foot, with the theme as a small icon
+   button: above the avatar while the rail is icons only, at the end of
+   the account row once it has labels. A secondary control, so not set as
+   the tabs. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+}
+.theme {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--subtle);
+  transition: background 120ms ease;
+}
+.theme:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+.theme:focus-visible {
+  outline-offset: -2px;
+}
 .name {
   font-size: 20px;
   font-weight: 700;
@@ -135,6 +203,14 @@ const { active, links, tap } = useTabLinks()
   .items {
     align-items: flex-start;
   }
+  .foot {
+    flex-direction: row-reverse;
+    align-self: stretch;
+  }
+  .foot > :deep(.who) {
+    flex: 1;
+    min-width: 0;
+  }
   .logo,
   .item {
     align-self: flex-start;
@@ -143,7 +219,8 @@ const { active, links, tap } = useTabLinks()
 }
 @media (prefers-reduced-motion: reduce) {
   .logo,
-  .item {
+  .item,
+  .theme {
     transition: none;
   }
 }
