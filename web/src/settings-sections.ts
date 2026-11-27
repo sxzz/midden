@@ -19,6 +19,7 @@ export interface SettingsSection {
 }
 
 export const settingsSections: readonly SettingsSection[] = [
+  { value: 'account', label: '账号', hint: '在这个Midden显示的昵称。' },
   {
     value: 'passkeys',
     label: '通行密钥',
@@ -46,7 +47,7 @@ export const settingsSections: readonly SettingsSection[] = [
       {
         value: 'users',
         label: '用户',
-        hint: '',
+        hint: '查看者、邀请与备注',
         icon: 'users',
       },
       {
