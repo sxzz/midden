@@ -27,6 +27,11 @@ const router = useRouter()
 const lists = computed(
   () => route.name === 'collections' || route.name === 'folder',
 )
+/** 采集's pages, which show 全站统计 as the lists do. */
+const capturesPage = computed(
+  () => route.name === 'captures' || route.name === 'captures-watches',
+)
+const statsShown = computed(() => lists.value || capturesPage.value)
 function search(q: string) {
   void router.push({ name: 'collections', query: { q } })
 }
@@ -71,15 +76,21 @@ watch(lists, readRunning, { immediate: true })
 
 /**
  * 全站统计: the archive as a whole (GET /v1/library/stats), read when a list
- * is shown and again when its count changes; the server keeps the figures
- * for a minute while nothing is saved or deleted. Viewers see all of it.
+ * or 采集 is shown and again when the list's count changes; the server
+ * keeps the figures for a minute while nothing is saved or deleted.
+ * Viewers see all of it.
  */
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const stats = useStale(() =>
   call(client.library.stats.$get({ query: { tz: zone } })),
 )
 watch(
-  () => (lists.value ? (props.total ?? '') : undefined),
+  () =>
+    lists.value
+      ? (props.total ?? '')
+      : capturesPage.value
+        ? String(route.name)
+        : undefined,
   (shown) => {
     if (shown !== undefined) void stats.load()
   },
@@ -147,45 +158,49 @@ onUnmounted(() => {
           />
         </AppLink>
       </section>
-      <section
-        v-if="stats.pending.value || figures.length"
-        class="aside-box"
-        aria-label="全站统计"
-        :aria-busy="stats.pending.value"
-      >
-        <h2>全站统计</h2>
-        <div v-if="stats.pending.value" class="stats">
-          <SkeletonBox v-for="n in 8" :key="n" height="38px" />
-        </div>
-        <template v-else>
-          <dl class="stats">
-            <div v-for="f in figures" :key="f.label" class="stat">
-              <dt>{{ f.label }}</dt>
-              <dd>{{ f.value }}</dd>
-            </div>
-          </dl>
-          <p class="aside-facts">
-            已用空间 {{ storageSize(stats.data.value!.used_bytes ?? 0) }}
-          </p>
-        </template>
-      </section>
-      <section v-if="folders.length" class="aside-box" aria-label="收藏夹">
-        <h2>收藏夹</h2>
-        <AppLink
-          v-for="folder in folders"
-          :key="folder.id"
-          class="aside-row"
-          :to="folderLink(folder)"
-          :aria-current="folder.id === folderShown ? 'page' : undefined"
-        >
-          <span class="aside-row-name">{{ folder.name }}</span>
-          <span class="aside-row-count">{{
-            folder.count?.toLocaleString('zh-CN')
-          }}</span>
-        </AppLink>
-      </section>
     </template>
-    <AsideDetail v-else-if="detail" :detail="detail" />
+    <section
+      v-if="statsShown && (stats.pending.value || figures.length)"
+      class="aside-box"
+      aria-label="全站统计"
+      :aria-busy="stats.pending.value"
+    >
+      <h2>全站统计</h2>
+      <div v-if="stats.pending.value" class="stats">
+        <SkeletonBox v-for="n in 8" :key="n" height="38px" />
+      </div>
+      <template v-else>
+        <dl class="stats">
+          <div v-for="f in figures" :key="f.label" class="stat">
+            <dt>{{ f.label }}</dt>
+            <dd>{{ f.value }}</dd>
+          </div>
+        </dl>
+        <p class="aside-facts">
+          已用空间 {{ storageSize(stats.data.value!.used_bytes ?? 0) }}
+        </p>
+      </template>
+    </section>
+    <section
+      v-if="lists && folders.length"
+      class="aside-box"
+      aria-label="收藏夹"
+    >
+      <h2>收藏夹</h2>
+      <AppLink
+        v-for="folder in folders"
+        :key="folder.id"
+        class="aside-row"
+        :to="folderLink(folder)"
+        :aria-current="folder.id === folderShown ? 'page' : undefined"
+      >
+        <span class="aside-row-name">{{ folder.name }}</span>
+        <span class="aside-row-count">{{
+          folder.count?.toLocaleString('zh-CN')
+        }}</span>
+      </AppLink>
+    </section>
+    <AsideDetail v-if="detail" :detail="detail" />
     <template #footer>
       <AppLink v-if="about.commitURL" :href="about.commitURL"
         >版本{{ about.version }}</AppLink

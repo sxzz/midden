@@ -9,7 +9,6 @@ import {
   useSlots,
   watch,
 } from 'vue'
-import { useHeaderRefresh } from '../header-actions'
 import {
   groupCollections,
   listSort,
@@ -214,18 +213,18 @@ const totalText = computed(() =>
     ? ''
     : `${props.total.toLocaleString('zh-CN')}${listsProfiles(props.query) ? '个账号' : '条'}`,
 )
-/** What the toolbar holds besides 刷新; with nothing, 刷新 goes to the header. */
+/**
+ * The toolbar: always on a list with filters, so 刷新 sits in one place
+ * from the first paint and nothing comes or goes there as the list loads;
+ * elsewhere only when it holds something.
+ */
 const toolbar = computed(
   () =>
+    !props.hideFilters ||
     !!totalText.value ||
     (!selecting.value && !!props.items.length && selectable.value) ||
     albums.value ||
     !!slots.actions,
-)
-useHeaderRefresh(() =>
-  props.hideFilters || toolbar.value
-    ? undefined
-    : { busy: !!props.refreshing, refresh: () => emit('refresh') },
 )
 </script>
 

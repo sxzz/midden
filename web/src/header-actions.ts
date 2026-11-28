@@ -1,10 +1,10 @@
 import { onActivated, onDeactivated, onUnmounted, shallowRef, watch } from 'vue'
 
 /**
- * 刷新 for a page whose toolbar would hold nothing else (a 历史 tab's
- * 关注, 采集's records): it never gets a row of its own, but goes into the
- * page header's actions, left of the header's other icons. The page shown
- * publishes it; the header (CollectionLibrary's, PublicShare's) draws it.
+ * 刷新 for a page with no toolbar of its own (a 历史 tab's 关注): it goes
+ * into the page header's actions, left of the header's other icons. The
+ * page shown publishes it; the header (CollectionLibrary's, PublicShare's)
+ * draws it. The lists and 采集 have it in a toolbar row instead.
  */
 export interface HeaderRefresh {
   busy: boolean

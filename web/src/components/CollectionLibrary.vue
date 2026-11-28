@@ -816,12 +816,6 @@ const viewProps = computed(() => {
     </header>
     <PageTabs v-if="capturesTab" label="采集" :tabs="captureTabs">
       <template #end>
-        <RefreshButton
-          v-if="headerRefresh"
-          class="tabs-end tabs-refresh"
-          :busy="headerRefresh.busy"
-          @refresh="headerRefresh.refresh()"
-        />
         <AppLink
           class="tabs-end"
           :to="accountsLink"
@@ -849,12 +843,6 @@ const viewProps = computed(() => {
     </PageTabs>
     <PageTabs v-if="home" label="类型" :tabs="homeTabs">
       <template #end>
-        <RefreshButton
-          v-if="headerRefresh"
-          class="tabs-end tabs-refresh"
-          :busy="headerRefresh.busy"
-          @refresh="headerRefresh.refresh()"
-        />
         <SensitiveButton
           v-if="sensitiveShown"
           class="tabs-end sensitive-toggle"
@@ -1044,8 +1032,8 @@ const viewProps = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* The header's actions on a page without one, and 采集账号: at the right of
-   the tabs, where X has its +. */
+/* The header's actions on a page without one (显示敏感内容), and 采集账号:
+   at the right of the tabs, where X has its +. */
 .tabs-end {
   display: grid;
   flex: none;
@@ -1054,14 +1042,6 @@ const viewProps = computed(() => {
   color: var(--text);
 }
 .sensitive-toggle.tabs-end {
-  color: var(--subtle);
-}
-/* RefreshButton's own round 34px gives way to the tabs' square. */
-.tabs-end.tabs-refresh {
-  display: grid;
-  width: 53px;
-  height: auto;
-  border-radius: 0;
   color: var(--subtle);
 }
 .tabs-end:hover {

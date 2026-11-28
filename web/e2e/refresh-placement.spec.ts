@@ -1,55 +1,78 @@
 import { FOLDER_SLUG, mockDesktop, PROFILE_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
+import type { Locator } from '@playwright/test'
 
-// 刷新 never has a row of its own: beside the layout switcher where there
-// is a toolbar, else in the page's header with its other icons, or at the
-// right of the tabs on a page without a header (收藏库, 采集).
+// 刷新 has one place on each page, which it holds from the first paint: the
+// toolbar row under the lists' filters and under 采集's form, the same on a
+// phone and a desktop; on a page with no toolbar (关注), the header.
 
-/** Each shown 刷新 that sits alone in a row outside the header. */
-const alone = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('button[aria-label="刷新"]')]
-      .filter((button) => button.getClientRects().length)
-      .filter((button) => {
-        if (button.closest('header, .page-tabs')) return false
-        const row = button.parentElement!
-        return [...row.children].every(
-          (other) => other === button || !other.getClientRects().length,
-        )
-      })
-      .map((button) => button.parentElement!.className || 'row'),
-  )
-
-const pages = [
-  ['/', 'main .row'],
-  ['/?entity_type=x.profile,instagram.profile', 'main .layout-bar'],
-  ['/captures', 'button[aria-label="刷新"]'],
-  [`/collection/${PROFILE_ID}/history/follows`, 'button[aria-label="刷新"]'],
-  [`/s/${FOLDER_SLUG}`, 'main .row'],
-] as const
+const refresh = (page: Page) => page.getByRole('button', { name: '刷新' })
+/**
+ * Where a button sits in the column, from its top and right edge: the
+ * scrollbar a longer page brings moves the column, not what is in it.
+ */
+const place = (button: Locator) =>
+  button.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const column = el.closest('main')!.getBoundingClientRect()
+    return {
+      top: Math.round(box.top - column.top),
+      right: Math.round(column.right - box.right),
+    }
+  })
 
 for (const width of [390, 1280]) {
-  test(`no row holds 刷新 alone (${width}px)`, async ({ page }) => {
+  test(`刷新 is in the toolbar from the first paint, and stays put (${width}px)`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockDesktop(page)
-    for (const [address, ready] of pages) {
+    // The lists and the records answer only once let go.
+    let release = () => {}
+    let held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/\/v1\/(collections|captures)(\?|$)/, async (route) => {
+      await held
+      await route.fallback()
+    })
+    for (const [address, toolbar, loaded] of [
+      ['/', 'main .layout-bar', 'main .row'],
+      [
+        '/?entity_type=x.profile,instagram.profile',
+        'main .layout-bar',
+        'main .row',
+      ],
+      // The mock has no records: read once the placeholder rows go.
+      ['/captures', 'main .toolbar', 'main .toolbar'],
+    ] as const) {
+      held = new Promise<void>((resolve) => (release = resolve))
       await page.goto(address)
-      await page.locator(ready).first().waitFor()
-      await expect(page.getByRole('button', { name: '刷新' })).toHaveCount(1)
-      expect(await alone(page), address).toEqual([])
+      // Before anything is read: already there, in the row below the tabs.
+      const button = page.locator(toolbar).getByRole('button', { name: '刷新' })
+      await expect(button, address).toBeVisible()
+      await expect(refresh(page)).toHaveCount(1)
+      await expect(
+        page.locator('.page-tabs').getByRole('button', { name: '刷新' }),
+      ).toHaveCount(0)
+      const before = await place(button)
+      const read = page.waitForResponse(/\/v1\/(collections|captures)(\?|$)/)
+      release()
+      await read
+      await page.locator(loaded).first().waitFor()
+      await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
+      // Read: the same button, in the same place.
+      await expect(refresh(page)).toHaveCount(1)
+      expect(await place(button), address).toEqual(before)
     }
-    // 关注 and 采集 have no toolbar: 刷新 is in the header, or at the right
-    // of 采集's tabs, which has none.
+    // 关注 has no toolbar: 刷新 is in the header.
+    release()
     await page.goto(`/collection/${PROFILE_ID}/history/follows`)
     await expect(
       page.locator('header').getByRole('button', { name: '刷新' }),
     ).toBeVisible()
-    await page.goto('/captures')
-    await expect(
-      page
-        .getByRole('navigation', { name: '采集' })
-        .getByRole('button', { name: '刷新' }),
-    ).toBeVisible()
+    // A public folder's list has its toolbar too.
+    await page.goto(`/s/${FOLDER_SLUG}`)
+    await page.locator('main .row').first().waitFor()
+    await expect(refresh(page)).toHaveCount(1)
   })
 }
 

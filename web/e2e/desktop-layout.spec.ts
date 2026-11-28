@@ -272,6 +272,27 @@ for (const width of [390, 800, 1024, 1280, 1600]) {
 }
 
 test.describe('采集', () => {
+  test('shows 全站统计 in the sidebar, as the library does', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await mockDesktop(page)
+    const stats = sidebar(page).getByRole('region', { name: '全站统计' })
+    for (const address of ['/', '/captures', '/captures/watches']) {
+      await page.goto(address)
+      await expect(stats, address).toBeVisible()
+      await expect(stats.locator('dt').first(), address).toHaveText('帖子')
+      await expect(stats.locator('dt'), address).toContainText(['今天采集'])
+    }
+    // Neither the library's folders nor its count come with it.
+    await expect(
+      sidebar(page).getByRole('region', { name: '收藏夹' }),
+    ).toHaveCount(0)
+    await expect(
+      sidebar(page).getByRole('region', { name: '结果' }),
+    ).toHaveCount(0)
+  })
+
   test('has two tabs of its own and the capture accounts in a dialog', async ({
     page,
   }) => {

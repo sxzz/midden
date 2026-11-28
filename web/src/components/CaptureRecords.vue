@@ -19,11 +19,11 @@ import {
   recordTitle,
   titleLang,
 } from '../captures'
-import { useHeaderRefresh } from '../header-actions'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import RefreshButton from './ui/RefreshButton.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 const emit = defineEmits<{
@@ -100,10 +100,6 @@ async function refreshNow() {
     refreshing.value = false
   }
 }
-// Nothing else would share its row: 刷新 goes to the page's header.
-useHeaderRefresh(() =>
-  loaded.value ? { busy: refreshing.value, refresh: refreshNow } : undefined,
-)
 async function more() {
   if (loading.value || !next.value) return
   const current = ++run
@@ -218,6 +214,13 @@ async function submit() {
       </button>
     </form>
   </ListSection>
+  <!-- 刷新 where the library's toolbar has it, there from the first paint. -->
+  <div class="toolbar">
+    <RefreshButton
+      :busy="refreshing || (loading && !loaded)"
+      @refresh="refreshNow"
+    />
+  </div>
   <ListSection v-if="error && !items.length">
     <p class="banner" role="alert">{{ error }}</p>
     <ListButton label="重试" @select="refresh" />
@@ -271,6 +274,12 @@ async function submit() {
 </template>
 
 <style scoped>
+/* As the library's toolbar (CollectionView's .layout-bar). */
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -10px var(--gutter) 8px;
+}
 .form {
   margin: 0;
 }
