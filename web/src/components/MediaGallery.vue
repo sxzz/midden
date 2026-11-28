@@ -10,6 +10,7 @@ import {
   mediaNotice,
   removedLabel,
 } from '../presentation'
+import { useViewerReopen } from '../viewer-restore'
 import MediaPreview from './MediaPreview.vue'
 import MediaViewer from './MediaViewer.vue'
 import EyeIcon from './ui/EyeIcon.vue'
@@ -75,6 +76,10 @@ watch(
   (show) => {
     if (!show && selected.value?.sensitive) selected.value = undefined
   },
+)
+useViewerReopen(
+  () => previews.value,
+  (id) => (selected.value = previews.value.find((asset) => asset.id === id)),
 )
 </script>
 

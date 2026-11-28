@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test'
+import { thumb } from './viewer'
 
 const uuid = (n: number) =>
   `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
@@ -46,7 +47,19 @@ const post = (id: string, label: string) => ({
 })
 const related = relatedIds.map((id, index) => post(id, String(index + 1)))
 const fillers = fillerIds.map((id, index) => post(id, `填充 ${index + 1}`))
-const details = [profile, ...related, ...fillers]
+/** A post of three images, on the second page of the paged list. */
+const albumId = uuid(40)
+const album = {
+  ...post(albumId, '相册'),
+  assets: [1, 2, 3].map((n) => ({
+    id: `album-${n}`,
+    url: `/v1/assets/album-${n}?inline=1`,
+    mime: 'image/png',
+    state: 'ready',
+    alt_text: `相册 ${n}`,
+  })),
+}
+const details = [profile, ...related, ...fillers, album]
 
 /** Mocks the whole API from synthetic records and records every request. */
 async function setup(page: Page) {
@@ -64,6 +77,13 @@ async function setup(page: Page) {
       })
     requests.push(url)
     if (path === '/v1/collections') {
+      // Two pages: the album on the second.
+      if (url.searchParams.get('q') === 'paged')
+        return route.fulfill({
+          json: url.searchParams.has('cursor')
+            ? { items: [...fillers.slice(7), album] }
+            : { items: [profile, ...fillers.slice(0, 7)], next_cursor: 'p2' },
+        })
       if (url.searchParams.get('related_to') !== profileId)
         return route.fulfill({ json: { items: [profile, ...fillers] } })
       const ordered =
@@ -189,4 +209,48 @@ test('the list and a profile each return to their own scroll position', async ({
   await expect.poll(() => scrollY(page)).toBe(listScroll)
   await expect(page.locator('.row')).toHaveCount(13)
   expect(counts.detailLoads(profileId)).toBe(1)
+})
+
+test('back from a post opened from the viewer: the list as it was, the viewer on the same item', async ({
+  page,
+}) => {
+  await setup(page)
+  await page.goto('/?q=paged')
+  await expect(page.locator('.row')).toHaveCount(8)
+  await scrollTo(page, 100_000)
+  await expect(page.locator('.row')).toHaveCount(14)
+  const row = page.locator('.row', { hasText: '合成帖子 相册' })
+  await row.scrollIntoViewIfNeeded()
+  const listScroll = await scrollY(page)
+  expect(listScroll).toBeGreaterThan(0)
+  await row.getByRole('button', { name: '放大图片' }).nth(1).click()
+  const dialog = page.getByRole('dialog')
+  const counter = dialog.getByRole('status')
+  await expect(counter).toHaveText('2 / 3')
+  await thumb(page, 3).click()
+  await expect(counter).toHaveText('3 / 3')
+  await dialog.getByRole('link', { name: '查看帖子', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/collection/${albumId}$`))
+  await expect(dialog).toHaveCount(0)
+
+  // The browser's back (a phone's swipe): both pages read, the search, the
+  // viewer on the third image, and the place under it.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/\?q=paged$/)
+  await expect(counter).toHaveText('3 / 3')
+  await expect(dialog.getByAltText('相册 3')).toBeVisible()
+  await expect(page.locator('.row')).toHaveCount(14)
+  await expect(page.getByRole('combobox').first()).toHaveValue('paged')
+  await dialog.getByRole('button', { name: '关闭图片' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => scrollY(page)).toBe(listScroll)
+
+  // Left without the viewer, the list comes back without it.
+  await row.locator('.head').dispatchEvent('click')
+  await expect(page).toHaveURL(new RegExp(`/collection/${albumId}$`))
+  await page.goBack()
+  await expect(page).toHaveURL(/\/\?q=paged$/)
+  await expect.poll(() => scrollY(page)).toBe(listScroll)
+  await expect(page.locator('.row')).toHaveCount(14)
+  await expect(dialog).toHaveCount(0)
 })

@@ -30,8 +30,10 @@ const { way: installWay, install } = useInstall()
       <AppLink
         class="logo"
         :to="links.explore"
+        data-tab="explore"
         aria-label="Midden"
         title="Midden"
+        @click.capture="tap"
       >
         <svg
           viewBox="4 6 24 20"

@@ -6,6 +6,7 @@ import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
 import { isRemoved, isRestoring, removedLabel } from '../presentation'
 import { collectionHref } from '../share'
 import { detailTitles, kindOf } from '../titles'
+import { useViewerReopen } from '../viewer-restore'
 import MediaPreview from './MediaPreview.vue'
 import MediaViewer from './MediaViewer.vue'
 import AppLink from './ui/AppLink.vue'
@@ -83,6 +84,10 @@ watch(
   () => {
     selected.value = undefined
   },
+)
+useViewerReopen(
+  () => previews.value,
+  (id) => (selected.value = previews.value.find((asset) => asset.id === id)),
 )
 const tiles = computed(() => media.value.slice(0, LIMIT))
 /**

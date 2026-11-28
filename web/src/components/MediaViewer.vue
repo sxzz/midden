@@ -40,6 +40,7 @@ import { controlsLayout, onVideoControls } from '../video-controls'
 import { savesData, VideoSource } from '../video-source'
 import { slideCaption } from '../viewer-caption'
 import { PRELOAD_SPAN, ViewerPreload } from '../viewer-preload'
+import { publishViewer } from '../viewer-restore'
 import MediaPreview from './MediaPreview.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ViewerDetailButton from './ui/ViewerDetailButton.vue'
@@ -80,6 +81,8 @@ const index = shallowRef(
   ),
 )
 const selected = computed(() => list.value[index.value])
+// Going back to this page with the viewer open opens it here again.
+publishViewer(() => selected.value?.id)
 const selectedCollection = computed(
   () =>
     selected.value &&

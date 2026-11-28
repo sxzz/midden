@@ -8,6 +8,7 @@ import {
   authorLabel,
   isPostEntity,
 } from '../relations'
+import { useViewerReopen } from '../viewer-restore'
 import AlbumGrid from './AlbumGrid.vue'
 import MediaViewer from './MediaViewer.vue'
 import type { Collection } from '../api'
@@ -146,6 +147,10 @@ watch(entries, (items) => {
 onDeactivated(() => {
   preview.value = undefined
 })
+useViewerReopen(
+  () => previewAssets.value,
+  (id) => (preview.value = { initialId: id }),
+)
 </script>
 
 <template>

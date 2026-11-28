@@ -1,8 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
-import { emptyStates, RESET_STATE, SWITCH_STATE, tabStates } from '../tab-state'
-import { suppressTabBar } from '../tabbar'
+import {
+  activeTab,
+  emptyStates,
+  resetTab,
+  switchTab,
+  tabStates,
+} from '../tab-state'
+import { suppressTabBar, tabOf } from '../tabbar'
 import TabBar from './TabBar.vue'
+
+vi.mock('../tab-state', async (original) => ({
+  ...(await original<typeof import('../tab-state')>()),
+  switchTab: vi.fn(),
+  resetTab: vi.fn(),
+  atTabStart: () => depth === 0,
+}))
+/** The shown entry's place in its tab's history, for `atTabStart`. */
+let depth = 0
 
 const { router, route } = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn() },
@@ -31,11 +46,15 @@ vi.mock('vue-router', async () => {
     useRoute: () => current,
   }
 })
-const at = (name: string, fullPath: string) =>
-  Object.assign((route as unknown as { current: typeof route }).current, {
-    name,
-    fullPath,
-  })
+/** Show a page of its route's own tab, unless another tab opened it. */
+function at(name: string, fullPath: string, tab = tabOf(name)) {
+  activeTab.value = tab
+  return Object.assign(
+    (route as unknown as { current: typeof route }).current,
+    { name, fullPath },
+  )
+}
+at('collections', '/')
 
 let unmount = () => {}
 beforeEach(() => {
@@ -47,24 +66,30 @@ afterEach(() => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
   at('collections', '/')
+  depth = 0
   tabStates.value = emptyStates()
 })
+const entries = (...paths: string[]) => paths.map((path) => ({ path }))
 
 const ACCOUNTS = '/?entity_type=x.profile,instagram.profile'
 const CENTRE = '/relations?of=x%2Fx.profile%2F1'
 /** Each tab as it was left: 探索 on a post, 设置 on a sub-page. */
 function leftOn() {
   tabStates.value = {
-    explore: { root: ACCOUNTS, stack: [ACCOUNTS, '/collection/1'], scroll: 0 },
-    captures: {
-      root: '/captures',
-      stack: ['/captures', '/captures/1'],
+    explore: {
+      root: ACCOUNTS,
+      stack: entries(ACCOUNTS, '/collection/1'),
       scroll: 0,
     },
-    relations: { root: CENTRE, stack: [CENTRE], scroll: 0 },
+    captures: {
+      root: '/captures',
+      stack: entries('/captures', '/captures/1'),
+      scroll: 0,
+    },
+    relations: { root: CENTRE, stack: entries(CENTRE), scroll: 0 },
     settings: {
       root: '/settings',
-      stack: ['/settings', '/settings/admin'],
+      stack: entries('/settings', '/settings/admin'),
       scroll: 0,
     },
   }
@@ -110,7 +135,7 @@ it('links each other tab to the page it was left on, as a real link', async () =
   leftOn()
   tabStates.value = {
     ...tabStates.value,
-    settings: { root: '/settings', stack: ['/settings?a=1'], scroll: 0 },
+    settings: { root: '/settings', stack: entries('/settings?a=1'), scroll: 0 },
   }
   await nextTick()
   expect(tab(el, '设置').getAttribute('href')).toBe('/settings?a=1')
@@ -123,7 +148,7 @@ it('links each other tab to the page it was left on, as a real link', async () =
   expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('主导航')
 })
 
-it('lights the tab of the page shown, nested pages included', async () => {
+it('lights the tab shown, which a page opened from it stays in', async () => {
   const el = mount()
   expect(current(el)).toEqual(['探索'])
   for (const [name, label] of [
@@ -140,6 +165,10 @@ it('lights the tab of the page shown, nested pages included', async () => {
     await nextTick()
     expect(current(el)).toEqual([label])
   }
+  // A post opened from 采集's record is 采集's.
+  at('collection', '/collection/1', 'captures')
+  await nextTick()
+  expect(current(el)).toEqual(['采集'])
 })
 
 it('scrolls to the top when the open tab is tapped on its root', () => {
@@ -147,43 +176,39 @@ it('scrolls to the top when the open tab is tapped on its root', () => {
   const event = click(tab(el, '探索').querySelector('span')!)
   expect(event.defaultPrevented).toBe(true)
   expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
-  expect(router.push).not.toHaveBeenCalled()
+  expect(resetTab).not.toHaveBeenCalled()
+  expect(switchTab).not.toHaveBeenCalled()
 })
 
-it('resets the open tab to its plain root when tapped elsewhere in it', async () => {
+it('resets the open tab when tapped anywhere else in it, and switches to another', async () => {
   leftOn()
   const el = mount()
   at('collection', '/collection/1')
   await nextTick()
   click(tab(el, '探索'))
   expect(window.scrollTo).not.toHaveBeenCalled()
-  expect(router.push).toHaveBeenCalledWith({ path: '/', state: RESET_STATE })
+  expect(resetTab).toHaveBeenLastCalledWith(expect.anything(), 'explore')
   // On the root itself, but filtered: the filters go too.
   at('collections', ACCOUNTS)
   await nextTick()
   const event = click(tab(el, '探索'))
   expect(event.defaultPrevented).toBe(true)
-  expect(router.push).toHaveBeenLastCalledWith({
-    path: '/',
-    state: RESET_STATE,
-  })
+  expect(resetTab).toHaveBeenCalledTimes(2)
+  // The plain root, but deeper in the tab's history: back to its start.
+  at('collections', '/')
+  depth = 2
+  await nextTick()
+  click(tab(el, '探索'))
+  expect(resetTab).toHaveBeenCalledTimes(3)
   // 采集's other tab, with its dialog open, goes back to 采集记录.
   at('captures-watches', '/captures/watches?dialog=accounts')
   await nextTick()
   click(tab(el, '采集'))
-  expect(router.push).toHaveBeenLastCalledWith({
-    path: '/captures',
-    state: RESET_STATE,
-  })
+  expect(resetTab).toHaveBeenLastCalledWith(expect.anything(), 'captures')
   expect(window.scrollTo).not.toHaveBeenCalled()
-  // Another tab returns to where it was left, marked as the bar's.
+  // Another tab: switched to with its own history.
   click(tab(el, '设置'))
-  expect(router.push).toHaveBeenLastCalledWith({
-    path: '/settings/admin',
-    query: {},
-    hash: '',
-    state: SWITCH_STATE,
-  })
+  expect(switchTab).toHaveBeenLastCalledWith(expect.anything(), 'settings')
 })
 
 it('leaves a modified click to the browser, for a new tab', () => {
@@ -193,7 +218,8 @@ it('leaves a modified click to the browser, for a new tab', () => {
     expect(event.defaultPrevented).toBe(false)
   }
   click(tab(el, '设置'), { metaKey: true })
-  expect(router.push).not.toHaveBeenCalled()
+  expect(switchTab).not.toHaveBeenCalled()
+  expect(resetTab).not.toHaveBeenCalled()
   expect(window.scrollTo).not.toHaveBeenCalled()
 })
 

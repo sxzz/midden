@@ -298,16 +298,61 @@ test('each tab returns to the page and scroll it was left on', async ({
   await expect(page.locator('h1')).toHaveText('帖子')
   await expect.poll(() => scrollY(page)).toBe(left)
   await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
-  // 返回 goes where it would have without the detour: 探索's list. The
-  // browser's back still returns to 设置.
+  // 返回 and the browser's back both go to 探索's list, never to 设置.
   await expect(
     page.getByRole('link', { name: '返回', exact: true }),
   ).toHaveAttribute('href', '/')
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('收藏库')
+  await page.goForward()
+  await expect(page).toHaveURL(detail)
   await page.goBack()
-  await expect(page).toHaveURL(/\/settings\/admin$/)
-  await expect(page.locator('h1')).toHaveText('管理员面板')
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
+})
+
+test('each tab has its own history: back never enters another tab', async ({
+  page,
+}) => {
+  await mock(page)
+  // A page before the app, which leaving it goes back to.
+  await page.goto('data:text/html,<p>before</p>')
+  await page.goto('/')
+  await page.locator('.row').first().locator('.head').click()
+  await expect(page.locator('h1')).toHaveText('帖子')
+  // To 采集, and a page further in it.
+  await tab(page, '采集').click()
+  await expect(page).toHaveURL(/\/captures$/)
+  await page
+    .getByRole('navigation', { name: '采集', exact: true })
+    .getByRole('link', { name: '定期更新' })
+    .click()
+  await expect(page).toHaveURL(/\/captures\/watches$/)
+  // Back: 采集's first page, still in 采集, not 探索's post.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/captures$/)
+  await expect(tab(page, '采集')).toHaveAttribute('aria-current', 'page')
+  // Back from 采集's first page leaves the app, as the browser would.
+  await page.goBack()
+  await expect(page).toHaveURL(/^data:/)
+  // Forward again: 采集; 探索 kept its post, its list behind it. (The page
+  // may come back from the browser's cache, after which Playwright sees no
+  // load.)
+  await page.goForward({ waitUntil: 'commit' })
+  await expect(page).toHaveURL(/\/captures$/)
+  await expect(tab(page, '采集')).toHaveAttribute('aria-current', 'page')
+  await tab(page, '探索').click()
+  await expect(page).toHaveURL(new RegExp(`/collection/${items[0]!.id}$`))
+  await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
+  await page.goBack({ waitUntil: 'commit' })
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
+  // 关系 from there, and back: out of the app again, not into 探索.
+  await tab(page, '关系').click()
+  await expect(page).toHaveURL(/\/relations/)
+  await page.goBack({ waitUntil: 'commit' })
+  await expect(page).toHaveURL(/^data:/)
 })
 
 test('the open tab, tapped, goes to its root, then to the top', async ({

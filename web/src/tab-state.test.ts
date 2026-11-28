@@ -3,40 +3,25 @@ import { defineComponent } from 'vue'
 import { createRouter, createWebHashHistory, type Router } from 'vue-router'
 import { backRoute, goBack } from './navigation'
 import {
+  activeTab,
   arrivedByReset,
+  atTabStart,
   backTarget,
   emptyStates,
+  enter,
   forget,
   lastPage,
   leave,
   leftScroll,
   readStates,
-  RESET_STATE,
-  SWITCH_STATE,
+  resetTab,
+  switchTab,
   tabStates,
   trackTabs,
-  visit,
-  type TabStates,
-  type Visit,
 } from './tab-state'
-import { tabOf } from './tabbar'
+import { viewerShown, viewerToReopen } from './viewer-restore'
 
-/** Show `path` (named `name`), reached by `move` from `from`. */
-function go(
-  states: TabStates,
-  name: string,
-  path: string,
-  move: Visit['move'] = 'push',
-  from?: [string, string],
-) {
-  return visit(states, {
-    tab: tabOf(name)!,
-    path,
-    root: ['collections', 'captures', 'relations', 'settings'].includes(name),
-    move,
-    from: from && { tab: tabOf(from[0]), path: from[1] },
-  })
-}
+const entries = (...paths: string[]) => paths.map((path) => ({ path }))
 
 describe('recording each tab', () => {
   it('starts every tab at its root', () => {
@@ -47,118 +32,62 @@ describe('recording each tab', () => {
     expect(backTarget(states, 'settings')).toBe('/settings')
   })
 
-  it('keeps the pages opened within a tab, each going back to the one before', () => {
-    let states = go(emptyStates(), 'collections', '/?tag=a', 'replace')
-    states = go(states, 'collection', '/collection/a', 'push', [
-      'collections',
-      '/?tag=a',
-    ])
-    states = go(states, 'collection', '/collection/b', 'push', [
-      'collection',
-      '/collection/a',
-    ])
-    expect(states.explore.stack).toEqual([
-      '/?tag=a',
-      '/collection/a',
-      '/collection/b',
-    ])
+  it('keeps a tab’s entries as history has them, each going back to the one before', () => {
+    let states = enter(emptyStates(), 'explore', 0, '/?tag=a', true)
+    states = enter(states, 'explore', 1, '/collection/a')
+    states = enter(states, 'explore', 2, '/collection/b')
+    expect(states.explore.stack).toEqual(
+      entries('/?tag=a', '/collection/a', '/collection/b'),
+    )
     expect(backTarget(states, 'explore')).toBe('/collection/a')
-    // Back through history cuts the chain there.
-    states = go(states, 'collection', '/collection/a', 'back', [
-      'collection',
-      '/collection/b',
-    ])
+    // Back through history cuts the entries after it.
+    states = enter(states, 'explore', 1, '/collection/a')
     expect(backTarget(states, 'explore')).toBe('/?tag=a')
-    // An address replaced in place takes the last one's place.
-    states = go(states, 'folder', '/folder/f?tab=post', 'push', [
-      'collection',
-      '/collection/a',
-    ])
-    states = go(states, 'folder', '/folder/f?tab=profile', 'replace', [
-      'folder',
-      '/folder/f?tab=post',
-    ])
-    expect(states.explore.stack).toEqual([
-      '/?tag=a',
-      '/collection/a',
-      '/folder/f?tab=profile',
-    ])
+    // An entry replaced in place takes its place.
+    states = enter(states, 'explore', 2, '/folder/f?tab=post')
+    states = enter(states, 'explore', 2, '/folder/f?tab=profile')
+    expect(states.explore.stack).toEqual(
+      entries('/?tag=a', '/collection/a', '/folder/f?tab=profile'),
+    )
+    // A root shown within the tab is a page of it, remembered as its root.
+    states = enter(states, 'explore', 3, '/?entity_type=x.profile', true)
+    expect(states.explore.root).toBe('/?entity_type=x.profile')
+    expect(states.explore.stack).toHaveLength(4)
     // The other tabs are untouched.
     expect(states.settings).toEqual(emptyStates().settings)
   })
 
-  it('pops to the root, remembering it as shown', () => {
-    let states = go(emptyStates(), 'collection', '/collection/a', 'push', [
-      'collections',
-      '/',
-    ])
-    states = go(states, 'collections', '/?entity_type=x.profile', 'push', [
-      'collection',
-      '/collection/a',
-    ])
-    expect(states.explore).toEqual({
-      root: '/?entity_type=x.profile',
-      stack: ['/?entity_type=x.profile'],
-      scroll: 0,
-    })
-  })
-
-  it('leaves a tab as it was while another is shown, and returns to it', () => {
-    let states = go(emptyStates(), 'collection', '/collection/a', 'push', [
-      'collections',
-      '/',
-    ])
-    states = leave(states, 'explore', '/collection/a', 640)
-    states = go(states, 'captures', '/captures', 'switch', [
-      'collection',
-      '/collection/a',
-    ])
-    states = go(states, 'capture', '/captures/1', 'push', [
-      'captures',
-      '/captures',
-    ])
-    const before = states.explore
-    states = go(states, 'collection', '/collection/a', 'switch', [
-      'capture',
-      '/captures/1',
-    ])
-    expect(states.explore).toBe(before)
+  it('keeps how a page was left: its scroll and the viewer over it', () => {
+    let states = enter(emptyStates(), 'explore', 1, '/collection/a')
+    states = leave(states, 'explore', '/collection/a', 640, 'asset-1')
     expect(leftScroll(states, 'explore', '/collection/a')).toBe(640)
-    expect(backTarget(states, 'explore')).toBe('/')
-    expect(lastPage(states, 'captures')).toBe('/captures/1')
-    // Leaving another page than the last does not move its scroll.
+    expect(states.explore.stack.at(-1)).toEqual({
+      path: '/collection/a',
+      viewer: 'asset-1',
+    })
+    // Gone back to, at the same place, it keeps both.
+    const before = states
+    states = enter(states, 'explore', 1, '/collection/a')
+    expect(states.explore).toEqual(before.explore)
+    // Leaving another page than the last changes nothing.
     expect(leave(states, 'explore', '/collection/b', 10)).toBe(states)
     expect(leftScroll(states, 'explore', '/collection/b')).toBeUndefined()
-  })
-
-  it('goes back to the page of another tab that opened one', () => {
-    const states = go(emptyStates(), 'collection', '/collection/a', 'push', [
-      'collection-graph',
-      '/collection/p/graph',
-    ])
-    expect(backTarget(states, 'explore')).toBe('/collection/p/graph')
+    // Left again with the viewer closed: no viewer.
+    states = leave(states, 'explore', '/collection/a', 640)
+    expect(states.explore.stack.at(-1)).toEqual({ path: '/collection/a' })
   })
 
   it('goes back to the root from a page opened directly', () => {
-    const states = go(emptyStates(), 'capture', '/captures/1', 'load')
-    expect(states.captures.stack).toEqual(['/captures/1'])
+    const states = enter(emptyStates(), 'captures', 0, '/captures/1')
+    expect(states.captures.stack).toEqual(entries('/captures/1'))
     expect(backTarget(states, 'captures')).toBe('/captures')
   })
 
   it('forgets the pages of deleted collections', () => {
-    let states = go(emptyStates(), 'collection', '/collection/a', 'push', [
-      'collections',
-      '/',
-    ])
-    states = go(
-      states,
-      'collection-history-data',
-      '/collection/a/history/data',
-      'push',
-      ['collection', '/collection/a'],
-    )
+    let states = enter(emptyStates(), 'explore', 1, '/collection/a')
+    states = enter(states, 'explore', 2, '/collection/a/history/data')
     states = forget(states, (path) => path.startsWith('/collection/a'))
-    expect(states.explore.stack).toEqual(['/'])
+    expect(states.explore.stack).toEqual(entries('/'))
   })
 })
 
@@ -166,31 +95,36 @@ describe('the session', () => {
   afterEach(() => sessionStorage.clear())
 
   it('is read back from session storage, and anything unreadable ignored', () => {
-    const saved = {
+    const tabs = {
       ...emptyStates(),
       captures: {
         root: '/captures',
-        stack: ['/captures', '/captures/1'],
+        stack: [{ path: '/captures' }, { path: '/captures/1', viewer: 'a' }],
         scroll: 120,
       },
       relations: { root: 3, stack: [], scroll: 0 },
     }
-    sessionStorage.setItem('midden.tabs', JSON.stringify(saved))
-    const states = readStates()
-    expect(states.captures).toEqual(saved.captures)
-    expect(states.relations).toEqual(emptyStates().relations)
+    sessionStorage.setItem('midden.tabs', JSON.stringify({ tabs, epoch: 4 }))
+    const saved = readStates()
+    expect(saved.epoch).toBe(4)
+    expect(saved.tabs.captures).toEqual(tabs.captures)
+    expect(saved.tabs.relations).toEqual(emptyStates().relations)
     sessionStorage.setItem('midden.tabs', '{')
-    expect(readStates()).toEqual(emptyStates())
+    expect(readStates()).toEqual({ tabs: emptyStates(), epoch: 0 })
   })
 })
 
 describe('following the router', () => {
   const view = defineComponent({ render: () => null })
   let router: Router
+  afterEach(() => router.options.history.destroy())
   async function start(path: string) {
     sessionStorage.clear()
     tabStates.value = emptyStates()
+    activeTab.value = undefined
     location.hash = path
+    // jsdom's popstate for the new hash, before the router listens.
+    await new Promise((resolve) => setTimeout(resolve, 10))
     router = createRouter({
       history: createWebHashHistory(),
       routes: [
@@ -198,69 +132,128 @@ describe('following the router', () => {
         { path: '/collection/:id', name: 'collection', component: view },
         { path: '/captures', name: 'captures', component: view },
         { path: '/captures/:id', name: 'capture', component: view },
+        { path: '/settings', name: 'settings', component: view },
       ],
     })
     trackTabs(router)
     await router.push(path)
     await router.isReady()
   }
-  /** Wait for a step through history to arrive. */
+  /** Wait for a navigation to arrive at `path`. */
   const arrived = (path: string) =>
     new Promise<void>((resolve) => {
-      const stop = router.afterEach((to) => {
-        if (to.fullPath !== path) return
+      const stop = router.afterEach((to, _from, failure) => {
+        if (failure || to.fullPath !== path) return
         stop()
         resolve()
       })
     })
+  const shown = () => router.currentRoute.value.fullPath
+  /** Step through history and wait for the router to settle there. */
+  async function step(delta: number, path: string) {
+    const there = arrived(path)
+    router.go(delta)
+    await there
+  }
 
-  it('resets a tab to its plain root, at the top', async () => {
+  it('keeps each tab’s history apart: back never enters another tab', async () => {
+    await start('/')
+    await router.push('/collection/a')
+    expect(activeTab.value).toBe('explore')
+    // To 采集, deeper into it, and back: 采集's root, not 探索's post.
+    await switchTab(router, 'captures')
+    expect(shown()).toBe('/captures')
+    expect(activeTab.value).toBe('captures')
+    expect(atTabStart()).toBe(true)
+    expect(router.options.history.state.back).toBeNull()
+    await router.push('/captures/1')
+    await step(-1, '/captures')
+    expect(activeTab.value).toBe('captures')
+    expect(atTabStart()).toBe(true)
+    // 探索 again: its post, its list behind it.
+    await router.push('/captures/1')
+    await switchTab(router, 'explore')
+    expect(shown()).toBe('/collection/a')
+    expect(router.options.history.state.back).toBe('/')
+    expect(backRoute(router)).toBe('/')
+    const back = arrived('/')
+    goBack(router)
+    await back
+    expect(activeTab.value).toBe('explore')
+    expect(atTabStart()).toBe(true)
+    // 采集 kept where it was.
+    await switchTab(router, 'captures')
+    expect(shown()).toBe('/captures/1')
+    expect(router.options.history.state.back).toBe('/captures')
+    // Saved for the session.
+    expect(
+      JSON.parse(sessionStorage.getItem('midden.tabs')!).tabs.captures.stack,
+    ).toEqual(entries('/captures', '/captures/1'))
+  })
+
+  it('keeps a page opened from a tab in it, and switches on a link to another tab’s root', async () => {
+    await start('/captures')
+    await router.push('/collection/a')
+    expect(activeTab.value).toBe('captures')
+    expect(tabStates.value.captures.stack).toEqual(
+      entries('/captures', '/collection/a'),
+    )
+    expect(backRoute(router)).toBe('/captures')
+    // A link to 设置 switches there, alone in its history.
+    const there = arrived('/settings')
+    await router.push('/settings')
+    await there
+    expect(activeTab.value).toBe('settings')
+    expect(atTabStart()).toBe(true)
+    expect(router.options.history.state.back).toBeNull()
+    expect(lastPage(tabStates.value, 'captures')).toBe('/collection/a')
+  })
+
+  it('takes another tab’s root in place of a first entry at once, as a page led away from', async () => {
+    await start('/captures')
+    await router.replace('/')
+    expect(shown()).toBe('/')
+    expect(activeTab.value).toBe('explore')
+    expect(atTabStart()).toBe(true)
+  })
+
+  it('resets a tab to its plain root, at the top, and going forward stays there', async () => {
     const scrollTo = vi
       .spyOn(globalThis, 'scrollTo')
       .mockImplementation(() => {})
     await start('/?q=cat')
     await router.push('/collection/a')
     expect(arrivedByReset()).toBe(false)
-    await router.push({ path: '/', state: RESET_STATE })
+    await resetTab(router, 'explore')
+    expect(shown()).toBe('/')
     expect(arrivedByReset()).toBe(true)
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
-    expect(tabStates.value.explore).toMatchObject({ root: '/', stack: ['/'] })
+    expect(tabStates.value.explore).toMatchObject({
+      root: '/',
+      stack: entries('/'),
+    })
+    // The post left after it in the browser is not gone forward to.
+    router.forward()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shown()).toBe('/')
     // Coming back to that entry later is not a reset.
     await router.push('/collection/b')
-    const back = arrived('/')
-    goBack(router)
-    await back
+    expect(arrivedByReset()).toBe(false)
+    await step(-1, '/')
     expect(arrivedByReset()).toBe(false)
     scrollTo.mockRestore()
   })
 
-  it('returns to the tab as it was left, and 返回 within it', async () => {
+  it('opens the viewer again on going back to a page left with it open', async () => {
     await start('/')
+    viewerShown.value = 'asset-1'
     await router.push('/collection/a')
-    // Another tab, then the bar's link back.
-    await router.push({ path: '/captures', state: SWITCH_STATE })
-    await router.push('/captures/1')
-    expect(lastPage(tabStates.value, 'captures')).toBe('/captures/1')
-    await router.push({ path: '/collection/a', state: SWITCH_STATE })
-    expect(tabStates.value.explore.stack).toEqual(['/', '/collection/a'])
-    // History holds 采集 behind it; 返回 goes to 探索's root instead,
-    // in place, and the browser's back still reaches 采集.
-    expect(router.options.history.state.back).toBe('/captures/1')
-    expect(backRoute(router)).toBe('/')
-    goBack(router)
-    await arrived('/')
-    expect(router.currentRoute.value.fullPath).toBe('/')
-    expect(router.options.history.state.back).toBe('/captures/1')
-    // Without a switch, 返回 is a step back through history.
-    await router.push('/collection/b')
-    expect(backRoute(router)).toBe('/')
-    const back = arrived('/')
-    goBack(router)
-    await back
-    expect(tabStates.value.explore.stack).toEqual(['/'])
-    // Saved for the session.
-    expect(
-      JSON.parse(sessionStorage.getItem('midden.tabs')!).captures.stack,
-    ).toEqual(['/captures', '/captures/1'])
+    viewerShown.value = undefined
+    expect(viewerToReopen.value).toBeUndefined()
+    await step(-1, '/')
+    expect(viewerToReopen.value).toBe('asset-1')
+    // Gone forward to, the post had none.
+    await step(1, '/collection/a')
+    expect(viewerToReopen.value).toBeUndefined()
   })
 })
