@@ -420,20 +420,26 @@ const version = computed(() =>
           <template v-if="updatable && !aside">
             <AppLink
               v-if="updating && record"
-              class="card-pill"
+              class="card-pill update"
               :to="{ name: 'capture', params: { id: record } }"
               title="更新中，查看进度"
               aria-label="更新中，查看进度"
-              ><Spinner label="正在更新" /><span>更新中</span></AppLink
+              ><Spinner label="正在更新" /><span class="label"
+                >更新中</span
+              ></AppLink
             >
+            <!-- Named apart from its label, which a phone hides. -->
             <button
               v-else
               type="button"
-              class="card-pill"
+              class="card-pill update"
+              :aria-label="busy || updating ? '正在更新' : '更新'"
+              :title="busy || updating ? '正在更新' : '更新'"
               :disabled="busy || updating || loadingPoint || !available"
               @click="startUpdate"
             >
-              <svg
+              <Spinner v-if="busy || updating" label="正在更新" /><svg
+                v-else
                 viewBox="0 0 24 24"
                 width="16"
                 height="16"
@@ -447,7 +453,9 @@ const version = computed(() =>
                 <path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4" />
                 <path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" />
               </svg>
-              <span>{{ updating ? '正在更新…' : '更新' }}</span>
+              <span class="label" aria-hidden="true">{{
+                busy || updating ? '正在更新…' : '更新'
+              }}</span>
             </button>
           </template>
           <AppLink
@@ -794,6 +802,27 @@ a.card-pill {
   border: 1px solid var(--separator);
   background: var(--card);
   color: var(--link);
+}
+/* On a phone the corner's 更新 is a round icon like 打开原文 beside it, so
+   the name keeps the room to stay on one line. */
+@media (max-width: 699.98px) {
+  .card-pill.update {
+    justify-content: center;
+    width: 34px;
+    padding: 0;
+    border: 1px solid var(--separator);
+    background: var(--card);
+    color: var(--text);
+  }
+  .card-pill.update:hover:not(:disabled) {
+    background: var(--fill);
+  }
+  a.card-pill.update {
+    color: var(--link);
+  }
+  .card-pill.update .label {
+    display: none;
+  }
 }
 .menu-hint {
   display: block;

@@ -1,5 +1,13 @@
 <script setup vapor lang="ts">
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
+import { useRouter } from 'vue-router'
 import { call, client, errorText, type Tag } from '../api'
 import { useDelayedFlag } from '../composables/useDelayedFlag'
 import ChevronIcon from './ui/ChevronIcon.vue'
@@ -16,10 +24,10 @@ const name = shallowRef('')
 const loading = shallowRef(true)
 const error = shallowRef('')
 const ready = shallowRef(false)
-/** The note is committed by hand and the tags save themselves, so each side
-    carries its own progress, failure and confirmed baseline. Neither request
-    may report for the other, and neither answer may overwrite the other's
-    editing state. */
+/** The note and the tags save themselves, each in its own requests, so each
+    side carries its own progress, failure and confirmed baseline. Neither
+    request may report for the other, and neither answer may overwrite the
+    other's editing state. */
 const noteSaving = shallowRef(false)
 const noteError = shallowRef('')
 const storedNote = shallowRef('')
@@ -34,9 +42,6 @@ const chosen = () =>
     .filter((tag) => selected.value.includes(tag.id))
     .map((tag) => tag.name)
 const noteDirty = computed(() => ready.value && note.value !== storedNote.value)
-const tagsDirty = computed(
-  () => ready.value && tagKey(chosen()) !== storedTags.value,
-)
 const endpoint = client.collections[':id'].annotation
 const patch = (json: { note?: string; tag_names?: string[] }) =>
   call(endpoint.$patch({ param: { id: props.id }, json }))
@@ -54,10 +59,13 @@ const summary = computed(() => {
   const parts = [storedNote.value.trim() && '有备注', names.join('、')]
   return parts.filter(Boolean).join(' · ') || '添加备注或标签'
 })
+/** A save in this visit confirmed what the box holds; cleared by the next
+    keystroke. */
+const noteSaved = shallowRef(false)
 const noteStatus = computed(() => {
   if (note.value.length > noteLimit - 500)
     return `${note.value.length} / ${noteLimit}`
-  return noteDirty.value ? '备注尚未保存' : ''
+  return noteSaved.value ? '已保存' : ''
 })
 const field = useTemplateRef<HTMLTextAreaElement>('noteField')
 /** Grow the note with its content, so reading it back never means scrolling
@@ -75,6 +83,12 @@ let generation = 0
 /** Latest tag edit still to be written, and whether a writer is draining it. */
 let tagsQueued = false
 let tagsWriting = false
+/** The note writes itself once typing pauses this long, and at once when the
+    field loses focus, the card folds, or the page goes elsewhere. */
+const noteDelay = 600
+let noteTimer: ReturnType<typeof setTimeout> | undefined
+/** The note changed again while a save was in flight; write it after. */
+let noteQueued = false
 async function load() {
   const current = ++generation
   loading.value = true
@@ -87,6 +101,9 @@ async function load() {
   // Another collection's queued edit must not be written against this one.
   tagsQueued = false
   tagsWriting = false
+  clearTimeout(noteTimer)
+  noteQueued = false
+  noteSaved.value = false
   try {
     const [annotation, available] = await Promise.all([
       call(endpoint.$get({ param: { id: props.id } })),
@@ -148,24 +165,22 @@ async function writeTags() {
         // waiting: otherwise the next pass could read this write's own result
         // as the baseline and skip the write that puts the chips back.
         storedTags.value = tagKey(annotation.tags.map((tag) => tag.name))
-        // A newer edit already replaced what this request sent; leave the chips
-        // alone so its own write decides, instead of flashing back to this one.
+        adopt(annotation.tags)
+        // A newer edit already replaced what this request sent; its own write
+        // reports.
         if (tagsQueued) continue
-        // The note keeps whatever is in the box: this answer is not about it.
-        selected.value = annotation.tags.map((tag) => tag.id)
-        tags.value = annotation.tags
-        // Reload available tags after the server removed unused ones.
-        const available = await call(client.tags.$get()).catch(
-          () => annotation.tags,
-        )
-        if (current !== generation) return
-        if (!tagsQueued) tags.value = available
+        // Settle on what the server holds; the same chips when it agreed.
+        const names = annotation.tags.map((tag) => tag.name)
+        selected.value = tags.value
+          .filter((tag) => names.includes(tag.name))
+          .map((tag) => tag.id)
         emit('saved')
       } catch (e) {
         if (current !== generation) return
         // Only report a failure that is still what the chips ask for; a newer
         // edit supersedes it, so keep draining rather than stopping here.
         if (tagsQueued) continue
+        rollBack()
         tagsError.value = errorText(e)
         return
       }
@@ -177,25 +192,87 @@ async function writeTags() {
     }
   }
 }
+/** The chips change the moment they are tapped and stay put once the server
+    agrees: a tag created here only takes its real id, in place, so nothing
+    reloads or blinks. A tag the server dropped as unused stays offered,
+    unchosen, until the next visit; choosing it again recreates it by name. */
+function adopt(saved: Tag[]) {
+  for (const tag of saved) {
+    const local = tags.value.find((item) => item.name === tag.name)
+    if (!local) tags.value.push(tag)
+    else if (local.id !== tag.id) {
+      selected.value = selected.value.map((id) =>
+        id === local.id ? tag.id : id,
+      )
+      local.id = tag.id
+    }
+  }
+}
+/** A failed write puts the chips back to what the server holds, and drops
+    the tags created for it that never came to exist. */
+function rollBack() {
+  const names: string[] = JSON.parse(storedTags.value)
+  tags.value = tags.value.filter(
+    (tag) => !tag.id.startsWith('draft:') || names.includes(tag.name),
+  )
+  selected.value = tags.value
+    .filter((tag) => names.includes(tag.name))
+    .map((tag) => tag.id)
+}
+watch(note, () => {
+  if (!noteDirty.value) return
+  noteSaved.value = false
+  clearTimeout(noteTimer)
+  noteTimer = setTimeout(saveNote, noteDelay)
+})
+/** Write the note now if it differs from the server. One save at a time: an
+    edit made meanwhile is written as soon as the one in flight answers. */
 async function saveNote() {
-  if (noteSaving.value || !noteDirty.value) return
+  clearTimeout(noteTimer)
+  if (!noteDirty.value) return
+  if (noteSaving.value) {
+    noteQueued = true
+    return
+  }
   const current = generation
   noteSaving.value = true
   noteError.value = ''
-  const sent = note.value
   try {
-    const annotation = await patch({ note: sent })
-    if (current !== generation) return
-    // Confirm the note only. The chips may have been edited or written while
-    // this was in flight, and this answer's tags can already be stale.
-    storedNote.value = annotation.note
-    emit('saved')
+    while (current === generation) {
+      noteQueued = false
+      const sent = note.value
+      if (sent === storedNote.value) break
+      await patch({ note: sent })
+      if (current !== generation) return
+      // Confirm the note only. The chips may have been edited or written while
+      // this was in flight, and this answer's tags can already be stale.
+      storedNote.value = sent
+      emit('saved')
+      if (!noteQueued) break
+    }
+    noteSaved.value = !noteDirty.value
   } catch (e) {
+    // The text stays in the box; the next edit, blur or 重试 writes it again.
     if (current === generation) noteError.value = errorText(e)
   } finally {
     if (current === generation) noteSaving.value = false
   }
 }
+function toggle() {
+  if (open.value) void saveNote()
+  open.value = !open.value
+}
+// Leaving the page, or the app, writes what is still waiting for its pause.
+function flush() {
+  void saveNote()
+}
+const stopLeave = useRouter()?.beforeEach?.(flush)
+addEventListener('pagehide', flush)
+onBeforeUnmount(() => {
+  stopLeave?.()
+  removeEventListener('pagehide', flush)
+  flush()
+})
 </script>
 
 <template>
@@ -206,7 +283,7 @@ async function saveNote() {
       class="toggle"
       :aria-expanded="open"
       :aria-controls="`annotations-${id}`"
-      @click="open = !open"
+      @click="toggle"
     >
       <span class="title">我的整理</span>
       <span class="summary">{{ summary }}</span>
@@ -216,7 +293,7 @@ async function saveNote() {
       v-show="open"
       :id="`annotations-${id}`"
       class="annotations"
-      @submit.prevent="saveNote"
+      @submit.prevent
     >
       <div
         v-if="loading"
@@ -237,27 +314,30 @@ async function saveNote() {
       </div>
       <div v-else class="fields">
         <section class="field">
-          <label class="field-label" :for="`note-${id}`">备注</label>
-          <textarea
-            :id="`note-${id}`"
-            ref="noteField"
-            v-model="note"
-            rows="3"
-            :maxlength="noteLimit"
-            placeholder="添加备注…"
-          />
-          <div class="note-actions">
-            <p class="hint" role="status">{{ noteStatus }}</p>
-            <button
-              type="submit"
-              class="commit"
-              :disabled="!noteDirty || noteSaving"
-            >
-              <Spinner v-if="noteBusy" label="正在保存备注" />保存备注
-            </button>
+          <!-- Its state sits in the box's corner, so it never moves the tags. -->
+          <div class="note-box">
+            <textarea
+              :id="`note-${id}`"
+              ref="noteField"
+              v-model="note"
+              aria-label="备注"
+              rows="3"
+              :maxlength="noteLimit"
+              placeholder="备注"
+              @blur="saveNote"
+            />
+            <p class="note-status" role="status">
+              <Spinner v-if="noteBusy" label="正在保存备注" /><template
+                v-else
+                >{{ noteStatus }}</template
+              >
+            </p>
           </div>
           <p v-if="noteError" class="message bad" role="alert">
-            {{ noteError }}
+            {{ noteError
+            }}<button type="button" class="inline-retry" @click="saveNote">
+              重试
+            </button>
           </p>
         </section>
         <section class="field">
@@ -303,14 +383,6 @@ async function saveNote() {
           <p v-if="tagsError" class="message bad" role="alert">
             {{ tagsError }}
           </p>
-          <button
-            v-if="tagsError && tagsDirty"
-            type="button"
-            class="retry"
-            @click="queueTags"
-          >
-            重试保存标签
-          </button>
         </section>
       </div>
     </form>
@@ -420,46 +492,36 @@ textarea {
 textarea::placeholder {
   color: var(--subtle);
 }
-.hint {
-  margin: 10px 0 0;
-  color: var(--subtle);
-  font-size: 13px;
-  line-height: 1.5;
+.note-box {
+  position: relative;
 }
-/* The note's own row: what it is waiting for on the left, the only action that
-   writes it on the right. Nothing here speaks for the tags. */
-.note-actions {
+/* Room under the last line for the corner's state. */
+.note-box textarea {
+  padding-bottom: 26px;
+}
+.note-status {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-}
-.note-actions .hint {
-  flex: 1;
-  min-width: 0;
   margin: 0;
-}
-.commit {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--link) 14%, transparent);
-  color: var(--link);
-  font-size: 14px;
-  font-weight: 600;
-  transition: transform 0.12s ease;
-}
-.commit:disabled {
-  background: var(--fill);
   color: var(--subtle);
-  opacity: 1;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
 }
-.commit:active:not(:disabled) {
-  transform: scale(0.97);
+.note-status .spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+}
+.inline-retry {
+  margin-left: 8px;
+  padding: 0;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 500;
 }
 /* Creating a tag shares the chips' pill shape, so it reads as the next tag
    rather than a separate form. */

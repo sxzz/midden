@@ -4,6 +4,17 @@ import { mockApi } from '../testing/api'
 import CollectionAnnotations from './CollectionAnnotations.vue'
 import CollectionFilters from './CollectionFilters.vue'
 import type { Tag } from '../api'
+/** The router's navigation guards, run by `leave()` as a navigation would. */
+const guards = new Set<() => void>()
+vi.mock('vue-router', () => ({
+  useRouter: () => ({
+    beforeEach(guard: () => void) {
+      guards.add(guard)
+      return () => guards.delete(guard)
+    },
+  }),
+}))
+const leave = () => guards.forEach((guard) => guard())
 let unmount = () => {}
 afterEach(() => {
   unmount()
@@ -40,109 +51,140 @@ function press(el: HTMLElement, selector: string, text: string) {
   if (!target) throw new Error(`no ${selector} reading “${text}”`)
   target.click()
 }
-/** The note's own action, which is the only thing that may write the note. */
-const noteButton = (el: HTMLElement) =>
-  find(el, 'button', '保存备注') as HTMLButtonElement
 /** The progress a slow save shows, after a short delay. */
 const busy = (el: HTMLElement, what: '备注' | '标签') =>
   el.querySelector(`[aria-label="正在保存${CSS.escape(what)}"]`)
 const checked = (el: HTMLElement, tag: string) =>
   find(el, 'label', tag)?.querySelector<HTMLInputElement>('input')?.checked
+const chips = (el: HTMLElement) =>
+  [...el.querySelectorAll('label')].map((label) => label.textContent?.trim())
+const blur = (el: HTMLElement) =>
+  el.querySelector('textarea')!.dispatchEvent(new Event('blur'))
 /** A request the test holds open, to observe what happens mid-flight. */
 function deferred() {
   let release!: () => void
   const promise = new Promise<void>((resolve) => (release = resolve))
   return { promise, release }
 }
-it('autosaves tag creation and removal while the note waits for its button', async () => {
-  const saved = vi.fn()
+/** A server keeping one annotation, recording every PATCH it receives. */
+function server(initial: { note: string; tags: Tag[] }) {
   const request = mockApi()
-  let annotation = { note: '原备注', tags: [{ id: 'old', name: '原标签' }] }
-  const sent: unknown[] = []
+  const state = { annotation: initial, sent: [] as unknown[] }
   request.mockImplementation(async (path, options) => {
-    if (path === '/tags') return annotation.tags
+    if (path === '/tags') return state.annotation.tags
     if (options.method === 'PATCH') {
       const body = JSON.parse(String(options.body))
-      sent.push(body)
-      annotation = {
-        note: body.note ?? annotation.note,
+      state.sent.push(body)
+      state.annotation = {
+        note: body.note ?? state.annotation.note,
         tags: body.tag_names
           ? body.tag_names.map((name: string) => ({ id: name, name }))
-          : annotation.tags,
+          : state.annotation.tags,
       }
     }
-    return annotation
+    return state.annotation
+  })
+  return { request, state }
+}
+it('saves the note by itself once typing pauses, writing nothing else', async () => {
+  const saved = vi.fn()
+  const { request, state } = server({
+    note: '原备注',
+    tags: [{ id: 'old', name: '原标签' }],
   })
   const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
   await vi.waitFor(() =>
     expect(el.querySelector('textarea')?.value).toBe('原备注'),
   )
-  expect(noteButton(el).disabled).toBe(true)
-  expect(busy(el, '标签')).toBeNull()
-  // An edited note stays a draft: the tag writes below must not carry it.
+  // No button and no label: the placeholder names the box.
+  expect(find(el, 'button', '保存备注')).toBeUndefined()
+  expect(el.querySelector('textarea')?.getAttribute('aria-label')).toBe('备注')
+  await input(el.querySelector('textarea')!, '新')
   await input(el.querySelector('textarea')!, '新备注')
-  await input(el.querySelector('[aria-label="新标签名称"]')!, '新标签')
-  press(el, 'button', '创建')
-  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-  expect(sent).toEqual([{ tag_names: ['原标签', '新标签'] }])
-  expect(annotation.note).toBe('原备注')
-  expect(el.querySelector('textarea')?.value).toBe('新备注')
-  expect(noteButton(el).disabled).toBe(false)
-  press(el, 'label', '原标签')
-  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(2))
-  expect(annotation.tags).toEqual([{ id: '新标签', name: '新标签' }])
-  expect(annotation.note).toBe('原备注')
-  // Only its own action writes the note, and it writes nothing else.
-  press(el, 'button', '保存备注')
-  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(3))
-  expect(sent.at(-1)).toEqual({ note: '新备注' })
+  expect(state.sent).toEqual([])
+  await vi.waitFor(() => expect(state.sent).toEqual([{ note: '新备注' }]), {
+    timeout: 2000,
+  })
   expect(request).toHaveBeenCalledWith('/collections/collection/annotation', {
     method: 'PATCH',
     body: JSON.stringify({ note: '新备注' }),
   })
-  expect(annotation.note).toBe('新备注')
-  expect(noteButton(el).disabled).toBe(true)
+  await vi.waitFor(() => expect(el.textContent).toContain('已保存'))
+  expect(saved).toHaveBeenCalledTimes(1)
+  // The next keystroke takes the confirmation away until it is saved too.
+  await input(el.querySelector('textarea')!, '新备注二')
+  expect(el.textContent).not.toContain('已保存')
 })
-it('allows retrying a failed tag autosave independently of the note', async () => {
+it('saves the note at once when the box loses focus or the card folds', async () => {
+  const { state } = server({ note: '', tags: [] })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  await input(el.querySelector('textarea')!, '甲')
+  blur(el)
+  await vi.waitFor(() => expect(state.sent).toEqual([{ note: '甲' }]))
+  el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+  await input(el.querySelector('textarea')!, '乙')
+  el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+  await vi.waitFor(() =>
+    expect(state.sent).toEqual([{ note: '甲' }, { note: '乙' }]),
+  )
+  // Nothing changed since: blurring again sends nothing.
+  blur(el)
+  await nextTick()
+  expect(state.sent).toHaveLength(2)
+})
+it('writes a note left mid-pause when the route changes', async () => {
+  const { state } = server({ note: '', tags: [] })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  await input(el.querySelector('textarea')!, '换页前')
+  leave()
+  await vi.waitFor(() => expect(state.sent).toEqual([{ note: '换页前' }]))
+  // Unmounted, it stops listening.
+  unmount()
+  unmount = () => {}
+  expect(guards.size).toBe(0)
+})
+it('writes a note left mid-pause when the component goes away', async () => {
+  const { state } = server({ note: '', tags: [] })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  await input(el.querySelector('textarea')!, '离开前')
+  unmount()
+  unmount = () => {}
+  await vi.waitFor(() => expect(state.sent).toEqual([{ note: '离开前' }]))
+})
+it('writes an edit made while a note save is in flight right after it', async () => {
   const request = mockApi()
+  const sent: string[] = []
+  const open = deferred()
   request.mockImplementation(async (path, options) => {
-    if (path === '/tags') return [{ id: 'old', name: '原标签' }]
-    return {
-      note: '原备注',
-      tags: options.method === 'PATCH' ? [] : [{ id: 'old', name: '原标签' }],
+    if (path === '/tags') return []
+    if (options.method === 'PATCH') {
+      const { note } = JSON.parse(String(options.body))
+      sent.push(note)
+      if (sent.length === 1) await open.promise
+      return { note, tags: [] }
     }
+    return { note: '', tags: [] }
   })
   const el = mount(CollectionAnnotations, { id: 'collection' })
-  await vi.waitFor(() =>
-    expect(el.querySelector('textarea')?.value).toBe('原备注'),
-  )
-  request.mockRejectedValueOnce(new Error('网络故障'))
-  press(el, 'label', '原标签')
-  await vi.waitFor(() => expect(el.textContent).toContain('网络故障'))
-  expect(noteButton(el).disabled).toBe(true)
-  press(el, 'button', '重试保存标签')
-  await vi.waitFor(() => expect(el.textContent).not.toContain('网络故障'))
-  expect(request).toHaveBeenLastCalledWith('/tags', { method: 'GET' })
-  expect(request).toHaveBeenCalledWith('/collections/collection/annotation', {
-    method: 'PATCH',
-    body: JSON.stringify({ tag_names: [] }),
-  })
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  await input(el.querySelector('textarea')!, '一')
+  blur(el)
+  await vi.waitFor(() => expect(sent).toEqual(['一']))
+  await input(el.querySelector('textarea')!, '一二')
+  blur(el)
+  await nextTick()
+  expect(sent).toEqual(['一'])
+  open.release()
+  await vi.waitFor(() => expect(sent).toEqual(['一', '一二']))
+  await vi.waitFor(() => expect(el.textContent).toContain('已保存'))
 })
-it('keeps a failed note save inside the note region', async () => {
-  const request = mockApi()
-  let annotation = { note: '原备注', tags: [{ id: 'old', name: '原标签' }] }
-  request.mockImplementation(async (path, options) => {
-    if (path === '/tags') return [{ id: 'old', name: '原标签' }]
-    if (options.method === 'PATCH') {
-      const body = JSON.parse(String(options.body))
-      annotation = {
-        note: body.note ?? annotation.note,
-        tags: body.tag_names
-          ? body.tag_names.map((name: string) => ({ id: name, name }))
-          : annotation.tags,
-      }
-    }
-    return annotation
+it('keeps the text of a failed note save and saves it on retry', async () => {
+  const { request, state } = server({
+    note: '原备注',
+    tags: [{ id: 'old', name: '原标签' }],
   })
   const el = mount(CollectionAnnotations, { id: 'collection' })
   await vi.waitFor(() =>
@@ -150,20 +192,99 @@ it('keeps a failed note save inside the note region', async () => {
   )
   await input(el.querySelector('textarea')!, '新备注')
   request.mockRejectedValueOnce(new Error('备注写入失败'))
-  press(el, 'button', '保存备注')
+  blur(el)
   await vi.waitFor(() => expect(el.textContent).toContain('备注写入失败'))
   expect(el.querySelector('textarea')?.value).toBe('新备注')
-  expect(noteButton(el).disabled).toBe(false)
-  // The failure belongs to the note alone: the tags offer no retry and keep
-  // saving themselves, and their success does not clear the note's message.
-  expect(find(el, 'button', '重试保存标签')).toBeUndefined()
-  expect(busy(el, '标签')).toBeNull()
+  expect(el.textContent).not.toContain('已保存')
+  // The failure belongs to the note alone: the tags keep saving themselves,
+  // and their success does not clear the note's message.
   press(el, 'label', '原标签')
-  await vi.waitFor(() => expect(annotation.tags).toEqual([]))
+  await vi.waitFor(() => expect(state.annotation.tags).toEqual([]))
   expect(el.textContent).toContain('备注写入失败')
-  press(el, 'button', '保存备注')
-  await vi.waitFor(() => expect(annotation.note).toBe('新备注'))
+  press(el, 'button', '重试')
+  await vi.waitFor(() => expect(state.annotation.note).toBe('新备注'))
   expect(el.textContent).not.toContain('备注写入失败')
+})
+it('applies tag edits at once and keeps the list in place while they save', async () => {
+  const saved = vi.fn()
+  const request = mockApi()
+  const vocabulary = [
+    { id: 'a', name: '甲' },
+    { id: 'b', name: '乙' },
+  ]
+  let stored: Tag[] = [vocabulary[0]!]
+  const sent: string[][] = []
+  let open = deferred()
+  request.mockImplementation(async (path, options) => {
+    if (path === '/tags') return vocabulary
+    if (options.method === 'PATCH') {
+      const names: string[] = JSON.parse(String(options.body)).tag_names
+      sent.push(names)
+      await open.promise
+      // The server drops a tag nothing uses any more, and makes new ones.
+      stored = names.map(
+        (name) =>
+          vocabulary.find((tag) => tag.name === name) ?? {
+            id: `id-${name}`,
+            name,
+          },
+      )
+    }
+    return { note: '', tags: stored }
+  })
+  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  await vi.waitFor(() => expect(checked(el, '甲')).toBe(true))
+  const before = request.mock.calls.length
+  press(el, 'label', '甲')
+  await nextTick()
+  expect(checked(el, '甲')).toBe(false)
+  expect(chips(el)).toEqual(['甲', '乙'])
+  await vi.waitFor(() => expect(sent).toEqual([[]]))
+  open.release()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+  // Removed, the tag stays offered, unchosen; nothing reloads the vocabulary.
+  expect(chips(el)).toEqual(['甲', '乙'])
+  open = deferred()
+  await input(el.querySelector('[aria-label="新标签名称"]')!, '丙')
+  press(el, 'button', '创建')
+  await nextTick()
+  expect(chips(el)).toEqual(['甲', '乙', '丙'])
+  expect(checked(el, '丙')).toBe(true)
+  await vi.waitFor(() => expect(sent).toEqual([[], ['丙']]))
+  open.release()
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(2))
+  expect(chips(el)).toEqual(['甲', '乙', '丙'])
+  expect(checked(el, '丙')).toBe(true)
+  expect(request.mock.calls.slice(before).map(([path]) => path)).toEqual([
+    '/collections/collection/annotation',
+    '/collections/collection/annotation',
+  ])
+})
+it('rolls tag edits back when the save fails', async () => {
+  const request = mockApi()
+  request.mockImplementation(async (path) => {
+    if (path === '/tags') return [{ id: 'old', name: '原标签' }]
+    return { note: '', tags: [{ id: 'old', name: '原标签' }] }
+  })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await vi.waitFor(() => expect(checked(el, '原标签')).toBe(true))
+  request.mockRejectedValueOnce(new Error('网络故障'))
+  press(el, 'label', '原标签')
+  await nextTick()
+  expect(checked(el, '原标签')).toBe(false)
+  await vi.waitFor(() => expect(el.textContent).toContain('网络故障'))
+  expect(checked(el, '原标签')).toBe(true)
+  // A tag created for a failed save never came to exist.
+  request.mockRejectedValueOnce(new Error('网络故障'))
+  await input(el.querySelector('[aria-label="新标签名称"]')!, '新标签')
+  press(el, 'button', '创建')
+  await nextTick()
+  expect(chips(el)).toEqual(['原标签', '新标签'])
+  await vi.waitFor(() => expect(el.textContent).toContain('网络故障'))
+  await vi.waitFor(() => expect(chips(el)).toEqual(['原标签']))
+  // The next edit that succeeds clears the message.
+  press(el, 'label', '原标签')
+  await vi.waitFor(() => expect(el.textContent).not.toContain('网络故障'))
 })
 it('coalesces a burst of tag edits into the last one', async () => {
   const saved = vi.fn()
@@ -198,11 +319,8 @@ it('coalesces a burst of tag edits into the last one', async () => {
   expect(sent).toEqual([['甲']])
   open.release()
   await vi.waitFor(() => expect(sent).toEqual([['甲'], ['乙']]))
-  // The write that survived ends by reloading the vocabulary, and the progress
-  // notice goes away once nothing is left to drain.
-  await vi.waitFor(() =>
-    expect(request).toHaveBeenLastCalledWith('/tags', { method: 'GET' }),
-  )
+  // The progress notice goes away once nothing is left to drain.
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
   expect(checked(el, '乙')).toBe(true)
   expect(checked(el, '甲')).toBe(false)
@@ -226,7 +344,8 @@ it('restores a tag reselected while its removal was still in flight', async () =
     }
     return { note: '', tags: stored }
   })
-  const el = mount(CollectionAnnotations, { id: 'collection' })
+  const saved = vi.fn()
+  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
   await vi.waitFor(() => expect(checked(el, '甲')).toBe(true))
   press(el, 'label', '甲')
   await vi.waitFor(() => expect(sent).toEqual([[]]))
@@ -236,9 +355,7 @@ it('restores a tag reselected while its removal was still in flight', async () =
   press(el, 'label', '甲')
   open.release()
   await vi.waitFor(() => expect(sent).toEqual([[], ['甲']]))
-  await vi.waitFor(() =>
-    expect(request).toHaveBeenLastCalledWith('/tags', { method: 'GET' }),
-  )
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
   expect(checked(el, '甲')).toBe(true)
   expect(stored).toEqual(vocabulary)
@@ -268,18 +385,17 @@ it('lets a note save and a tag autosave finish without overwriting each other', 
     stored = { ...stored, note: body.note }
     return stale
   })
-  const el = mount(CollectionAnnotations, { id: 'collection' })
+  const saved = vi.fn()
+  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
   await vi.waitFor(() =>
     expect(el.querySelector('textarea')?.value).toBe('原备注'),
   )
   await input(el.querySelector('textarea')!, '新备注')
-  press(el, 'button', '保存备注')
+  blur(el)
   await vi.waitFor(() => expect(sent).toEqual([{ note: '新备注' }]))
   // The chips finish their own write while the note is still open.
   press(el, 'label', '原标签')
-  await vi.waitFor(() =>
-    expect(request).toHaveBeenLastCalledWith('/tags', { method: 'GET' }),
-  )
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
   await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
   expect(sent).toEqual([{ note: '新备注' }, { tag_names: [] }])
   expect(checked(el, '原标签')).toBe(false)
@@ -289,7 +405,7 @@ it('lets a note save and a tag autosave finish without overwriting each other', 
   await nextTick()
   // The note's stale answer must not put the removed tag back.
   expect(checked(el, '原标签')).toBe(false)
-  expect(noteButton(el).disabled).toBe(true)
+  expect(el.textContent).toContain('已保存')
   expect(el.querySelector('textarea')?.value).toBe('新备注')
   expect(stored).toEqual({ note: '新备注', tags: [] })
 })
