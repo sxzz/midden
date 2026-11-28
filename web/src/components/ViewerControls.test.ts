@@ -206,7 +206,7 @@ describe("a collection's page", () => {
   it('only reads for a viewer, and asks nothing of the admin', async () => {
     setSession(VIEWER)
     const { el, asked } = await show()
-    expect(corner(el)).toEqual(['打开原文'])
+    expect(corner(el)).toEqual(['打开原文', '更多操作'])
     for (const hidden of [
       '我的整理',
       '定期更新',
@@ -216,7 +216,8 @@ describe("a collection's page", () => {
       '查看进度',
     ])
       expect(el.textContent).not.toContain(hidden)
-    expect(el.querySelector('dialog')).toBeNull()
+    // No sheet to edit with; the ⋯ (复制链接) is a menu.
+    expect(el.querySelector('dialog.sheet-dialog')).toBeNull()
     for (const path of asked)
       expect(path).not.toMatch(
         /availability|\/update$|^\/shares|annotation|^\/tags|^\/watches|video-removal/,

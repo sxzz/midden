@@ -267,3 +267,29 @@ test('dragging over a row’s text selects it; a click opens the post', async ({
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`/collection/${singleId}`)
 })
+
+test('复制链接 copies the original’s address, from a row and from the post’s page', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await mock(page)
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  const copied = page.getByRole('status').filter({ hasText: '已复制链接' })
+  await page.goto('/')
+  await row(page, '一张照片').getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await expect(copied).toBeVisible()
+  await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/2')
+
+  await page.goto(`/collection/${gridId}`)
+  await page
+    .locator('.card-actions')
+    .getByRole('button', { name: '更多操作' })
+    .click()
+  await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveText(
+    '复制链接',
+  )
+  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await expect(copied).toBeVisible()
+  await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/1')
+})

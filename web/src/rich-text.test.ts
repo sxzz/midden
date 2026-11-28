@@ -222,3 +222,65 @@ it('starts a row past the text before a far match', () => {
   expect(from[2]!.href).toBe('https://example.com')
   expect(partsFrom(parts, 0)).toBe(parts)
 })
+it('links no part of an e-mail address, nor mentions inside one', () => {
+  for (const text of [
+    'oreoreo1126＠gmail.com',
+    'oreoreo1126@gmail.com',
+    'first.name@example.co.jp',
+    'user＠host.example.com',
+    'a.b.example.com.cn@x',
+  ]) {
+    expect(links(text, x)).toEqual([[text, '']])
+    expect(links(text, instagram)).toEqual([[text, '']])
+  }
+  expect(links('联系：foo@bar.com 或 @bar', x)).toEqual([
+    ['联系：foo@bar.com 或 ', ''],
+    ['@bar', 'https://x.com/bar'],
+  ])
+})
+it('resolves a mention by the account its text mentions, then by handle now or before', () => {
+  const profile = (
+    key: string,
+    username: string,
+    saved: string,
+    current?: string,
+  ) =>
+    entity({
+      key,
+      type: 'x.profile',
+      data: { username },
+      saved_collection_id: saved,
+      ...(current && { current: { data: { username: current } } as never }),
+    })
+  const post = collection({
+    id: 'post',
+    text: '',
+    graph: {
+      root: 'post',
+      entities: [
+        entity({ key: 'post', type: 'x.post' }),
+        // Another saved account goes by @friend now; the post meant this one.
+        profile('other', 'friend', 'other-id'),
+        profile('mentioned', 'Friend', 'mentioned-id'),
+        // Saved by its old handle, renamed since.
+        profile('renamed', 'oldname', 'renamed-id', 'NewName'),
+        // Known by its handle alone (no id), linked by the server.
+        profile('handle-only', 'ONCBBLHH', 'oncbblhh-id'),
+      ],
+      relations: [
+        { source: 'post', target: 'mentioned', type: 'mentions' },
+        { source: 'post', target: 'handle-only', type: 'mentions' },
+      ],
+    },
+  })
+  expect(
+    links('@friend @OLDNAME @newname @oncbblhh', richContext(post)).filter(
+      ([, href]) => href,
+    ),
+  ).toEqual([
+    ['@friend', '/collection/mentioned-id'],
+    ['@OLDNAME', '/collection/renamed-id'],
+    ['@newname', '/collection/renamed-id'],
+    ['@oncbblhh', '/collection/oncbblhh-id'],
+  ])
+})

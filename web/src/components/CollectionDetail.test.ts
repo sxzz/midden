@@ -284,12 +284,12 @@ it('a post has no 定期更新', async () => {
   expect(el.textContent).not.toContain('定期更新')
 })
 
-it('shows no update behind a public link, only 打开原文 on the card', async () => {
+it('shows no update behind a public link, only 打开原文 and 复制链接 on the card', async () => {
   shareSlug.value = 's'
   const { el } = await mount()
   expect(el.querySelector('.update')).toBeNull()
   expect(el.textContent).not.toContain('查看进度')
-  expect(corner(el)).toEqual(['打开原文'])
+  expect(corner(el)).toEqual(['打开原文', '更多操作'])
   // The date of the version stays, under the card.
   const footnote = el.querySelector('.section-footnote')
   expect(footnote?.textContent).toMatch(/^最新版本抓取于\d{4}年/)

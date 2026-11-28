@@ -60,6 +60,27 @@ export function accountByHandle(
 }
 
 /**
+ * The one stored account of this platform that went by the handle (in any
+ * letter case) in any of its versions, or '' when none or several did: for
+ * a handle its account has since given up and nobody took.
+ */
+export function pastAccountByHandle(
+  db: Executor,
+  platform: string,
+  handle: string,
+): string {
+  const rows = db.all<{ id: string }>(sql`
+    SELECT DISTINCT e.external_id AS id FROM entity_versions v
+    JOIN entities e ON e.id = v.entity_id
+    WHERE lower(v.data ->> '$.username') = ${handle.toLowerCase()}
+      AND v.data ->> '$.username' IS NOT NULL
+      AND e.platform = ${platform} AND e.kind = ${`${platform}.profile`}
+      AND e.external_id NOT LIKE ${`${HANDLE}%`}
+    LIMIT 2`)
+  return rows.length === 1 ? rows[0]!.id : ''
+}
+
+/**
  * Whose a handle is, as the library already knows: the one account stored
  * under it, else the account an earlier identification found (an alias),
  * unless that account goes by another name since. '' when unknown.

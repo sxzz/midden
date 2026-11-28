@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { randomUUIDv7 } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest'
 import { assets, blobs, blobThumbnails, revisions } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
@@ -550,6 +550,54 @@ describe('entity links', () => {
     expect(link('other')).toBeUndefined()
     expect(link('root')).toBe(collectionId)
     deleteCollection(ctx.db, saved.collectionId)
+    expect(link('mention')).toBeUndefined()
+  })
+
+  test('a handle-only mention links to the saved account by its handle, now or before', async () => {
+    const { ctx } = setup({
+      // A bio mentions accounts by handle alone, without their ids.
+      1: () => ({
+        text: '@FRIEND @oldname',
+        graph: graph(
+          [
+            entity('root', 'fake.profile', '1'),
+            entity('mention', 'fake.profile', 'handle:friend'),
+            entity('renamed', 'fake.profile', 'handle:oldname'),
+          ],
+          ['root', 'mentions', 'mention'],
+          ['root', 'mentions', 'renamed'],
+        ),
+      }),
+      // Saved by id: no alias names either handle.
+      42: () => ({
+        text: 'profile',
+        graph: graph([
+          entity('root', 'fake.profile', '42', { username: 'Friend' }),
+        ]),
+      }),
+      43: () => ({
+        text: 'profile',
+        graph: graph([
+          entity('root', 'fake.profile', '43', { username: 'OldName' }),
+        ]),
+      }),
+    })
+    const { collectionId } = await capture(ctx, profile('1'))
+    const link = (key: string) =>
+      find(getCollection(ctx, collectionId), key).saved_collection_id
+    expect(link('mention')).toBeUndefined()
+    const friend = await capture(ctx, profile('42'))
+    expect(link('mention')).toBe(friend.collectionId)
+    expect(link('renamed')).toBeUndefined()
+    const renamed = await capture(ctx, profile('43'))
+    expect(link('renamed')).toBe(renamed.collectionId)
+    // A handle the account gave up still finds it, while nobody else took it.
+    ctx.db
+      .run(sql`INSERT INTO entity_versions (id, entity_id, content_hash, data, created_at)
+      SELECT ${randomUUIDv7()}, id, 'renamed', '{"username":"newname"}', 9999999999999
+      FROM entities WHERE external_id = '43'`)
+    expect(link('renamed')).toBe(renamed.collectionId)
+    deleteCollection(ctx.db, friend.collectionId)
     expect(link('mention')).toBeUndefined()
   })
 

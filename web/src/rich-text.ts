@@ -57,8 +57,10 @@ const G_TLDS = new Set(
 // full-width punctuation) starts right after it.
 const URL_CHARS = String.raw`[\w\-.~:/?#[\]@!$&'()*+,;=%]`
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+// A bare domain stands alone: never the rest of a word, an e-mail address
+// (with @ or a full-width ＠) or a longer dotted name, so none is linked.
 const LINK = new RegExp(
-  String.raw`\bhttps?:\/\/${URL_CHARS}+|(?<![\w@.\-/])((?:${LABEL}\.)+)([a-z]{2,24}|xn--[a-z0-9-]{1,59})(?::\d{1,5})?(?![\w\-@]|\.[a-z0-9])(?:[/?#]${URL_CHARS}*)?`,
+  String.raw`\bhttps?:\/\/${URL_CHARS}+|(?<![\w@＠.\-/])((?:${LABEL}\.)+)([a-z]{2,24}|xn--[a-z0-9-]{1,59})(?::\d{1,5})?(?![\w\-@＠]|\.[a-z0-9])(?:[/?#]${URL_CHARS}*)?`,
   'gi',
 )
 const SCHEME = /^https?:\/\//i
@@ -311,17 +313,33 @@ export function richContext(
   const subject =
     entity ?? graph?.entities.find((item) => item.key === graph.root)
   const type = subject?.type ?? ''
+  // The accounts the text's own entity mentions come first: they are who
+  // its handles meant when it was written (by id, where X gave one), even
+  // if another account in the graph goes by one of them now.
+  const mentioned = new Set(
+    graph?.relations
+      .filter(
+        (relation) =>
+          relation.type === 'mentions' && relation.source === subject?.key,
+      )
+      .map((relation) => relation.target),
+  )
   const profiles = new Map<string, string>()
-  for (const item of graph?.entities ?? []) {
-    const handle = item.data.username
-    if (
-      isProfileEntity(item) &&
-      item.saved_collection_id &&
-      typeof handle === 'string' &&
-      handle
-    )
-      profiles.set(handle.toLowerCase(), item.saved_collection_id)
-  }
+  const saved = (graph?.entities ?? []).filter(
+    (item) => isProfileEntity(item) && item.saved_collection_id,
+  )
+  for (const item of [
+    ...saved.filter((item) => mentioned.has(item.key)),
+    ...saved.filter((item) => !mentioned.has(item.key)),
+  ])
+    // The handle as captured, and the one the account goes by now.
+    for (const handle of [item.data.username, item.current?.data.username])
+      if (
+        typeof handle === 'string' &&
+        handle &&
+        !profiles.has(handle.toLowerCase())
+      )
+        profiles.set(handle.toLowerCase(), item.saved_collection_id!)
   return {
     platform: type.startsWith('instagram.')
       ? 'instagram'

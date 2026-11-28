@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { HANDLE, knownAccount, pastAccountByHandle } from '#capture/identity.ts'
 import { overlayMetrics } from '#capture/metrics.ts'
 import { metricKey, type Metrics, type Payload } from '#capture/payload.ts'
 import { AppError } from '#errors.ts'
@@ -79,6 +80,64 @@ function hasAvatar(entity: EntityView): boolean {
   )
 }
 
+/** The saved collection rooted at each of these entities, newest first. */
+function savedRoots(r: Reader, ids: string[]) {
+  return r.db.all<{ entity: string; collection: string }>(sql`
+    SELECT ev.entity_id AS entity, c.id AS collection
+    FROM entity_versions ev
+    JOIN revision_entities re ON re.entity_version_id = ev.id AND re.is_root = 1
+    JOIN revisions rv ON rv.id = re.revision_id
+    JOIN collections c ON c.id = rv.collection_id
+    JOIN library l ON l.collection_id = c.id
+    WHERE ev.entity_id IN (SELECT value FROM json_each(${list(ids)}))
+      AND rv.id = ${sql.raw(head('c.id'))}
+    ORDER BY l.created_at DESC, c.id`)
+}
+
+/**
+ * A profile known only by its handle (`handle:<lower case>`: a mention
+ * that came without the account's id) links to the saved account that goes
+ * by the handle now (or an identification found), else to the one account
+ * that went by it before. Letter case never matters.
+ */
+function linkHandles(
+  r: Reader,
+  views: readonly WithGraph[],
+  links: Map<string, string>,
+) {
+  const accounts = new Map<string, string>()
+  const sources = new Map<string, string[]>()
+  for (const entity of graphEntities(views)) {
+    if (
+      !entity.id ||
+      links.has(entity.id) ||
+      !entity.type.endsWith('.profile') ||
+      !entity.external_id.startsWith(HANDLE)
+    )
+      continue
+    const platform = entity.type.slice(0, entity.type.indexOf('.'))
+    const handle = entity.external_id.slice(HANDLE.length)
+    const key = `${entity.type}\n${handle}`
+    if (!accounts.has(key)) {
+      const external =
+        knownAccount(r.db, platform, handle) ||
+        pastAccountByHandle(r.db, platform, handle)
+      const target =
+        external &&
+        r.db.get<{ id: string }>(sql`SELECT id FROM entities
+          WHERE platform = ${platform} AND kind = ${entity.type}
+            AND external_id = ${external}`)?.id
+      accounts.set(key, target || '')
+    }
+    const target = accounts.get(key)
+    if (target) sources.set(target, [...(sources.get(target) ?? []), entity.id])
+  }
+  if (!sources.size) return
+  for (const { entity, collection } of savedRoots(r, [...sources.keys()]))
+    for (const source of sources.get(entity) ?? [])
+      if (!links.has(source)) links.set(source, collection)
+}
+
 /**
  * Link each entity to the saved collection about it: one whose head
  * revision is rooted at the entity, or else one an alias of the same
@@ -134,6 +193,7 @@ export function linkSavedEntities(
   const links = new Map<string, string>()
   for (const c of candidates)
     if (!links.has(c.entity)) links.set(c.entity, c.collection)
+  linkHandles(r, views, links)
   const langs = new Map(
     r.db
       .all<{ id: string; lang: string }>(

@@ -17,6 +17,7 @@ import {
 import { useAside } from '../aside'
 import { profileHandle } from '../captures'
 import { useCollectionDetail } from '../composables/useCollectionDetail'
+import { useCopyLink } from '../composables/useCopyLink'
 import { toast } from '../composables/useToast'
 import { useVideoRemoval } from '../composables/useVideoRemoval'
 import { useWatch } from '../composables/useWatch'
@@ -175,8 +176,11 @@ const updatable = computed(() => !shared.value && can.capture)
 const annotatable = computed(() => !shared.value && can.organize)
 const shareable = computed(() => !shared.value && can.share)
 const deletable = computed(() => !shared.value && can.delete)
-/** The card's ⋯ holds sharing and the deletions: none, no menu. */
-const menuShown = computed(() => shareable.value || deletable.value)
+/** The card's ⋯ holds 复制链接, sharing and the deletions: none, no menu. */
+const menuShown = computed(
+  () => !!link.value || shareable.value || deletable.value,
+)
+const copyLink = useCopyLink()
 /**
  * From 1000px the sidebar beside the page (AsideDetail) holds the update,
  * the follows and the pages of records, so the column keeps the content;
@@ -590,8 +594,8 @@ async function restore(asset: Asset) {
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
-    <!-- The card's ⋯: 公开分享 (with how it is public), then the
-         deletions, red and last. -->
+    <!-- The card's ⋯: 复制链接 (the original's), 公开分享 (with how it is
+         public), then the deletions, red and last. -->
     <ActionMenu
       v-if="menuShown"
       v-slot="{ item }"
@@ -600,6 +604,16 @@ async function restore(asset: Asset) {
       :label="isProfile ? '账号操作' : '帖子操作'"
       @cancel="menuOpen = false"
     >
+      <button
+        v-if="link"
+        type="button"
+        class="action"
+        v-bind="item"
+        @click="choose(() => void copyLink(link!))"
+      >
+        复制链接
+      </button>
+      <hr v-if="link && !shareable && deletable" class="separator" />
       <template v-if="shareable">
         <button
           type="button"

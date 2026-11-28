@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { safeURL, type Collection } from '../api'
+import { useCopyLink } from '../composables/useCopyLink'
 import { toast } from '../composables/useToast'
 import { isRemoved, present } from '../presentation'
 import { isProfileEntity } from '../relations'
@@ -79,14 +80,10 @@ function done() {
   sheet.value = ''
   emit('close')
 }
-async function copy() {
+const copyLink = useCopyLink()
+function copy() {
   close()
-  try {
-    await navigator.clipboard.writeText(link.value!)
-    toast('已复制链接')
-  } catch {
-    toast('无法复制链接')
-  }
+  void copyLink(link.value!)
 }
 </script>
 
