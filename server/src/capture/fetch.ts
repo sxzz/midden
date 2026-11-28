@@ -528,6 +528,7 @@ function commit(
           purpose: resource.purpose,
           ...mediaSize(resource),
           thumbnailUrl: resource.thumbnailUrl || null,
+          variants: resource.variants ?? null,
         })
         .run()
       // Media stored before its thumbnail could be had gets it now.

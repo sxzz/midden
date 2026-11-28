@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, onDeactivated, shallowRef, watch } from 'vue'
+import { isShown, mediaKind } from '../platform-media'
 import { excerpt, present } from '../presentation'
 import {
   authoredBy,
@@ -24,15 +25,15 @@ const emit = defineEmits<{ more: []; toggle: [id: string] }>()
 const entries = computed(() =>
   props.items.flatMap((collection) =>
     (collection.assets || [])
-      .filter(
-        (asset) =>
-          asset.state === 'ready' &&
+      .filter((asset) => {
+        const kind = mediaKind(asset)
+        return (
+          isShown(asset) &&
           !asset.purpose &&
-          (asset.mime?.startsWith('image/') ||
-            asset.mime?.startsWith('video/')) &&
-          (!props.mediaTypes ||
-            props.mediaTypes.split(',').includes(asset.mime!.split('/')[0]!)),
-      )
+          !!kind &&
+          (!props.mediaTypes || props.mediaTypes.split(',').includes(kind))
+        )
+      })
       .map((asset, index) => ({
         key: `${collection.id}:${asset.id}`,
         asset,

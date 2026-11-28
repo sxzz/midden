@@ -30,15 +30,18 @@ import {
 } from '../media-fit'
 import { mediaRemoved } from '../media-removals'
 import { navigatesHere } from '../navigation'
+import { imageSource, mediaKind, posterSource } from '../platform-media'
 import { isRemoved, present } from '../presentation'
 import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
 import { kindOf } from '../titles'
 import { can } from '../user'
 import { controlsLayout, onVideoControls } from '../video-controls'
+import { VideoSource } from '../video-source'
 import MediaPreview from './MediaPreview.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ViewerDetailButton from './ui/ViewerDetailButton.vue'
+import ViewerQuality from './ViewerQuality.vue'
 import 'photoswipe/style.css'
 // The API carries no dimensions, so an image's natural size is learned when it
 // first loads and kept for the next time the same asset is opened.
@@ -137,8 +140,13 @@ const detailKind = computed(() =>
 watch(index, () => {
   menuOpen.value = false
 })
-const isVideo = computed(() => selected.value?.mime?.startsWith('video/'))
+const isVideo = computed(
+  () => !!selected.value && mediaKind(selected.value) === 'video',
+)
 const videos = new Set<HTMLVideoElement>()
+// Each video's source, and the one on screen for the quality menu.
+const sources = new WeakMap<HTMLVideoElement, VideoSource>()
+const playing = shallowRef<VideoSource>()
 const dialog = useTemplateRef<HTMLDialogElement>('viewer')
 const stage = useTemplateRef<HTMLDivElement>('stage')
 const topBar = useTemplateRef<HTMLDivElement>('topBar')
@@ -470,19 +478,15 @@ function measure(el: HTMLElement) {
  * A video holds its connection for as long as it has a source, paused or not,
  * so only the slide on screen has one; the others show the poster.
  */
-function startVideo(video: HTMLVideoElement) {
-  if (!video.hasAttribute('src') && video.dataset.src)
-    video.src = video.dataset.src
-}
 function stopVideo(video: HTMLVideoElement) {
-  video.pause()
-  if (!video.hasAttribute('src')) return
-  // Dropping the source and loading again is what ends the request.
-  video.removeAttribute('src')
-  video.load()
+  const source = sources.get(video)
+  if (playing.value === source) playing.value = undefined
+  source?.stop()
 }
 type Slide = {
   src: string
+  /** Our copy of a platform's image, tried when `src` fails. */
+  fallback?: string
   type: string
   poster?: string
   alt: string
@@ -498,11 +502,17 @@ function slidesOf(el: HTMLElement) {
   const width = el.clientWidth || window.innerWidth
   const height = el.clientHeight || window.innerHeight
   const slides: Slide[] = list.value.map((image) => {
-    const video = image.mime?.startsWith('video/')
+    const video = mediaKind(image) === 'video'
+    // A video's sources are its VideoSource's; an image is the platform's
+    // original first, then ours.
+    const { src, fallback } = video
+      ? { src: '', fallback: undefined }
+      : imageSource(image, 'full')
     return {
-      src: assetURL(image),
+      src,
+      ...(fallback ? { fallback } : {}),
       type: video ? 'video' : 'image',
-      poster: video ? image.thumbnail_url : undefined,
+      poster: video ? posterSource(image).src || undefined : undefined,
       alt: image.alt_text || (video ? '收藏视频' : '收藏图片'),
       width,
       height,
@@ -625,27 +635,32 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     }
     if (content.data.type !== 'video') return
     event.preventDefault()
+    const asset = list.value[content.index]
     const container = document.createElement('div')
     container.className = 'video-slide'
     const video = document.createElement('video')
-    // The source is set when the slide is shown (`startVideo`).
-    video.dataset.src = content.data.src || ''
     if (content.data.poster) video.poster = content.data.poster
     video.controls = true
     video.playsInline = true
     video.preload = 'metadata'
     video.setAttribute('aria-label', content.data.alt || '收藏视频')
-    video.addEventListener(
-      'error',
-      () => {
-        if (disposed) return
-        const error = document.createElement('p')
-        error.setAttribute('role', 'alert')
-        error.textContent = '视频无法播放，可保存后观看'
-        container.replaceChildren(error)
-      },
-      { once: true },
-    )
+    // The source is set when the slide is shown (`contentActivate`).
+    if (asset)
+      sources.set(
+        video,
+        new VideoSource(video, asset, {
+          onFail: () => {
+            if (disposed) return
+            if (playing.value === sources.get(video)) playing.value = undefined
+            const error = document.createElement('p')
+            error.setAttribute('role', 'alert')
+            error.textContent = asset.url
+              ? '视频无法播放，可保存后观看'
+              : '视频无法播放'
+            container.replaceChildren(error)
+          },
+        }),
+      )
     videos.add(video)
     container.append(video)
     content.element = container
@@ -674,10 +689,31 @@ function build(el: HTMLElement, start: number, animate: boolean) {
   })
   pswp.on('contentActivate', ({ content }) => {
     const video = content.element?.querySelector('video')
-    if (!video) return
-    startVideo(video)
+    const source = video && sources.get(video)
+    if (!source) return
+    playing.value = source
     // Only the active slide plays; native controls remain available if blocked.
-    void video.play().catch(() => {})
+    source.start()
+  })
+  // PhotoSwipe loads an image from one address: a platform's that fails
+  // is followed by ours before the slide shows the error.
+  pswp.on('contentLoadImage', (event) => {
+    const { content } = event
+    const image = content.element
+    const fallback = (content.data as Slide).fallback
+    if (!fallback || !(image instanceof HTMLImageElement)) return
+    event.preventDefault()
+    let fellBack = false
+    image.referrerPolicy = 'no-referrer'
+    image.alt = content.data.alt ?? ''
+    content.state = 'loading'
+    image.onload = () => content.onLoaded()
+    image.onerror = () => {
+      if (fellBack) return content.onError()
+      fellBack = true
+      image.src = fallback
+    }
+    image.src = content.data.src ?? ''
   })
   // The caption is a child of the slide's holder, so it moves with it.
   pswp.on('afterSetContent', ({ slide }) => {
@@ -818,12 +854,9 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   disposed = true
-  for (const video of videos) {
-    video.pause()
-    video.removeAttribute('src')
-    video.load()
-  }
+  for (const video of videos) sources.get(video)?.stop()
   videos.clear()
+  playing.value = undefined
   resizeObserver?.disconnect()
   cancelAnimationFrame(relayout)
   photoSwipe?.destroy()
@@ -901,7 +934,12 @@ watch(
           :kind="detailKind"
           @navigate="emit('close')"
         />
+        <ViewerQuality
+          v-if="isVideo && playing && playing.state.value.choices.length > 1"
+          :source="playing"
+        />
         <button
+          v-if="selected?.url"
           type="button"
           class="bar-button save"
           :disabled="saving"

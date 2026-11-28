@@ -11,6 +11,7 @@ import { Metadata, status } from '../rpc.ts'
 import { upstream } from '../upstream.ts'
 import { attachEntities } from './entities.ts'
 import { mediaThumbnail } from './thumbnails.ts'
+import { videoVariants } from './variants.ts'
 
 export class ProviderError extends Error {
   metadata = new Metadata()
@@ -286,6 +287,7 @@ export function normalize(
         purpose: '',
         ...(size.width && size.height ? size : {}),
         ...(thumbnailUrl ? { thumbnailUrl } : {}),
+        ...(kind === 'video' ? { variants: videoVariants(item.formats) } : {}),
         immutableKey: item.id
           ? `x:media:${kind}:${item.id}`
           : `x:media:${kind}:url:${parsed.href}`,

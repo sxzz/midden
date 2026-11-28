@@ -9,6 +9,7 @@ import {
 } from '#capture/payload.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Executor } from '#db/client.ts'
+import type { VideoVariant } from '#platforms/protocol.ts'
 import type { PlatformFacts } from '#platforms/registry.ts'
 import type { Principal } from '#users/principal.ts'
 
@@ -86,6 +87,26 @@ export interface AssetView {
    * and on platforms whose image addresses expire (see `REMOTE_IMAGES`).
    */
   remote_url?: string
+  /**
+   * Post media the web shows from the platform's CDN first, with this
+   * server's copy as the fallback (docs/architecture.md「平台媒体」), while
+   * it is saved here or still downloading. Only for `PLATFORM_MEDIA`.
+   */
+  platform?: PlatformMedia
+}
+
+/** The platform's own addresses of a post's image or video. */
+export interface PlatformMedia {
+  /** The image, or the video's rendition a capture would download. */
+  url: string
+  /** A video's still, a small size. */
+  poster?: string
+  /**
+   * A video's renditions, largest first. Absent while not known (media
+   * saved before captures kept them, until the backfill reaches it): the
+   * web then plays `url` alone, as for `[]`.
+   */
+  variants?: VideoVariant[]
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -219,13 +240,18 @@ interface AssetRow {
   marked: number
   kind: string
   source_url: string
+  /** The platform's smaller rendition (`assets.thumbnail_url`). */
+  platform_thumb: string | null
+  /** JSON, or NULL while not known. */
+  variants: string | null
   platform: string
 }
 
 function assetRows(r: Reader, where: SQL): AssetRow[] {
   return r.db.all<AssetRow>(sql`
     SELECT a.capture_id, a.id, a.purpose, a.position, a.alt_text, a.sensitive,
-      a.state, a.error, a.kind, a.source_url, b.hash, b.mime, b.size,
+      a.state, a.error, a.kind, a.source_url,
+      a.thumbnail_url AS platform_thumb, a.variants, b.hash, b.mime, b.size,
       b.remote_at IS NOT NULL AS remote,
       coalesce(t.key, rm.thumbnail_key) AS thumb_key,
       coalesce(t.mime, rm.thumbnail_mime) AS thumb_mime,
@@ -282,11 +308,68 @@ function remoteURL(row: AssetRow): string | undefined {
   }
 }
 
+/**
+ * Platforms whose post media the web shows from their CDN, by the hosts it
+ * may come from, as the web app's CSP allows them (img-src and media-src
+ * in `scripts/prepare-web-assets.ts`). X's addresses keep working and need
+ * no cookie; a video needs no referrer, which the web never sends.
+ * Instagram's expire. Mutable only so tests can let the fake platform in.
+ */
+export const PLATFORM_MEDIA: Record<
+  string,
+  { image: readonly string[]; video: readonly string[] }
+> = {
+  x: { image: ['pbs.twimg.com'], video: ['video.twimg.com'] },
+}
+
+function onHost(value: string | null, hosts: readonly string[] | undefined) {
+  if (!value || !hosts) return
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && hosts.includes(url.hostname)
+      ? url.href
+      : undefined
+  } catch {
+    return
+  }
+}
+
+function platformMedia(row: AssetRow): PlatformMedia | undefined {
+  const hosts = PLATFORM_MEDIA[row.platform]
+  if (
+    !hosts ||
+    row.purpose ||
+    (row.state !== 'ready' && row.state !== 'pending') ||
+    row.restore === 'downloading'
+  )
+    return
+  if (row.kind === 'image') {
+    const url = onHost(row.source_url, hosts.image)
+    return url ? { url } : undefined
+  }
+  if (row.kind !== 'video') return
+  const url = onHost(row.source_url, hosts.video)
+  if (!url) return
+  const poster = onHost(row.platform_thumb, hosts.image)
+  const variants =
+    row.variants === null
+      ? undefined
+      : (parseJson<VideoVariant[]>(row.variants) ?? []).filter(
+          (v) => !!onHost(v.url, hosts.video),
+        )
+  return {
+    url,
+    ...(poster ? { poster } : {}),
+    ...(variants ? { variants } : {}),
+  }
+}
+
 function assetView(r: Reader, row: AssetRow): AssetView {
   const ready = row.state === 'ready' && !!row.hash
   const removed = row.state === 'removed'
   const restoring = row.restore === 'downloading'
   const remote = ready || removed ? undefined : remoteURL(row)
+  const platform = platformMedia(row)
   const thumbnail = !!row.thumb_key && !!row.thumb_mime
   const fileName = `${row.id}.${EXTENSIONS[row.mime ?? ''] ?? 'bin'}`
   return {
@@ -337,6 +420,7 @@ function assetView(r: Reader, row: AssetRow): AssetView {
         }
       : {}),
     ...(remote ? { remote_url: remote } : {}),
+    ...(platform ? { platform } : {}),
   }
 }
 

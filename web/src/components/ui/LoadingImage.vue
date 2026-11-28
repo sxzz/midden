@@ -1,16 +1,29 @@
 <script setup vapor lang="ts">
 import { shallowRef, watch } from 'vue'
 const props = withDefaults(
-  defineProps<{ src: string; alt: string; loading?: 'lazy' | 'eager' }>(),
+  defineProps<{
+    src: string
+    alt: string
+    loading?: 'lazy' | 'eager'
+    /** Shown instead when `src` fails: our copy of a platform's image. */
+    fallback?: string
+  }>(),
   { loading: 'lazy' },
 )
 const state = shallowRef<'loading' | 'ready' | 'error'>('loading')
+const shown = shallowRef(props.src)
 watch(
-  () => props.src,
+  () => [props.src, props.fallback],
   () => {
     state.value = 'loading'
+    shown.value = props.src
   },
 )
+function failed() {
+  if (props.fallback && shown.value !== props.fallback)
+    shown.value = props.fallback
+  else state.value = 'error'
+}
 </script>
 
 <template>
@@ -20,8 +33,8 @@ watch(
     :aria-busy="state === 'loading'"
   >
     <img
-      :key="src"
-      :src="src"
+      :key="shown"
+      :src="shown"
       :alt="alt"
       :loading="loading"
       referrerpolicy="no-referrer"
@@ -29,7 +42,7 @@ watch(
       decoding="async"
       :class="{ pending: state !== 'ready' }"
       @load="state = 'ready'"
-      @error="state = 'error'"
+      @error="failed"
     />
     <span v-if="state === 'error'" class="image-error" role="status"
       >图片加载失败</span

@@ -10,6 +10,7 @@ import {
   track,
   type LayoutItem,
 } from '../media-layout'
+import { isShown, mediaKind } from '../platform-media'
 import {
   isRemoved,
   isRestoring,
@@ -39,8 +40,7 @@ const { covered, hidden, reveal, revealAll } = useSensitiveMedia(
   () => props.assets,
   () => props.showSensitive,
 )
-const isMedia = (asset: Asset) =>
-  !!asset.mime?.startsWith('image/') || !!asset.mime?.startsWith('video/')
+const isMedia = (asset: Asset) => !!mediaKind(asset)
 // Shapes read from the media once it loads, for what the server has no size.
 const measured = shallowRef<Record<string, number>>({})
 function measure(event: Event) {
@@ -68,7 +68,7 @@ const rows = computed(() =>
       const ratio = ratioOf(asset) ?? measured.value[asset.id]
       return {
         asset,
-        box: removed || (asset.state === 'ready' && isMedia(asset)),
+        box: removed || (isShown(asset) && isMedia(asset)),
         // The label of removed media needs room.
         ratio:
           removed && ratio
@@ -86,11 +86,7 @@ const groupRatio = computed(() =>
 // Opening the viewer is itself the decision to look, so it carries the whole
 // group: paging from an uncovered image must not dead-end on a missing one.
 const previews = computed(() =>
-  props.assets.filter(
-    (asset) =>
-      asset.state === 'ready' &&
-      (asset.mime?.startsWith('image/') || asset.mime?.startsWith('video/')),
-  ),
+  props.assets.filter((asset) => isShown(asset) && isMedia(asset)),
 )
 watch(
   () => props.showSensitive,
@@ -173,7 +169,8 @@ watch(
               </template>
             </span>
           </div>
-          <p v-else-if="item.asset.state !== 'ready'" class="notice">
+          <!-- Still downloading, it shows from the platform where it can. -->
+          <p v-else-if="!isShown(item.asset)" class="notice">
             {{ mediaNotice(item.asset) }}
           </p>
           <button
@@ -184,7 +181,7 @@ watch(
             :aria-label="
               hidden(item.asset) && !covered
                 ? '敏感内容，点按显示'
-                : item.asset.mime?.startsWith('video/')
+                : mediaKind(item.asset) === 'video'
                   ? '播放视频'
                   : '放大图片'
             "
@@ -204,7 +201,7 @@ watch(
             /></span>
             <span
               v-else-if="
-                !hidden(item.asset) && item.asset.mime?.startsWith('video/')
+                !hidden(item.asset) && mediaKind(item.asset) === 'video'
               "
               class="play"
               aria-hidden="true"

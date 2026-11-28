@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
+    <!-- As the Worker's Referrer-Policy header: media from a platform's CDN
+         (X's videos refuse a foreign referrer) is asked for with none. -->
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#efeff4" />
     <script>
       // Before the first paint, so a dark page never flashes light: the

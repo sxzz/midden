@@ -477,6 +477,18 @@ API 返回的媒体带有限时签名链接（`/media/<哈希>?e=…&t=…&s=…
 
 关系图谱用 WebGL 绘制头像，sigma 以 `crossOrigin="anonymous"` 加载图片；R2 的公开域名对所有响应（包括缓存命中）都返回 `Access-Control-Allow-Origin: *`，所以同一页中普通 `<img>` 与 CORS 方式加载同一地址不会因浏览器缓存冲突（Chromium 中已验证两种先后顺序），不需要给其他图片加 `crossorigin`。`/media/` 路由同样对所有响应（包括重定向）返回 `Access-Control-Allow-Origin: *`，因为 API 与网页不在同一来源；签名链接本身就是凭据，任何来源都能读它指向的内容。网页的 CSP（`scripts/prepare-web-assets.ts`）在 `img-src` 与 `media-src` 中允许构建时 `MIDDEN_MEDIA_URL` 给出的媒体域名和 API 的来源，`connect-src` 允许 API 的来源。
 
+## 平台媒体
+
+X 的帖子图片和视频，网页先从 X 的 CDN 直接显示，本服务保存的一份作为后备；下载还没完成时也能看。Instagram 的地址会过期，不这样做。
+
+- 接口：内容媒体（`purpose` 为空）在下载中或已保存（`pending`、`ready`，不在重新下载中）时带 `platform`（`library/views.ts` 的 `PLATFORM_MEDIA`，按平台列出允许的主机：图片 `pbs.twimg.com`，视频 `video.twimg.com`，只限 https）：`url` 是资产的 `source_url`（图片的 `orig`，或抓取会下载的那个视频版本），视频另有 `poster`（`thumbnail_url`，封面的 `small`）和 `variants`（各个版本，大的在前）。已移除、下载失败的媒体没有。公开页的内容也一样带它。
+- 视频的版本：X 给每个视频几个渐进式 MP4（不同分辨率与码率）和一个 HLS 播放列表。抓取时已收到的 FxTwitter `formats`（账号的 GraphQL 结果经 Atmosphere 转成同样的格式）由 `platforms/x/variants.ts` 取出 MP4（去掉 m3u8 与 HEVC；FxTwitter 只给码率，尺寸从路径 `/vid/avc1/1280x720/…` 读出），作为 `Resource.variants` 存进 `assets.variants`（JSON，迁移 `video_variants`），不多发请求。只存这些链接（地址、码率、尺寸），不下载任何版本的文件：下载任务只下载 `source_url` 那一个版本和封面。NULL 表示未知，`[]` 表示没有。接口只给出已知的版本，网页不另外请求。
+- 以前保存的视频由一次性回填补上（`capture/variants-backfill.ts`，在 prod 上完成后删除，与以前的回填一样）：worker 的维护在空闲时（只在 `slim` 的维护中，每批之前确认队列空闲，每次最多 20 秒，批与批之间让出写锁，原始响应的存储桶在限流暂停时不做）按 id 顺序每批看 2000 个资产（主键的范围查找，视频约占 2%），其中版本未知的视频读本服务保存的原始响应（见「原始响应」）：抓取时收到的 FxTwitter 回答本来就有每个视频的 `formats`，账号抓取保存的 X 接口回答有 `video_info.variants`（按 `id_str`），平台的 `rawVariants`（X 为 `platforms/x/variants.ts` 的 `rawVideoVariants`）用与抓取时相同的方法取出，按媒体键（与抓取相同）对上。先读这个资产所属抓取的原始响应，再按时间从新到旧读其他有同一媒体的抓取的（经 `assets_media` 索引；被取代的抓取的原始响应会被清理，同一媒体在保留版本的抓取中还有），最多读 4 个；正文在数据库中或在原始响应的存储桶（一次 GET，压缩后通常几 KB，开发库中最大 66 KB）。找到时这个响应列出的每个视频的版本都写到同一媒体、版本未知的资产上；没有一个列出这个视频时写 `[]`；有正文读不出（对象缺失或损坏）而又没找到时不写，保持 NULL，网页同样只播 `platform.url`。每批的写入和进度（`settings` 的 `video_variants_backfill`：`after` 为看过的最后一个资产 id，走完时 `done`）在同一个事务中，重启后从那里接着走，`done` 之后不再做。每次维护记一条日志 `video variants backfill`（看过的资产数、查找的视频数、找到、没有、读不出、是否完成）。所用的查询都经索引查找（主键、`assets_media`、`source_responses_position`、`source_response_bodies` 的主键），测试检查它们的查询计划中没有表扫描。不问 FxTwitter：prod 的 11,130 个视频资产中 65% 自己的抓取有原始响应，其余多半在同一媒体的其他抓取中有；都没有的就没有版本。开发库中以前保存的 10 个视频资产全部这样得到版本。
+- 图片（`web/src/platform-media.ts`）：列表与相册的格子用 `name=small`，帖子详情用 `name=medium`（都是 `format=webp`，路径去掉扩展名，同「缩略图」），查看器用原图 `orig`。加载失败时换成本服务的一份：格子是 R2 的缩略图（没有时是原文件），详情与查看器是原文件（`LoadingImage` 的 `fallback`，查看器由 `MediaViewer` 自己加载 PhotoSwipe 的图片）。还没保存的没有后备，显示「图片加载失败」。模糊与敏感内容的处理不变。
+- 视频（`web/src/video-source.ts`）：查看器顶栏的画质按钮写着正在播放的来源（如「720p」，本服务的一份是「已保存」），菜单是「自动」、各个分辨率（按短边，同一尺寸只留码率最高的）和「已保存」。「自动」取短边不超过屏幕短边（设备像素，最多按 2 倍）的最大版本，都更大时取最小的。所选的画质在页面打开期间沿用到下一个视频。切换时保留播放位置和播放状态。平台的版本出错（`error`），或设好地址后 5 秒内没有数据（`loadeddata`），就换成已保存的一份，从原来的位置接着播；没有保存的一份（还在下载）时只播平台的，失败时显示「视频无法播放」。没有版本（未知或 `[]`）时只有 `platform.url` 一项和「已保存」，只有一项时没有菜单。公开页用同样的接口数据。列表与相册不加载视频，封面先用平台的、失败时用本服务的缩略图。
+- 不带 Cookie 和来源：请求都由浏览器直接发给 X 的 CDN，跨站，不带 x.com 的 Cookie。video.twimg.com 按 Referer 防盗链（带本站的 Referer 时 403，没有时 206），所以页面的来源策略是 `no-referrer`：生产环境由 Worker 的 `Referrer-Policy` 响应头，开发服务器由 `index.html` 的 `<meta name="referrer">`。`<video>` 没有 `referrerpolicy` 属性，只遵循页面的策略；图片另有 `referrerpolicy="no-referrer"`。网页的 CSP 在 `img-src` 允许 `https://pbs.twimg.com`、在 `media-src` 允许 `https://video.twimg.com`。
+- 隐私：查看 X 的媒体时，浏览器会连接 X 的 CDN（`pbs.twimg.com`、`video.twimg.com`），X 能看到访问者的 IP 地址、User-Agent 和所看的媒体地址，但没有 Cookie，也没有本站的地址。公开页的访客同样如此。界面上不另作说明。
+
 ## 原始响应
 
 - 每次抓取保存平台的原始响应（每次抓取最多 4 MiB）：`source_responses` 是元数据（抓取、序号、类型、地址、`sha256`、大小），逐字节的正文在 `source_response_bodies`（以 `response_id` 为主键，随元数据行级联删除），用于排查和以后重新解析，不在任何接口中提供。产生了新版本的抓取的原始响应一直保留；其余的保留 3 天，之后只要不是这个收藏最新一次的抓取就由维护任务删除。

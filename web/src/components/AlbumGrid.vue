@@ -1,4 +1,5 @@
 <script setup vapor lang="ts">
+import { mediaKind } from '../platform-media'
 import MediaPreview from './MediaPreview.vue'
 import EyeIcon from './ui/EyeIcon.vue'
 import TightText from './ui/TightText.vue'
@@ -22,7 +23,7 @@ export type AlbumTile = {
 }
 defineProps<{ tiles: AlbumTile[]; loading?: boolean }>()
 const emit = defineEmits<{ select: [key: string] }>()
-const isVideo = (asset: Asset) => !!asset.mime?.startsWith('video/')
+const isVideo = (asset: Asset) => mediaKind(asset) === 'video'
 function label(tile: AlbumTile) {
   // A checkbox's name says what it is; its state says the rest.
   if (tile.selected !== undefined)

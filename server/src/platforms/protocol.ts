@@ -91,6 +91,21 @@ export interface Resource {
    * image stands for itself and a video has no still.
    */
   thumbnailUrl?: string
+  /**
+   * A video's renditions the platform offers to play from it (progressive
+   * MP4 only), largest first; absent where the platform lists none. Kept
+   * as links (`assets.variants`); only `url` is downloaded.
+   */
+  variants?: VideoVariant[]
+}
+
+/** One rendition of a video on the platform's CDN. */
+export interface VideoVariant {
+  url: string
+  /** Bits per second, when the platform said. */
+  bitrate?: number
+  width?: number
+  height?: number
 }
 
 /** Adapter-owned JSON Schema (2020-12), bundled and self-contained. */
@@ -397,6 +412,13 @@ export const Resource = {
     if (object.width) message.width = object.width
     if (object.height) message.height = object.height
     if (object.thumbnailUrl) message.thumbnailUrl = object.thumbnailUrl
+    if (object.variants)
+      message.variants = object.variants.map((v) => ({
+        url: v?.url ?? '',
+        ...(v?.bitrate ? { bitrate: v.bitrate } : {}),
+        ...(v?.width ? { width: v.width } : {}),
+        ...(v?.height ? { height: v.height } : {}),
+      }))
     return message
   },
 }

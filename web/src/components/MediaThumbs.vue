@@ -2,12 +2,8 @@
 import { computed, shallowRef, watch } from 'vue'
 import { useSensitiveMedia } from '../composables/useSensitiveMedia'
 import { layoutMedia, ratioOf, track } from '../media-layout'
-import {
-  isRemoved,
-  isRestoring,
-  readyMedia,
-  removedLabel,
-} from '../presentation'
+import { isShown, mediaKind } from '../platform-media'
+import { isRemoved, isRestoring, removedLabel } from '../presentation'
 import { collectionHref } from '../share'
 import { detailTitles, kindOf } from '../titles'
 import MediaPreview from './MediaPreview.vue'
@@ -44,10 +40,10 @@ const LIMIT = 4
 // Removed media still shows, by the thumbnail its removal kept, as does
 // media a restore downloads again.
 const kept = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
+// Media still downloading shows from the platform, where it has it.
 const media = computed(() =>
   props.assets.filter(
-    (asset) =>
-      asset.state === 'ready' || (kept(asset) && !!asset.thumbnail_url),
+    (asset) => isShown(asset) || (kept(asset) && !!asset.thumbnail_url),
   ),
 )
 // Whether the group is uniformly sensitive is a property of the whole row, not
@@ -59,14 +55,9 @@ const { covered, hidden, reveal, revealAll } = useSensitiveMedia(
 // Opening the viewer is itself the decision to look, so it carries the whole
 // group: paging from an uncovered image must not dead-end on a missing one.
 const previews = computed(() =>
-  readyMedia(media.value).filter(
-    (asset) =>
-      asset.mime?.startsWith('image/') || asset.mime?.startsWith('video/'),
-  ),
+  media.value.filter((asset) => isShown(asset) && !!mediaKind(asset)),
 )
-const viewable = (asset: Asset) =>
-  !kept(asset) &&
-  (!!asset.mime?.startsWith('image/') || !!asset.mime?.startsWith('video/'))
+const viewable = (asset: Asset) => !kept(asset) && !!mediaKind(asset)
 /** What the tiles' link opens, named as that page is. */
 const detailLabel = computed(
   () =>
@@ -153,11 +144,11 @@ const overflow = computed(() => media.value.length - tiles.value.length)
             ? `下载中，${detailLabel}`
             : isRemoved(asset)
               ? `${removedLabel(asset)}，${detailLabel}`
-              : asset.mime?.startsWith('image/')
+              : mediaKind(asset) === 'image'
                 ? hidden(asset) && !covered
                   ? '敏感内容，点按显示'
                   : '放大图片'
-                : asset.mime?.startsWith('video/')
+                : mediaKind(asset) === 'video'
                   ? hidden(asset) && !covered
                     ? '敏感内容，点按显示'
                     : '播放视频'
@@ -174,16 +165,14 @@ const overflow = computed(() => media.value.length - tiles.value.length)
           }}</span>
         </template>
         <MediaPreview
-          v-else-if="
-            asset.mime?.startsWith('image/') || asset.mime?.startsWith('video/')
-          "
+          v-else-if="mediaKind(asset)"
           :asset="asset"
           thumbnail
           fit="contain"
         />
         <span v-else class="veil">文件</span>
         <span
-          v-if="asset.mime?.startsWith('video/') && !hidden(asset)"
+          v-if="mediaKind(asset) === 'video' && !hidden(asset)"
           class="play"
           aria-hidden="true"
           >▶</span

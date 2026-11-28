@@ -1,7 +1,14 @@
 <script setup vapor lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
-import { assetURL, previewURL, type Asset } from '../api'
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useTemplateRef,
+} from 'vue'
+import { imageSource, mediaKind, posterSource } from '../platform-media'
 import LoadingImage from './ui/LoadingImage.vue'
+import type { Asset } from '../api'
 const props = withDefaults(
   defineProps<{
     asset: Asset
@@ -13,6 +20,13 @@ const props = withDefaults(
     thumbnail?: boolean
   }>(),
   { fit: 'cover' },
+)
+const kind = computed(() => mediaKind(props.asset))
+// The platform's copy first, a size for the slot, then ours.
+const image = computed(() =>
+  kind.value === 'video'
+    ? posterSource(props.asset)
+    : imageSource(props.asset, props.thumbnail ? 'thumb' : 'detail'),
 )
 const root = useTemplateRef<HTMLElement>('root')
 // Media shares the visitor's bandwidth with API requests, so it starts only
@@ -43,25 +57,12 @@ onBeforeUnmount(() => observer?.disconnect())
          file from storage. Its poster stands for it, or a plain box until the
          viewer, which plays it, is opened. -->
     <LoadingImage
-      v-else-if="asset.mime?.startsWith('video/') && asset.thumbnail_url"
-      :src="asset.thumbnail_url"
+      v-else-if="kind && image.src"
+      :src="image.src"
+      :fallback="image.fallback"
       :alt="alt || ''"
     />
-    <span
-      v-else-if="asset.mime?.startsWith('video/')"
-      class="pending"
-      aria-hidden="true"
-    />
-    <LoadingImage
-      v-else-if="thumbnail && asset.thumbnail"
-      :src="previewURL(asset)"
-      :alt="alt || ''"
-    />
-    <LoadingImage
-      v-else-if="asset.mime?.startsWith('image/')"
-      :src="assetURL(asset)"
-      :alt="alt || ''"
-    />
+    <span v-else-if="kind === 'video'" class="pending" aria-hidden="true" />
   </span>
 </template>
 

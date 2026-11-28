@@ -9,6 +9,7 @@ import { listRelations } from './relations.ts'
 import { hosts, profileTarget, resolveTarget } from './resolve.ts'
 import { checkSession } from './session.ts'
 import { CaptureStrategy } from './strategy.ts'
+import { rawVideoVariants } from './variants.ts'
 
 const capabilities = (names: string[]) =>
   names.map((name) => ({ name, major: 1, minor: 0 }))
@@ -133,6 +134,13 @@ export function createXPlatform(
             return credential ? decodeCredential(credential) : undefined
           }),
         ),
+    },
+    rawVariants(body) {
+      try {
+        return rawVideoVariants(JSON.parse(new TextDecoder().decode(body)))
+      } catch {
+        return []
+      }
     },
     checkConnection: (providerId, credential, signal) =>
       guard(signal, failure, (signal) => {

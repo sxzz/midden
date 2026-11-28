@@ -39,13 +39,15 @@ await mkdir(target, { recursive: true })
 // that is no file gets the app, which Cloudflare's single-page-application
 // handling (wrangler.json) serves from index.html.
 await cp(new URL('../web/dist/', import.meta.url), target, { recursive: true })
+// X's image and video CDNs: post media shows from them first, with ours as
+// the fallback (docs/architecture.md「平台媒体」), as avatars already did.
 const sources = (...extra: string[]) =>
   [...extra, API].filter(Boolean).join(' ')
 const headers = `  X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src ${sources("'self'", 'data:', 'https://pbs.twimg.com', MEDIA)}; media-src ${sources("'self'", MEDIA)}; connect-src ${sources("'self'")}; manifest-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self' https://web.telegram.org
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src ${sources("'self'", 'data:', 'https://pbs.twimg.com', MEDIA)}; media-src ${sources("'self'", 'https://video.twimg.com', MEDIA)}; connect-src ${sources("'self'")}; manifest-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self' https://web.telegram.org
 `
 await writeFile(new URL(PROFILE_PATH.slice(1), target), webClipProfile(ORIGIN))
 // Safari offers to install a profile only when it comes as one, a type

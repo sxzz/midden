@@ -15,6 +15,7 @@ import type { CaptureOptions, StoredOptions } from '#capture/options.ts'
 import type { Metrics, Payload } from '#capture/payload.ts'
 import type { StoredTarget } from '#capture/related.ts'
 import type { VideoRemovalEffect } from '#library/video-removal.ts'
+import type { VideoVariant } from '#platforms/protocol.ts'
 import type { Buffer } from 'node:buffer'
 
 // Columns are declared in camelCase and stored in snake_case.
@@ -752,6 +753,13 @@ export const assets = sqliteTable(
     // poster) that the download stores as the blob's thumbnail; null when
     // there is none (an image then stands for itself).
     thumbnailUrl: text(),
+    // A video's renditions on the platform's CDN, which the web plays from
+    // there (`Resource.variants`): their links only (address, bitrate,
+    // size), never files; the download fetches `source_url` alone. Kept at
+    // capture; for media saved before, read from the raw responses kept
+    // (`#capture/variants-backfill.ts`, one-off). NULL until known; `[]`
+    // when no raw response lists any.
+    variants: text({ mode: 'json' }).$type<VideoVariant[]>(),
   },
   (t) => [
     uniqueIndex('assets_position').on(t.captureId, t.position),
