@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { KeyedLock } from '#blob/locks.ts'
 import { captureHandlers } from '#capture/handlers.ts'
@@ -201,6 +201,65 @@ describe('media removal', () => {
     // Storage drops by exactly what the preview said.
     expect(storageOf(c, id)).toBe(before - preview.freed_bytes)
     expectCatalogFresh(c)
+  })
+
+  test('a post’s removal leaves its author’s avatar and banner, which other posts share', async () => {
+    const { c, media, files, capture } = setup()
+    const avatar: Media = {
+      url: 'https://m.test/avatar.jpg',
+      kind: 'image',
+      purpose: 'avatar',
+      immutableKey: 'x:avatar:1',
+    }
+    const banner: Media = {
+      url: 'https://m.test/banner.jpg',
+      kind: 'image',
+      purpose: 'banner',
+      immutableKey: 'x:banner:1',
+    }
+    files['https://m.test/avatar.jpg'] = Buffer.from([0xff, 0xd8, 0xff, 1, 1])
+    files['https://m.test/banner.jpg'] = Buffer.from([0xff, 0xd8, 0xff, 2, 2])
+    media['1'] = [video, avatar, banner]
+    media['2'] = [avatar, banner]
+    const first = await capture('1')
+    await capture('2')
+    const id = first.collectionId
+    const content = assetsOf(c, id).find(
+      (a) =>
+        a.blobId &&
+        c.db.select().from(assets).where(eq(assets.id, a.id)).get()!.purpose ===
+          '',
+    )!
+    const target = { collection: id, asset: content.id }
+    for (const t of [{ ids: [id] }, target])
+      expect(previewRemoval(c, t)).toEqual({
+        media: 1,
+        freed_bytes: VIDEO.length,
+        shared: 0,
+      })
+    // An avatar or banner named by itself is refused.
+    const account = c.db
+      .select({ id: assets.id })
+      .from(assets)
+      .innerJoin(captures, eq(captures.id, assets.captureId))
+      .where(and(eq(captures.collectionId, id), eq(assets.purpose, 'banner')))
+      .get()!
+    expect(() =>
+      previewRemoval(c, { collection: id, asset: account.id }),
+    ).toThrow(expect.objectContaining({ kind: 'not_found' }))
+    await removeMedia(c, { ids: [id] })
+    const states = c.db
+      .select({ purpose: assets.purpose, state: assets.state })
+      .from(assets)
+      .innerJoin(captures, eq(captures.id, assets.captureId))
+      .where(eq(captures.collectionId, id))
+      .all()
+    expect(states.filter((a) => a.state === 'removed')).toEqual([
+      { purpose: '', state: 'removed' },
+    ])
+    expect(states.filter((a) => a.purpose && a.state !== 'ready')).toHaveLength(
+      0,
+    )
   })
 
   test('a blob another post uses stays until that one goes too', async () => {
@@ -750,21 +809,20 @@ describe('media restore', () => {
     expect(requests).toHaveLength(fetched)
   })
 
-  test('an old banner downloads its own address, not the current one', async () => {
+  test('an old image downloads its own address, not the current one', async () => {
     const { c, clock, media, requests, capture, files } = setup()
-    const banner = (n: number): Media => ({
-      url: `https://m.test/banner-${n}.jpg`,
+    const image = (n: number): Media => ({
+      url: `https://m.test/image-${n}.jpg`,
       kind: 'image',
-      purpose: 'banner',
-      immutableKey: `x:banner:${n}`,
+      immutableKey: `x:image:${n}`,
     })
-    files['https://m.test/banner-1.jpg'] = JPEG
-    files['https://m.test/banner-2.jpg'] = THUMB
-    media['1'] = [banner(1)]
+    files['https://m.test/image-1.jpg'] = JPEG
+    files['https://m.test/image-2.jpg'] = THUMB
+    media['1'] = [image(1)]
     const one = await capture('1')
     const id = one.collectionId
-    // The account changed its banner since.
-    media['1'] = [banner(2)]
+    // The post changed its image since.
+    media['1'] = [image(2)]
     await capture('1')
     const old = c.db
       .select({ id: assets.id })
@@ -777,7 +835,7 @@ describe('media restore', () => {
     const fetched = requests.length
     expect((await restoreMedia(c, id, old.id)).state).toBe('downloading')
     await c.queue.drain()
-    expect(requests.slice(fetched)).toEqual(['https://m.test/banner-1.jpg'])
+    expect(requests.slice(fetched)).toEqual(['https://m.test/image-1.jpg'])
     const restored = c.db
       .select({ state: assets.state, hash: blobs.hash })
       .from(assets)

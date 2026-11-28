@@ -42,9 +42,10 @@ export interface RemovalRow {
   blob_id: string | null
 }
 
-// The content media of a post, and the banner of a profile; avatars stay,
-// as every post by the account shows the same one.
-const REMOVABLE = `a.purpose IN ('', 'banner')`
+// Only the content media of a collection. A post's capture also holds its
+// author's avatar and banner, which the profile and other posts share, so
+// no removal ever takes an avatar or a banner.
+const REMOVABLE = `a.purpose = ''`
 
 /** The assets a removal changes, across all captures of its collections. */
 function plan(db: Executor, target: RemovalTarget): RemovalRow[] {

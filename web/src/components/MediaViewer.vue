@@ -75,7 +75,7 @@ const menuOpen = shallowRef(false)
 const removing = shallowRef(false)
 // The same actions from every page, so what they need is read here rather
 // than handed down: the owner's post media can be removed, which a public
-// link, a profile picture (the server keeps those) or media without a
+// link, a profile picture or banner (the server keeps those) or media without a
 // collection to remove it from cannot.
 const canRemove = computed(
   () =>
@@ -83,7 +83,7 @@ const canRemove = computed(
     can.delete &&
     !!selectedCollection.value &&
     !!selected.value &&
-    (!selected.value.purpose || selected.value.purpose === 'banner'),
+    !selected.value.purpose,
 )
 function askRemove() {
   menuOpen.value = false

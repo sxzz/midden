@@ -311,7 +311,9 @@ watch(
 const removable = computed(
   () =>
     !isProfile.value &&
-    !!collection.value?.assets.some((asset) => !isRemoved(asset)),
+    !!collection.value?.assets.some(
+      (asset) => !asset.purpose && !isRemoved(asset),
+    ),
 )
 function removeAll() {
   removal.value = {
