@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test'
+import { expect, test, type Locator, type Page } from './test'
 
 // A list row: its head (名字 @handle · 时间 · 大小), its ⋯ with what the
 // post's page offers, mentions as links, several images filling their
@@ -92,7 +92,7 @@ const VIEWER = {
   },
 }
 
-async function mock(page: Page, session = ADMIN) {
+async function mock(page: Page, session = ADMIN, shares: unknown[] = []) {
   const context = page.context()
   await context.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await context.route('**/v1/**', (route) => {
@@ -123,7 +123,7 @@ async function mock(page: Page, session = ADMIN) {
     let json = fixed[path]
     if (json === undefined) {
       if (path.endsWith('/availability')) json = { available: true }
-      else if (path === '/v1/shares') json = []
+      else if (path === '/v1/shares') json = shares
       else json = { items: [] }
     }
     return route.fulfill({ json })
@@ -306,4 +306,106 @@ test('without a clipboard, 复制链接 says to copy by hand', async ({ page }) 
   await expect(
     page.getByRole('status').filter({ hasText: '请手动复制链接' }),
   ).toBeVisible()
+})
+
+/** The row's own background, pressed or not. */
+const background = (page: Page, text: string) =>
+  row(page, text).evaluate((el) => getComputedStyle(el).backgroundColor)
+/** Press `target` (its middle, or `x` from its left) and read the row's background. */
+async function pressed(page: Page, text: string, target: Locator, x?: number) {
+  const box = (await target.boundingBox())!
+  await page.mouse.move(box.x + (x ?? box.width / 2), box.y + box.height / 2)
+  await page.mouse.down()
+  const color = await background(page, text)
+  return color
+}
+
+test('only a press on the row’s own surface presses the row', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto('/')
+  const idle = await background(page, '四张照片')
+  const grid = row(page, '四张照片')
+
+  // Its text (before the mention): the row is pressed, and opens the post.
+  expect(await pressed(page, '四张照片', grid.locator('.preview'), 4)).not.toBe(
+    idle,
+  )
+  await page.mouse.up()
+  await expect(page).toHaveURL(`/collection/${gridId}`)
+  await page.goBack()
+
+  // A mention is a link of its own: the row neither presses nor opens.
+  const mention = grid.getByRole('link', { name: '@mountain_log', exact: true })
+  expect(await pressed(page, '四张照片', mention)).toBe(idle)
+  await page.mouse.up()
+  await expect(page).toHaveURL(`/collection/${profileId}`)
+  await page.goBack()
+
+  // ⋯ opens its menu; a choice in it leaves the row alone.
+  const more = grid.getByRole('button', { name: '更多操作' })
+  expect(await pressed(page, '四张照片', more)).toBe(idle)
+  await page.mouse.up()
+  const choice = page.getByRole('menuitem', { name: '我的整理' })
+  await expect(choice).toBeVisible()
+  await choice.click()
+  await expect(page.getByRole('dialog', { name: '我的整理' })).toBeVisible()
+  await expect(page).toHaveURL('/')
+  await page.keyboard.press('Escape')
+
+  // An image opens the viewer, not the post.
+  expect(await pressed(page, '四张照片', grid.locator('.tile').first())).toBe(
+    idle,
+  )
+  await page.mouse.up()
+  const viewer = page.locator('dialog.viewer')
+  await expect(viewer).toBeVisible()
+  await expect(page).toHaveURL('/')
+})
+
+test('a click on the viewer’s image zooms it and stays on the list', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto('/')
+  await row(page, '一张照片').locator('.tile').first().click()
+  const viewer = page.locator('dialog.viewer')
+  await expect(viewer).toBeVisible()
+  const image = viewer.locator('.pswp__item[aria-hidden="false"] img').last()
+  await expect(image).toBeVisible()
+  await expect(viewer.locator('.pswp')).not.toHaveClass(/pswp--zoomed-in/)
+  await image.click()
+  await expect(viewer.locator('.pswp')).toHaveClass(/pswp--zoomed-in/)
+  await expect(page).toHaveURL('/')
+  await expect(viewer).toBeVisible()
+})
+
+test('公开 in the sidebar opens the share’s page, and copies its address', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mock(page, ADMIN, [
+    {
+      id: 's1',
+      slug: 'OwnShareOwnShareOwnShar1',
+      target: 'collection',
+      target_id: gridId,
+      name: '',
+      created_at: '2026-11-25T08:00:00Z',
+    },
+  ])
+  await page.goto(`/collection/${gridId}`)
+  const status = page.getByRole('link', { name: '已公开' })
+  await expect(status).toHaveAttribute('href', /\/s\/OwnShareOwnShareOwnShar1$/)
+  await expect(status).toHaveAttribute('target', '_blank')
+  await expect(status).toHaveAttribute('rel', 'noopener noreferrer')
+  await page.getByRole('button', { name: '复制公开链接' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '已复制链接' }),
+  ).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^http:\/\/127\.0\.0\.1:\d+\/s\/OwnShareOwnShareOwnShar1$/)
 })

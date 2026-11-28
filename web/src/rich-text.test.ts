@@ -311,3 +311,36 @@ it('resolves a quoted post’s mentions by the accounts it mentions', () => {
     ['@oncbblhh', '/collection/oncbblhh-id'],
   ])
 })
+it('always shows a link’s whole host; only its path is cut', () => {
+  // The host alone is past 26 characters: it stays whole.
+  expect(xDisplay('https://aa54c359f30164d67.app.workbuddy.host')).toBe(
+    'aa54c359f30164d67.app.workbuddy.host',
+  )
+  expect(
+    xDisplay('https://aa54c359f30164d67.app.workbuddy.host/some/long/path'),
+  ).toBe('aa54c359f30164d67.app.workbuddy.host/…')
+  expect(xDisplay('https://www.a.b.workbuddy.host/p?q=1')).toBe(
+    'a.b.workbuddy.host/p?q=1',
+  )
+  expect(
+    xDisplay('https://a.b.workbuddy.host/a-very-long-path/that-goes-on'),
+  ).toBe('a.b.workbuddy.host/a-very-…')
+  // X's own text is kept only when it shows the whole host.
+  const displays = new Map([
+    [
+      'https://aa54c359f30164d67.app.workbuddy.host/x',
+      'aa54c359f30164d67.app.workbu…',
+    ],
+    ['https://short.example.com/a/b/c/d/e/f/g/h', 'short.example.com/a/b/c/d…'],
+  ])
+  expect(
+    links(
+      'https://aa54c359f30164d67.app.workbuddy.host/x https://short.example.com/a/b/c/d/e/f/g/h',
+      { platform: 'x', displays },
+    ).map(([text]) => text),
+  ).toEqual([
+    'aa54c359f30164d67.app.workbuddy.host/…',
+    ' ',
+    'short.example.com/a/b/c/d…',
+  ])
+})

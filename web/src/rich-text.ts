@@ -68,6 +68,7 @@ const WWW = /^www\./i
 /** A link to a site's root, whose `/` X leaves out. */
 const ROOT_SLASH = /^([^/?#]*)\/$/
 const HOST_END = /[/?#:]/
+const HOST = /^[^/?#]*/
 const TRAILING = new Set('.,:;!?\'"*')
 const CLOSERS: Record<string, string> = { ')': '(', ']': '[' }
 // The rules X and Instagram give a handle; an e-mail address is not one.
@@ -94,15 +95,24 @@ function trimLink(url: string) {
   }
 }
 
-/** A link as X shows it: no scheme or `www.`, cut after 26 characters. */
+/** A link's host as shown: no scheme or `www.`. */
+const shownHost = (href: string) =>
+  HOST.exec(href.replace(SCHEME, '').replace(WWW, ''))![0]
+
+/**
+ * A link as X shows it, no scheme or `www.` and about 26 characters, except
+ * that the whole host always shows, however long: only the path after it
+ * is cut, with an ellipsis.
+ */
 export function xDisplay(href: string) {
   const bare = href
     .replace(SCHEME, '')
     .replace(WWW, '')
     .replace(ROOT_SLASH, '$1')
-  return bare.length > X_DISPLAY_LENGTH
-    ? `${bare.slice(0, X_DISPLAY_LENGTH)}…`
-    : bare
+  const host = shownHost(href)
+  const path = bare.slice(host.length)
+  if (bare.length <= X_DISPLAY_LENGTH || !path) return bare
+  return `${host}${path.slice(0, Math.max(X_DISPLAY_LENGTH - host.length, 1))}…`
 }
 
 interface Found {
@@ -111,6 +121,12 @@ interface Found {
   href: string
   text: string
   kind: NonNullable<RichPart['kind']>
+}
+
+/** X's own text for a link, unless it cuts into the host. */
+function ownDisplay(context: RichContext, href: string) {
+  const own = context.displays?.get(href)
+  return own?.startsWith(shownHost(href)) ? own : undefined
 }
 
 function findLinks(text: string, context: RichContext): Found[] {
@@ -132,7 +148,7 @@ function findLinks(text: string, context: RichContext): Found[] {
       href,
       kind: 'url',
       text:
-        context.displays?.get(href) ??
+        ownDisplay(context, href) ??
         (context.platform === 'x' ? xDisplay(href) : source),
     })
   }

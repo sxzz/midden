@@ -203,3 +203,19 @@ test('links in a text, its mentions and hashtags; other sites open in a new tab'
     body.getByRole('link', { name: 'example.com/trip' }),
   ).toHaveAttribute('target', '_blank')
 })
+
+test('a press on the quoted card presses the card alone', async ({ page }) => {
+  await page.goto('/')
+  const row = page.locator('.row').first()
+  const quote = row.locator('.quote')
+  const colour = (el: typeof row) =>
+    el.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const [rowIdle, quoteIdle] = [await colour(row), await colour(quote)]
+  const box = (await quote.boundingBox())!
+  await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6)
+  await page.mouse.down()
+  expect(await colour(row)).toBe(rowIdle)
+  expect(await colour(quote)).not.toBe(quoteIdle)
+  await page.mouse.up()
+  await expect(page).toHaveURL(`/collection/${quotedId}`)
+})

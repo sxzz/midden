@@ -54,7 +54,8 @@ function press(event: PointerEvent) {
 }
 /** Beyond this a press that moved selected text or dragged, not clicked. */
 const DRAG = 4
-const CONTROLS = 'a, button, input, textarea, select, label, video'
+// The media viewer is a dialog inside the row: a tap on its image zooms.
+const CONTROLS = 'a, button, input, textarea, select, label, video, dialog'
 /**
  * The row opens its collection from anywhere but its own links and buttons,
  * without being a link: its text stays selectable, and a press that moved
@@ -304,7 +305,11 @@ const storage = computed(() =>
   height: 1px;
   background: var(--separator);
 }
-.row:active {
+/* Pressed where a click opens the post: its head, text or empty space.
+   Its links, buttons, media, quoted post and viewer answer for themselves. */
+.row:active:not(
+    :has(:is(a:not(.head), button, video, dialog, .quote, .thumbs-group):active)
+  ) {
   background: var(--fill);
 }
 .row.selectable {

@@ -26,6 +26,8 @@ export interface DetailAside {
   watch?: { label: string; hint?: string }
   /** 已公开, or the shares it is public through; the owner's only. */
   exposure?: string
+  /** Where it is public: its own share's page, else its page in one. */
+  exposureLink?: string
   /**
    * What the owner can do from the sidebar, in the page's own sheets: start
    * an update, edit a profile's 定期更新. None behind a public link.

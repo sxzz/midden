@@ -2,6 +2,7 @@
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import { call, client, type CaptureRecord, type Entity } from '../api'
 import { recordCounts, recordProgress } from '../captures'
+import { useCopyLink } from '../composables/useCopyLink'
 import { present, storageSize } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import {
@@ -21,6 +22,7 @@ import type { DetailAside } from '../aside'
 // open from here). A profile's relations, a post's author and the posts
 // and accounts it links to, the captures, then its 历史.
 const props = defineProps<{ detail: DetailAside }>()
+const copyLink = useCopyLink()
 const collection = computed(() => props.detail.collection)
 const root = computed(() =>
   collection.value?.graph?.entities.find(
@@ -316,7 +318,36 @@ const progressText = computed(() =>
         </div>
         <div v-if="detail.exposure && actions">
           <dt>公开</dt>
-          <dd :title="detail.exposure">{{ detail.exposure }}</dd>
+          <dd v-if="detail.exposureLink" class="exposure">
+            <a
+              :href="detail.exposureLink"
+              :title="detail.exposure"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ detail.exposure }}</a><button
+              type="button"
+              class="copy"
+              aria-label="复制公开链接"
+              title="复制公开链接"
+              @click="copyLink(detail.exposureLink)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V5a1 1 0 0 1 1-1h10" />
+              </svg>
+            </button>
+          </dd>
+          <dd v-else :title="detail.exposure">{{ detail.exposure }}</dd>
         </div>
         <div
           v-for="key in ['uid', 'uuid']"
@@ -446,6 +477,42 @@ a.row:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+/* 公开: the share's page, and a button to copy its address. */
+.facts .exposure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.exposure a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--link);
+  text-decoration: none;
+}
+.exposure a:hover {
+  text-decoration: underline;
+}
+.copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--subtle);
+}
+.copy:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+.copy:focus-visible,
+.exposure a:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+  border-radius: 4px;
 }
 /* 定期更新: the whole row opens its sheet. */
 .facts .editable {
