@@ -89,6 +89,15 @@ const menuOpen = shallowRef(false)
 const removing = shallowRef(false)
 /** Not saved here (已移除, or 下载中 after a restore): shown from the platform. */
 const notSaved = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
+/** What the item not saved here is: 已移除 or 下载中, and 无法加载. */
+const notSavedStatus = computed(() => {
+  const asset = selected.value
+  if (!asset || !notSaved(asset)) return []
+  return [
+    isRestoring(asset) ? '下载中' : '已移除',
+    ...(unloadable.value.has(asset.id) ? ['无法加载'] : []),
+  ]
+})
 /** The post on the platform, for 在原站查看. */
 const selectedSource = computed(() => {
   const id = selectedCollection.value
@@ -113,6 +122,10 @@ const canRemove = computed(
 function askRemove() {
   menuOpen.value = false
   removing.value = true
+}
+/** Not removed after all. */
+function keepMedia() {
+  removing.value = false
 }
 /**
  * The item is gone from here. Still on the platform, it stays where it is,
@@ -824,6 +837,24 @@ onMounted(() => {
   showSheet(dialog.value)
   stage.value.addEventListener('click', captionClick)
   dialog.value?.addEventListener('keydown', chord, true)
+  // A sheet opened here gives focus back to what opened it, a menu item
+  // gone by then: the viewer takes it, where the keys work. (Its close
+  // event comes after that, so this is the last word.)
+  dialog.value?.addEventListener(
+    'close',
+    (event) => {
+      if (disposed || event.target === dialog.value) return
+      const active = document.activeElement
+      // Still on the sheet just closed, or out of the viewer.
+      if (
+        !active ||
+        (event.target as Element).contains(active) ||
+        !dialog.value?.contains(active)
+      )
+        stage.value?.focus({ preventScroll: true })
+    },
+    true,
+  )
   // A tap anywhere but the menu and its button puts the menu away.
   dialog.value?.addEventListener(
     'pointerdown',
@@ -916,7 +947,7 @@ watch(
 <template>
   <dialog
     ref="viewer"
-    class="viewer"
+    class="viewer dark-theme"
     :aria-label="isVideo ? '视频预览' : '图片预览'"
     @cancel.prevent="close"
     @close="emit('close')"
@@ -946,14 +977,20 @@ watch(
           <path d="M6.6 6.6 17.4 17.4M17.4 6.6 6.6 17.4" />
         </svg>
       </button>
-      <p
-        v-if="list.length > 1"
-        class="glass counter"
-        role="status"
-        aria-live="polite"
-      >
-        {{ Math.min(index + 1, list.length) }} / {{ list.length }}
-      </p>
+      <div class="middle">
+        <p
+          v-if="list.length > 1"
+          class="glass counter"
+          role="status"
+          aria-live="polite"
+        >
+          {{ Math.min(index + 1, list.length) }} / {{ list.length }}
+        </p>
+        <!-- Not saved here: a label of what it is, not a control. -->
+        <p v-if="notSavedStatus.length" class="not-saved">
+          <span v-for="label in notSavedStatus" :key="label">{{ label }}</span>
+        </p>
+      </div>
       <!-- One capsule of icon buttons, as in the iOS toolbar. -->
       <div class="glass actions" role="toolbar" aria-label="操作">
         <ViewerDetailButton
@@ -1016,7 +1053,6 @@ watch(
           :asset="selected"
           :collection="selectedCollection"
           :source="selectedSource"
-          :unloadable="unloadable.has(selected.id)"
         />
         <div v-if="menuOpen" class="menu" role="menu" aria-label="更多">
           <button
@@ -1089,7 +1125,7 @@ watch(
       :target="{ collection: selectedCollection, asset: selected.id }"
       title="删除此媒体？"
       @removed="removed"
-      @cancel="removing = false"
+      @cancel="keepMedia"
     />
   </dialog>
 </template>
@@ -1395,10 +1431,32 @@ watch(
   border-radius: 12px;
   text-align: center;
 }
-.counter {
+.middle {
   display: flex;
   align-items: center;
   grid-column: 2;
+  gap: 8px;
+  min-width: 0;
+  pointer-events: none;
+}
+/* As the list's tiles mark it: small, one line, not a button. */
+.not-saved {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+}
+.not-saved span {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.counter {
+  display: flex;
+  align-items: center;
   min-height: 32px;
   margin: 0;
   padding: 0 13px;

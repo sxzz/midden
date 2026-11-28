@@ -195,20 +195,20 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   await playable(page)
   expect(cdn).toEqual([])
   const quality = page.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText('已保存')
+  await expect(quality).toHaveText('本站资源')
   const half = await halfway(page)
   expect(half).toBeGreaterThan(0)
   await quality.click()
   const menu = page.getByRole('menu', { name: '画质' })
   await expect(menu.getByRole('menuitemradio')).toHaveText([
-    /已保存/,
+    /本站资源/,
     /自动/,
     /1080p/,
     /720p/,
     /360p/,
   ])
   await expect(
-    menu.getByRole('menuitemradio', { name: '已保存' }),
+    menu.getByRole('menuitemradio', { name: '本站资源' }),
   ).toHaveAttribute('aria-checked', 'true')
   await menu.getByRole('menuitemradio', { name: '360p' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/360x640/low.mp4`)
@@ -220,7 +220,7 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   await quality.click()
   await menu.getByRole('menuitemradio', { name: '720p' }).click()
   await expect(video(page)).toHaveAttribute('src', '/v1/assets/clip?inline=1')
-  await expect(quality).toHaveText('已保存')
+  await expect(quality).toHaveText('本站资源')
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
   await expect(page.locator('dialog.viewer [role="alert"]')).toHaveCount(0)
@@ -245,7 +245,7 @@ test('our file failing gives way to X’s largest, where it was', async ({
   const half = await halfway(page)
   gone.add('ours:clip')
   await quality.click()
-  await menu.getByRole('menuitemradio', { name: '已保存' }).click()
+  await menu.getByRole('menuitemradio', { name: '本站资源' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
   await expect(quality).toHaveText('1080p')
   await playable(page)
@@ -380,7 +380,14 @@ test('removed media shows unobstructed with a small badge, and opens from X with
     'src',
     `${PBS}/away.jpg?name=orig`,
   )
-  await expect(dialog.getByRole('img', { name: '已移除' })).toBeVisible()
+  // A label beside the counter: not among the toolbar's buttons, and
+  // nothing to focus.
+  const status = dialog.locator('.middle .not-saved')
+  await expect(status).toHaveText('已移除')
+  await expect(dialog.getByRole('toolbar').getByText('已移除')).toHaveCount(0)
+  expect(
+    await status.evaluate((label) => !!label.closest('button, a, [tabindex]')),
+  ).toBe(false)
   // 恢复 and 在原站查看 are in the viewer's ⋯ menu.
   await dialog.getByRole('button', { name: '更多' }).click()
   await expect(
@@ -396,9 +403,8 @@ test('removed media shows unobstructed with a small badge, and opens from X with
     'src',
     '/v1/assets/lost-kept?inline=1',
   )
-  await expect(
-    dialog.getByRole('img', { name: '已移除，无法加载' }),
-  ).toBeVisible()
+  await expect(status.locator('span')).toHaveText(['已移除', '无法加载'])
+  await expect(dialog.getByRole('toolbar').getByText('无法加载')).toHaveCount(0)
   await expect(dialog.locator('.pswp__error-msg')).toHaveCount(0)
   // Nothing of ours to download or remove again.
   await expect(dialog.getByRole('button', { name: '下载' })).toHaveCount(0)
@@ -438,7 +444,7 @@ test('删除此媒体 keeps the viewer on the item, now from X with the badge', 
     'src',
     `${PBS}/first.jpg?name=orig`,
   )
-  await expect(dialog.getByRole('img', { name: '已移除' })).toBeVisible()
+  await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
 })
 
 test('a removed video plays X’s largest, with X’s sizes to pick', async ({
@@ -462,19 +468,94 @@ test('a removed video plays X’s largest, with X’s sizes to pick', async ({
   await page.getByRole('button', { name: '播放视频' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
   await playable(page)
-  await expect(
-    page.locator('dialog.viewer').getByRole('img', { name: '已移除' }),
-  ).toBeVisible()
+  await expect(page.locator('dialog.viewer .middle .not-saved')).toHaveText(
+    '已移除',
+  )
   const quality = page.getByRole('button', { name: '画质' })
   await expect(quality).toHaveText('1080p')
   await quality.click()
   await expect(
     page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
   ).toHaveText([/自动/, /1080p/, /720p/, /360p/])
-  // No 已保存 here: the one playing is checked.
+  // No 本站资源 here: the one playing is checked.
   await expect(
     page
       .getByRole('menu', { name: '画质' })
       .getByRole('menuitemradio', { name: '1080p' }),
   ).toHaveAttribute('aria-checked', 'true')
 })
+
+/**
+ * The contrast ratio (WCAG) of an element's text, or of its icon's colour,
+ * against the surface behind it: the nearest ancestor with a background.
+ */
+const contrast = (locator: import('@playwright/test').Locator) =>
+  locator.evaluate((element) => {
+    const rgb = (value: string) => value.match(/[\d.]+/g)!.map(Number)
+    const channel = (c: number) => {
+      const v = c / 255
+      return v <= 0.039_28 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    }
+    const luminance = ([r, g, b]: number[]) =>
+      0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!)
+    let surface: Element | null = element
+    let background = 'rgba(0, 0, 0, 0)'
+    while (surface) {
+      background = getComputedStyle(surface).backgroundColor
+      const alpha = rgb(background)[3]
+      if (alpha === undefined || alpha > 0.5) break
+      surface = surface.parentElement
+    }
+    const [fore, back] = [
+      luminance(rgb(getComputedStyle(element).color)),
+      luminance(rgb(background)),
+    ].toSorted((a, b) => b - a)
+    return (fore! + 0.05) / (back! + 0.05)
+  })
+
+for (const scheme of ['light', 'dark'] as const)
+  test(`what the viewer opens is readable on a ${scheme} page`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    // On a wide screen, where the confirmation is a panel with its ✕.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mock(page, [photo('first'), clip], new Set())
+    await page.route('**/v1/media-removals**', (r) =>
+      r.fulfill({ json: { media: 1, freed_bytes: 24_883, shared: 0 } }),
+    )
+    await page.goto(`/collection/${id}`)
+    await page
+      .getByRole('button', { name: '放大图片', exact: true })
+      .first()
+      .click()
+    const dialog = page.locator('dialog.viewer')
+    // Its ⋯ menu.
+    await dialog.getByRole('button', { name: '更多' }).click()
+    const remove = dialog.getByRole('menuitem', { name: '删除此媒体' })
+    expect(await contrast(remove)).toBeGreaterThan(4.5)
+    // The confirmation it opens: title, what it frees, and its ✕.
+    await remove.click()
+    const sheet = page.getByRole('dialog', { name: '删除此媒体？' })
+    const freed = sheet.getByText(/^可释放/)
+    await expect(freed).toBeVisible()
+    expect(await contrast(sheet.locator('.sheet-title'))).toBeGreaterThan(4.5)
+    expect(await contrast(freed)).toBeGreaterThan(4.5)
+    expect(
+      await contrast(sheet.getByRole('button', { name: '关闭' })),
+    ).toBeGreaterThan(3)
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    // The quality menu of a video.
+    await dialog.getByRole('button', { name: /^第2项/ }).click()
+    const quality = dialog.getByRole('button', { name: '画质' })
+    await quality.click()
+    expect(
+      await contrast(
+        page
+          .getByRole('menu', { name: '画质' })
+          .getByRole('menuitemradio')
+          .first(),
+      ),
+    ).toBeGreaterThan(4.5)
+  })

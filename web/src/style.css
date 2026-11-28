@@ -39,8 +39,12 @@
   -webkit-text-size-adjust: 100%;
 }
 /* Dark: the class theme.ts (the reader's choice, or the system's) or host.ts
-   (Telegram's theme) sets; index.html sets it before the first paint. */
-:root.dark {
+   (Telegram's theme) sets; index.html sets it before the first paint. The
+   media viewer is dark whatever the page's theme (`dark-theme`), so what it
+   opens (its sheets and menus) is dark too, never a light surface under its
+   light text. */
+:root.dark,
+.dark-theme {
   --page: #121212;
   --card: #1e1e1e;
   --fill: #2a2a2a;

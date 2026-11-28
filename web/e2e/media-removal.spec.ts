@@ -142,7 +142,7 @@ test('remove a post’s media, then see it as removed and restore it', async ({
     viewer.getByRole('menuitem', { name: '在原站查看' }),
   ).toHaveAttribute('href', 'https://x.com/synthetic/status/2')
   await viewer.getByRole('menuitem', { name: '恢复', exact: true }).click()
-  await expect(viewer.getByRole('img', { name: '已移除' })).toHaveCount(0)
+  await expect(viewer.locator('.middle .not-saved')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '播放视频' })).toBeVisible()
   expect(sent[1]).toEqual({ path: '/v1/media-removals', body: { ids: [id] } })
@@ -186,7 +186,9 @@ test('restore media past the grace period: 下载中 until it is in', async ({
   const viewer = page.getByRole('dialog', { name: '视频预览' })
   await viewer.getByRole('button', { name: '更多' }).click()
   await viewer.getByRole('menuitem', { name: '恢复下载' }).click()
-  await expect(viewer.getByRole('img', { name: '下载中' })).toBeVisible()
+  await expect(viewer.locator('.middle .not-saved span').first()).toHaveText(
+    '下载中',
+  )
   await page.keyboard.press('Escape')
   await expect(
     page.getByRole('button', { name: '下载中，播放视频' }),

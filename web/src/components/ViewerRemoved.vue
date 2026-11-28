@@ -3,20 +3,18 @@ import { onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { call, client, errorText, type Asset } from '../api'
 import { toast } from '../composables/useToast'
 import { mediaRemovals } from '../media-removals'
-import { isRemoved, isRestoring, restoreLabel } from '../presentation'
+import { isRemoved, restoreLabel } from '../presentation'
 import { shareSlug } from '../share'
 import { can } from '../user'
-// The viewer's toolbar part for media not saved here (已移除, or 下载中 after
-// a restore), shown from the platform: a small badge, and a ⋯ menu with
-// 恢复 and 在原站查看. Nothing covers the media.
+// The viewer's ⋯ menu for media not saved here (已移除, or 下载中 after a
+// restore), shown from the platform: 恢复 and 在原站查看. What state it is
+// in is a status label beside the counter (`MediaViewer`), not here.
 const props = defineProps<{
   asset: Asset
   /** The collection it belongs to, which a restore names. */
   collection?: string
   /** The post on the platform. */
   source?: string
-  /** The platform's copy failed: the kept thumbnail is shown instead. */
-  unloadable?: boolean
 }>()
 const open = shallowRef(false)
 const more = useTemplateRef<HTMLButtonElement>('more')
@@ -81,20 +79,6 @@ function keydown(event: KeyboardEvent) {
 
 <template>
   <div class="removed-actions" @keydown="keydown">
-    <span
-      class="badge"
-      role="img"
-      :aria-label="
-        isRestoring(asset)
-          ? '下载中'
-          : unloadable
-            ? '已移除，无法加载'
-            : '已移除'
-      "
-      >{{
-        isRestoring(asset) ? '下载中' : unloadable ? '无法加载' : '已移除'
-      }}</span
-    >
     <template v-if="canRestore() || source">
       <button
         ref="more"
@@ -149,15 +133,6 @@ function keydown(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 2px;
-}
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 .more {
   display: grid;

@@ -76,7 +76,7 @@ describe('VideoSource', () => {
     expect(video.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(source.state.value).toMatchObject({
       mode: 'saved',
-      active: { label: '已保存' },
+      active: { label: '本站资源' },
     })
     expect(video.play).toHaveBeenCalled()
   })
@@ -194,7 +194,7 @@ describe('VideoSource', () => {
     const source = new VideoSource(player(), item, { onFail: vi.fn(), screen })
     source.start()
     expect(source.state.value.choices.map((c) => c.label)).toEqual([
-      '已保存',
+      '本站资源',
       '1080p',
     ])
     expect(fetch).not.toHaveBeenCalled()

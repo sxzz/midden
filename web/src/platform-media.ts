@@ -134,7 +134,7 @@ export function keptSource(asset: Asset): ImageSource {
 export interface VideoChoice {
   /** `saved` for our file, else the label. */
   key: string
-  /** `1080p`, or 已保存 for our file. */
+  /** `1080p`, or 本站资源 for our file. */
   label: string
   url: string
   /** The short edge in pixels, when known. */
@@ -142,7 +142,7 @@ export interface VideoChoice {
   saved?: true
 }
 
-export const SAVED_LABEL = '已保存'
+export const SAVED_LABEL = '本站资源'
 
 // The size is in the address of X's renditions (`/vid/avc1/1280x720/…`).
 const SIZE = /\/(\d{2,5})x(\d{2,5})\//

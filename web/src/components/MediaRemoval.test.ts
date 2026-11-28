@@ -138,11 +138,12 @@ describe('removed media', () => {
     expect(buttons(el, '恢复下载')).toHaveLength(0)
     tile.click()
     await nextTick()
-    expect(
-      document
-        .querySelector('dialog.viewer [role="img"]')
-        ?.getAttribute('aria-label'),
-    ).toMatch(/^已移除/)
+    // A label beside the counter, outside the toolbar's buttons.
+    const label = document.querySelector('dialog.viewer .middle .not-saved')
+    // (It cannot play here, off the platforms: 无法加载 follows.)
+    expect(label?.firstElementChild?.textContent).toBe('已移除')
+    expect(label?.closest('[role="toolbar"]')).toBeNull()
+    expect(label?.querySelector('button, [tabindex]')).toBeNull()
   })
 
   it('offers 恢复 and 在原站查看 in the viewer’s menu, no restore on a public page', async () => {

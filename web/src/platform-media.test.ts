@@ -174,7 +174,7 @@ describe('images', () => {
 describe('video sources', () => {
   test('our file first, then one per size, largest first', () => {
     expect(videoChoices(video()).map((c) => [c.label, c.url])).toEqual([
-      ['已保存', '/media/ours.mp4'],
+      ['本站资源', '/media/ours.mp4'],
       ['1080p', `${VID}/1920x1080/a.mp4`],
       ['720p', `${VID}/1280x720/b.mp4`],
       ['360p', `${VID}/640x360/c.mp4`],
@@ -188,7 +188,7 @@ describe('video sources', () => {
       },
     })
     expect(videoChoices(portrait).map((c) => c.label)).toEqual([
-      '已保存',
+      '本站资源',
       '720p',
     ])
   })
@@ -210,7 +210,7 @@ describe('video sources', () => {
     // Ours alone off the platforms.
     expect(
       videoChoices(video({ platform: undefined })).map((c) => c.label),
-    ).toEqual(['已保存'])
+    ).toEqual(['本站资源'])
   })
 
   test('自动 fits the screen’s short edge, at most twice its pixels', () => {
@@ -225,15 +225,15 @@ describe('video sources', () => {
     expect(autoChoice(choices, tiny)!.label).toBe('270p')
     expect(
       autoChoice(videoChoices(video({ platform: undefined })), laptop)!.label,
-    ).toBe('已保存')
+    ).toBe('本站资源')
   })
 
-  test('已保存 by default, else the platform’s largest; a size picked plays', () => {
+  test('本站资源 by default, else the platform’s largest; a size picked plays', () => {
     const choices = videoChoices(video())
     const screen = { width: 390, height: 844, ratio: 2 }
-    expect(chooseSource(choices, 'saved', screen)!.label).toBe('已保存')
+    expect(chooseSource(choices, 'saved', screen)!.label).toBe('本站资源')
     expect(chooseSource(choices, '360p', screen)!.label).toBe('360p')
-    expect(chooseSource(choices, '4320p', screen)!.label).toBe('已保存')
+    expect(chooseSource(choices, '4320p', screen)!.label).toBe('本站资源')
     expect(chooseSource(choices, 'auto', screen)!.label).toBe('720p')
     // No file here: the platform's largest, not the fitting one.
     const pending = videoChoices(video({ state: 'pending', url: undefined }))
@@ -245,7 +245,7 @@ describe('video sources', () => {
     const [saved, largest] = choices
     // Ours fails: the platform's largest; a platform rendition: ours.
     expect(fallbackSource(choices, saved!)!.label).toBe('1080p')
-    expect(fallbackSource(choices, choices.at(-1)!)!.label).toBe('已保存')
+    expect(fallbackSource(choices, choices.at(-1)!)!.label).toBe('本站资源')
     // Never back to one that failed.
     expect(
       fallbackSource(choices, largest!, new Set(['saved', '1080p'])),
