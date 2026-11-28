@@ -30,8 +30,11 @@ import {
   folderModified,
   folderQuery,
   hasFilters,
+  kindlessFilter,
   KINDS,
   listTab,
+  namedKinds,
+  onKind,
   savedFilter,
   tabKind,
   type Kind,
@@ -45,7 +48,7 @@ import {
   mediaRemoved,
   withRemovedMedia,
 } from '../media-removals'
-import { listsProfiles, present } from '../presentation'
+import { countsProfiles, present } from '../presentation'
 import { listQuery } from '../reads'
 import { isProfileEntity } from '../relations'
 import { restoreScroll } from '../scroll-restore'
@@ -295,7 +298,7 @@ const shownTotal = computed(() => {
   const total = list.collection.total.value
   return total === undefined
     ? ''
-    : `${total.toLocaleString('zh-CN')}${listsProfiles(list.query.value) ? '个账号' : '条'}`
+    : `${total.toLocaleString('zh-CN')}${countsProfiles(list.loadedQuery ?? '') ? '个账号' : '条'}`
 })
 /**
  * Under the title on a desktop, as X's header gives a count or a handle.
@@ -394,7 +397,10 @@ function inFolder(query: string, saved: LibraryFolder) {
 async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
   // The folders were just loaded with their own counts.
   // Not counted yet: both tabs, as with an unknown count.
-  if (filter === (isSaved(saved) ? savedFilter(saved) : folderFilter('')))
+  if (
+    filter ===
+    (isSaved(saved) ? kindlessFilter(savedFilter(saved)) : folderFilter(''))
+  )
     return folderKinds(saved.types ?? undefined)
   if (counted?.filter !== filter) {
     const q = new URLSearchParams(inFolder(filter, saved))
@@ -415,10 +421,32 @@ async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
 /** Show the open folder's list for the address, on the tab it asks for. */
 async function showFolder(saved: LibraryFolder, key: string) {
   const address = queryOf(route)
-  const kinds = await kindsFor(folderFilter(address), saved)
-  if (viewKey(route) !== key || queryOf(route) !== address) return false
   const asked = new URLSearchParams(address).get('tab')
-  const kind = kinds.find((k) => k === asked) ?? kinds[0] ?? 'post'
+  // What it can hold: a query that says the kind (`type:post`) holds that
+  // kind alone, and has no tabs; another kind's tab is not its own.
+  const held = isSaved(saved) ? namedKinds(savedFilter(saved)) : KINDS
+  const params = new URLSearchParams(address)
+  const named = namedKinds(params)
+  let normal: string | undefined
+  if (held.length === 1 && params.has('tab')) {
+    params.delete('tab')
+    normal = params.toString()
+  } else if (
+    (asked === 'post' || asked === 'profile') &&
+    named.length === 1 &&
+    named[0] !== asked
+  )
+    normal = onKind(address, asked)
+  if (normal !== undefined) {
+    void router.replace(`/folder/${saved.id}${normal ? `?${normal}` : ''}`)
+    return false
+  }
+  const found = (await kindsFor(folderFilter(address), saved)).filter((k) =>
+    held.includes(k),
+  )
+  if (viewKey(route) !== key || queryOf(route) !== address) return false
+  const kinds = found.length ? found : [held[0]!]
+  const kind = kinds.find((k) => k === asked) ?? kinds[0]!
   folderKindsShown.value = kinds
   folderKind.value = kind
   // The view and the filters read the kind from the query they are given.
@@ -433,9 +461,7 @@ async function showFolder(saved: LibraryFolder, key: string) {
   return true
 }
 function folderTabLink(kind: Kind) {
-  const q = new URLSearchParams(queryOf(route))
-  q.set('tab', kind)
-  return `/folder/${folderId.value}?${q}`
+  return `/folder/${folderId.value}?${onKind(queryOf(route), kind)}`
 }
 /** 帖子 and 账号 as X's tabs, each to its list as it was left. */
 const homeTabs = computed(() =>
@@ -693,6 +719,7 @@ function listProps(list: ReturnType<typeof createList>, error = '') {
     items: collection.items.value,
     showSensitive: showSensitive.value,
     query: query.value,
+    listed: list.loadedQuery,
     loading: collection.loading.value,
     refreshing: collection.refreshing.value,
     error: error || collection.error.value,

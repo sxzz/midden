@@ -45,6 +45,32 @@ export function listTab(query: string | URLSearchParams): ListTab {
 const typesOf = (q: URLSearchParams) =>
   (q.get('entity_type') || '').split(',').filter(Boolean)
 
+/** The kinds entity types name; none named is no limit, both kinds. */
+export function namedKinds(query: string | URLSearchParams): Kind[] {
+  const types = typesOf(new URLSearchParams(query))
+  const kinds = KINDS.filter((kind) => types.some((t) => kindOf(t) === kind))
+  return kinds.length ? kinds : KINDS
+}
+
+/** The same platforms' types of one kind. */
+const inKind = (types: string[], kind: Kind) => [
+  ...new Set(types.map((type) => `${type.split('.', 1)[0]}.${kind}`)),
+]
+
+/**
+ * A folder address on one kind's tab. Its entity types agree with the tab:
+ * types naming the other kind alone are that platform's in this kind.
+ */
+export function onKind(raw: string, kind: Kind) {
+  const q = new URLSearchParams(raw)
+  q.set('tab', kind)
+  const types = typesOf(q)
+  const named = namedKinds(q)
+  if (named.length === 1 && named[0] !== kind)
+    q.set('entity_type', inKind(types, kind).join(','))
+  return q.toString()
+}
+
 /**
  * Entity types as a folder keeps them: only the platforms they name, each
  * with both kinds. Every platform is no filter at all.
@@ -109,7 +135,8 @@ export function apiQuery(raw: string, kind?: Kind) {
   if (kind) {
     const named = types.length ? types : KIND_TYPES[kind]
     const kept = named.filter((type) => kindOf(type) === kind)
-    q.set('entity_type', (kept.length ? kept : named).join(','))
+    // Never the other kind's types: the platforms named, in this kind.
+    q.set('entity_type', (kept.length ? kept : inKind(named, kind)).join(','))
   } else if (!types.length) q.delete('entity_type')
   const from = q.get('from_date')
   const to = q.get('to_date')
@@ -273,7 +300,22 @@ export function folderQuery(filter: string) {
  * what it holds.
  */
 export function folderModified(raw: string, filter: string) {
-  return folderFilter(raw) !== filter
+  return folderFilter(raw) !== kindlessFilter(filter)
+}
+
+/**
+ * A saved filter as an address compares with it: its entity types as
+ * platforms. A folder whose query says the kind (`type:post`) has a
+ * filter naming that kind alone, which is what it can hold
+ * (`namedKinds`), not a filter the address shows.
+ */
+export function kindlessFilter(filter: string) {
+  const q = new URLSearchParams(filter)
+  if (!q.has('entity_type')) return filter
+  const types = platformTypes(typesOf(q))
+  if (types) q.set('entity_type', types)
+  else q.delete('entity_type')
+  return q.toString()
 }
 
 /**

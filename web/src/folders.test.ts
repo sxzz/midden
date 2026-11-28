@@ -7,12 +7,15 @@ import {
   folderModified,
   folderQuery,
   hasFilters,
+  kindlessFilter,
   listTab,
   localZone,
+  namedKinds,
+  onKind,
   retagQuery,
   savedFilter,
 } from './folders'
-import { listSort, listsProfiles } from './presentation'
+import { countsProfiles, listSort, listsProfiles } from './presentation'
 
 it('saves the API query of what the list shows, in the server’s form', () => {
   expect(
@@ -175,4 +178,41 @@ it('saves perspectives as a set, the default threshold left out', () => {
   expect(folderFilter(`rel_of=${a}&rel=mutual&rel_min=1`)).toBe(
     `rel=mutual&rel_of=${a}`,
   )
+})
+
+it('keeps a one-kind folder (type:post) to its kind, and the tab with the types', () => {
+  // The server's filter for `type:post` names posts alone: what the folder
+  // can hold, and no change when the address shows it.
+  const posts = 'entity_type=instagram.post%2Cx.post'
+  expect(namedKinds(posts)).toEqual(['post'])
+  expect(namedKinds('q=a')).toEqual(['post', 'profile'])
+  expect(namedKinds('entity_type=x.post,x.profile')).toEqual([
+    'post',
+    'profile',
+  ])
+  expect(kindlessFilter(posts)).toBe('')
+  expect(kindlessFilter('entity_type=x.post&tag=t')).toBe(
+    'entity_type=x.post%2Cx.profile&tag=t',
+  )
+  expect(kindlessFilter('tag=t')).toBe('tag=t')
+  expect(folderModified(folderQuery(posts), posts)).toBe(false)
+  expect(folderModified(`${folderQuery(posts)}&tag=t`, posts)).toBe(true)
+  // A tab never asks for the other kind's types: the same platforms', in
+  // its own kind.
+  expect(apiQuery('entity_type=instagram.post,x.post', 'profile')).toBe(
+    'entity_type=instagram.profile%2Cx.profile',
+  )
+  expect(
+    countsProfiles(apiQuery('entity_type=instagram.post,x.post', 'post')),
+  ).toBe(false)
+  expect(countsProfiles('entity_type=x.profile&tab=post')).toBe(true)
+  expect(countsProfiles('tab=profile')).toBe(false)
+  // Switching tabs keeps types naming one kind with the tab.
+  expect(onKind('entity_type=x.post&tag=t', 'profile')).toBe(
+    'entity_type=x.profile&tag=t&tab=profile',
+  )
+  expect(onKind('entity_type=x.post,x.profile', 'profile')).toBe(
+    'entity_type=x.post%2Cx.profile&tab=profile',
+  )
+  expect(onKind('q=a&tab=profile', 'post')).toBe('q=a&tab=post')
 })

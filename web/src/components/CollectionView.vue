@@ -11,6 +11,7 @@ import {
 } from 'vue'
 import { useRetry } from '../composables/useRetry'
 import {
+  countsProfiles,
   groupCollections,
   listSort,
   listsProfiles,
@@ -40,6 +41,8 @@ const props = defineProps<{
   items: Collection[]
   showSensitive?: boolean
   query: string
+  /** The API query the list and its count were read with, when known. */
+  listed?: string
   loading: boolean
   error: string
   next: string
@@ -218,7 +221,15 @@ const empty = computed(
 const totalText = computed(() =>
   props.total === undefined
     ? ''
-    : `${props.total.toLocaleString('zh-CN')}${listsProfiles(props.query) ? '个账号' : '条'}`,
+    : `${props.total.toLocaleString('zh-CN')}${
+        (
+          props.listed === undefined
+            ? listsProfiles(props.query)
+            : countsProfiles(props.listed)
+        )
+          ? '个账号'
+          : '条'
+      }`,
 )
 /**
  * The toolbar: always on a list with filters, so 刷新 sits in one place

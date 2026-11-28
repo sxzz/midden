@@ -305,6 +305,16 @@ export function listsProfiles(query: string | URLSearchParams) {
     .split(',')
     .some((type) => type.endsWith('.profile'))
 }
+/**
+ * Whether a list's API query counts accounts: the entity types it asks
+ * for say what its count is of, never the tab beside them.
+ */
+export function countsProfiles(query: string | URLSearchParams) {
+  const types = (new URLSearchParams(query).get('entity_type') || '')
+    .split(',')
+    .filter(Boolean)
+  return !!types.length && types.every((type) => type.endsWith('.profile'))
+}
 /** Orders by an account's own counts, which only a list of accounts has. */
 const COUNT_SORTS = new Set(['followers', 'following'])
 /**
