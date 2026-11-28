@@ -41,6 +41,7 @@ export const QUERY_ERROR_KINDS = [
   'unknown_folder',
   'folder_self',
   'folder_cycle',
+  'note_in_folder',
   'unknown_account',
   'ambiguous_account',
   'only_exclusions',
@@ -376,6 +377,7 @@ function canonicalValue(key: Key, raw: string): string | BadValue {
               'saved: takes a date (YYYY-MM-DD) or a number of days or hours (7d, 12h).',
           }
     case 'tag':
+    case 'note':
     case 'folder':
       return value
     default:

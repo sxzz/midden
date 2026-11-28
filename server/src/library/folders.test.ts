@@ -115,17 +115,19 @@ describe('folders', () => {
       ).n
     const first = filterCounts(c.db, 'entity_type=fake.post')
     const v0 = version()
-    // Jobs, observation times, sizes and notes select nothing.
+    // Jobs, observation times and sizes select nothing.
     c.queue.enqueue(c.db, 'finalize', 'x', { delayMs: 60_000 })
     c.db.$client.exec(
       `UPDATE catalog SET observed_at = observed_at + 1, storage_bytes = 7`,
     )
-    updateAnnotation(c.db, a1, { note: 'a note' })
     expect(version()).toBe(v0)
     expect(filterCounts(c.db, 'entity_type=fake.post')).toBe(first)
-    // A tag, a save, a deletion do.
-    const tag = updateAnnotation(c.db, a1, { tagNames: ['读'] }).tags[0]!
+    // A note does (the admin's searches read notes), as do a tag, a save
+    // and a deletion.
+    updateAnnotation(c.db, a1, { note: 'a note' })
     expect(version()).toBeGreaterThan(v0)
+    const tag = updateAnnotation(c.db, a1, { tagNames: ['读'] }).tags[0]!
+    expect(version()).toBeGreaterThan(v0 + 1)
     expect(filterCounts(c.db, `tag=${tag.id}`).count).toBe(1)
     const v1 = version()
     const a2 = (await capture(c, post('a2'))).collectionId

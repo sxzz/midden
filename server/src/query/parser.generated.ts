@@ -12,7 +12,8 @@
     'reposted-by', 'saved-since', 'saved-until', 'sensitive', 'protected',
     'mentions', 'platform', 'related',
     'reposts', 'quotes', 'domain', 'folder', 'within', 'saved', 'since',
-    'until', 'state', 'from', 'lang', 'type', 'has', 'rel', 'tag', 'is',
+    'until', 'state', 'from', 'lang', 'type', 'note', 'has', 'rel', 'tag',
+    'is',
   ]
 
 class peg$SyntaxError extends SyntaxError {

@@ -97,7 +97,8 @@ export function image(path: string, extra: Partial<Resource> = {}): Resource {
 /**
  * Every token the search indexes hold, as `[table, term, rowid, column,
  * offset]`, next to what indexes built afresh from the catalog's columns
- * would.
+ * and the library's notes would; and the notes as search keeps them
+ * (`note_search`), next to the library's, folded.
  */
 export function searchIndexes(db: Database) {
   const client = db.$client
@@ -107,16 +108,31 @@ export function searchIndexes(db: Database) {
     CREATE VIRTUAL TABLE temp.fresh_cjk USING fts5(text, name, quoted, extra,
       tokenize = 'unicode61 remove_diacritics 0', detail = 'column',
       content = '', contentless_delete = 1);
+    CREATE VIRTUAL TABLE temp.fresh_note_fts USING fts5(note,
+      tokenize = 'trigram', content = '', contentless_delete = 1);
+    CREATE VIRTUAL TABLE temp.fresh_note_cjk USING fts5(note,
+      tokenize = 'unicode61 remove_diacritics 0', detail = 'column',
+      content = '', contentless_delete = 1);
     INSERT INTO temp.fresh_fts (rowid, text, name, quoted, extra)
       SELECT id, search_text, search_name, search_quoted, search_extra
       FROM catalog;
     INSERT INTO temp.fresh_cjk (rowid, text, name, quoted, extra)
       SELECT id, search_words(search_text), search_words(search_name),
         search_words(search_quoted), search_words(search_extra) FROM catalog;
+    INSERT INTO temp.fresh_note_fts (rowid, note)
+      SELECT n.id, search_fold(l.note) FROM library l
+      JOIN note_search n ON n.collection_id = l.collection_id;
+    INSERT INTO temp.fresh_note_cjk (rowid, note)
+      SELECT n.id, search_words(search_fold(l.note)) FROM library l
+      JOIN note_search n ON n.collection_id = l.collection_id;
     CREATE VIRTUAL TABLE temp.kept_fts USING fts5vocab(main, catalog_fts, instance);
     CREATE VIRTUAL TABLE temp.kept_cjk USING fts5vocab(main, catalog_cjk, instance);
+    CREATE VIRTUAL TABLE temp.kept_note_fts USING fts5vocab(main, note_fts, instance);
+    CREATE VIRTUAL TABLE temp.kept_note_cjk USING fts5vocab(main, note_cjk, instance);
     CREATE VIRTUAL TABLE temp.fresh_fts_tokens USING fts5vocab(temp, fresh_fts, instance);
-    CREATE VIRTUAL TABLE temp.fresh_cjk_tokens USING fts5vocab(temp, fresh_cjk, instance);`)
+    CREATE VIRTUAL TABLE temp.fresh_cjk_tokens USING fts5vocab(temp, fresh_cjk, instance);
+    CREATE VIRTUAL TABLE temp.fresh_note_fts_tokens USING fts5vocab(temp, fresh_note_fts, instance);
+    CREATE VIRTUAL TABLE temp.fresh_note_cjk_tokens USING fts5vocab(temp, fresh_note_cjk, instance);`)
   const tokens = (...tables: string[]) =>
     tables.flatMap((table) =>
       client
@@ -125,13 +141,32 @@ export function searchIndexes(db: Database) {
         )
         .all(),
     )
+  const notes = (sql: string) =>
+    client.prepare(`${sql} ORDER BY 1`).all() as {
+      collection: string
+      note: string
+    }[]
   const indexes = {
-    kept: tokens('kept_fts', 'kept_cjk'),
-    fresh: tokens('fresh_fts_tokens', 'fresh_cjk_tokens'),
+    kept: tokens('kept_fts', 'kept_cjk', 'kept_note_fts', 'kept_note_cjk'),
+    fresh: tokens(
+      'fresh_fts_tokens',
+      'fresh_cjk_tokens',
+      'fresh_note_fts_tokens',
+      'fresh_note_cjk_tokens',
+    ),
+    notes: {
+      kept: notes(`SELECT collection_id AS collection, note FROM note_search`),
+      fresh:
+        notes(`SELECT collection_id AS collection, search_fold(note) AS note
+        FROM library WHERE search_fold(note) <> ''`),
+    },
   }
   client.exec(`DROP TABLE temp.kept_fts; DROP TABLE temp.kept_cjk;
+    DROP TABLE temp.kept_note_fts; DROP TABLE temp.kept_note_cjk;
     DROP TABLE temp.fresh_fts_tokens; DROP TABLE temp.fresh_cjk_tokens;
-    DROP TABLE temp.fresh_fts; DROP TABLE temp.fresh_cjk;`)
+    DROP TABLE temp.fresh_note_fts_tokens; DROP TABLE temp.fresh_note_cjk_tokens;
+    DROP TABLE temp.fresh_fts; DROP TABLE temp.fresh_cjk;
+    DROP TABLE temp.fresh_note_fts; DROP TABLE temp.fresh_note_cjk;`)
   return indexes
 }
 
@@ -167,6 +202,7 @@ export function expectCatalogFresh(ctx: CaptureContext) {
   const kept = rows()
   const index = searchIndexes(ctx.db)
   expect(index.kept).toEqual(index.fresh)
+  expect(index.notes.kept).toEqual(index.notes.fresh)
   ctx.db.delete(catalog).run()
   catalogMissing(ctx.db)
   expect(rows()).toEqual(kept)

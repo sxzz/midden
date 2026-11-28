@@ -22,6 +22,7 @@ import {
   readQuery,
   type Completing,
 } from '../query'
+import { can } from '../user'
 import QueryHelp from './QueryHelp.vue'
 import QueryTerm from './QueryTerm.vue'
 withDefaults(defineProps<{ placeholder?: string; label?: string }>(), {
@@ -78,6 +79,7 @@ const KEY_TEXT: Record<string, string> = {
   'saved-since': '收藏日期起',
   'saved-until': '收藏日期前',
   tag: '标签',
+  note: '备注',
   folder: '收藏夹',
   state: '原站状态',
   type: '帖子或账号',
@@ -151,7 +153,10 @@ function complete() {
   if (c.source.kind === 'keys') {
     const prefix = c.prefix.toLowerCase()
     return show(
-      KEYS.filter((k) => k.startsWith(prefix)).map((k) => ({
+      KEYS.filter(
+        // Notes are the admin's: for anyone else `note:` is a plain word.
+        (k) => k.startsWith(prefix) && (k !== 'note' || can.organize),
+      ).map((k) => ({
         ...done(`${k}:`),
         detail: KEY_TEXT[k],
       })),

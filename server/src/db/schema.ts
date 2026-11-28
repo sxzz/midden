@@ -197,6 +197,27 @@ export const library = sqliteTable(
   (t) => [index('library_created').on(t.createdAt, t.collectionId)],
 )
 
+/**
+ * The admin's notes as search reads them (`library/search.ts`): one row per
+ * saved collection whose note folds to something, folded
+ * (`library/search-text.ts`). Triggers on `library` keep it in step, and
+ * triggers on it the search indexes of notes (`note_fts`, `note_cjk`) by
+ * `id`. Apart from the catalog's indexes because only the admin's searches
+ * may read notes: in the same index, bm25 would still count a note's length
+ * in a viewer's ranking.
+ */
+export const noteSearch = sqliteTable('note_search', {
+  id: integer().primaryKey(),
+  collectionId: text()
+    .notNull()
+    .unique()
+    .references(() => library.collectionId, {
+      onDelete: 'cascade',
+      onUpdate: 'cascade',
+    }),
+  note: text().notNull(),
+})
+
 /** Above any real count, where an unknown one sorts from the bottom. */
 const UNKNOWN_LAST = String(Number.MAX_SAFE_INTEGER)
 

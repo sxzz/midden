@@ -294,6 +294,104 @@ describe('what viewers read', () => {
     ).toContain(w.tag)
   })
 
+  test('a word only in a note finds the item for the admin, and nothing for a viewer', async () => {
+    const w = await canaries()
+    const { ids } = w
+    // Words no item's own content holds: the canary note's, whole and in
+    // part (trigrams), and CJK ones (the CJK index).
+    updateAnnotation(w.db, ids.p3!, { note: '金丝雀暗号' })
+    const admin = createToken(w.db, {
+      user: adminId(w.db),
+      label: 'admin',
+      permission: 'ro',
+    }).secret
+    const q = (value: string) => encodeURIComponent(value)
+    const cases: [string, string[]][] = [
+      ['CANARY-NOTE-e3f4', [ids.p1!, ids['7']!]],
+      ['e3f4', [ids.p1!, ids['7']!]],
+      ['暗号', [ids.p3!]],
+      ['金丝雀', [ids.p3!]],
+      ['note:e3f4', [ids.p1!, ids['7']!]],
+      ['note:暗号 OR #nothing', [ids.p3!]],
+    ]
+    const ids_ = (text: string) =>
+      (JSON.parse(text) as { items: { id: string }[] }).items.map((i) => i.id)
+    for (const [word, found] of cases) {
+      const account = (id: string) => id === ids['7']
+      const reads: [
+        (as?: string) => Promise<{ status: number; text: string }>,
+        string[],
+      ][] = [
+        [
+          (as) =>
+            w.web(
+              `/collections?q=${q(word)}`,
+              as === admin ? w.adminCookie : as,
+            ),
+          found,
+        ],
+        [
+          (as) => w.agent(`/posts?q=${q(word)}`, undefined, as),
+          found.filter((id) => !account(id)),
+        ],
+        [
+          (as) => w.agent(`/accounts?q=${q(word)}`, undefined, as),
+          found.filter(account),
+        ],
+      ]
+      for (const [read, expected] of reads) {
+        // Both orders, so that neither answer is the other's kept.
+        for (const first of ['viewer', 'admin']) {
+          const answers =
+            first === 'viewer'
+              ? [await read(), await read(admin)]
+              : [await read(admin), await read()].toReversed()
+          const [viewed, owned] = answers as [
+            { status: number; text: string },
+            { status: number; text: string },
+          ]
+          expect([word, viewed.status, owned.status]).toEqual([word, 200, 200])
+          expect([word, ids_(viewed.text)]).toEqual([word, []])
+          expect([word, ids_(owned.text).toSorted()]).toEqual([
+            word,
+            expected.toSorted(),
+          ])
+          for (const id of found) expect(viewed.text).not.toContain(id)
+        }
+      }
+      // Counts and aggregation, in both orders, from what is kept.
+      for (let i = 0; i < 2; i++) {
+        const counted = await w.web(`/collections/count?q=${q(word)}`)
+        const owned = await w.web(
+          `/collections/count?q=${q(word)}`,
+          w.adminCookie,
+        )
+        expect([word, JSON.parse(counted.text).count]).toEqual([word, 0])
+        expect(JSON.parse(owned.text).count).toBe(found.length)
+        const grouped = await w.agent(`/aggregate?by=day&q=${q(word)}`)
+        expect([word, JSON.parse(grouped.text).total]).toEqual([word, 0])
+        const posts = found.filter((id) => id !== ids['7'])
+        expect(
+          JSON.parse(
+            (await w.agent(`/aggregate?by=day&q=${q(word)}`, undefined, admin))
+              .text,
+          ).total,
+        ).toBe(posts.length)
+      }
+    }
+    // A folder's words never read notes, shared or not, for anyone.
+    const folder = createFolder(w.db, { name: 'by note', query: 'e3f4' })
+    createShare(w.db, { target: 'folder', id: folder.id })
+    for (const as of [w.cookie, w.adminCookie])
+      expect(
+        ids_((await w.web(`/collections?folder=${folder.id}`, as)).text),
+      ).toEqual([])
+    // Nor can a folder say note:.
+    expect(() => createFolder(w.db, { name: 'n', query: 'note:e3f4' })).toThrow(
+      /note:/,
+    )
+  })
+
   test('全站统计: a viewer reads the same counts as the admin, today’s captures and updates included', async () => {
     const w = await canaries()
     const route = '/library/stats?tz=Asia%2FTokyo'
@@ -584,6 +682,22 @@ describe('what viewers read', () => {
     })
     expect(found.items).toHaveLength(1)
     expect(leaks(w, JSON.stringify(found))).toEqual([])
+    // A word only in a note finds nothing for them there either.
+    expect(JSON.parse((await there('/collections?q=e3f4')).text).items).toEqual(
+      [],
+    )
+    const searched = await reads.run(viewer, 'search', {
+      kind: 'posts',
+      params: { q: ['e3f4'] },
+      origin: ORIGIN,
+    })
+    expect(searched.items).toEqual([])
+    const owned = await reads.run(
+      { userId: adminId(w.db), role: 'admin', via: 'token', permission: 'ro' },
+      'search',
+      { kind: 'posts', params: { q: ['e3f4'] }, origin: ORIGIN },
+    )
+    expect(owned.items.map((i: { id: string }) => i.id)).toEqual([w.ids.p1])
     const refused = await reads
       .run(viewer, 'search', {
         kind: 'posts',

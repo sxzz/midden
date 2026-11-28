@@ -12,6 +12,13 @@ import type { Executor } from '#db/client.ts'
 /** Library filters, as given in the query string. Empty means unset. */
 export interface CollectionFilter {
   q?: string
+  /**
+   * `q` searches the admin's notes too. Set by the query compiler for the
+   * admin's own words (`searchesNotes`), never from a request's
+   * parameters; part of every key a filter's cursor or counts are kept by,
+   * so the admin's and a viewer's never mix.
+   */
+  notes?: boolean
   /** Comma-separated entity types of the root; any matches. */
   entityType?: string
   /** Comma-separated `image`, `video`, `text`; any matches. */
@@ -197,9 +204,10 @@ function validTags(tag: string, notTag: string): boolean {
 }
 
 interface Checked {
-  filter: Required<Omit<CollectionFilter, 'authors' | 'relOf'>> & {
+  filter: Required<Omit<CollectionFilter, 'authors' | 'relOf' | 'notes'>> & {
     authors: string[]
     relOf: string[]
+    notes?: true
   }
   authors: Identity[]
   /** The accounts whose follows select, with `filter.rel`. */
@@ -237,6 +245,8 @@ function check(input: CollectionFilter): Checked {
     relOf: [...new Set(input.relOf)].toSorted(),
     rel: input.rel ?? '',
     relMin: input.relMin ?? '',
+    // Only when it says something, so every other filter keeps its key.
+    ...(input.notes && input.q ? { notes: true as const } : {}),
   }
   const oneOf = (value: string, allowed: string[]) =>
     !value || allowed.includes(value)
@@ -697,8 +707,10 @@ function select(
     conditions.push(...conditionsOf(narrowed, !!related, whole))
     checked.narrow = narrowed.filter
   }
-  const searches = [checked.filter.q, checked.narrow?.q ?? '']
-    .map((q, i) => searchHits(db, q, `hits_${i}`))
+  const searches = [checked.filter, checked.narrow]
+    .map((f, i) =>
+      searchHits(db, f?.q ?? '', `hits_${i}`, { notes: !!f?.notes }),
+    )
     .filter((hits): hits is SearchHits => !!hits)
   const ranked = searches.pop()
   for (const other of searches)

@@ -13,6 +13,7 @@ import {
   searchIndexes,
 } from '#testing/library.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { updateAnnotation } from './annotations.ts'
 import { catalogMissing } from './catalog.ts'
 import { filterCounts } from './counts.ts'
 import { deleteCollections } from './delete.ts'
@@ -25,6 +26,11 @@ import {
   type Narrowing,
 } from './list.ts'
 import { countPublicCollections, listPublicCollections } from './public.ts'
+import {
+  checkSearchIndexes,
+  intact,
+  rebuildSearchIndexes,
+} from './search-index.ts'
 import { fold, parseSearch } from './search-text.ts'
 import { FUZZY_BELOW } from './search.ts'
 import { createShare } from './shares.ts'
@@ -338,6 +344,131 @@ describe('library search', () => {
     expect(rowids().n).toBe(0)
     catalogMissing(ctx.db)
     expect(all({ q: 'apricot' })).toEqual(['quoted', 'quoting'])
+  })
+
+  test('the admin’s notes: a term in a note finds the item, only with notes', async () => {
+    const { ctx, ids, all } = await library({
+      // A word in its text, another in its note.
+      plain: { text: 'plain post', published: day(1) },
+      text: { text: 'a quiet harbor', published: day(2) },
+      // The word in its text and in its note: found once.
+      both: { text: 'harbor lights', published: day(3) },
+      cjk: { text: 'unrelated', published: day(4) },
+      other: { text: 'nothing here', published: day(5) },
+    })
+    const note = (id: string, text: string) =>
+      updateAnnotation(ctx.db, ids[id]!, { note: text })
+    note('plain', 'Remember the HARBOR festival')
+    note('both', 'harbor too; ZZ')
+    note('cjk', '港口的待辦事項')
+    const admin = (q: string) => all({ q, notes: true })
+    expect(all({ q: 'festival' })).toEqual([])
+    expect(admin('festival')).toEqual(['plain'])
+    // The note holds the whole query: tier 2, as text would.
+    expect(admin('harbor festival')).toEqual(['plain'])
+    expect(admin('harbor').toSorted()).toEqual(['both', 'plain', 'text'])
+    expect(all({ q: 'harbor' }).toSorted()).toEqual(['both', 'text'])
+    // One term in the text, the other in the note.
+    expect(admin('plain festival')).toEqual(['plain'])
+    expect(all({ q: 'plain festival' })).toEqual([])
+    // CJK words of one and two characters, folded; a term too short for
+    // either index.
+    expect(admin('待办')).toEqual(['cjk'])
+    expect(admin('港')).toEqual(['cjk'])
+    expect(all({ q: '待办' })).toEqual([])
+    expect(admin('zz')).toEqual(['both'])
+    expect(all({ q: 'zz' })).toEqual([])
+    // The same in counts.
+    const count = (filter: CollectionFilter) =>
+      countCollections(ctx.db, filter).count
+    expect(count({ q: 'harbor', notes: true })).toBe(3)
+    expect(count({ q: 'harbor' })).toBe(2)
+    expect(count({ q: 'festival' })).toBe(0)
+    // A cursor is for the search it was given for.
+    const first = listCollections(ctx, { q: 'harbor' }, undefined, undefined, 1)
+    expect(() =>
+      listCollections(ctx, { q: 'harbor', notes: true }, first.next_cursor),
+    ).toThrow('翻页位置无效，请刷新后重试')
+    // Without a search there is nothing for notes to say.
+    expect(all({ notes: true })).toEqual(all({}))
+  })
+
+  test('a typo finds by a note’s trigrams too, for the admin', async () => {
+    const { ctx, ids, all } = await library({
+      noted: { text: 'drawing' },
+      other: { text: 'painting' },
+    })
+    updateAnnotation(ctx.db, ids.noted!, { note: 'by xiaomouz' })
+    expect(all({ q: 'xiaomuoz', notes: true })).toEqual(['noted'])
+    expect(all({ q: 'xiaomuoz' })).toEqual([])
+  })
+
+  test('the note indexes follow the notes: set, changed, cleared, deleted', async () => {
+    const { ctx, ids, all } = await library({
+      a: { text: 'first' },
+      b: { text: 'second' },
+    })
+    const version = () =>
+      (
+        ctx.db.$client
+          .prepare('SELECT n FROM library_version WHERE id = 1')
+          .get() as { n: number }
+      ).n
+    const fresh = () => {
+      const index = searchIndexes(ctx.db)
+      expect(index.kept).toEqual(index.fresh)
+      expect(index.notes.kept).toEqual(index.notes.fresh)
+      return index.notes.kept
+    }
+    const admin = (q: string) => all({ q, notes: true })
+    const before = version()
+    updateAnnotation(ctx.db, ids.a!, { note: 'Ｍｏｏｎｌｉｔ walk 猫' })
+    // Folded, as the catalog's columns are; and the counts count again.
+    expect(fresh()).toEqual([{ collection: ids.a, note: 'moonlit walk 猫' }])
+    expect(version()).toBeGreaterThan(before)
+    expect(admin('moonlit')).toEqual(['a'])
+    updateAnnotation(ctx.db, ids.a!, { note: 'sunlit' })
+    expect(admin('moonlit')).toEqual([])
+    expect(admin('猫')).toEqual([])
+    expect(admin('sunlit')).toEqual(['a'])
+    // The same note again writes nothing.
+    const same = version()
+    updateAnnotation(ctx.db, ids.a!, { note: 'sunlit' })
+    expect(version()).toBe(same)
+    updateAnnotation(ctx.db, ids.b!, { note: 'sunlit too' })
+    expect(admin('sunlit').toSorted()).toEqual(['a', 'b'])
+    updateAnnotation(ctx.db, ids.a!, { note: '' })
+    expect(fresh()).toHaveLength(1)
+    expect(admin('sunlit')).toEqual(['b'])
+    // Nothing but what folds away is no note.
+    updateAnnotation(ctx.db, ids.a!, { note: '​' })
+    expect(fresh()).toHaveLength(1)
+    deleteCollections(ctx.db, [ids.b!])
+    expect(fresh()).toEqual([])
+    expect(admin('sunlit')).toEqual([])
+    // Rebuilt from scratch, they hold the same.
+    updateAnnotation(ctx.db, ids.a!, { note: 'again' })
+    rebuildSearchIndexes(ctx.db)
+    expect(fresh()).toHaveLength(1)
+    expect(checkSearchIndexes(ctx.db).every(intact)).toBe(true)
+    expect(admin('again')).toEqual(['a'])
+  })
+
+  test('a public list never searches notes', async () => {
+    const { ctx, ids } = await library({
+      a: { text: 'blue whale' },
+      b: { text: 'blue sky' },
+    })
+    updateAnnotation(ctx.db, ids.b!, { note: 'a secret narwhal' })
+    const folder = createFolder(ctx.db, { name: 'blue', filter: 'q=blue' })
+    const slug = createShare(ctx.db, { target: 'folder', id: folder.id }).slug
+    const accounts = { ...(ctx as AccountsContext), principal: SYSTEM }
+    expect(
+      listPublicCollections(accounts, slug, { q: 'narwhal' }).items,
+    ).toEqual([])
+    expect(countPublicCollections(accounts, slug, { q: 'narwhal' }).count).toBe(
+      0,
+    )
   })
 
   test('the migration fills the search columns and the index', async () => {

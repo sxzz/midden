@@ -346,7 +346,9 @@ export function displayQuery(db: Executor, query: string): string {
  * A query as a folder keeps it: canonical, tags and folders by id, read
  * with the owner's limits and compiled once to be sure it runs (a folder
  * that would include itself, an unknown tag or folder, is a `QueryError`).
- * `self` is the folder being saved.
+ * `self` is the folder being saved. No `note:`: a folder's query never reads
+ * notes (`Compiler.inherited`), and a shared folder would tell its readers
+ * what one says.
  */
 export function storedQuery(
   db: Executor,
@@ -359,6 +361,12 @@ export function storedQuery(
   if (!node) return ''
   const ids = rewrite(node, (leaf) => {
     if (leaf.type !== 'atom') return leaf
+    if (leaf.key === 'note')
+      throw new QueryError(
+        'A folder cannot select by note: (note: is the admin’s alone, and a folder can be shared).',
+        leaf.start,
+        'note_in_folder',
+      )
     if (leaf.key === 'tag') {
       const row = db
         .select({ id: tags.id })

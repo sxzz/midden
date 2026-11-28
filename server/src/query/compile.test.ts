@@ -33,7 +33,7 @@ import {
   image,
   libraryContext,
 } from '#testing/library.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { SYSTEM, type Principal } from '#users/principal.ts'
 import { parseQuery, QueryError, type Leaf, type QueryNode } from './ast.ts'
 import { compileQuery, type CompileOptions } from './compile.ts'
 import { filterToQuery, wordTerm } from './convert.ts'
@@ -438,6 +438,11 @@ function matches(row: Row, node: QueryNode, all: Row[]): boolean {
       return row.state === v
     case 'tag':
       return row.tags.includes(v)
+    case 'note':
+      // As the system reads it: the word it was before `note` was a key.
+      return fold(`note:${v}`)
+        .split(' ')
+        .every((t) => row.columns.some((c) => c.includes(t)))
     case 'since':
       return row.published >= dayStart(v)
     case 'until':
@@ -628,12 +633,12 @@ describe('random queries', () => {
 // --- Plans -----------------------------------------------------------------
 
 /** The plan of every statement the whole selection of a query runs. */
-function plan(text: string): string {
+function plan(text: string, principal: Principal = SYSTEM): string {
   const compiled = compileQuery(text, {
     db: ctx.db,
     types: reader.types,
     kind: 'posts',
-    principal: SYSTEM,
+    principal,
     filter: { entityType: reader.types.posts.join(',') },
     scoped: true,
   })!
@@ -1016,5 +1021,167 @@ describe('folders as queries', () => {
     expect(() =>
       updateFolder(ctx.db, cats.id, { query: 'folder:cats' }, reader.types),
     ).toThrow(/cannot include itself/)
+  })
+})
+
+// --- The admin's notes -----------------------------------------------------------
+
+describe('the admin’s notes', () => {
+  const ADMIN: Principal = { userId: 'admin', role: 'admin', via: 'session' }
+  const VIEWER: Principal = { userId: 'v', role: 'viewer', via: 'session' }
+  const live = POSTS.filter((p) => !DELETED.has(p.id))
+  const withCat = live.find((p) => fold(p.text).includes('cat'))!.id
+  const without = live.find(
+    (p) => !fold(p.text).includes('cat') && p.id !== withCat,
+  )!.id
+  const NOTES: Record<string, string> = {
+    [withCat]: 'Ripe FIG',
+    [without]: 'fig jam',
+  }
+  beforeAll(() => {
+    for (const [id, note] of Object.entries(NOTES))
+      updateAnnotation(ctx.db, ids[id]!, { note })
+  })
+  afterAll(() => {
+    for (const id of Object.keys(NOTES))
+      updateAnnotation(ctx.db, ids[id]!, { note: '' })
+  })
+
+  const names = () => new Map(Object.entries(ids).map(([n, id]) => [id, n]))
+  const select = (text: string, principal: Principal) => {
+    const compiled = compileQuery(text, {
+      db: ctx.db,
+      types: reader.types,
+      kind: 'all',
+      principal,
+      filter: {},
+      scoped: true,
+    })!
+    const byId = names()
+    return members(compiled.filter, compiled.extra).map((id) => byId.get(id)!)
+  }
+  /** What the evaluator selects, with the notes as one more column or not. */
+  const expected = (text: string, notes: boolean) =>
+    rows()
+      .map((row) => ({
+        ...row,
+        columns: [...row.columns, notes ? fold(NOTES[row.id] ?? '') : ''],
+      }))
+      .filter((row, _, all) => matches(row, parseQuery(text)!, all))
+      .map((row) => row.name)
+      .toSorted()
+  const sorted = (list: string[]) => list.toSorted()
+
+  test('a word or phrase finds what the admin’s notes hold, for the admin alone', () => {
+    for (const text of [
+      'fig',
+      'fig cat',
+      'cat -fig',
+      'fig OR #cats',
+      '"ripe fig"',
+      '-"ripe fig" sun',
+      '(fig OR dog) -sky',
+    ]) {
+      expect([text, sorted(select(text, ADMIN))]).toEqual([
+        text,
+        expected(text, true),
+      ])
+      for (const principal of [VIEWER, SYSTEM])
+        expect([text, sorted(select(text, principal))]).toEqual([
+          text,
+          expected(text, false),
+        ])
+    }
+    expect(select('fig', ADMIN)).toHaveLength(2)
+    expect(select('fig cat', ADMIN)).toEqual([withCat])
+    expect(select('fig', VIEWER)).toEqual([])
+  })
+
+  test('note: is the admin’s; anyone else’s is the word it was', () => {
+    expect(select('note:jam', ADMIN)).toEqual([without])
+    expect(sorted(select('note:FIG', ADMIN))).toEqual(
+      sorted([withCat, without]),
+    )
+    expect(select('note:fig -note:ripe', ADMIN)).toEqual([without])
+    expect(select('note:"ripe fig"', ADMIN)).toEqual([withCat])
+    expect(select('note:jam OR note:ripe', ADMIN)).toHaveLength(2)
+    for (const principal of [VIEWER, SYSTEM]) {
+      expect(select('note:jam', principal)).toEqual([])
+      expect(select('note:jam OR cat', principal)).toEqual(
+        select('cat', principal),
+      )
+    }
+    // Read as the word, with no error and the same canonical form.
+    const compiled = compileQuery('note:jam', {
+      db: ctx.db,
+      types: reader.types,
+      kind: 'all',
+      principal: VIEWER,
+      filter: {},
+    })!
+    expect(compiled.parsed).toBe('note:jam')
+    expect(compiled.filter).toEqual({ q: 'note:jam' })
+  })
+
+  test('a folder’s words never read notes, and a folder cannot say note:', () => {
+    createFolder(ctx.db, { name: 'kq', query: 'fig' }, reader.types)
+    const catq = createFolder(
+      ctx.db,
+      { name: 'catq', query: 'cat' },
+      reader.types,
+    )
+    expect(select('folder:kq', ADMIN)).toEqual([])
+    // The admin's own word does; the folder's stays a word of the text.
+    expect(select('folder:catq fig', ADMIN)).toEqual([withCat])
+    const search = readSearch({ ...reader, principal: ADMIN }, 'posts', {
+      folder: [catq.id],
+      q: ['fig'],
+    })
+    expect(search.filter).toMatchObject({ q: 'fig', notes: true })
+    expect(members(search.filter, search.extra)).toEqual([ids[withCat]])
+    // Anyone else's words and the folder's are one search.
+    const viewed = readSearch({ ...reader, principal: SYSTEM }, 'posts', {
+      folder: [catq.id],
+      q: ['dog'],
+    })
+    expect(viewed.filter.q).toBe('cat dog')
+    expect(viewed.filter.notes).toBeUndefined()
+    for (const query of ['note:jam', 'cat OR -note:x'])
+      expect(() =>
+        createFolder(ctx.db, { name: 'n', query }, reader.types),
+      ).toThrow(expect.objectContaining({ kind: 'note_in_folder' }))
+  })
+
+  test('what reads notes is kept apart from what does not', () => {
+    const compile = (text: string, principal: Principal) =>
+      compileQuery(text, {
+        db: ctx.db,
+        types: reader.types,
+        kind: 'all',
+        principal,
+        filter: {},
+      })!
+    expect(compile('cat', ADMIN).filter).toEqual({ q: 'cat', notes: true })
+    expect(compile('cat', VIEWER).filter).toEqual({ q: 'cat' })
+    expect(compile('cat OR dog', ADMIN).extra!.key).toBe('cat OR dog\nnotes')
+    expect(compile('cat OR dog', VIEWER).extra!.key).toBe('cat OR dog')
+  })
+
+  test('plans: the note indexes, then each row by its key', () => {
+    // The note tables are only ever read by key or index (the outer
+    // query may scan this small archive's catalog).
+    const SCAN = /^SCAN (?:n|note_search)$/m
+    for (const text of ['fig', 'cat OR fig', '"ripe fig" sun']) {
+      const admin = plan(text, ADMIN)
+      expect(admin).toMatch(
+        /SCAN f VIRTUAL TABLE INDEX[^\n]*\nSEARCH n USING INTEGER PRIMARY KEY \(rowid=\?\)\nSEARCH k USING INDEX sqlite_autoindex_catalog_1 \(collection_id=\?\)/,
+      )
+      expect([text, SCAN.test(admin)]).toEqual([text, false])
+      expect(plan(text, VIEWER)).not.toMatch(/note/)
+    }
+    const note = plan('note:fig', ADMIN)
+    expect(note).toMatch(/SCAN note_fts VIRTUAL TABLE INDEX/)
+    expect(note).toMatch(/SEARCH n USING INTEGER PRIMARY KEY/)
+    expect(SCAN.test(note)).toBe(false)
   })
 })

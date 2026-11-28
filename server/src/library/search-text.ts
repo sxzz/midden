@@ -69,12 +69,13 @@ export function searchName(
   return lines.join('\n')
 }
 
-const runes = (text: string) => [...text].length
+export const runes = (text: string) => [...text].length
 
 /** An FTS5 string: double quotes doubled. */
-const quote = (text: string) => `"${text.replaceAll('"', '""')}"`
+export const quote = (text: string) => `"${text.replaceAll('"', '""')}"`
 
-const isCjkWord = (term: string) => CJK_WORD.test(term)
+/** One or two CJK characters: a word of the CJK index. */
+export const isCjkWord = (term: string) => CJK_WORD.test(term)
 
 /** Share of a query's units a fuzzy match must hold. */
 export const FUZZY_RATIO = 0.5
@@ -89,6 +90,9 @@ export interface SearchQuery {
   trigrams?: string
   /** `catalog_cjk` expression for the terms of one or two CJK characters. */
   words?: string
+  /** The terms of those two expressions. */
+  long: string[]
+  cjk: string[]
   /** Terms neither index holds, matched against the stored columns. */
   short: string[]
   /**
@@ -122,6 +126,8 @@ export function parseSearch(q: string): SearchQuery | undefined {
     terms,
     ...(long.length ? { trigrams: long.map(quote).join(' AND ') } : {}),
     ...(words.length ? { words: words.map(quote).join(' AND ') } : {}),
+    long,
+    cjk: words,
     short,
     // Fewer than three units leave nothing to be partly right about.
     ...(units >= 3

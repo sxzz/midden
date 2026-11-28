@@ -62,6 +62,17 @@ export function sees(principal: Principal): Sight {
 }
 
 /**
+ * Whether its searches read the admin's notes too: the admin's own, by
+ * session or token. Not `SYSTEM`, though it sees notes: it compiles folders'
+ * own queries and reads for the public pages, whose results viewers and
+ * visitors see, and an item found by its note would tell them what the
+ * note says.
+ */
+export function searchesNotes(principal: Principal): boolean {
+  return sees(principal).notes && principal.via !== 'system'
+}
+
+/**
  * Whether it may write: the admin's session, or the admin's read and write
  * token. A viewer only reads, by session or token; managing their own
  * passkeys, sessions and tokens is the exception (`sessionOnly`).

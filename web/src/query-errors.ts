@@ -50,6 +50,7 @@ const TEXT: Record<QueryErrorKind, (d: QueryErrorDetail) => string> = {
   unknown_folder: (d) => `没有收藏夹「${d.value}」`,
   folder_self: () => '收藏夹不能包含自己',
   folder_cycle: (d) => `收藏夹互相包含：${d.value}`,
+  note_in_folder: () => '收藏夹的查询不能用note:',
   unknown_account: (d) => `收藏库中没有账号 ${d.value}`,
   ambiguous_account: (d) =>
     `${d.value} 对应${d.count}个账号，请写成x:@用户名或账号键`,

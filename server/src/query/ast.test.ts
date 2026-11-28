@@ -102,6 +102,7 @@ describe('errors', () => {
       'unknown_folder',
       'folder_self',
       'folder_cycle',
+      'note_in_folder',
       'unknown_account',
       'ambiguous_account',
       'only_exclusions',

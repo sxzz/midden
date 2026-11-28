@@ -863,3 +863,59 @@ describe('users', () => {
     expect(Number(users[0]!.created_at)).toBeGreaterThanOrEqual(before - 1000)
   })
 })
+
+describe('note_search', () => {
+  test('the notes there are, folded and indexed; the triggers keep them in step', () => {
+    const db = migratedBefore('note_search')
+    const notes: Record<string, string> = {
+      c1: 'Ｒｅｍｅｍｂｅｒ 貓咪',
+      c2: '',
+      c3: '​',
+      c4: 'plain note',
+    }
+    for (const [id, note] of Object.entries(notes)) {
+      insertRow(db, 'collections', { id, external_id: id })
+      insertRow(db, 'library', { collection_id: id, note, created_at: 1 })
+    }
+    migrateRest(db)
+    const kept = () =>
+      db.$client
+        .prepare('SELECT collection_id, note FROM note_search ORDER BY 1')
+        .all()
+    const find = (table: string, match: string) =>
+      db.$client
+        .prepare(
+          `SELECT n.collection_id AS id FROM ${table} f
+          JOIN note_search n ON n.id = f.rowid
+          WHERE ${table} MATCH ? ORDER BY 1`,
+        )
+        .all(match)
+        .map((row) => row.id)
+    expect(kept()).toEqual([
+      { collection_id: 'c1', note: 'remember 猫咪' },
+      { collection_id: 'c4', note: 'plain note' },
+    ])
+    expect(find('note_fts', '"remember"')).toEqual(['c1'])
+    expect(find('note_cjk', '"猫咪"')).toEqual(['c1'])
+    expect(checkSearchIndexes(db).every(intact)).toBe(true)
+    const version = () =>
+      db.$client.prepare('SELECT n FROM library_version').get()!.n as number
+    const at = version()
+    db.$client
+      .exec(`UPDATE library SET note = 'Changed' WHERE collection_id = 'c1';
+      UPDATE library SET note = 'new one' WHERE collection_id = 'c2';
+      UPDATE library SET note = '' WHERE collection_id = 'c4';`)
+    expect(version()).toBe(at + 3)
+    insertRow(db, 'collections', { id: 'c5', external_id: 'c5' })
+    insertRow(db, 'library', { collection_id: 'c5', note: 'saved with one' })
+    db.$client.exec(`DELETE FROM library WHERE collection_id = 'c2'`)
+    expect(kept()).toEqual([
+      { collection_id: 'c1', note: 'changed' },
+      { collection_id: 'c5', note: 'saved with one' },
+    ])
+    expect(find('note_fts', '"remember"')).toEqual([])
+    expect(find('note_cjk', '"猫咪"')).toEqual([])
+    expect(find('note_fts', '"one"')).toEqual(['c5'])
+    expect(checkSearchIndexes(db).every(intact)).toBe(true)
+  })
+})

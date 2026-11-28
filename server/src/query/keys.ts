@@ -22,6 +22,7 @@ export const KEYS = [
   'saved-since',
   'saved-until',
   'tag',
+  'note',
   'folder',
   'state',
   'type',

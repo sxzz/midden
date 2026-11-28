@@ -102,9 +102,17 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: '整理和状态',
     rows: [
-      // Tags are the admin's: a viewer has none to name.
+      // Tags and notes are the admin's: a viewer has none to name.
       ...(can.organize
-        ? [{ example: 'tag:研究', text: '标签', insert: 'tag:' }]
+        ? [
+            { example: 'tag:研究', text: '标签', insert: 'tag:' },
+            {
+              example: 'note:待看',
+              text: '备注',
+              insert: 'note:',
+              more: '不能用在收藏夹中；搜索的词本来也会找备注',
+            },
+          ]
         : []),
       { example: 'folder:猫', text: '收藏夹', insert: 'folder:' },
       {
