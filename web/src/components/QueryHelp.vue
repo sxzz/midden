@@ -4,6 +4,8 @@
 // its key (or operator) into the box at the caret.
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
+import { KEYS, SHARE_KEYS } from '../query'
+import { shareSlug } from '../share'
 import { can } from '../user'
 import QueryTerm from './QueryTerm.vue'
 import type { Box } from '../action-menu'
@@ -28,7 +30,7 @@ interface Row {
   /** More than fits on the line: the values it takes. */
   more?: string
 }
-const GROUPS: { title: string; rows: Row[] }[] = [
+const ALL_GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: '组合',
     rows: [
@@ -138,6 +140,20 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
 ]
+
+/** The key a row puts in, if it is one (`from:`). */
+const keyOf = (row: Row) =>
+  (KEYS as readonly string[]).find((key) => row.insert === `${key}:`)
+// Behind a share, only the keys a share takes.
+const GROUPS = shareSlug.value
+  ? ALL_GROUPS.map((group) => ({
+      ...group,
+      rows: group.rows.filter((row) => {
+        const key = keyOf(row)
+        return !key || SHARE_KEYS.includes(key as (typeof SHARE_KEYS)[number])
+      }),
+    })).filter((group) => group.rows.length)
+  : ALL_GROUPS
 
 const panel = useTemplateRef<HTMLElement>('panel')
 useAnchoredPopover({

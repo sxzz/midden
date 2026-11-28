@@ -104,14 +104,14 @@ const writes = () =>
 
 it('renames a tag in place, the filter on it unchanged', async () => {
   const { el, search, changed } = await mount('tag=a')
-  expect(el.querySelector('.filter-summary')?.textContent).toBe('甲')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe('「甲」')
   // The sheets stay out of lists until tags are being edited.
   expect(document.querySelector('dialog')).toBeNull()
   await edit(el, '甲')
   expect(sheet().querySelector('input')!.value).toBe('甲')
   await rename(' 丙 ')
   await vi.waitFor(() =>
-    expect(el.querySelector('.filter-summary')?.textContent).toBe('丙'),
+    expect(el.querySelector('.filter-summary')?.textContent).toBe('「丙」'),
   )
   expect(writes()).toEqual([['PATCH', '/tags/a', { name: '丙' }]])
   expect(changed).toHaveBeenCalledWith({
@@ -153,7 +153,7 @@ it('asks before merging into a tag that has the name, then follows it', async ()
   const query = new URLSearchParams(search.mock.calls.at(-1)![0])
   expect(query.get('tag')).toBe('b')
   expect(query.get('q')).toBe('x')
-  expect(el.querySelector('.filter-summary')?.textContent).toBe('乙')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe('「乙」')
   expect(el.querySelector('[aria-label="编辑标签「甲」"]')).toBeNull()
 })
 
@@ -216,7 +216,7 @@ it('wants several tags, any or all of them, and excludes some', async () => {
   expect(mode()).toBeNull()
   chip('乙').click()
   await vi.waitFor(() => expect(last(search)).toEqual({ tag: 'a,b' }))
-  expect(summary()).toBe('甲、乙')
+  expect(summary()).toBe('「甲」、「乙」')
   expect(chip('乙').getAttribute('aria-label')).toBe('乙：包含')
   // Two wanted tags offer how they combine.
   const all = mode()!.querySelector<HTMLInputElement>('input[value="all"]')!
@@ -224,7 +224,7 @@ it('wants several tags, any or all of them, and excludes some', async () => {
   await vi.waitFor(() =>
     expect(last(search)).toEqual({ tag: 'a,b', tag_mode: 'all' }),
   )
-  expect(summary()).toBe('甲 且 乙')
+  expect(summary()).toBe('「甲」 且 「乙」')
   // A second tap excludes the tag, which reads as such.
   chip('乙').click()
   await vi.waitFor(() =>
@@ -233,7 +233,7 @@ it('wants several tags, any or all of them, and excludes some', async () => {
   expect(chip('乙').textContent?.trim()).toBe('乙')
   expect(chip('乙').classList.contains('exclude')).toBe(true)
   expect(chip('乙').getAttribute('aria-label')).toBe('乙：排除')
-  expect(summary()).toBe('甲、非乙')
+  expect(summary()).toBe('「甲」、非「乙」')
   expect(mode()).toBeNull()
   // A third lets it go; “全部” lets every tag go.
   chip('乙').click()
@@ -249,7 +249,9 @@ it('wants several tags, any or all of them, and excludes some', async () => {
 
 it('reads tag lists from the address in either order', async () => {
   const { el, search } = await mount('tag=b,a&tag_mode=all')
-  expect(el.querySelector('.filter-summary')?.textContent).toBe('乙 且 甲')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe(
+    '「乙」 且 「甲」',
+  )
   expect(
     el.querySelector<HTMLInputElement>('input[value="all"]')!.checked,
   ).toBe(true)

@@ -30,3 +30,27 @@ export const KEYS = [
 ] as const
 
 export type Key = (typeof KEYS)[number]
+
+/**
+ * Keys that reach beyond one share, refused to its visitor whatever their
+ * value: other folders, save dates, follows, what is related to a
+ * collection, and an account's reposts, read from its own timeline. Tags
+ * too, which answer as unknown ones.
+ */
+export const BEYOND_SHARE: readonly Key[] = [
+  'folder',
+  'saved',
+  'saved-since',
+  'saved-until',
+  'rel',
+  'related',
+  'reposted-by',
+]
+
+/**
+ * Keys a share's visitor is offered: the rest but tags and `note:`, which
+ * for anyone but the admin is a plain word, so it is not refused either.
+ */
+export const SHARE_KEYS: readonly Key[] = KEYS.filter(
+  (key) => key !== 'tag' && key !== 'note' && !BEYOND_SHARE.includes(key),
+)

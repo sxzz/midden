@@ -29,7 +29,6 @@ const {
   authors,
   mediaOptions,
   postTypeOptions,
-  postTypes,
   range,
   rangeOptions,
   sourceStateNames,
@@ -100,12 +99,10 @@ const setRange = (event: Event) =>
         <span class="group-label" aria-hidden="true">帖子类型</span>
         <!-- Chips as the tags', so a type can be excluded too. -->
         <FilterChips
-          v-model:include="postTypes"
+          v-model:include="form.postTypes"
           v-model:exclude="form.notPostType"
           label="帖子类型"
           :options="postTypeOptions"
-          single
-          :include-only="shared"
         />
       </div>
       <div class="group">
@@ -115,7 +112,6 @@ const setRange = (event: Event) =>
           v-model:exclude="form.notMedia"
           label="媒体类型"
           :options="mediaOptions"
-          :include-only="shared"
         />
       </div>
       <div v-if="!withinProfile" class="row">

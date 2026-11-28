@@ -114,8 +114,11 @@ export function filterToQuery(filter: string): StoredQuery {
   }
   for (const id of list('not_tag')) terms.push(`-tag:${id}`)
   if (get('related_to')) terms.push(`related:${get('related_to')}`)
-  if (get('post_type'))
-    terms.push(POST_TYPES[get('post_type')] ?? `is:${get('post_type')}`)
+  const postTypes = list('post_type')
+  if (postTypes.length)
+    terms.push(
+      anyOf(postTypes.toSorted().map((t) => POST_TYPES[t] ?? `is:${t}`)),
+    )
   if (get('source_state')) terms.push(`state:${get('source_state')}`)
   const relOf = [...new Set(params.getAll('rel_of').filter(Boolean))].toSorted()
   if (relOf.length && get('rel')) {

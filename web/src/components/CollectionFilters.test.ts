@@ -209,7 +209,7 @@ it('shows excluded media and post types as excluded chips, both ways', async () 
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
     '非贴文、非引用',
   )
-  // One wanted type at a time; 纯文字 excluded is any media.
+  // Several wanted types are any of them; 纯文字 excluded is any media.
   chip('帖子类型', '转发').click()
   await nextTick()
   chip('帖子类型', '贴文').click()
@@ -217,7 +217,11 @@ it('shows excluded media and post types as excluded chips, both ways', async () 
   expect(last().get('post_type')).toBe('repost')
   chip('帖子类型', '贴文').click()
   await nextTick()
-  expect(last().get('post_type')).toBe('post')
+  expect(last().get('post_type')).toBe('post,repost')
+  expect(box().value).toBe('(is:original OR is:repost) -is:quote')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe(
+    '贴文、转发、非引用',
+  )
   chip('媒体类型', '纯文字').click()
   chip('媒体类型', '纯文字').click()
   await nextTick()

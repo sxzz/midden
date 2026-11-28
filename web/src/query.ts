@@ -15,7 +15,12 @@ import {
 } from '@midden/server/query'
 import { queryErrorText } from './query-errors'
 
-export { KEYS, printQuery, type QueryNode } from '@midden/server/query'
+export {
+  KEYS,
+  printQuery,
+  SHARE_KEYS,
+  type QueryNode,
+} from '@midden/server/query'
 
 export interface ReadQuery {
   node?: QueryNode
@@ -118,7 +123,8 @@ export interface Controls {
   rel: string
   /** 0 for the default. */
   relMin: number
-  postType: string
+  /** Post types it may be, any of them. */
+  postTypes: string[]
   /** Post types none of which it may be. */
   notPostType: string[]
   authors: string[]
@@ -279,7 +285,8 @@ export function controlTerms(
   if (c.media.length)
     terms.push(anyOf(c.media.map((m) => MEDIA_TERMS[m] ?? `has:${m}`)))
   terms.push(...ordered(c.notMedia, NOT_MEDIA_TERMS))
-  if (c.postType) terms.push(POST_TYPE_TERMS[c.postType] ?? '')
+  if (c.postTypes.length)
+    terms.push(anyOf(ordered(c.postTypes, POST_TYPE_TERMS)))
   terms.push(...ordered(c.notPostType, NOT_POST_TYPE_TERMS))
   if (c.tag.length)
     if (c.tagMode === 'all') terms.push(...c.tag.map(tag))
@@ -308,6 +315,8 @@ export function controlTerms(
 
 /** The whole query the box shows: the search's own part, then the controls'. */
 export function composeQuery(q: string, c: Controls, names: Names): string {
+  // An OR keeps its parentheses even alone (the parser echoes it without):
+  // words typed after it would otherwise join its last side.
   return joinQuery(q, controlTerms(c, names))
 }
 
@@ -410,8 +419,20 @@ export function splitQuery(
       ]
       continue
     }
-    if (atom?.key === 'is' && !c.postType) {
-      c.postType = v === 'original' ? 'post' : v
+    // Post types: one, or several as alternatives.
+    const postTypes = items.map((i) => {
+      const value = atomOf(i, 'is')?.value
+      return value ? POST_TYPE_OF[value] : undefined
+    })
+    if (
+      !c.postTypes &&
+      postTypes.every((t) => typeof t === 'string') &&
+      new Set(postTypes).size === postTypes.length
+    ) {
+      // In the chips' order, as the address keeps them.
+      c.postTypes = Object.keys(POST_TYPE_TERMS).filter((t) =>
+        postTypes.includes(t),
+      )
       continue
     }
     if (atom?.key === 'protected' && !c.visibility) {
@@ -583,7 +604,7 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   sensitive: ['yes', 'no'],
   protected: ['yes', 'no'],
   platform: ['x', 'instagram'],
-  lang: ['ja', 'zh', 'ko', 'en', 'es', 'fr', 'de', 'pt'],
+  lang: ['ja', 'zh', 'zh-Hans', 'zh-Hant', 'ko', 'en', 'es', 'fr', 'de', 'pt'],
   rel: ['following:', 'followers:', 'mutual:'],
 }
 

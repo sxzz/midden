@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
-// The owner's search box: a query of the query language (`query.ts`), read
-// as it is typed. A query it cannot read shows why, and where; one it reads
+// The search box: a query of the query language (`query.ts`), read as it
+// is typed; behind a share, in a share's sight (its keys, and completions
+// from within it). A query it cannot read shows why, and where; one it reads
 // differently from how it is written shows how. Terms are completed from
 // the keys, their fixed values, and what the library holds (handles, tags,
 // folders, hashtags, domains), in a dropdown under the text. `?` lists the
@@ -20,15 +21,43 @@ import {
   KEYS,
   quoteValue,
   readQuery,
+  SHARE_KEYS,
   type Completing,
 } from '../query'
+import { shareSlug } from '../share'
 import { can } from '../user'
 import QueryHelp from './QueryHelp.vue'
 import QueryTerm from './QueryTerm.vue'
-withDefaults(defineProps<{ placeholder?: string; label?: string }>(), {
-  placeholder: '搜索收藏',
-  label: '搜索或筛选',
-})
+const props = withDefaults(
+  defineProps<{
+    placeholder?: string
+    label?: string
+    /** Behind a share: the profile whose attached posts the list shows. */
+    relatedTo?: string
+  }>(),
+  {
+    placeholder: '搜索收藏',
+    label: '搜索或筛选',
+    relatedTo: '',
+  },
+)
+/** The keys it completes: behind a share, only those a share takes. */
+const keys = (): readonly string[] => (shareSlug.value ? SHARE_KEYS : KEYS)
+/** What completes a value: from the library, or from within the share. */
+const suggest = (
+  kind: Extract<Completing['source'], { kind: 'remote' }>['remote'],
+  prefix: string,
+) =>
+  shareSlug.value
+    ? client.public[':slug'].query.suggest.$get({
+        param: { slug: shareSlug.value },
+        query: {
+          kind,
+          prefix,
+          ...(props.relatedTo ? { related_to: props.relatedTo } : {}),
+        },
+      })
+    : client.query.suggest.$get({ query: { kind, prefix } })
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{ submit: [query: string] }>()
 const AT = /^@/
@@ -104,6 +133,8 @@ const VALUE_TEXT: Record<string, string> = {
   instagram: 'Instagram',
   ja: '日语',
   zh: '中文',
+  'zh-Hans': '简体中文',
+  'zh-Hant': '繁体中文',
   ko: '韩语',
   en: '英语',
   es: '西班牙语',
@@ -142,7 +173,7 @@ function complete() {
   if (!el || document.activeElement !== el) return close()
   // The field itself: the model follows it a render later.
   const caret = el.selectionStart ?? el.value.length
-  target = completing(el.value, caret, KEYS)
+  target = completing(el.value, caret, keys())
   clearTimeout(timer)
   const c = target
   if (!c) return close()
@@ -153,13 +184,15 @@ function complete() {
   if (c.source.kind === 'keys') {
     const prefix = c.prefix.toLowerCase()
     return show(
-      KEYS.filter(
-        // Notes are the admin's: for anyone else `note:` is a plain word.
-        (k) => k.startsWith(prefix) && (k !== 'note' || can.organize),
-      ).map((k) => ({
-        ...done(`${k}:`),
-        detail: KEY_TEXT[k],
-      })),
+      keys()
+        .filter(
+          // Notes are the admin's: for anyone else `note:` is a plain word.
+          (k) => k.startsWith(prefix) && (k !== 'note' || can.organize),
+        )
+        .map((k) => ({
+          ...done(`${k}:`),
+          detail: KEY_TEXT[k],
+        })),
     )
   }
   if (c.source.kind === 'values') {
@@ -198,9 +231,7 @@ function complete() {
   const version = ++asked
   timer = setTimeout(async () => {
     try {
-      const { items } = await call(
-        client.query.suggest.$get({ query: { kind: remote, prefix } }),
-      )
+      const { items } = await call(suggest(remote, prefix))
       cache.set(key, items)
       if (version === asked && target === c) show(items.map(toOption))
     } catch {

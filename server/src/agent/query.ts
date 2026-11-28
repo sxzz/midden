@@ -77,6 +77,7 @@ const PAGE_KEYS = ['folder', 'sort', 'order', 'size', 'cursor', 'view']
 const LIST_KEYS = new Set([
   'platform',
   'media_type',
+  'post_type',
   'author',
   'tag',
   'not_tag',
@@ -390,8 +391,8 @@ export function filterOf(
   if (tagMode && !sees(r.principal).tags)
     throw invalid('Unknown parameter: tag_mode. See agent.md.')
   if (tagMode) oneOf('tag_mode', tagMode, ['any', 'all'])
-  const postType = single(params, 'post_type')
-  if (postType) oneOf('post_type', postType, ['post', 'quote', 'repost'])
+  const postTypes = values(params, 'post_type')
+  for (const t of postTypes) oneOf('post_type', t, ['post', 'quote', 'repost'])
   const sourceState = single(params, 'source_state')
   if (sourceState) oneOf('source_state', sourceState, ['deleted', 'suspended'])
   const rel = single(params, 'rel')
@@ -444,7 +445,9 @@ export function filterOf(
     notTag: findTags(r, values(params, 'not_tag'))
       .map((t) => t.id)
       .join(','),
-    postType,
+    postType: postTypes.length
+      ? [...new Set(postTypes)].toSorted().join(',')
+      : undefined,
     sourceState,
     relatedTo: relatedTo
       ? isUUID(relatedTo)
@@ -509,7 +512,9 @@ export function describe(
     ...(tag.length ? { tag } : {}),
     ...(tag.length > 1 && filter.tagMode === 'all' ? { tag_mode: 'all' } : {}),
     ...(notTag.length ? { not_tag: notTag } : {}),
-    ...(filter.postType ? { post_type: filter.postType } : {}),
+    ...(filter.postType
+      ? { post_type: [...new Set(filter.postType.split(','))].toSorted() }
+      : {}),
     ...(filter.sourceState ? { source_state: filter.sourceState } : {}),
     ...(filter.relatedTo ? { related_to: filter.relatedTo } : {}),
     ...(relOf.length

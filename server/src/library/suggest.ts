@@ -5,6 +5,11 @@
 import { sql } from 'drizzle-orm'
 import { sees, type Seeing } from '#users/principal.ts'
 import { foldHashtag } from './facet-values.ts'
+import {
+  wholeSelection,
+  type CollectionFilter,
+  type QueryExtra,
+} from './list.ts'
 import { fold } from './search-text.ts'
 import type { Executor } from '#db/client.ts'
 
@@ -161,5 +166,75 @@ export function suggest(r: Seeing, kind: SuggestKind, raw = ''): Suggestion[] {
       return facetValues(db, 'post_hashtags', foldHashtag(prefix))
     case 'domain':
       return facetValues(db, 'post_domains', prefix.toLowerCase())
+  }
+}
+
+/**
+ * Suggestions for a share's visitor, from what the share selects alone and
+ * counted within it: the handles of its accounts and authors, its hashtags
+ * and link domains. No tags and no folders: they are the owner's.
+ */
+export function suggestWithin(
+  db: Executor,
+  selection: { filter: CollectionFilter; extra?: QueryExtra },
+  kind: SuggestKind,
+  raw = '',
+): Suggestion[] {
+  const prefix = [...raw.trim()].slice(0, MAX_PREFIX).join('')
+  const { ctes, source, where } = wholeSelection(
+    db,
+    { ...selection.filter, sort: undefined, order: undefined },
+    undefined,
+    selection.extra,
+  )
+  const facet = (table: 'post_hashtags' | 'post_domains', value: string) =>
+    db.all<Suggestion>(sql`
+      ${ctes}
+      SELECT f.value AS value, count(*) AS count
+      FROM ${sql.raw(source)}
+      JOIN ${sql.raw(table)} f ON f.catalog_id = k.id
+      WHERE ${where} AND f.value >= ${value} AND f.value < ${value + TOP}
+      GROUP BY f.value ORDER BY count DESC, f.value LIMIT ${LIMIT}`)
+  switch (kind) {
+    case 'tag':
+    case 'folder':
+      return []
+    case 'hashtag':
+      return facet('post_hashtags', foldHashtag(prefix))
+    case 'domain':
+      return facet('post_domains', prefix.toLowerCase())
+    case 'handle': {
+      // The handle lines of the accounts its rows are about: an account
+      // itself, a post's author.
+      const line = `@${fold(prefix.replace(AT, ''))}`
+      const rows = db.all<{
+        name: string
+        label: string | null
+        count: number
+      }>(
+        sql`
+        ${ctes}
+        SELECT max(k.search_name) AS name, max(k.author_name) AS label,
+          count(*) AS count
+        FROM ${sql.raw(source)}
+        WHERE ${where} AND k.subject_entity_id IS NOT NULL
+          AND instr(char(10) || k.search_name, ${`\n${line}`}) > 0
+        GROUP BY k.subject_entity_id
+        ORDER BY count DESC
+        LIMIT ${LIMIT * 2}`,
+      )
+      const out = new Map<string, Suggestion>()
+      for (const row of rows) {
+        if (out.size >= LIMIT) break
+        const handle = row.name.split('\n').find((l) => l.startsWith(line))
+        if (!handle || out.has(handle)) continue
+        out.set(handle, {
+          value: handle,
+          ...(row.label ? { label: row.label } : {}),
+          count: row.count,
+        })
+      }
+      return [...out.values()]
+    }
   }
 }

@@ -1,4 +1,8 @@
+import { bothExtras } from '#agent/query.ts'
 import { AppError } from '#errors.ts'
+import { OWNER_LIMITS } from '#query/ast.ts'
+import { compileQuery } from '#query/compile.ts'
+import { PUBLIC } from '#users/principal.ts'
 import { listProfileChanges, type ProfileChanges } from './changes.ts'
 import { narrowedCounts, selectionCounts, type Selection } from './counts.ts'
 import { collectionFilter, type FilterParams } from './filter-query.ts'
@@ -20,6 +24,7 @@ import {
   type AuthorFilter,
   type FilterCounts,
   type Narrowing,
+  type QueryExtra,
 } from './list.ts'
 import {
   getCollection,
@@ -30,6 +35,7 @@ import {
   type HistoryPoint,
 } from './read.ts'
 import { openShare, type OpenShare, type ShareTarget } from './shares.ts'
+import { suggestWithin, type Suggestion, type SuggestKind } from './suggest.ts'
 import type {
   CollectionView,
   EntityVersionView,
@@ -63,7 +69,8 @@ export interface PublicShare {
  * share shows. A visitor filters and orders it as the private list, except
  * by tag, which would name the owner's tags, by save date or size, which
  * public views leave out, and by follows (「关系」), whose accounts reach
- * beyond the share.
+ * beyond the share. Their `q` is a query of the query language, read in
+ * a share's sight (`PUBLIC`): what reaches beyond the share is refused.
  */
 export interface PublicListQuery extends Omit<
   FilterParams,
@@ -77,7 +84,6 @@ export interface PublicListQuery extends Omit<
   | 'saved_from'
   | 'saved_before'
   | 'saved_within'
-  | 'tz'
   | 'sort'
 > {
   sort?: '' | 'relevance' | 'published' | 'updated' | 'followers' | 'following'
@@ -224,34 +230,88 @@ function listedBy(share: OpenShare, relatedTo: string | undefined): Selection {
 }
 
 /**
+ * What a visitor's filters may say: only what narrows a list, on what a
+ * public view shows (the source state is public on the platform too).
+ */
+const NARROWING = [
+  'q',
+  'entityType',
+  'mediaType',
+  'visibility',
+  'authors',
+  'sensitive',
+  'postType',
+  'sourceState',
+] as const
+
+const said = (value: unknown) =>
+  Array.isArray(value) ? value.length > 0 : value !== undefined && value !== ''
+
+/**
+ * The visitor's filters and query as a narrowing, and the query's SQL
+ * besides. The query is compiled in a share's sight; whatever it says in
+ * the filter's terms beyond a narrowing is refused, never dropped, as
+ * dropping it would select more.
+ */
+function visitorNarrowing(
+  ctx: ReadContext,
+  params: Omit<PublicListQuery, 'related_to' | 'cursor'>,
+): { narrow: Narrowing; extra?: QueryExtra } {
+  const visitor = collectionFilter(params)
+  const own: Narrowing = {}
+  for (const key of NARROWING)
+    if (key !== 'q' && said(visitor[key]))
+      Object.assign(own, { [key]: visitor[key] })
+  const q = visitor.q?.trim()
+  const compiled = q
+    ? compileQuery(q, {
+        db: ctx.db,
+        types: ctx.platforms.types(),
+        principal: PUBLIC,
+        kind: 'all',
+        filter: own,
+        // The share is what it starts from.
+        scoped: true,
+        limits: OWNER_LIMITS,
+        prefix: 'visitor',
+        ...(visitor.timeZone ? { timeZone: visitor.timeZone } : {}),
+      })
+    : undefined
+  const filter = compiled?.filter ?? own
+  const narrow: Narrowing = {}
+  for (const [key, value] of Object.entries(filter)) {
+    if (!said(value)) continue
+    if (!(NARROWING as readonly string[]).includes(key))
+      throw new AppError('invalid_filter')
+    Object.assign(narrow, { [key]: value })
+  }
+  return { narrow, ...(compiled?.extra ? { extra: compiled.extra } : {}) }
+}
+
+/**
  * What a public list selects, and from where its page goes on: the shared
  * folder's filter, or a profile's attached posts, narrowed by the visitor's
- * filters, which are added to it, never in place of it. The visitor's order
- * replaces the folder's; without one, the newest posts come first.
+ * filters and query, which are added to it, never in place of it. The
+ * visitor's order replaces the folder's; without one, the newest posts
+ * come first, or what their words find best.
  */
-function publicSelection(share: OpenShare, query: PublicListQuery) {
+function publicSelection(
+  ctx: ReadContext,
+  share: OpenShare,
+  query: PublicListQuery,
+) {
   const { related_to: relatedTo, cursor, ...params } = query
   const { filter: base, extra } = listedBy(share, relatedTo || undefined)
-  const visitor = collectionFilter(params)
-  const narrow: Narrowing = {
-    q: visitor.q,
-    entityType: visitor.entityType,
-    mediaType: visitor.mediaType,
-    visibility: visitor.visibility,
-    authors: visitor.authors,
-    sensitive: visitor.sensitive,
-    postType: visitor.postType,
-    // Public on the platform too.
-    sourceState: visitor.sourceState,
-  }
+  const visitor = visitorNarrowing(ctx, params)
   return {
     base: {
       ...base,
-      sort: visitor.sort ?? (visitor.q?.trim() ? 'relevance' : PUBLIC_SORT),
-      order: visitor.order ?? 'desc',
+      sort:
+        params.sort || (visitor.narrow.q?.trim() ? 'relevance' : PUBLIC_SORT),
+      order: params.order || 'desc',
     },
-    narrow,
-    extra,
+    narrow: visitor.narrow,
+    extra: bothExtras(extra, visitor.extra),
     cursor: cursor || undefined,
   }
 }
@@ -263,7 +323,7 @@ export function listPublicCollections(
   query: PublicListQuery,
 ): Page<CollectionView> {
   const share = open(ctx, slug)
-  const { base, narrow, extra, cursor } = publicSelection(share, query)
+  const { base, narrow, extra, cursor } = publicSelection(ctx, share, query)
   const page = listCollections(ctx, base, cursor, narrow, undefined, extra)
   return {
     items: publicViews(share, page.items),
@@ -278,7 +338,7 @@ export function countPublicCollections(
   query: PublicListQuery,
 ): FilterCounts {
   const share = open(ctx, slug)
-  const { base, narrow, extra } = publicSelection(share, query)
+  const { base, narrow, extra } = publicSelection(ctx, share, query)
   return narrowedCounts(ctx.db, base, narrow, extra)
 }
 
@@ -295,6 +355,21 @@ export function listPublicAuthors(
   const { related_to: relatedTo, ...filter } = input
   const listed = listedBy(share, relatedTo || undefined)
   return listAuthors(ctx, filter, listed.filter, listed.extra)
+}
+
+/**
+ * What the query box offers a visitor: from what the share lists alone (a
+ * profile's attached posts when it shows that profile), counted within it.
+ */
+export function suggestPublic(
+  ctx: ReadContext,
+  slug: string,
+  kind: SuggestKind,
+  prefix?: string,
+  relatedTo?: string,
+): Suggestion[] {
+  const share = open(ctx, slug)
+  return suggestWithin(ctx.db, listedBy(share, relatedTo), kind, prefix)
 }
 
 export function getPublicCollection(

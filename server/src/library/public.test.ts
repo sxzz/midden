@@ -467,8 +467,15 @@ describe('public shares', () => {
       expect(keys(body)).not.toContain('tags')
       expect(JSON.stringify(body)).not.toContain('公开')
     }
-    // The visitor's q is a keyword search within it, never the language.
-    expect(await idsAt('/collections?q=tag%3A%E5%85%AC%E5%BC%80')).toEqual([])
+    // The visitor's q is the language in a share's sight: a tag answers as
+    // one that does not exist.
+    const asked = async (name: string) =>
+      (await read(slug, `/collections?q=${encodeURIComponent(`tag:${name}`)}`))
+        .body
+    expect(await asked('公开')).toMatchObject({ kind: 'unknown_tag' })
+    expect(JSON.stringify(await asked('公开')).replaceAll('公开', '?')).toBe(
+      JSON.stringify(await asked('没有')).replaceAll('没有', '?'),
+    )
     expect(await idsAt('/collections?sensitive=contains')).toEqual([ids.x1])
     expect(await idsAt('/collections?q=quotes')).toEqual([ids.q1])
     expect((await read(slug, `/collections?tag=${tag.id}`)).status).toBe(400)
@@ -905,7 +912,6 @@ describe('public lists', () => {
       '/collections?saved_before=2026-01-01',
       '/collections?saved_within=7d',
       '/collections?saved_within=7d&tz=Asia/Shanghai',
-      '/collections?tz=UTC',
       '/collections?saved_from=',
       `/collections?related_to=${ids.five}&saved_within=7d`,
     ])

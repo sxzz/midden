@@ -229,14 +229,19 @@ it('filters a shared folder newest posts first, without tags', async () => {
   await vi.waitFor(() =>
     expect(listed().at(-1)!.get('post_type')).toBe('quote'),
   )
-  // A share's search is only words: a second tap lets it go, excluding
-  // nothing.
+  // A share's search is the query language too: a second tap excludes it,
+  // said in `q`, and the box says it.
   quote().click()
   await vi.waitFor(() =>
     expect(router.currentRoute.value.query.post_type).toBeUndefined(),
   )
-  expect(quote().className).not.toContain('exclude')
-  expect(router.currentRoute.value.query.q).toBeUndefined()
+  expect(quote().className).toContain('exclude')
+  await vi.waitFor(() => expect(listed().at(-1)!.get('q')).toBe('-is:quote'))
+  expect(
+    el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!.value,
+  ).toBe('-is:quote')
+  quote().click()
+  await vi.waitFor(() => expect(listed().at(-1)!.get('q')).toBeFalsy())
 
   // The author picker reads the share's own authors.
   const picker = el.querySelector<HTMLDetailsElement>('details.multi-select')!
@@ -261,7 +266,6 @@ it('filters a shared folder newest posts first, without tags', async () => {
     'saved_from',
     'saved_before',
     'saved_within',
-    'tz',
     'rel_of',
     'rel',
   ])

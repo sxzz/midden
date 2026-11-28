@@ -239,7 +239,8 @@ function check(input: CollectionFilter): Checked {
     tagMode: input.tagMode ?? '',
     notTag: tagList(input.notTag),
     relatedTo: input.relatedTo ?? '',
-    postType: input.postType ?? '',
+    // Any of these types; one set is one filter.
+    postType: [...new Set(values(input.postType))].toSorted().join(','),
     sourceState: input.sourceState ?? '',
     // One set of perspectives is one filter, and one cursor fingerprint.
     relOf: [...new Set(input.relOf)].toSorted(),
@@ -251,7 +252,9 @@ function check(input: CollectionFilter): Checked {
   const oneOf = (value: string, allowed: string[]) =>
     !value || allowed.includes(value)
   if (
-    !oneOf(filter.postType, ['post', 'quote', 'repost']) ||
+    values(filter.postType).some(
+      (t) => !['post', 'quote', 'repost'].includes(t),
+    ) ||
     !oneOf(filter.order, ['desc', 'asc']) ||
     !oneOf(filter.sort, [
       'relevance',
@@ -654,7 +657,12 @@ function conditionsOf(
       sql`k.subject_entity_id IN ${followSetSQL(checked.relOf, filter.rel as FollowSet, checked.relMin)}`,
     )
   if (filter.postType)
-    conditions.push(sql`${postTypeSQL(related)} = ${filter.postType}`)
+    conditions.push(
+      sql`${postTypeSQL(related)} IN (${sql.join(
+        values(filter.postType).map((t) => sql.param(t)),
+        sql`, `,
+      )})`,
+    )
   // Few have one, so the partial index lists them all.
   if (filter.sourceState)
     conditions.push(

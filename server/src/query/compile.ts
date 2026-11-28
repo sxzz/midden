@@ -48,6 +48,7 @@ import {
   type Limits,
   type QueryNode,
 } from './ast.ts'
+import { BEYOND_SHARE } from './keys.ts'
 import { printQuery } from './print.ts'
 import type { Executor } from '#db/client.ts'
 
@@ -272,16 +273,26 @@ export function sharedFolder(db: Executor, id: string): boolean {
     .get()
 }
 
+const BEYOND = new Set<string>(BEYOND_SHARE)
+/** Keys that take a collection's id, which a share's visitor may not name. */
+const BY_ID = new Set(['from', 'quotes', 'reposts'])
+
+const notPublic = (key: string, at: number) =>
+  new QueryError(`${key}: cannot be used behind a share.`, at, 'not_public', {
+    key,
+  })
+
 /**
  * What the query's author wrote, read in their sight: a tag they cannot
  * see, or a folder they cannot see, answers exactly as one that does not
- * exist, so nothing tells the two apart. What a shared folder's own query
+ * exist, so nothing tells the two apart; a share's visitor may ask nothing
+ * that reaches beyond the share. What a shared folder's own query
  * holds (tags, other folders) is not theirs and is not checked: it is
  * compiled as the admin saved it.
  */
 function checkSight(node: QueryNode, o: CompileOptions): void {
   const sight = sees(o.principal)
-  if (sight.tags && sight.allFolders) return
+  if (sight.tags && sight.allFolders && sight.wholeLibrary) return
   const walk = (n: QueryNode): void => {
     switch (n.type) {
       case 'and':
@@ -293,6 +304,13 @@ function checkSight(node: QueryNode, o: CompileOptions): void {
         return
       case 'atom':
         if (n.key === 'tag' && !sight.tags) throw unknownTag(n.value, n.start)
+        // Decided by the query alone, never by what the library holds, so
+        // the answer tells nothing of it.
+        if (
+          !sight.wholeLibrary &&
+          (BEYOND.has(n.key) || (BY_ID.has(n.key) && UUID.test(n.value)))
+        )
+          throw notPublic(n.key, n.start)
         if (n.key === 'folder' && !sight.allFolders) {
           const row = findFolderRow(o.db, n.value)
           if (!row || !sharedFolder(o.db, row.id))
@@ -823,6 +841,9 @@ const atom = (node: Expanded, key?: string) =>
   node.type === 'atom' && (!key || node.key === key) ? node : undefined
 
 /** `has:image`, `has:video` and `-has:media`, as the list's media types. */
+/** The list filter's post type for an `is:` value. */
+const postTypeOf = (value: string) => (value === 'original' ? 'post' : value)
+
 function mediaKind(node: Expanded): string | undefined {
   const has = atom(node, 'has') as Leaf | undefined
   if (has && (has.value === 'image' || has.value === 'video')) return has.value
@@ -961,6 +982,18 @@ function compileNode(
         filter.mediaType = (media as string[]).toSorted().join(',')
         return true
       }
+      if (
+        item.items.every((i) => atom(i, 'is')) &&
+        new Set(item.items.map((i) => (i as Leaf).value)).size ===
+          item.items.length &&
+        !filter.postType
+      ) {
+        filter.postType = item.items
+          .map((i) => postTypeOf((i as Leaf).value))
+          .toSorted()
+          .join(',')
+        return true
+      }
       if (item.items.every((i) => atom(i, 'platform')))
         return narrowTypes(
           item.items.flatMap((i) => c.typesOf((i as Leaf).value, i.start)),
@@ -1015,7 +1048,7 @@ function compileNode(
         return true
       case 'is':
         if (filter.postType) return false
-        filter.postType = v === 'original' ? 'post' : v
+        filter.postType = postTypeOf(v)
         return true
       case 'saved-since':
         if (filter.savedFrom || filter.savedWithin) return false

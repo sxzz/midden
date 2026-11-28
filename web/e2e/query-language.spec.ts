@@ -163,7 +163,9 @@ test('a query filters the list, and the controls show what they can say', async 
   await box(page).press('Enter')
   await expect(page).toHaveURL(new RegExp(`tag=${TAG}`))
   await expect.poll(() => seen.lists.at(-1)?.get('media_type')).toBeNull()
-  await expect(page.locator('.filter-summary')).toHaveText('猫 · 引用 · 自定义')
+  await expect(page.locator('.filter-summary')).toHaveText(
+    '「猫」 · 引用 · 自定义',
+  )
   // Alternatives across fields stay the query's.
   await box(page).fill('has:image OR is:quote')
   await box(page).press('Enter')
@@ -314,10 +316,11 @@ test('刷新 reads the list again with its filters, keeping it and the scroll', 
   ).toBeLessThan(4)
 })
 
-test('behind a share the box is a keyword search, and 刷新 is there too', async ({
+test('behind a share the box takes the query in a share’s sight: a negation and several types, and 刷新', async ({
   page,
 }) => {
   const lists: URLSearchParams[] = []
+  const suggested: string[] = []
   const base = '/v1/public/cats-share'
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
@@ -326,25 +329,55 @@ test('behind a share the box is a keyword search, and 刷新 is there too', asyn
       return route.fulfill({ status: 401, json: { error: '需要登录' } })
     const rest = url.pathname.slice(base.length)
     if (rest === '/collections') lists.push(url.searchParams)
+    if (rest === '/query/suggest') suggested.push(url.search)
     const answers: Record<string, unknown> = {
       '': { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 0 },
       '/collections': { items: [post(1)] },
       '/collections/count': { count: 1, types: { 'x.post': 1 } },
+      '/query/suggest': {
+        items: [{ value: '@cat', label: '猫咪账号', count: 1 }],
+      },
     }
     return route.fulfill({ json: answers[rest] ?? { items: [] } })
   })
   await page.goto('/s/cats-share')
   await expect(page.getByText('第 1 只猫')).toBeVisible()
-  await expect(box(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '查询语法' })).toHaveCount(0)
-  const search = page.getByRole('searchbox', { name: '搜索正文或作者' })
-  await search.fill('tag:猫 from:@a')
-  await search.press('Enter')
-  await expect.poll(() => lists.at(-1)?.get('q')).toBe('tag:猫 from:@a')
+  // The terms a share takes, and none of the owner's.
+  await page.getByRole('button', { name: '查询语法' }).click()
+  const help = page.getByRole('dialog', { name: '查询语法' })
+  await expect(help).toContainText('from:@alice')
+  for (const owner of ['tag:', 'folder:', 'saved:', 'rel:', 'reposted-by:'])
+    await expect(help).not.toContainText(owner)
+  await page.getByRole('button', { name: '查询语法' }).click()
+  // Completed from within the share.
+  await box(page).fill('from:@c')
+  await expect(page.getByRole('option', { name: /@cat/ })).toBeVisible()
+  expect(suggested.at(-1)).toContain('kind=handle')
+  await box(page).fill('sav')
+  await expect(page.getByRole('listbox', { name: '补全' })).toHaveCount(0)
+
+  await box(page).fill('-has:video (is:original OR is:quote) cat')
+  await box(page).press('Enter')
+  await expect.poll(() => lists.at(-1)?.get('post_type')).toBe('post,quote')
+  expect(lists.at(-1)?.get('q')).toBe('cat -has:video')
+  await page.getByRole('button', { name: '筛选' }).click()
+  const chip = (group: string, name: string) =>
+    page
+      .getByRole('group', { name: group })
+      .getByRole('button', { name: new RegExp(`^${name}：`) })
+  await expect(chip('媒体类型', '视频')).toHaveAccessibleName('视频：排除')
+  await expect(chip('帖子类型', '贴文')).toHaveAccessibleName('贴文：包含')
+  await expect(chip('帖子类型', '引用')).toHaveAccessibleName('引用：包含')
+  // A tap moves a chip on, and the box and the list follow.
+  await chip('帖子类型', '引用').click()
+  await expect(box(page)).toHaveValue('cat -has:video is:original -is:quote')
+  await expect
+    .poll(() => lists.at(-1)?.get('q'))
+    .toBe('cat -has:video -is:quote')
   const count = lists.length
   await page.getByRole('button', { name: '刷新' }).click()
   await expect.poll(() => lists.length).toBeGreaterThan(count)
-  expect(lists.at(-1)?.get('q')).toBe('tag:猫 from:@a')
+  expect(lists.at(-1)?.get('q')).toBe('cat -has:video -is:quote')
   expect([...lists.at(-1)!.keys()]).not.toContain('tag')
 })
 

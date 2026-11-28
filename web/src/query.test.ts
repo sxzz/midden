@@ -24,7 +24,7 @@ const NONE: Controls = {
   relOf: [],
   rel: '',
   relMin: 0,
-  postType: '',
+  postTypes: [],
   notPostType: [],
   authors: [],
   media: [],
@@ -61,7 +61,7 @@ it('shows the controls as terms after the search’s own', () => {
     tag: TAGS.map((t) => t.id),
     authors: ['x/x.profile/2', 'x/x.profile/1'],
     media: ['image', 'text'],
-    postType: 'quote',
+    postTypes: ['quote'],
     notTag: [],
     visibility: 'private',
     within: '7d',
@@ -91,7 +91,7 @@ it('gives each control the terms it says, and keeps the rest', () => {
   expect(all.controls).toEqual({
     platform: 'x',
     media: ['video'],
-    postType: 'post',
+    postTypes: ['post'],
     tag: TAGS.map((t) => t.id),
     tagMode: 'all',
     sensitive: 'not_contains',
@@ -149,7 +149,7 @@ it('writes excluded choices as the parser echoes them, back and forth', () => {
     media: ['image'],
     // Out of order: written in the chips' order all the same.
     notMedia: ['text', 'video'],
-    postType: 'quote',
+    postTypes: ['quote'],
     notPostType: ['repost', 'post'],
   }
   const shown = composeQuery('', controls, { tagName })
@@ -185,6 +185,33 @@ it('keeps excluded choices in the address’s q, which reads them back', () => {
     q: 'a  b',
   })
   expect(takeExclusions('-has:video -has:video').notMedia).toEqual(['video'])
+})
+
+it('wants several post types as one OR, any of them', () => {
+  const controls: Controls = {
+    ...NONE,
+    // Out of order: written in the chips' order all the same.
+    postTypes: ['quote', 'post'],
+    notMedia: ['video'],
+  }
+  const shown = composeQuery('cat', controls, { tagName })
+  expect(shown).toBe('cat -has:video (is:original OR is:quote)')
+  expect(readQuery(shown).parsed).toBe(shown)
+  expect({ ...NONE, ...split(shown).controls }).toEqual({
+    ...controls,
+    postTypes: ['post', 'quote'],
+  })
+  expect(split(shown).q).toBe('cat')
+  // Alone, it keeps its parentheses for words typed after it.
+  expect(
+    composeQuery('', { ...NONE, postTypes: ['repost', 'quote'] }, { tagName }),
+  ).toBe('(is:quote OR is:repost)')
+  expect(split('is:quote OR is:repost').controls).toEqual({
+    postTypes: ['quote', 'repost'],
+  })
+  // The same type twice, or an OR with other terms, stays the query's.
+  for (const text of ['is:quote OR is:quote', 'is:quote OR has:image'])
+    expect(split(text).controls).toEqual({})
 })
 
 it('reads back what it showed', () => {
@@ -247,6 +274,14 @@ it('completes keys, values and what the library holds', () => {
     prefix: 'im',
     source: { kind: 'values', values: ['image', 'video', 'media', 'link'] },
   })
+  // Chinese by its script too, right after Chinese.
+  const lang = at('lang:zh')!.source
+  expect(lang.kind === 'values' && lang.values.slice(1, 4)).toEqual([
+    'zh',
+    'zh-Hans',
+    'zh-Hant',
+  ])
+  expect(readQuery('lang:zh-Hant').error).toBeUndefined()
   expect(at('rel:fo')).toMatchObject({ source: { kind: 'values' } })
   expect(at('rel:following:@a,@b')).toMatchObject({
     lead: 'rel:following:@a,',

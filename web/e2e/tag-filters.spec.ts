@@ -34,7 +34,7 @@ test('tags are wanted, matched together and excluded from the filter panel', asy
   const mode = page.getByRole('radiogroup', { name: '标签匹配方式' })
   await mode.getByText('全部').click()
   await expect.poll(query).toEqual([`${A},${B}`, 'all', null])
-  await expect(page.locator('.filter-summary')).toHaveText('猫 且 狗')
+  await expect(page.locator('.filter-summary')).toHaveText('「猫」 且 「狗」')
 
   // A second tap excludes the tag: the name alone, struck through in red.
   await chips.getByRole('button', { name: '狗：包含' }).click()
@@ -43,7 +43,7 @@ test('tags are wanted, matched together and excluded from the filter panel', asy
   await expect(excluded).toHaveText('狗')
   await expect(excluded).toHaveCSS('text-decoration-line', 'line-through')
   await expect(mode).toHaveCount(0)
-  await expect(page.locator('.filter-summary')).toHaveText('猫、非狗')
+  await expect(page.locator('.filter-summary')).toHaveText('「猫」、非「狗」')
   await page.screenshot({ path: 'test-results/tag-filters.png' })
 
   await chips.getByRole('button', { name: '全部', exact: true }).click()

@@ -11,9 +11,11 @@ export interface Principal {
   role: UserRole
   /**
    * A web session, an API token, or `system`: the worker's own reads and
-   * the public pages', which see as the admin and are nobody's.
+   * the public pages', which see as the admin and are nobody's; or
+   * `public`: what a visitor of a share writes (its query, what the query
+   * box completes), read in less sight than a viewer's.
    */
-  via: 'session' | 'token' | 'system'
+  via: 'session' | 'token' | 'system' | 'public'
   /** A token's permission as made; a viewer's token reads only, whatever it says. */
   permission?: Permission
 }
@@ -30,6 +32,17 @@ export const SYSTEM: Principal = Object.freeze({
 })
 
 /**
+ * A share's visitor, for what they write: their query and the query box's
+ * completions. Nobody, with a viewer's sight and less (`Sight.wholeLibrary`);
+ * what they read is still the share's, read as `SYSTEM` and stripped.
+ */
+export const PUBLIC: Principal = Object.freeze({
+  userId: '',
+  role: 'viewer',
+  via: 'public',
+})
+
+/**
  * What a principal may see. Code asks this, not the role: in phase B a
  * user's own tags and folders map here. In A the admin sees everything and
  * a viewer none of these.
@@ -42,6 +55,13 @@ export interface Sight {
   captureAccounts: boolean
   /** Folders that are not publicly shared, and what any folder selects by. */
   allFolders: boolean
+  /**
+   * The library beyond one share: any folder, save dates, follows, what is
+   * related to a collection, an account's reposts read from its own
+   * timeline, collections by id. A share's visitor has none of it; what they
+   * ask of the share is answered from within it.
+   */
+  wholeLibrary: boolean
 }
 
 /** A read that differs by whom it is for: the database, and who asks. */
@@ -58,6 +78,7 @@ export function sees(principal: Principal): Sight {
     records: admin,
     captureAccounts: admin,
     allFolders: admin,
+    wholeLibrary: principal.via !== 'public',
   }
 }
 

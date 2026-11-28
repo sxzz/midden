@@ -11,7 +11,7 @@ import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from 'vue'
  */
 export interface FilterCardContext {
   form: {
-    postType: string
+    postTypes: string[]
     notPostType: string[]
     media: string[]
     notMedia: string[]
@@ -56,8 +56,6 @@ export interface FilterCardContext {
   }
   mediaOptions: { id: string; name: string }[]
   postTypeOptions: { id: string; name: string }[]
-  /** The one wanted post type, as the chips take a list. */
-  postTypes: WritableComputedRef<string[]>
   range: WritableComputedRef<string>
   rangeOptions: ComputedRef<{ value: string; label: string }[]>
   sourceStateNames: ComputedRef<Record<string, string>>

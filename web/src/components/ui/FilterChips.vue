@@ -4,14 +4,10 @@ import { watch } from 'vue'
  * Choices a list filters by (tags, media, post types) as pills with three
  * states: wanted, excluded, neither.
  */
-const props = defineProps<{
+defineProps<{
   /** Names the group for assistive tech; the heading stays outside. */
   label: string
   options: { id: string; name: string }[]
-  /** One wanted at a time: wanting one lets the other wanted one go. */
-  single?: boolean
-  /** Wanted or not, with no excluded state (a share's words-only search). */
-  includeOnly?: boolean
 }>()
 /** Choices it should have. */
 const include = defineModel<string[]>('include', { required: true })
@@ -35,11 +31,13 @@ const state = (id: string) =>
 function cycle(id: string) {
   const now = pending ?? { include: include.value, exclude: exclude.value }
   const was = stateIn(now, id)
-  const kept = now.include.filter((item) => item !== id)
   pending = {
-    include: was === '' ? [...(props.single ? [] : kept), id] : kept,
+    include:
+      was === ''
+        ? [...now.include, id]
+        : now.include.filter((item) => item !== id),
     exclude:
-      was === 'include' && !props.includeOnly
+      was === 'include'
         ? [...now.exclude, id]
         : now.exclude.filter((item) => item !== id),
   }

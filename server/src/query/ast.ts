@@ -45,6 +45,8 @@ export const QUERY_ERROR_KINDS = [
   'unknown_account',
   'ambiguous_account',
   'only_exclusions',
+  // What a share's visitor may not ask
+  'not_public',
 ] as const
 export type QueryErrorKind = (typeof QUERY_ERROR_KINDS)[number]
 

@@ -54,6 +54,7 @@ const TEXT: Record<QueryErrorKind, (d: QueryErrorDetail) => string> = {
   unknown_account: (d) => `收藏库中没有账号 ${d.value}`,
   ambiguous_account: (d) =>
     `${d.value} 对应${d.count}个账号，请写成x:@用户名或账号键`,
+  not_public: (d) => `分享中不能用${d.key}:`,
   only_exclusions: () =>
     '只有排除（-）的查询需要一个起点：since:、until:、within:、saved:、from:、folder:或tag:',
 }

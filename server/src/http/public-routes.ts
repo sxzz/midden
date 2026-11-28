@@ -14,7 +14,9 @@ import {
   listPublicFollowChanges,
   listPublicHistory,
   listPublicProfileChanges,
+  suggestPublic,
 } from '#library/public.ts'
+import { SUGGEST_KINDS } from '#library/suggest.ts'
 import { SYSTEM } from '#users/principal.ts'
 import {
   ChangesQuery,
@@ -33,7 +35,8 @@ const text = v.optional(v.string())
  * data: tags name them, the save date and the `saved` and `storage` orders
  * tell when things were saved and how large they are, which public views
  * leave out, and follows (`rel_of`, `rel`, `rel_min`) reach accounts
- * beyond the share. Accounts' follower and following counts are public,
+ * beyond the share. `q` is a query, read in a share's sight; `tz` is where
+ * its days are counted. Accounts' follower and following counts are public,
  * and so are their orders.
  * Strict, so any of these (or anything else unknown) is refused, not
  * ignored.
@@ -49,7 +52,6 @@ const ListQuery = v.strictObject({
     'saved_from',
     'saved_before',
     'saved_within',
-    'tz',
     'sort',
   ]).entries,
   sort: v.optional(
@@ -122,6 +124,30 @@ export function publicRoutes(context: AccountsContext) {
           }),
         )
       })
+
+      // What the query box offers, from within the share alone.
+      .get(
+        '/:slug/query/suggest',
+        query(
+          v.strictObject({
+            kind: v.picklist(SUGGEST_KINDS),
+            prefix: text,
+            related_to: text,
+          }),
+        ),
+        (c) => {
+          const input = c.req.valid('query')
+          return c.json({
+            items: suggestPublic(
+              ctx,
+              c.req.param('slug'),
+              input.kind,
+              input.prefix,
+              input.related_to || undefined,
+            ),
+          })
+        },
+      )
 
       .get('/:slug/collections/:id', (c) =>
         c.json(

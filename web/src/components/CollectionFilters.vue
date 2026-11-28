@@ -111,11 +111,8 @@ function read(query: string) {
   const params = new URLSearchParams(query)
   const types = (params.get('entity_type') || '').split(',').filter(Boolean)
   const platform = only(types.map((type) => type.split('.')[0] || ''))
-  // Excluded media and post types have no parameters: the owner's `q` says
-  // them (a share's is only words).
-  const own = shared
-    ? { notMedia: [], notPostType: [], q: params.get('q') || '' }
-    : takeExclusions(params.get('q') || '')
+  // Excluded media and post types have no parameters: `q` says them.
+  const own = takeExclusions(params.get('q') || '')
   return {
     /** Tags wanted, any of them unless `tagMode` is `all`. */
     tag: shared ? [] : ids(params.get('tag')),
@@ -127,7 +124,7 @@ function read(query: string) {
     rel: relMode(params),
     /** 0 for the default. */
     relMin: shared ? 0 : relMinParam(params),
-    postType: params.get('post_type') || '',
+    postTypes: (params.get('post_type') || '').split(',').filter(Boolean),
     notPostType: own.notPostType,
     authors: params.getAll('author'),
     layout: params.get('layout') === 'album' ? 'album' : '',
@@ -261,7 +258,7 @@ const range = computed({
 })
 const open = shallowRef(
   !!(
-    form.postType ||
+    form.postTypes.length ||
     form.notPostType.length ||
     form.notMedia.length ||
     form.platform ||
@@ -286,11 +283,7 @@ const active = computed(() =>
     choiceSummary(form.media, form.notMedia, mediaNames),
     // Authors are selected by identity; only their names are worth showing.
     form.authors.map((id) => authorNames.value[id] || id).join('、'),
-    choiceSummary(
-      form.postType ? [form.postType] : [],
-      form.notPostType,
-      postTypeNames,
-    ),
+    choiceSummary(form.postTypes, form.notPostType, postTypeNames),
     visibilityNames[form.visibility],
     sensitiveNames[form.sensitive],
     sourceStateNames.value[form.sourceState],
@@ -303,7 +296,7 @@ const active = computed(() =>
             ? `${form.to}前`
             : ''),
     // Terms of the query no control shows.
-    !shared && hasTerms(form.q) ? '自定义' : '',
+    hasTerms(form.q) ? '自定义' : '',
   ]
     .filter(Boolean)
     .join(' · '),
@@ -320,7 +313,13 @@ function stringify(f: Form) {
       'rel_min',
       f.rel && f.relOf.length > 1 && f.relMin ? String(f.relMin) : '',
     ],
-    ['post_type', f.postType],
+    // In the chips' order, so one set is one address.
+    [
+      'post_type',
+      Object.keys(postTypeNames)
+        .filter((type) => f.postTypes.includes(type))
+        .join(','),
+    ],
     ['q', joinQuery(f.q, exclusionTerms(f))],
     ['layout', f.layout],
     ['tab', f.tab],
@@ -370,10 +369,14 @@ function search() {
 }
 
 // --- The query box ----------------------------------------------------------
-// The owner's box shows the whole query: the search's own terms (`q`) and
-// the controls' as terms. Submitted, each term a control says goes to it
-// and the rest stays the search's, so the box and the controls are one
-// list either way. Behind a share the box is a plain keyword search.
+// The box shows the whole query: the search's own terms (`q`) and the
+// controls' as terms. Submitted, each term a control says goes to it and
+// the rest stays the search's, so the box and the controls are one list
+// either way. Behind a share too, read in a share's sight.
+/** A share's profile whose attached posts the list shows, if it is one. */
+const relatedTo = computed(
+  () => new URLSearchParams(props.query).get('related_to') || '',
+)
 const tagName = (id: string) => tags.value.find((tag) => tag.id === id)?.name
 const tagId = (ref: string) =>
   tags.value.find((tag) => tag.id === ref.toLowerCase() || tag.name === ref)?.id
@@ -406,7 +409,7 @@ const NO_CONTROLS = {
   relOf: [],
   rel: '',
   relMin: 0,
-  postType: '',
+  postTypes: [],
   notPostType: [],
   authors: [],
   media: [],
@@ -433,7 +436,7 @@ function submitQuery(text: string) {
  * a folder, whose saved query is shown as it was saved.
  */
 function absorb() {
-  if (shared || props.folder) return
+  if (props.folder) return
   const { node, error } = readQuery(form.q)
   if (error || !node) return
   const { controls, q } = splitQuery(node, tagId, authorKeyOf)
@@ -481,7 +484,7 @@ watch(
   () => [
     form.kind,
     form.platform,
-    form.postType,
+    form.postTypes.join(','),
     form.notPostType.join(','),
     form.tag.join(','),
     form.tagMode,
@@ -624,11 +627,6 @@ const choices = (names: Record<string, string>) =>
   Object.entries(names).map(([id, name]) => ({ id, name }))
 const mediaOptions = choices(mediaNames)
 const postTypeOptions = choices(postTypeNames)
-/** The post type control's one wanted type, as a list for the chips. */
-const postTypes = computed({
-  get: () => (form.postType ? [form.postType] : []),
-  set: (types: string[]) => (form.postType = types[0] ?? ''),
-})
 // Tags are managed where they are picked: each chip opens its editor.
 const managing = shallowRef(false)
 const editing = shallowRef<Tag>()
@@ -674,27 +672,33 @@ async function tagChanged(change: TagChange) {
   if (tag.join() !== form.tag.join()) form.tag = tag
   if (notTag.join() !== form.notTag.join()) form.notTag = notTag
 }
-/** Choices wanted and excluded, the excluded ones read 非视频. */
+/** Choices wanted and excluded in the chips' order, the excluded 非视频. */
 const choiceSummary = (
   wanted: string[],
   excluded: string[],
   names: Record<string, string>,
-) =>
-  [
-    ...wanted.map((value) => names[value]),
-    ...excluded.map((value) => `非${names[value]}`),
+) => {
+  const values = Object.keys(names)
+  return [
+    ...values.filter((v) => wanted.includes(v)).map((v) => names[v]),
+    ...values.filter((v) => excluded.includes(v)).map((v) => `非${names[v]}`),
   ].join('、')
+}
 /** The 关系 filter in words, from its section, which knows the names. */
 const relationSummary = shallowRef('')
 /** Tags read by name; one no longer listed has none to show. */
 const tagSummary = computed(() => {
-  const wanted = form.tag.map(tagName).filter(Boolean)
+  // In corner brackets, so a name reads apart from the words around it.
+  const wanted = form.tag
+    .map(tagName)
+    .filter(Boolean)
+    .map((name) => `「${name}」`)
   return [
     wanted.join(form.tagMode === 'all' ? ' 且 ' : '、'),
     ...form.notTag
       .map(tagName)
       .filter(Boolean)
-      .map((name) => `非${name}`),
+      .map((name) => `非「${name}」`),
   ]
     .filter(Boolean)
     .join('、')
@@ -725,7 +729,6 @@ provide(FILTER_CARD, {
   },
   mediaOptions,
   postTypeOptions,
-  postTypes,
   range,
   rangeOptions,
   sourceStateNames,
@@ -743,30 +746,8 @@ provide(FILTER_CARD, {
 
 <template>
   <form ref="formEl" class="filters" @submit.prevent="search">
-    <QueryBox v-if="!shared" v-model="boxText" @submit="submitQuery" />
-    <div v-else class="bar ring-within">
-      <svg
-        class="glass"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <circle cx="10.5" cy="10.5" r="6" />
-        <path d="M15 15l4.5 4.5" />
-      </svg>
-      <input
-        v-model="form.q"
-        type="search"
-        class="field"
-        placeholder="搜索收藏"
-        aria-label="搜索正文或作者"
-        maxlength="500"
-      /><button type="submit" class="submit">搜索</button>
-    </div>
+    <!-- Behind a share too, in a share's sight. -->
+    <QueryBox v-model="boxText" :related-to="relatedTo" @submit="submitQuery" />
     <!-- Beside the sidebar the controls are its 筛选 card (below). -->
     <template v-if="!inAside">
       <!-- Filter summary and sort share one line; the sort pickers are named
@@ -933,18 +914,15 @@ provide(FILTER_CARD, {
               v-model:exclude="form.notMedia"
               label="媒体类型"
               :options="mediaOptions"
-              :include-only="shared"
             />
           </div>
           <div class="tag-filter">
             <p class="tag-title">帖子类型</p>
             <FilterChips
-              v-model:include="postTypes"
+              v-model:include="form.postTypes"
               v-model:exclude="form.notPostType"
               label="帖子类型"
               :options="postTypeOptions"
-              single
-              :include-only="shared"
             />
           </div>
         </template>
@@ -1031,42 +1009,6 @@ provide(FILTER_CARD, {
 <style scoped>
 .filters {
   padding: 8px var(--gutter) 4px;
-}
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--fill);
-  border-radius: var(--radius);
-  padding-inline: 12px;
-}
-.glass {
-  display: block;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: var(--subtle);
-}
-.field {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  border: 0;
-  background: none;
-  font-size: 16px;
-}
-.field::placeholder {
-  color: var(--subtle);
-}
-.field::-webkit-search-cancel-button {
-  filter: grayscale(1) opacity(0.6);
-}
-.submit {
-  flex-shrink: 0;
-  min-height: 40px;
-  padding-left: 4px;
-  font-size: 15px;
-  color: var(--link);
 }
 .toggles {
   display: flex;

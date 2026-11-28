@@ -106,6 +106,8 @@ describe('errors', () => {
       'unknown_account',
       'ambiguous_account',
       'only_exclusions',
+      // Whose sight it is compiled in: a share's visitor.
+      'not_public',
     ]
     // The parser's end of input outside an OR: kept, though no query found
     // so far reaches it.

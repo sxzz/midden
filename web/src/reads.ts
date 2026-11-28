@@ -212,7 +212,6 @@ function publicQuery(params: URLSearchParams) {
     'saved_from',
     'saved_before',
     'saved_within',
-    'tz',
     ...RELATION_KEYS,
   ])
     params.delete(key)

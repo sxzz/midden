@@ -16,5 +16,5 @@ export {
   type QueryNode,
 } from './ast.ts'
 export { filterToQuery, wordTerm } from './convert.ts'
-export { KEYS, type Key } from './keys.ts'
+export { BEYOND_SHARE, KEYS, SHARE_KEYS, type Key } from './keys.ts'
 export { printQuery } from './print.ts'
