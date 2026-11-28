@@ -344,6 +344,32 @@ watch(
 )
 
 const help = shallowRef(false)
+/** Whether the whole box shows, under no sticky bar. */
+function inView(el: HTMLElement) {
+  const box = el.getBoundingClientRect()
+  if (box.top < 0 || box.bottom > window.innerHeight) return false
+  return [
+    [box.left + 4, box.top + 2],
+    [box.right - 4, box.bottom - 2],
+  ].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)))
+}
+/**
+ * The help opened from elsewhere (the 筛选 card's 查询语法): it hangs from
+ * this box, so a box scrolled away, or under a sticky bar, comes into the
+ * middle of the window first (the help follows it there) and takes the
+ * focus.
+ */
+function openHelp() {
+  const el = bar.value
+  if (!el) return
+  if (!inView(el)) {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+  }
+  input.value?.focus({ preventScroll: true })
+  help.value = true
+}
+defineExpose({ openHelp })
 /** An entry of `?`: in at the caret, spaced from what is before it. */
 function insert(snippet: string, caret: number) {
   help.value = false

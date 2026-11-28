@@ -184,6 +184,34 @@ test.describe('at 1280px', () => {
   })
 })
 
+test.describe('at 1280px, scrolled down', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('查询语法 in the card brings the query box back and opens its help on screen', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    await page.goto('/')
+    await expect(box(page)).toBeVisible()
+    await page.mouse.move(500, 400)
+    await page.mouse.wheel(0, 2400)
+    await expect(box(page)).not.toBeInViewport()
+    await card(page).getByRole('button', { name: '查询语法' }).click()
+    const help = page.getByRole('dialog', { name: '查询语法' })
+    await expect(help).toBeInViewport({ ratio: 0.5 })
+    await expect(box(page)).toBeInViewport({ ratio: 1 })
+    await expect(box(page)).toBeFocused()
+    // Its own sticky bar covers none of it.
+    const field = (await box(page).boundingBox())!
+    expect(
+      await page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.query'),
+        [field.x + 8, field.y + 2],
+      ),
+    ).toBe(true)
+  })
+})
+
 test.describe('in a short window', () => {
   test.use({ viewport: { width: 1280, height: 480 } })
 

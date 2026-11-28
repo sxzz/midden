@@ -703,7 +703,7 @@ const tagSummary = computed(() => {
     .filter(Boolean)
     .join('、')
 })
-const formEl = useTemplateRef<HTMLFormElement>('formEl')
+const queryBox = useTemplateRef('queryBox')
 provide(FILTER_CARD, {
   form,
   posts,
@@ -736,18 +736,20 @@ provide(FILTER_CARD, {
   clearable,
   clear,
   total: computed(() => props.total ?? ''),
-  // The query box's own ? opens it, in the column, where the box is.
-  openHelp: () =>
-    formEl.value
-      ?.querySelector<HTMLButtonElement>('button[aria-label="查询语法"]')
-      ?.click(),
+  // The query box's help, in the column, where the box is.
+  openHelp: () => queryBox.value?.openHelp(),
 })
 </script>
 
 <template>
-  <form ref="formEl" class="filters" @submit.prevent="search">
+  <form class="filters" @submit.prevent="search">
     <!-- Behind a share too, in a share's sight. -->
-    <QueryBox v-model="boxText" :related-to="relatedTo" @submit="submitQuery" />
+    <QueryBox
+      ref="queryBox"
+      v-model="boxText"
+      :related-to="relatedTo"
+      @submit="submitQuery"
+    />
     <!-- Beside the sidebar the controls are its 筛选 card (below). -->
     <template v-if="!inAside">
       <!-- Filter summary and sort share one line; the sort pickers are named
