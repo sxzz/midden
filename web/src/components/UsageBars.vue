@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { dayLabel, usageBars } from '../tokens'
+import { shortDay } from '../time'
+import { usageBars } from '../tokens'
 
 // A token's requests per day, oldest first: one bar a day, as tall as its
 // share of the busiest day. Days without any show as a hairline on the
@@ -24,7 +25,7 @@ const bars = computed(() => {
       y: props.height - h,
       w,
       h,
-      label: `${dayLabel(d.day)} ${d.count}次`,
+      label: `${shortDay(d.day)} ${d.count}次`,
     }
   })
 })

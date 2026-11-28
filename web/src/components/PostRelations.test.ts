@@ -226,9 +226,9 @@ it('heads an outgoing quote with its graph author, avatar and date, linking the 
   expect(author.querySelector('img')?.getAttribute('src')).toBe(
     '/v1/assets/avatar-1?inline=1',
   )
-  const published = el.querySelector<HTMLTimeElement>('.published')!
+  const published = el.querySelector<HTMLTimeElement>('.published time')!
   expect(published.getAttribute('datetime')).toBe('2026-09-20T12:00:00Z')
-  expect(published.textContent).toMatch(/9月\d+日/)
+  expect(published.textContent).toMatch(/^09-\d{2} \d{2}:\d{2}$/)
   // The post link and the profile link are siblings, never nested anchors.
   expect(link.querySelector('a')).toBeNull()
   expect(author.closest('.relation')).toBeNull()
@@ -324,7 +324,7 @@ it('attributes an incoming quote to the author the relation supplies', () => {
   expect(author.textContent).toContain('@quoting_account')
   // No avatar was saved for this author, so the header simply omits one.
   expect(author.querySelector('img')).toBeNull()
-  expect(el.querySelector('.published')?.getAttribute('datetime')).toBe(
+  expect(el.querySelector('.published time')?.getAttribute('datetime')).toBe(
     '2026-09-25T12:00:00Z',
   )
   expect(link.querySelector('a')).toBeNull()

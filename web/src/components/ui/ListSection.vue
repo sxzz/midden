@@ -1,12 +1,17 @@
 <script setup vapor lang="ts">
+import { useSlots } from 'vue'
 defineProps<{ title?: string; footnote?: string; plain?: boolean }>()
+// A footnote that holds more than text (a <time>) comes as the slot.
+const slots = useSlots()
 </script>
 
 <template>
   <section class="section">
     <h2 v-if="title" class="section-title">{{ title }}</h2>
     <div class="section-body" :class="{ plain }"><slot /></div>
-    <p v-if="footnote" class="section-footnote">{{ footnote }}</p>
+    <p v-if="footnote || slots.footnote" class="section-footnote">
+      <slot name="footnote">{{ footnote }}</slot>
+    </p>
   </section>
 </template>
 

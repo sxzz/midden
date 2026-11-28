@@ -1,4 +1,5 @@
 <script setup vapor lang="ts">
+import { useSlots } from 'vue'
 import AppLink from './AppLink.vue'
 import type { RouteLocationRaw } from 'vue-router'
 // A row of a grouped list: a page of the app (`to`), another site (`href`),
@@ -19,6 +20,8 @@ withDefaults(
   { variant: 'link' },
 )
 const emit = defineEmits<{ select: []; navigate: [] }>()
+// A hint that holds more than text (a <time>) comes as the slot.
+const slots = useSlots()
 </script>
 
 <template>
@@ -30,7 +33,10 @@ const emit = defineEmits<{ select: []; navigate: [] }>()
     @navigate="emit('navigate')"
   >
     <span class="label"
-      >{{ label }}<small v-if="hint" class="hint">{{ hint }}</small></span
+      >{{ label
+      }}<small v-if="hint || slots.hint" class="hint"
+        ><slot name="hint">{{ hint }}</slot></small
+      ></span
     ><span v-if="trailing" class="trailing">{{ trailing }}</span
     ><span v-else-if="chevron" class="trailing chevron" aria-hidden="true"
       >›</span
@@ -49,7 +55,10 @@ const emit = defineEmits<{ select: []; navigate: [] }>()
     @click="emit('select')"
   >
     <span class="label"
-      >{{ label }}<small v-if="hint" class="hint">{{ hint }}</small></span
+      >{{ label
+      }}<small v-if="hint || slots.hint" class="hint"
+        ><slot name="hint">{{ hint }}</slot></small
+      ></span
     ><span v-if="trailing" class="trailing">{{ trailing }}</span
     ><span v-else-if="chevron" class="trailing chevron" aria-hidden="true"
       >›</span

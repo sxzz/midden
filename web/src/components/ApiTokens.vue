@@ -1,10 +1,10 @@
 <script setup vapor lang="ts">
 import { shallowRef } from 'vue'
 import { call, client, errorText, type ApiToken } from '../api'
+import { useNow } from '../composables/useNow'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
-import { shortDate } from '../presentation'
-import { expiryText, permissionLabels, type TokenForm } from '../tokens'
+import { expiryAfter, permissionLabels, type TokenForm } from '../tokens'
 import ConfirmSheet from './ConfirmSheet.vue'
 import TokenDetailSheet from './TokenDetailSheet.vue'
 import TokenFormSheet from './TokenFormSheet.vue'
@@ -13,6 +13,7 @@ import AppLink from './ui/AppLink.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 import UsageBars from './UsageBars.vue'
 /** Under a heading of its own (设置's section), without its title. */
 defineProps<{ bare?: boolean }>()
@@ -42,8 +43,7 @@ async function load() {
 onShown(load)
 defineExpose({ load })
 
-const lastUsed = (t: ApiToken) =>
-  t.last_used_at ? `上次使用 ${shortDate(t.last_used_at)}` : '未使用'
+const now = useNow()
 
 function create() {
   editing.value = undefined
@@ -133,11 +133,14 @@ async function confirm() {
       <span class="label"
         >{{ t.label
         }}<span class="badge">{{ permissionLabels[t.permission] }}</span
-        ><small class="hint" :class="{ expired: t.expired }">{{
-          expiryText(t)
-        }}</small
+        ><small class="hint" :class="{ expired: t.expired }"
+          ><TimeText :at="t.expires_at" />{{ expiryAfter(t, +now) }}</small
         ><small class="hint"
-          >创建于 {{ shortDate(t.created_at) }} · {{ lastUsed(t) }}</small
+          >创建于<TimeText :at="t.created_at" /> ·
+          <template v-if="t.last_used_at"
+            >上次使用<TimeText :at="t.last_used_at"
+          /></template>
+          <template v-else>未使用</template></small
         ></span
       >
       <span class="usage">

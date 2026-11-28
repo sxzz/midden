@@ -1,5 +1,6 @@
 import { optionsSummary } from './capture-options'
 import { profileHandle, stateStatus, type RecordStatus } from './captures'
+import { shortTime } from './time'
 import type { IntervalUnit, Watch, WatchEvery } from './api'
 
 /** 定期更新's units, in the order the menu lists them. */
@@ -48,24 +49,6 @@ export function fitCount(count: number, unit: IntervalUnit) {
   return Math.min(Math.max(whole, min), MAX_COUNT)
 }
 
-const day = (d: Date) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-
-/** A run's time in local time: 今天 09:05, 明天 21:30, 11月30日 09:05. */
-export function runTime(value: string, now = new Date()) {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  const days = Math.round((day(d) - day(now)) / 86_400_000)
-  if (days === 0) return `今天 ${time}`
-  if (days === 1) return `明天 ${time}`
-  if (days === -1) return `昨天 ${time}`
-  const date = `${d.getMonth() + 1}月${d.getDate()}日`
-  return d.getFullYear() === now.getFullYear()
-    ? `${date} ${time}`
-    : `${d.getFullYear()}年${date} ${time}`
-}
-
 /** What a watch updates: @foo, or 收藏夹「猫」. */
 export function watchTitle(w: Watch) {
   if (w.target === 'folder') return `收藏夹「${w.name ?? ''}」`
@@ -95,14 +78,8 @@ export function lastRunStatus(
   return stateStatus(run.state as never)
 }
 
-/** The next run, or why there is none. */
+/** The next run, or why there is none: 下次明天02:01, as words. */
 export function nextRunText(w: Watch, now = new Date()) {
   if (!w.enabled) return '已关闭'
-  return `下次 ${runTime(w.next_run_at, now)}`
-}
-
-/** The last run in a line: 上次 今天 03:12 · 已完成. */
-export function lastRunText(w: Watch, now = new Date()) {
-  if (!w.last_run) return ''
-  return `上次 ${runTime(w.last_run.created_at, now)} · ${lastRunStatus(w.last_run).label}`
+  return `下次${shortTime(w.next_run_at, { now })}`
 }

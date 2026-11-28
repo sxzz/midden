@@ -104,7 +104,7 @@ it('heads the compact quote with its author and keeps that profile separately cl
   expect(author.querySelector('img')?.getAttribute('src')).toBe(
     '/v1/assets/quote-avatar?inline=1',
   )
-  expect(el.querySelector('.published')?.getAttribute('datetime')).toBe(
+  expect(el.querySelector('.published time')?.getAttribute('datetime')).toBe(
     '2026-09-18T12:00:00Z',
   )
   // Compact rows keep the same two separate links and no enclosing card.

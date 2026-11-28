@@ -4,6 +4,7 @@ import {
   countText,
   coverText,
   extractLinks,
+  groupNamesDay,
   groupRecords,
   linkTitle,
   mediaLabel,
@@ -13,7 +14,6 @@ import {
   recordAdditions,
   recordCounts,
   recordProgress,
-  recordRowTime,
   recordStatus,
   recordTitle,
   stateStatus,
@@ -193,9 +193,10 @@ test('groups records by day like the library, with times under them', () => {
     ['10月', ['c']],
     ['2025年12月', ['d']],
   ])
-  expect(recordRowTime(items[0].created_at, now)).toBe('9:05')
-  expect(recordRowTime(items[1].created_at, now)).toBe('23:00')
-  expect(recordRowTime(items[2].created_at, now)).toBe('10月2日 8:30')
+  // Under 今天 and 昨天 a row shows its clock alone; under a month, its day.
+  expect(groupNamesDay('今天')).toBe(true)
+  expect(groupNamesDay('昨天')).toBe(true)
+  expect(groupNamesDay('10月')).toBe(false)
 })
 
 test('a profile record runs on while its lists are fetched', () => {

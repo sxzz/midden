@@ -253,14 +253,15 @@ describe('管理员面板', () => {
   it('says when the last heartbeat arrived', async () => {
     api(false, {
       enabled: true,
-      last_heartbeat_at: new Date(Date.now() - 3 * 60_000).toISOString(),
+      last_heartbeat_at: new Date(Date.now() - 3.5 * 60_000).toISOString(),
       stale: false,
       stale_after_minutes: 20,
     })
     const el = mount(AdminView, { entry: 'backup' })
     await settle()
     expect(titles(el)).toEqual([])
-    expect(el.textContent).toContain('上次心跳 3分钟前')
+    expect(el.textContent).toContain('上次心跳3分钟前')
+    expect(el.querySelector('.state time')?.hasAttribute('datetime')).toBe(true)
     expect(el.textContent).toContain('20分钟')
   })
 

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from './test'
 
+// The pages' clock: a fixed local noon (see serve).
+const NOW = new Date(2026, 10, 24, 12)
+
 const profileId = '77777777-7777-4777-8777-777777777777'
 const profile = {
   id: profileId,
@@ -36,8 +39,9 @@ const defaults = {
 async function serve(page: Page) {
   const sent: { method: string; path: string; body?: unknown }[] = []
   let watch: Record<string, unknown> | undefined
-  const next = new Date()
-  next.setHours(23, 5, 0, 0)
+  // The page's clock is fixed at noon, so the next run is 今天23:05 at any hour.
+  await page.clock.setFixedTime(NOW)
+  const next = new Date(2026, 10, 24, 23, 5)
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const request = route.request()
@@ -139,21 +143,21 @@ test('watch a profile from its detail, then edit the watch', async ({
   ])
   // The row says how often and when next, in local time.
   await expect(row).toContainText('每6小时')
-  await expect(row).toContainText('下次 今天 23:05')
+  await expect(row).toContainText('下次今天23:05')
 
   // Editing keeps what was chosen; the last run links to its record.
   setLastRun({
     id: 'run',
     state: 'complete',
     done: true,
-    created_at: new Date().toISOString(),
+    created_at: new Date(2026, 10, 24, 9).toISOString(),
   })
   await row.click()
   await expect(sheet.getByLabel('间隔')).toHaveValue('6')
   await expect(sheet.getByLabel('单位')).toHaveValue('hour')
   await expect(sheet.getByLabel('帖子范围')).toHaveValue('until_existing')
   await expect(sheet.getByLabel('抓关系网')).toBeChecked()
-  await expect(sheet.getByText('下次 今天 23:05')).toBeVisible()
+  await expect(sheet.getByText('下次今天23:05')).toBeVisible()
   // Every 2 months; too few minutes would be made 5.
   await sheet.getByLabel('单位').selectOption('minute')
   await sheet.getByLabel('间隔').fill('3')
@@ -170,7 +174,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   })
   await row.click()
   await expect(
-    sheet.getByRole('link', { name: /^上次 今天 .* · 已完成$/ }),
+    sheet.getByRole('link', { name: '上次今天09:00 · 已完成' }),
   ).toHaveAttribute('href', /\/captures\/run$/)
 })
 
@@ -195,7 +199,7 @@ test('采集 lists the watches; one can be turned off', async ({ page }) => {
   const item = page.locator('.watch')
   await expect(item.getByRole('link', { name: '@owner' })).toBeVisible()
   await expect(item).toContainText('每天 · 最新100条')
-  await expect(item).toContainText('下次 今天 23:05')
+  await expect(item).toContainText('下次今天23:05')
   await page.getByRole('switch', { name: '开启 @owner 的定期更新' }).click()
   await expect(item).toContainText('已关闭')
   expect(sent.at(-1)).toEqual({
@@ -262,7 +266,7 @@ test('watch a folder from its menu', async ({ page }) => {
             time_zone: 'UTC',
             options: (sent as { options: object }).options,
             enabled: true,
-            next_run_at: new Date().toISOString(),
+            next_run_at: NOW.toISOString(),
             created_at: '2026-11-26T00:00:00Z',
           }
           json = watch

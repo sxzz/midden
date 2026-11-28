@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dayLabel,
-  expiryText,
+  expiryAfter,
   fromLocalInput,
   localInput,
   remaining,
@@ -25,12 +24,10 @@ describe('API 令牌', () => {
     expect(remaining(at(-DAY), NOW)).toBe('已过期')
   })
 
-  it('writes the expiry in local time with what is left', () => {
-    expect(expiryText({ expires_at: null }, NOW)).toBe('永不过期')
-    expect(expiryText({ expires_at: at(DAY) }, NOW)).toMatch(
-      /^2026年11月27日 .+ 过期 · 剩1天$/,
-    )
-    expect(expiryText({ expires_at: at(-HOUR) }, NOW)).toMatch(/ 已过期$/)
+  it('says what follows the expiry: what is left, or that it has passed', () => {
+    expect(expiryAfter({ expires_at: null }, NOW)).toBe('永不过期')
+    expect(expiryAfter({ expires_at: at(DAY) }, NOW)).toBe('过期 · 剩1天')
+    expect(expiryAfter({ expires_at: at(-HOUR) }, NOW)).toBe('已过期')
   })
 
   it('fills and reads the date-time field in local time', () => {
@@ -52,6 +49,5 @@ describe('API 令牌', () => {
       ]).map((d) => d.share),
     ).toEqual([0, 1, 0.5])
     expect(usageBars([{ day: '2026-11-26', count: 0 }])[0]!.share).toBe(0)
-    expect(dayLabel('2026-01-05')).toBe('1月5日')
   })
 })

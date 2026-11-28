@@ -7,7 +7,6 @@ import {
   type Entity,
 } from './api'
 import {
-  ago,
   collectionTime,
   groupCollections,
   listSort,
@@ -15,7 +14,6 @@ import {
   mentionParts,
   present,
   searchTerms,
-  shortDate,
   sourceStateNotice,
   tightParts,
   warningList,
@@ -313,27 +311,6 @@ it('orders a public list only by times the owner shares', () => {
     shareSlug.value = ''
   }
 })
-it('says how long ago in the coarsest whole unit', () => {
-  const now = new Date(2026, 8, 29, 12, 0)
-  const before = (ms: number) => new Date(+now - ms).toISOString()
-  expect(ago(before(20_000), now)).toBe('不到1分钟前')
-  expect(ago(before(3 * 60_000 + 59_000), now)).toBe('3分钟前')
-  expect(ago(before(125 * 60_000), now)).toBe('2小时前')
-  expect(ago(before(50 * 3600_000), now)).toBe('2天前')
-  expect(ago(undefined, now)).toBe('')
-})
-it('writes list timestamps the way the chat list does', () => {
-  const now = new Date(2026, 8, 29, 12, 0)
-  expect(shortDate(new Date(2026, 8, 29, 8, 5).toISOString(), now)).toBe('8:05')
-  expect(shortDate(new Date(2026, 8, 28, 8, 5).toISOString(), now)).toBe('昨天')
-  expect(shortDate(new Date(2026, 0, 3, 8, 5).toISOString(), now)).toBe(
-    '1月3日',
-  )
-  expect(shortDate(new Date(2025, 0, 3, 8, 5).toISOString(), now)).toBe(
-    '2025年1月3日',
-  )
-  expect(shortDate(undefined, now)).toBe('')
-})
 it('shows warnings as written, once each', () => {
   expect(
     warningList([
@@ -545,15 +522,19 @@ it('notes a source found gone', () => {
   expect(sourceStateNotice({ ...a, source_state: 'suspended' })).toBe(
     '作者已被封禁',
   )
-  // Since the first capture that saw it.
-  const since = new Date(new Date().getFullYear(), 10, 5, 9).toISOString()
+  // Since the first capture that saw it, read from a fixed day.
+  const now = new Date(2026, 10, 24, 12)
+  const since = new Date(2026, 10, 5, 9).toISOString()
   expect(
-    sourceStateNotice({
-      ...a,
-      source_state: 'deleted',
-      source_state_at: since,
-    }),
-  ).toBe('11月5日起原帖已删除')
+    sourceStateNotice(
+      {
+        ...a,
+        source_state: 'deleted',
+        source_state_at: since,
+      },
+      now,
+    ),
+  ).toBe('11-05 09:00起原帖已删除')
   const profile = collection({
     source_state: 'suspended',
     source_state_at: since,
@@ -563,9 +544,9 @@ it('notes a source found gone', () => {
       entities: [entity({ key: 'p', type: 'x.profile', data: {} })],
     },
   })
-  expect(sourceStateNotice(profile)).toBe('11月5日起账号被封禁')
-  expect(sourceStateNotice({ ...profile, source_state: 'deleted' })).toBe(
-    '11月5日起账号已不存在',
+  expect(sourceStateNotice(profile, now)).toBe('11-05 09:00起账号被封禁')
+  expect(sourceStateNotice({ ...profile, source_state: 'deleted' }, now)).toBe(
+    '11-05 09:00起账号已不存在',
   )
 })
 

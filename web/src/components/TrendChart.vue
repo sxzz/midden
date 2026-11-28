@@ -12,9 +12,9 @@ import {
   frame,
   geometry,
   nearest,
-  readingTime,
   type Trend,
 } from '../trends'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   trend: Trend
   /** The capture being inspected on any chart of the page. */
@@ -91,9 +91,11 @@ function key(event: KeyboardEvent) {
       <h3 class="label">{{ trend.label }}</h3>
       <p class="value">{{ formatValue(trend, shown.value) }}</p>
       <p class="meta">
-        <time v-if="active >= 0" :datetime="new Date(shown.at).toISOString()">{{
-          readingTime(trend, shown.at)
-        }}</time><template v-else>期间 {{ formatTrendChange(trend) }}</template>
+        <TimeText
+          v-if="active >= 0"
+          :at="shown.at"
+          :form="trend.daily ? 'day' : 'short'"
+        /><template v-else>期间 {{ formatTrendChange(trend) }}</template>
       </p>
     </header>
     <div

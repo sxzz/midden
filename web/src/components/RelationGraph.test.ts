@@ -157,7 +157,7 @@ it('shows all three kinds at first, with counts and how complete the lists are',
     ),
   ).toEqual(['true', 'true', 'true'])
   expect(text(el.querySelector('.lists'))).toMatch(
-    /^关注名单 11-2\d 完整抓取 · 粉丝名单未抓取$/,
+    /^关注名单(?:\d{4}-)?11-2\d \d\d:\d\d完整抓取 · 粉丝名单未抓取$/,
   )
   expect(canvas.shown.at(-1)!.nodes.map((n) => n.key)).toEqual(['c', 'm', 'o'])
   // Everything is shown: nothing more to ask for.
@@ -397,7 +397,7 @@ it('marks accounts by the viewer the address names, and fades the rest', async (
     ]
     expect(chip.map(text)).toEqual(['与 @watcher 的关系1'])
     expect(text(el.querySelector('.viewer-bar .lists'))).toMatch(
-      /^@watcher 关注名单 11-2\d 完整抓取 · 粉丝名单未抓取$/,
+      /^@watcher 关注名单(?:\d{4}-)?11-2\d \d\d:\d\d完整抓取 · 粉丝名单未抓取$/,
     )
     chip[0]!.click()
     await settle()

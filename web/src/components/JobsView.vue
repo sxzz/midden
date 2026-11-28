@@ -1,13 +1,14 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText } from '../api'
+import { useNow } from '../composables/useNow'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
 import { toast } from '../composables/useToast'
 import {
   jobTypeLabel,
   queueStatus,
-  rateLimitEnd,
+  rateLimitAfter,
   rateLimitName,
   slowQueryText,
   webLatency,
@@ -15,6 +16,7 @@ import {
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 
 // 设置 → 管理员面板 → 后台任务: what the worker is doing and how far behind
 // it is; pausing all of it, or the job types that only tidy up; the APIs
@@ -22,7 +24,8 @@ import SkeletonRows from './ui/SkeletonRows.vue'
 // process has answered lately, and the read queries that were slow. Read
 // again every few seconds while open.
 const REFRESH = 5000
-const now = shallowRef(new Date())
+// The app's shared clock, so a limit's end and its time left agree.
+const now = useNow()
 const busy = shallowRef(false)
 let timer: ReturnType<typeof setInterval> | undefined
 // Each read every few seconds replaces the last in place; until the first
@@ -43,7 +46,6 @@ const {
 } = useStale(() => call(client.queue['slow-queries'].$get()))
 async function load() {
   await Promise.all([read(), readSlow()])
-  now.value = new Date()
 }
 onShown(
   () => {
@@ -77,7 +79,6 @@ async function clearLimit(scope: string) {
     state.value = await call(
       client.queue['rate-limits'].clear.$post({ json: { scope } }),
     )
-    now.value = new Date()
   } catch (e) {
     toast(errorText(e))
   } finally {
@@ -97,7 +98,7 @@ const status = computed(() => state.value && queueStatus(state.value))
 const slowQueries = computed(() =>
   (slow.value?.items ?? []).map((q) => ({
     id: q.id,
-    ...slowQueryText(q, now.value),
+    ...slowQueryText(q),
   })),
 )
 const latency = computed(() => state.value?.web && webLatency(state.value.web))
@@ -138,11 +139,17 @@ const latency = computed(() => state.value?.web && webLatency(state.value.web))
         v-for="limit in state.rate_limits"
         :key="limit.scope"
         :label="rateLimitName(limit)"
-        :hint="`${rateLimitEnd(limit, now)} · 等待${limit.waiting}`"
         trailing="解除"
         :disabled="busy"
         @select="clearLimit(limit.scope)"
-      />
+      >
+        <template #hint
+          ><TimeText :at="limit.until" seconds />{{
+            rateLimitAfter(limit, now)
+          }}
+          · 等待{{ limit.waiting }}</template
+        >
+      </ListButton>
     </ListSection>
     <ListSection v-if="state.backlog.length" title="队列">
       <div v-for="row in state.backlog" :key="row.type" class="line">
@@ -165,7 +172,7 @@ const latency = computed(() => state.value?.web && webLatency(state.value.web))
     <p v-if="!slowQueries.length" class="line">无</p>
     <div v-for="q in slowQueries" :key="q.id" class="slow">
       <p class="slow-head">
-        <span>{{ q.title }}</span>
+        <span><TimeText :at="q.at" seconds /> · {{ q.route }}</span>
         <span class="figures">{{ q.figures }}</span>
       </p>
       <p class="slow-query">{{ q.query }}</p>

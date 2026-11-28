@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   accountName,
   followDays,
-  moment,
   relationsDone,
   relationsText,
 } from './follows'
@@ -37,10 +36,10 @@ describe('follow changes', () => {
       },
       now,
     )
-    expect(days.map((d) => d.label)).toEqual(['今天', '11月22日'])
+    expect(days.map((d) => d.label)).toEqual(['今天', '11-22'])
     const [entry] = days[0]!.entries
     expect(days[0]!.entries).toHaveLength(1)
-    expect(entry!.time).toBe('9:30')
+    expect(entry!.datetime).toBe(at(24, 9))
     // The account's own follows first, then others' follows of it.
     expect(entry!.lines.map((l) => [l.label, l.accounts.length])).toEqual([
       ['新关注', 2],
@@ -60,8 +59,6 @@ describe('follow changes', () => {
   })
 
   it('names times and accounts the way the page shows them', () => {
-    expect(moment(at(23, 8), now)).toBe('昨天 8:30')
-    expect(moment('', now)).toBe('')
     expect(
       accountName({ entity_id: 'e', external_id: '9', username: 'nine' }),
     ).toBe('@nine')

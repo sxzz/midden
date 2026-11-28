@@ -2,7 +2,6 @@
 import { computed, shallowRef, watch } from 'vue'
 import { previewURL, type Asset, type Collection } from '../api'
 import {
-  date,
   isRemoved,
   isRestoring,
   mentionParts,
@@ -13,6 +12,7 @@ import {
   warningList,
 } from '../presentation'
 import { collectionHref } from '../share'
+import { longTime } from '../time'
 import MediaGallery from './MediaGallery.vue'
 import MediaViewer from './MediaViewer.vue'
 import PostRelations from './PostRelations.vue'
@@ -20,6 +20,7 @@ import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import TightText from './ui/TightText.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   collection: Collection
   /** When the viewer already knows it, so revisions never drop the date. */
@@ -63,7 +64,7 @@ const details = computed(() => {
       value: storageSize(props.collection.storage_bytes),
     })
   const savedAt = props.savedAt || props.collection.saved_at
-  const value = date(savedAt)
+  const value = longTime(savedAt)
   if (!value || list.some((detail) => detail.key === 'saved')) return list
   const published = list.findIndex((detail) => detail.key === 'published')
   const merged = [...list]
@@ -268,10 +269,11 @@ const warnings = computed(() =>
           class="detail"
           :class="{ identifier: detail.key === 'uid' || detail.key === 'uuid' }"
           ><span v-if="detail.label" class="label">{{ detail.label }}</span
-          ><time v-if="detail.datetime" :datetime="detail.datetime">{{
-            detail.value
-          }}</time
-          ><span v-else :class="{ uuid: detail.key === 'uuid' }">{{
+          ><TimeText
+            v-if="detail.datetime"
+            :at="detail.datetime"
+            form="long"
+          /><span v-else :class="{ uuid: detail.key === 'uuid' }">{{
             detail.value
           }}</span></span
         >

@@ -1,4 +1,4 @@
-import { clock, dayLabel } from './changes'
+import { shortDay } from './time'
 import type {
   FollowAccount,
   FollowChange,
@@ -41,20 +41,12 @@ export interface FollowLine {
 export interface FollowEntry {
   id: string
   datetime: string
-  time: string
   lines: FollowLine[]
 }
 
 export interface FollowDay {
   label: string
   entries: FollowEntry[]
-}
-
-/** A time as the page names it: its day (今天, 昨天, a date) and clock. */
-export function moment(value: string, now = new Date()): string {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  return `${dayLabel(d, now)} ${clock(d)}`
 }
 
 /**
@@ -71,7 +63,7 @@ export function followDays(
   for (const item of changes?.items ?? []) {
     const at = new Date(item.observed_at)
     if (!Number.isFinite(at.getTime())) continue
-    const label = dayLabel(at, now)
+    const label = shortDay(at, now)
     let day = days.at(-1)
     if (day?.label !== label) days.push((day = { label, entries: [] }))
     let entry = day.entries.at(-1)
@@ -80,7 +72,6 @@ export function followDays(
         (entry = {
           id: item.observed_at,
           datetime: item.observed_at,
-          time: clock(at),
           lines: [],
         }),
       )

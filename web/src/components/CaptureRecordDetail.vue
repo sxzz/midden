@@ -29,7 +29,6 @@ import {
   recordCounts,
   recordProgress,
   recordStatus,
-  recordTime,
   recordTitle,
   retryParts,
   stateStatus,
@@ -43,6 +42,7 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
@@ -489,11 +489,11 @@ function memberLink(m: CaptureMember) {
         <dl class="facts">
           <div>
             <dt>提交时间</dt>
-            <dd>{{ recordTime(record.created_at) }}</dd>
+            <dd><TimeText :at="record.created_at" form="long" /></dd>
           </div>
           <div v-if="record.finished_at && record.done">
             <dt>完成时间</dt>
-            <dd>{{ recordTime(record.finished_at) }}</dd>
+            <dd><TimeText :at="record.finished_at" form="long" /></dd>
           </div>
           <div v-if="optionsText">
             <dt>选项</dt>

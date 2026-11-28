@@ -9,6 +9,7 @@ import {
   profileVersion,
 } from './relations'
 import { collectionHref, shareSlug } from './share'
+import { longTime, shortTime } from './time'
 import type { Asset, Collection, Entity } from './api'
 
 const LINE_BREAK = /\r?\n/
@@ -94,8 +95,8 @@ function details(
   published = a.published_at,
   edited?: string,
 ): Detail[] {
-  const at = date(published)
-  const editedAt = date(edited)
+  const at = longTime(published)
+  const editedAt = longTime(edited)
   return [
     ...(at
       ? [{ key: 'published', label: '发布于', value: at, datetime: published }]
@@ -253,7 +254,7 @@ export function present(a: Collection, options?: PresentOptions) {
   return (registry[root?.type || ''] || generic)(a, root, options)
 }
 /** What a refresh found about the source, for a line of its own. */
-export function sourceStateNotice(a: Collection): string {
+export function sourceStateNotice(a: Collection, now = new Date()): string {
   if (!a.source_state) return ''
   const root = a.graph?.entities.find((e) => e.key === a.graph?.root)
   const profile = isProfileEntity(root)
@@ -264,15 +265,7 @@ export function sourceStateNotice(a: Collection): string {
   const since = a.source_state_at ? new Date(a.source_state_at) : undefined
   if (!since || !Number.isFinite(since.getTime()))
     return suspended ? `${who}已被封禁` : gone
-  return `${monthDay(since)}起${suspended ? `${who}被封禁` : gone}`
-}
-
-/** A day as a state names its start or end: 11月5日, with another year's. */
-export function monthDay(d: Date, now = new Date()): string {
-  const date = `${d.getMonth() + 1}月${d.getDate()}日`
-  return d.getFullYear() === now.getFullYear()
-    ? date
-    : `${d.getFullYear()}年${date}`
+  return `${shortTime(since, { now })}起${suspended ? `${who}被封禁` : gone}`
 }
 
 function parseDate(value?: string) {
@@ -280,40 +273,9 @@ function parseDate(value?: string) {
   const d = new Date(value)
   return Number.isFinite(d.getTime()) ? d : undefined
 }
-export function date(value?: string) {
-  const d = parseDate(value)
-  if (!d) return ''
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(d)
-}
-/** How long ago, in the coarsest whole unit: 3 分钟前, 2 小时前, 4 天前. */
-export function ago(value?: string, now = new Date()) {
-  const d = parseDate(value)
-  if (!d) return ''
-  const minutes = Math.max(0, Math.floor((+now - +d) / 60000))
-  if (minutes < 1) return '不到1分钟前'
-  if (minutes < 60) return `${minutes}分钟前`
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}小时前`
-  return `${Math.floor(minutes / 1440)}天前`
-}
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 function daysAgo(d: Date, now: Date) {
   return Math.round((+day(now) - +day(d)) / 86400000)
-}
-/** List timestamps read like the chat list: time today, date before that. */
-export function shortDate(value?: string, now = new Date()) {
-  const d = parseDate(value)
-  if (!d) return ''
-  const distance = daysAgo(d, now)
-  if (distance === 0)
-    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  if (distance === 1) return '昨天'
-  const date = `${d.getMonth() + 1}月${d.getDate()}日`
-  return d.getFullYear() === now.getFullYear()
-    ? date
-    : `${d.getFullYear()}年${date}`
 }
 /** Buckets the collection by when it was saved, newest bucket first. */
 export function groupLabel(value?: string, now = new Date()) {

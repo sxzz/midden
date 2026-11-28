@@ -2,6 +2,7 @@
 // which of their current follows to take (`rel`), and with several, how
 // many of them an account must relate to (`rel_min`, two by default). Only
 // the owner's lists offer it; a share refuses all three parameters.
+import { shortTime } from './time'
 import type { Perspective } from './api'
 
 export type Rel = 'following' | 'followers' | 'mutual'
@@ -85,13 +86,8 @@ export function relationChip(
   return `与 ${who}互关`
 }
 
-/** A day as the note writes it: 11-20, with the year when not this one. */
-function day(value: string, now: Date): string {
-  const d = new Date(value)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`
-}
+/** When a list was read, as the note writes it: 11-20 08:00, 今天03:29. */
+const day = (value: string, now: Date) => shortTime(value, { now })
 
 const LIST_NAMES = { following: '关注名单', followers: '粉丝名单' } as const
 
@@ -100,7 +96,7 @@ const listsOf = (rel: Rel) =>
   rel === 'mutual' ? (['following', 'followers'] as const) : ([rel] as const)
 
 /**
- * How far the lists behind a mode were read, e.g. 「关注名单 11-20 完整抓取 ·
+ * How far the lists behind a mode were read, e.g. 「关注名单11-20 08:00完整抓取 ·
  * 粉丝名单未抓取」. A list never read is only known from other accounts'
  * lists, which is what the note owns up to.
  */
@@ -114,9 +110,9 @@ export function fetchNote(
       const name = LIST_NAMES[list]
       const fetch = perspective[list]
       if (fetch.complete_at)
-        return `${name} ${day(fetch.complete_at, now)} 完整抓取`
+        return `${name}${day(fetch.complete_at, now)}完整抓取`
       if (fetch.partial_at)
-        return `${name} ${day(fetch.partial_at, now)} 部分抓取`
+        return `${name}${day(fetch.partial_at, now)}部分抓取`
       return `${name}未抓取`
     })
     .join(' · ')
@@ -125,8 +121,8 @@ export function fetchNote(
 const SHORT_NAMES = { following: '关注', followers: '粉丝' } as const
 
 /**
- * The same, briefly, for one of several perspectives: 「@foo 关注 11-20
- * 完整」, 「@bar 关注 11-21 部分、粉丝未抓取」.
+ * The same, briefly, for one of several perspectives: 「@foo 关注11-20 08:00
+ * 完整」, 「@bar 关注今天03:29部分、粉丝未抓取」.
  */
 export function briefFetchNote(
   name: string,
@@ -137,8 +133,8 @@ export function briefFetchNote(
   const parts = listsOf(rel).map((list) => {
     const label = SHORT_NAMES[list]
     const fetch = perspective[list]
-    if (fetch.complete_at) return `${label} ${day(fetch.complete_at, now)} 完整`
-    if (fetch.partial_at) return `${label} ${day(fetch.partial_at, now)} 部分`
+    if (fetch.complete_at) return `${label}${day(fetch.complete_at, now)}完整`
+    if (fetch.partial_at) return `${label}${day(fetch.partial_at, now)}部分`
     return `${label}未抓取`
   })
   return `${name} ${parts.join('、')}`

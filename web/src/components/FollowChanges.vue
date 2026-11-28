@@ -6,13 +6,14 @@ import {
   type FollowAccount,
   type FollowChanges,
 } from '../api'
-import { accountName, followDays, moment } from '../follows'
+import { accountName, followDays } from '../follows'
 import { useHeaderRefresh } from '../header-actions'
 import { readFollowChanges } from '../reads'
 import { collectionRoute } from '../share'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string; showSensitive?: boolean }>()
 const changes = shallowRef<FollowChanges>()
 const error = shallowRef('')
@@ -76,13 +77,15 @@ const blurred = (account: FollowAccount) =>
       <h2 class="day-label">{{ day.label }}</h2>
       <ol class="timeline">
         <li v-for="entry in day.entries" :key="entry.id" class="entry">
-          <time class="time" :datetime="entry.datetime">{{ entry.time }}</time>
+          <span class="time"
+            ><TimeText :at="entry.datetime" form="clock"
+          /></span>
           <div class="card">
             <div v-for="line in entry.lines" :key="line.type" class="line">
               <p class="label">
                 {{ line.label }} {{ line.accounts.length
                 }}<span v-if="line.since" class="note"
-                  >{{ moment(line.since) }} 之后</span
+                  ><TimeText :at="line.since" />之后</span
                 >
               </p>
               <ul class="accounts">

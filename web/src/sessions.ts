@@ -1,5 +1,5 @@
 // 设置 → 通行密钥 → 已登录的设备: how a session reads.
-import { date } from './presentation'
+import { shortDay, shortTime } from './time'
 import type { WebSession } from './api'
 
 export const signInLabels: Record<NonNullable<WebSession['method']>, string> = {
@@ -11,30 +11,31 @@ export const signInLabels: Record<NonNullable<WebSession['method']>, string> = {
 export const deviceName = (s: Pick<WebSession, 'device'>) =>
   s.device ?? '未知设备'
 
-const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0)
-
-/**
- * When it was last used, by local day: 今天, 昨天, 3 天前. The server
- * writes it at most once a day, so a day is all it says.
- */
-export function lastUsed(at: string, now = Date.now()): string {
-  const days = Math.max(
-    0,
-    Math.round((startOfDay(now) - startOfDay(Date.parse(at))) / 86_400_000),
-  )
-  if (days === 0) return '今天'
-  if (days === 1) return '昨天'
-  return `${days}天前`
+/** A part of the line under its name: words, and the time they lead into. */
+export interface SessionPart {
+  label: string
+  at?: string
+  /** A day alone: the server renews 最近使用 once a day, so that is all it knows. */
+  day?: boolean
 }
 
-/** The line under its name: domain, how, last used, signed in. */
-export function sessionDetails(s: WebSession, now = Date.now()): string {
+/** The line under its name: domain, how, last used (a day), signed in. */
+export function sessionParts(s: WebSession): SessionPart[] {
   return [
-    s.origin ? new URL(s.origin).host : '',
-    s.method ? signInLabels[s.method] : '',
-    s.current ? '' : `最近使用：${lastUsed(s.last_used_at, now)}`,
-    `登录于 ${date(s.created_at)}`,
+    ...(s.origin ? [{ label: new URL(s.origin).host }] : []),
+    ...(s.method ? [{ label: signInLabels[s.method] }] : []),
+    ...(s.current
+      ? []
+      : [{ label: '最近使用：', at: s.last_used_at, day: true }]),
+    { label: '登录于', at: s.created_at },
   ]
-    .filter(Boolean)
+}
+
+/** The same line as words, where no <time> fits (a confirmation's text). */
+export function sessionDetails(s: WebSession, now = new Date()): string {
+  return sessionParts(s)
+    .map(({ label, at, day }) =>
+      at ? label + (day ? shortDay(at, now) : shortTime(at, { now })) : label,
+    )
     .join(' · ')
 }

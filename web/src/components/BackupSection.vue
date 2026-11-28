@@ -1,10 +1,10 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type LitestreamStatus } from '../api'
-import { ago } from '../presentation'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import TimeText from './ui/TimeText.vue'
 
 // 设置 → 管理员面板 → 数据库备份: shown only where Litestream replicates the
 // database. When its last heartbeat arrived, and how long without one counts
@@ -24,9 +24,7 @@ const error = shallowRef('')
 const state = computed(() => {
   const { stale, last_heartbeat_at, stale_after_minutes } = props.status
   if (stale) return `超过${stale_after_minutes}分钟没有心跳`
-  return last_heartbeat_at
-    ? `上次心跳 ${ago(last_heartbeat_at)}`
-    : '还没有收到心跳'
+  return last_heartbeat_at ? '' : '还没有收到心跳'
 })
 
 function open() {
@@ -62,7 +60,11 @@ async function save(text: string) {
     :title="bare ? undefined : '数据库备份'"
     footnote="Litestream每5分钟发一次心跳。"
   >
-    <p class="state" :class="{ stale: status.stale }">{{ state }}</p>
+    <p class="state" :class="{ stale: status.stale }">
+      <template v-if="state">{{ state }}</template><template v-else
+        >上次心跳<TimeText :at="status.last_heartbeat_at"
+      /></template>
+    </p>
     <ListButton
       label="备份心跳超时"
       :trailing="`${status.stale_after_minutes}分钟`"

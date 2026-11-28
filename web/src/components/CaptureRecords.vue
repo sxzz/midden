@@ -11,10 +11,10 @@ import { appHref } from '../app-path'
 import { defaultOptions, optionsBody, type Options } from '../capture-options'
 import {
   extractLinks,
+  groupNamesDay,
   groupRecords,
   recordCounts,
   recordProgress,
-  recordRowTime,
   recordStatus,
   recordTitle,
   titleLang,
@@ -25,6 +25,7 @@ import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
   saved: []
@@ -231,8 +232,11 @@ async function submit() {
       <span class="main">
         <span class="title" :lang="titleLang(r)">{{ recordTitle(r) }}</span>
         <span class="meta">
-          {{ recordRowTime(r.created_at)
-          }}<template v-if="recordCounts(r)"> · {{ recordCounts(r) }}</template>
+          <TimeText
+            :at="r.created_at"
+            seconds
+            :form="groupNamesDay(group.label) ? 'clock' : 'short'"
+          /><template v-if="recordCounts(r)"> · {{ recordCounts(r) }}</template>
         </span>
         <span v-if="r.error" class="meta reason">{{ r.error }}</span>
         <progress

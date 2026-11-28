@@ -20,9 +20,8 @@ import { toast } from '../composables/useToast'
 import {
   DEFAULT_EVERY,
   fitCount,
-  lastRunText,
+  lastRunStatus,
   MAX_COUNT,
-  nextRunText,
   units,
 } from '../watches'
 import CaptureOptions from './CaptureOptions.vue'
@@ -30,6 +29,7 @@ import AppLink from './ui/AppLink.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import SheetDialog from './ui/SheetDialog.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
+import TimeText from './ui/TimeText.vue'
 /**
  * 定期更新 of a profile or a folder: how often, and the options each run
  * uses, as the 更新 sheet has them. Also where its watch is removed.
@@ -108,11 +108,6 @@ const posts = computed(() => (preview.value ? preview.value.posts > 0 : true))
 const listable = computed(() =>
   preview.value ? preview.value.listable > 0 : true,
 )
-const status = computed(() => {
-  const w = current.value
-  return w ? nextRunText(w) : ''
-})
-const last = computed(() => (current.value ? lastRunText(current.value) : ''))
 
 async function save() {
   if (busy.value || !loaded.value) return
@@ -205,13 +200,19 @@ function setUnit(event: Event) {
     </div>
     <template v-if="loaded">
       <div v-if="current" class="facts">
-        <p class="fact">{{ status }}</p>
+        <p class="fact">
+          <template v-if="current.enabled"
+            >下次<TimeText :at="current.next_run_at"
+          /></template>
+          <template v-else>已关闭</template>
+        </p>
         <p v-if="current.last_run" class="fact">
           <AppLink
             class="link"
             :to="{ name: 'capture', params: { id: current.last_run.id } }"
             @navigate="emit('navigate')"
-            >{{ last }}</AppLink
+            >上次<TimeText :at="current.last_run.created_at" /> ·
+            {{ lastRunStatus(current.last_run).label }}</AppLink
           >
         </p>
         <p v-if="current.error" class="fact failed">

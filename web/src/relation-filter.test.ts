@@ -39,10 +39,10 @@ it('notes how far the lists behind a mode were read', () => {
     following: { complete_at: new Date('2026-11-20T12:00:00').toISOString() },
     followers: {},
   }
-  expect(fetchNote(lists, 'following', now)).toBe('关注名单 11-20 完整抓取')
+  expect(fetchNote(lists, 'following', now)).toBe('关注名单11-20 12:00完整抓取')
   expect(fetchNote(lists, 'followers', now)).toBe('粉丝名单未抓取')
   expect(fetchNote(lists, 'mutual', now)).toBe(
-    '关注名单 11-20 完整抓取 · 粉丝名单未抓取',
+    '关注名单11-20 12:00完整抓取 · 粉丝名单未抓取',
   )
   expect(
     fetchNote(
@@ -55,7 +55,7 @@ it('notes how far the lists behind a mode were read', () => {
       'followers',
       now,
     ),
-  ).toBe('粉丝名单 2025-03-05 部分抓取')
+  ).toBe('粉丝名单2025-03-05 12:00部分抓取')
 })
 
 it('names several accounts and how many of them', () => {
@@ -89,10 +89,10 @@ it('notes each of several accounts briefly', () => {
     followers: { partial_at: new Date('2026-11-21T12:00:00').toISOString() },
   }
   expect(briefFetchNote('@a', lists, 'following', now)).toBe(
-    '@a 关注 11-20 完整',
+    '@a 关注11-20 12:00完整',
   )
   expect(briefFetchNote('@a', lists, 'mutual', now)).toBe(
-    '@a 关注 11-20 完整、粉丝 11-21 部分',
+    '@a 关注11-20 12:00完整、粉丝11-21 12:00部分',
   )
   expect(
     briefFetchNote('@b', { following: {}, followers: {} }, 'followers', now),

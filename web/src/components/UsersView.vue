@@ -4,7 +4,6 @@ import { menuOpener, type MenuOpener } from '../action-menu'
 import { call, client, errorText, type AppUser, type Invite } from '../api'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
-import { shortDate } from '../presentation'
 import {
   deleteEffect,
   inviteLeft,
@@ -19,6 +18,7 @@ import ActionMenu from './ui/ActionMenu.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 
 // 设置 → 管理员面板 → 用户: who may sign in, by their own nicknames with
 // the admin's notes beside them, noting, revoking and deleting them, and
@@ -199,7 +199,7 @@ async function revokeInvite() {
           u.revoked_at ? '已撤销' : roleLabels[u.role]
         }}</span
         ><small class="hint"
-          >加入于{{ shortDate(u.created_at) }} · {{ waysIn(u) }}</small
+          >加入于<TimeText :at="u.created_at" /> · {{ waysIn(u) }}</small
         ></span
       >
     </component>

@@ -162,9 +162,9 @@ test('compares accounts: who follows whom, shared accounts by subset, the thresh
   await expect(page.locator('.total')).toContainText('52个账号')
   await expect(page.locator('.grid .person')).toHaveCount(52)
   await expect(page.locator('.notes li')).toHaveText([
-    /^@alpha 关注 11-2\d 完整$/,
-    /^@beta 关注 11-2\d 完整$/,
-    /^@gamma 关注 11-2\d 完整$/,
+    /^@alpha 关注(?:今天|昨天|(?:\d{4}-)?\d{2}-\d{2}) \d{2}:\d{2}完整$/,
+    /^@beta 关注(?:今天|昨天|(?:\d{4}-)?\d{2}-\d{2}) \d{2}:\d{2}完整$/,
+    /^@gamma 关注(?:今天|昨天|(?:\d{4}-)?\d{2}-\d{2}) \d{2}:\d{2}完整$/,
   ])
   // The viewer's marks, and a chip to fade the rest.
   const chip = page.locator('.viewer-bar .chip')

@@ -7,9 +7,10 @@ import {
   type ApiToken,
   type ApiTokenUsage,
 } from '../api'
-import { date } from '../presentation'
-import { expiryText, permissionLabels } from '../tokens'
+import { useNow } from '../composables/useNow'
+import { expiryAfter, permissionLabels } from '../tokens'
 import SheetDialog from './ui/SheetDialog.vue'
+import TimeText from './ui/TimeText.vue'
 import UsageBars from './UsageBars.vue'
 
 // One token: what it is, its requests over 30 days by day and endpoint,
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 }>()
 const usage = shallowRef<ApiTokenUsage>()
 const error = shallowRef('')
+const now = useNow()
 watch(
   () => props.open,
   async (open) => {
@@ -57,16 +59,24 @@ watch(
         </div>
         <div>
           <dt>创建于</dt>
-          <dd>{{ date(token.created_at) }}</dd>
+          <dd><TimeText :at="token.created_at" form="long" /></dd>
         </div>
         <div>
           <dt>过期</dt>
-          <dd :class="{ expired: token.expired }">{{ expiryText(token) }}</dd>
+          <dd :class="{ expired: token.expired }">
+            <TimeText :at="token.expires_at" form="long" />{{
+              expiryAfter(token, +now)
+            }}
+          </dd>
         </div>
         <div>
           <dt>上次使用</dt>
           <dd>
-            {{ token.last_used_at ? date(token.last_used_at) : '未使用' }}
+            <TimeText
+              v-if="token.last_used_at"
+              :at="token.last_used_at"
+              form="long"
+            /><template v-else>未使用</template>
           </dd>
         </div>
       </dl>

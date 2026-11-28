@@ -1,6 +1,8 @@
 import { expect, test, type Page } from './test'
 
 const DAY = 24 * 3_600_000
+// The page's clock is fixed at this local noon, so 昨天 and dates hold at any hour.
+const NOW = new Date(2026, 10, 24, 12)
 
 interface Session {
   id: string
@@ -24,8 +26,8 @@ const session = (
   origin: 'https://midden.test',
   device: null,
   created_at: '2026-11-01T08:00:00.000Z',
-  last_used_at: new Date(Date.now() - usedDaysAgo * DAY).toISOString(),
-  expires_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  last_used_at: new Date(+NOW - usedDaysAgo * DAY).toISOString(),
+  expires_at: new Date(+NOW + 30 * DAY).toISOString(),
   ...fields,
 })
 
@@ -36,6 +38,7 @@ async function mock(page: Page, { slow = false } = {}) {
     session('phone', { method: 'telegram', device: 'Telegram · iOS' }, 3),
     session('old', { method: null, origin: null }, 1),
   ]
+  await page.clock.setFixedTime(NOW)
   const sent: string[] = []
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -86,7 +89,8 @@ test('lists the signed-in devices, this one marked, and signs others out', async
   await expect(here.getByRole('button')).toHaveCount(0)
   await expect(rows(page).nth(1)).toContainText('Telegram · iOS')
   await expect(rows(page).nth(1)).toContainText(
-    'midden.test · Telegram Mini App · 最近使用：3天前',
+    // Three days back is a date.
+    'midden.test · Telegram Mini App · 最近使用：11-21',
   )
   await expect(rows(page).nth(2)).toContainText('未知设备')
   await expect(rows(page).nth(2)).toContainText('最近使用：昨天')

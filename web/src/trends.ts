@@ -1,4 +1,4 @@
-import { countFields, date, storageSize } from './presentation'
+import { countFields, storageSize } from './presentation'
 import type { CountsSeries } from './api'
 
 /** One reading of a count: the capture that saw it, when, and the value. */
@@ -58,13 +58,6 @@ export function formatTrendChange(trend: Trend) {
   const value = change(trend)
   if (trend.unit !== 'bytes' || !value) return formatChange(value)
   return `${value > 0 ? '+' : '−'}${storageSize(Math.abs(value))}`
-}
-/** When a reading was taken: the day alone for daily trends. */
-export function readingTime(trend: Trend, at: number) {
-  const d = new Date(at)
-  return trend.daily
-    ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
-    : date(d.toISOString())
 }
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
-import { date } from '../presentation'
 import { mockApi } from '../testing/api'
+import { shortTime } from '../time'
 import CollectionTrends from './CollectionTrends.vue'
 import type { CountsSeries } from '../api'
 
@@ -82,9 +82,9 @@ it('charts each count with its newest value and its change over the captures', a
     [...row.children].map((cell) => cell.textContent?.trim()),
   )
   expect(rows).toEqual([
-    [date(at(5)), '12,345', '40'],
-    [date(at(2)), '12,500', ''],
-    [date(at(1)), '12,000', '40'],
+    [shortTime(at(5)), '12,345', '40'],
+    [shortTime(at(2)), '12,500', ''],
+    [shortTime(at(1)), '12,000', '40'],
   ])
 })
 
@@ -94,15 +94,15 @@ it('inspects one capture on every chart that read it', async () => {
   plots()[0]!.dispatchEvent(pointer('pointerdown', 0))
   await nextTick()
   expect(charts()).toEqual([
-    { label: '关注者', value: '12,000', meta: date(at(1)) },
-    { label: '帖子', value: '40', meta: date(at(1)) },
+    { label: '关注者', value: '12,000', meta: shortTime(at(1)) },
+    { label: '帖子', value: '40', meta: shortTime(at(1)) },
   ])
   expect(el.querySelectorAll('.crosshair')).toHaveLength(2)
   // Capture c2 read no statuses: that chart goes back to its newest reading.
   plots()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
   await nextTick()
   expect(charts()).toEqual([
-    { label: '关注者', value: '12,500', meta: date(at(2)) },
+    { label: '关注者', value: '12,500', meta: shortTime(at(2)) },
     { label: '帖子', value: '40', meta: '期间 无变化' },
   ])
   // A scroll that takes over the touch lets go, as does a tap elsewhere.

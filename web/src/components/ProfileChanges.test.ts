@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import {
   APIError,
@@ -34,6 +34,14 @@ let unmount = () => {}
 afterEach(() => {
   unmount()
   document.body.replaceChildren()
+  vi.useRealTimers()
+})
+// A fixed clock (only Date is faked, so the API's promises and the waits
+// still run): 今天, 昨天 and the clock read the same at any hour.
+const NOW = new Date(2026, 10, 24, 12)
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
 })
 
 const image = (id: string, sensitive = false) =>
@@ -45,7 +53,7 @@ const image = (id: string, sensitive = false) =>
     url: `/media/${id}`,
     thumbnail_url: `/media/${id}-small`,
   })
-const today = new Date()
+const today = new Date(NOW)
 today.setHours(9, 5, 0, 0)
 const changes: Changes = {
   items: [
@@ -65,7 +73,7 @@ const changes: Changes = {
       capture_id: 'c1',
       revision_id: 'r1',
       id: 'r1',
-      observed_at: '2025-03-02T03:00:00.000Z',
+      observed_at: new Date(2025, 2, 2, 12).toISOString(),
       fields: [
         { field: 'username', before: 'old', after: 'new' },
         { field: 'banner', before: image('b1') },
@@ -140,10 +148,10 @@ it('lists each change under its day, newest first, old value then new', async ()
   })
   expect([...el.querySelectorAll('.day-label')].map(text)).toEqual([
     '今天',
-    '2025年3月2日',
+    '2025-03-02',
   ])
   const [latest, first] = [...el.querySelectorAll('.entry')]
-  expect(text(latest!.querySelector('time'))).toBe('9:05')
+  expect(text(latest!.querySelector('time'))).toBe('09:05')
   expect(latest!.querySelector('time')?.getAttribute('datetime')).toBe(
     today.toISOString(),
   )

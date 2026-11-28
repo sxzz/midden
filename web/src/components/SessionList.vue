@@ -4,11 +4,12 @@ import { call, client, errorText, type WebSession } from '../api'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
 import { toast } from '../composables/useToast'
-import { deviceName, sessionDetails } from '../sessions'
+import { deviceName, sessionDetails, sessionParts } from '../sessions'
 import ConfirmSheet from './ConfirmSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 
 // 设置 → 通行密钥 → 已登录的设备: every browser and Mini App signed in,
 // this one first, and signing the others out.
@@ -65,8 +66,14 @@ function removeOthers() {
       <span class="label"
         >{{ deviceName(s)
         }}<span v-if="s.current" class="current">当前设备</span
-        ><small class="hint">{{ sessionDetails(s) }}</small></span
-      >
+        ><small class="hint"
+          ><template v-for="(part, i) in sessionParts(s)" :key="i"
+            ><template v-if="i"> · </template>{{ part.label
+            }}<TimeText
+              v-if="part.at"
+              :at="part.at"
+              :form="part.day ? 'day' : 'short'" /></template></small
+      ></span>
       <button
         v-if="!s.current"
         type="button"

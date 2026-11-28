@@ -138,7 +138,9 @@ test('lists a profile’s changes from its detail and returns to it', async ({
   // 定期更新 comes before the pages about the profile; the date of the
   // version is under the card.
   const update = page.locator('.section.update')
-  await expect(page.locator('.section-footnote')).toHaveText(/^最新版本抓取于 /)
+  await expect(page.locator('.section-footnote')).toHaveText(
+    /^最新版本抓取于\d{4}年/,
+  )
   await expect(
     update.locator('xpath=following-sibling::section[1]'),
   ).toContainText('历史')

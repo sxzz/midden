@@ -1,3 +1,4 @@
+import { duration, relativeTime } from './time'
 import type { QueueState, SlowQuery } from './api'
 
 // 后台任务 (管理员面板): the words for the worker's job types and its state.
@@ -71,22 +72,15 @@ export function rateLimitName(limit: RateLimit): string {
   return limit.endpoint ? `${name} · ${limit.endpoint}` : name
 }
 
-/** When it ends and how long that is: 11月26日 15:30 恢复，还有 12 分钟. */
-export function rateLimitEnd(limit: RateLimit, now = new Date()): string {
-  const until = new Date(limit.until)
-  const time = `${until.getHours()}:${String(until.getMinutes()).padStart(2, '0')}`
-  const at =
-    until.toDateString() === now.toDateString()
-      ? time
-      : `${until.getMonth() + 1}月${until.getDate()}日 ${time}`
-  const minutes = Math.ceil((+until - +now) / 60_000)
-  const hours = Math.floor(minutes / 60)
-  if (minutes <= 1) return `${at} 恢复，不到1分钟`
-  const left =
-    minutes < 60
-      ? `${minutes}分钟`
-      : `${hours}小时${minutes % 60 ? `${minutes % 60}分钟` : ''}`
-  return `${at} 恢复，还有${left}`
+/**
+ * What follows the time it ends: 恢复，还有12分钟 (今天15:30:00恢复，还有12分钟).
+ * Within ten minutes the time itself says how long (3分钟后恢复).
+ */
+export function rateLimitAfter(limit: RateLimit, now = new Date()): string {
+  if (relativeTime(limit.until, now)) return '恢复'
+  // Whole minutes up, so it never says less is left than is.
+  const left = Math.ceil((Date.parse(limit.until) - +now) / 60_000) * 60_000
+  return `恢复，还有${duration(left)}`
 }
 
 /**
@@ -110,20 +104,14 @@ export function webLatency(web: NonNullable<QueueState['web']>) {
 }
 
 /**
- * A slow query in one line and its query below: when (11-27 20:15:03, the
- * date left out today), the route, how long, the rows; the query or filter
- * it ran for, or its SQL when it has none.
+ * A slow query in one line and its query below: when (shown to the second
+ * by the page), the route, how long, the rows; the query or filter it ran
+ * for, or its SQL when it has none.
  */
-export function slowQueryText(query: SlowQuery, now = new Date()) {
-  const at = new Date(query.at)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
-  const when =
-    at.toDateString() === now.toDateString()
-      ? time
-      : `${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${time}`
+export function slowQueryText(query: SlowQuery) {
   return {
-    title: `${when} · ${query.route}`,
+    at: query.at,
+    route: query.route,
     figures: `${query.ms.toLocaleString('en-US')} ms · ${query.rows.toLocaleString('en-US')}行`,
     query: query.query || query.sql,
   }

@@ -1,11 +1,5 @@
 import { expect, it } from 'vitest'
-import {
-  changeDays,
-  changeLine,
-  dayLabel,
-  lineNote,
-  postLabel,
-} from './changes'
+import { changeDays, changeLine, lineNote, postLabel } from './changes'
 import { asset } from './testing/api'
 import type { ProfileChange } from './api'
 
@@ -91,14 +85,6 @@ it('reads a pinned post as its text, else its address', () => {
   expect(postLabel({ id: '3' })).toBe('3')
 })
 
-it('heads days as today, yesterday, or their date', () => {
-  const at = new Date(2026, 10, 24, 18)
-  expect(dayLabel(new Date(2026, 10, 24, 0, 5), at)).toBe('今天')
-  expect(dayLabel(new Date(2026, 10, 23, 23, 59), at)).toBe('昨天')
-  expect(dayLabel(new Date(2026, 9, 3), at)).toBe('10月3日')
-  expect(dayLabel(new Date(2025, 2, 2), at)).toBe('2025年3月2日')
-})
-
 it('files changes under their local day, newest first as given', () => {
   const change = (id: string, at: Date): ProfileChange => ({
     id,
@@ -122,20 +108,11 @@ it('files changes under their local day, newest first as given', () => {
     today,
   )
   expect(
-    days.map((day) => [
-      day.label,
-      day.entries.map((entry) => [entry.id, entry.time]),
-    ]),
+    days.map((day) => [day.label, day.entries.map((entry) => entry.id)]),
   ).toEqual([
-    [
-      '今天',
-      [
-        ['r4', '9:05'],
-        ['r3', '0:01'],
-      ],
-    ],
-    ['昨天', [['r2', '23:59']]],
-    ['2025年3月2日', [['r1', '12:00']]],
+    ['今天', ['r4', 'r3']],
+    ['昨天', ['r2']],
+    ['2025-03-02', ['r1']],
   ])
   expect(days[0]!.entries[0]!.datetime).toBe(
     new Date(2026, 10, 24, 9, 5).toISOString(),
@@ -149,15 +126,15 @@ it('names the day an account was suspended or gone, and when it was back', () =>
     changeLine({ field: 'state', state, ended }, at, now)
   expect(line('suspended', false, new Date(2026, 10, 5))).toMatchObject({
     kind: 'flag',
-    label: '11月5日起账号被封禁',
+    label: '11-05起账号被封禁',
   })
   expect(line('suspended', true, new Date(2026, 10, 20)).label).toBe(
-    '11月20日解封',
+    '11-20解封',
   )
   expect(line('deleted', false, new Date(2025, 0, 2)).label).toBe(
-    '2025年1月2日起账号已不存在',
+    '2025-01-02起账号已不存在',
   )
   expect(line('deleted', true, new Date(2026, 10, 20)).label).toBe(
-    '11月20日账号恢复',
+    '11-20账号恢复',
   )
 })

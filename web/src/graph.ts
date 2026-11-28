@@ -2,6 +2,7 @@ import { previewURL, type FollowGraph, type GraphNode } from './api'
 import { accountName } from './follows'
 import { byFollowers, ringOrder, type Point } from './graph-layout'
 import { profileURL } from './presentation'
+import { shortTime } from './time'
 
 // The follow graph (关系图谱) as the page draws it: what the server sends,
 // turned into nodes and edges with their looks. Kept free of sigma so it
@@ -281,21 +282,11 @@ export const viewerLabels: Record<ViewerRelation, string> = {
   follower: '关注者',
 }
 
-/** A day as the completeness line names it, e.g. 11-20, with the year if not this one. */
-export function shortDay(value: string, now = new Date()): string {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  const day = `${d.getMonth() + 1}-${d.getDate()}`
-  return d.getFullYear() === now.getFullYear()
-    ? day
-    : `${d.getFullYear()}-${day}`
-}
-
 const listNames = { following: '关注名单', followers: '粉丝名单' } as const
 
 /**
  * How complete the lists behind the graph are, in one line, e.g.
- * 关注名单 11-20 完整抓取 · 粉丝名单未抓取.
+ * 关注名单11-20 08:00完整抓取 · 粉丝名单未抓取.
  */
 export function listsText(
   lists: FollowGraph['lists'] | undefined,
@@ -306,8 +297,9 @@ export function listsText(
     .map((list) => {
       const { complete_at, partial_at } = lists[list]
       const name = listNames[list]
-      if (complete_at) return `${name} ${shortDay(complete_at, now)} 完整抓取`
-      if (partial_at) return `${name} ${shortDay(partial_at, now)} 部分抓取`
+      if (complete_at)
+        return `${name}${shortTime(complete_at, { now })}完整抓取`
+      if (partial_at) return `${name}${shortTime(partial_at, { now })}部分抓取`
       return `${name}未抓取`
     })
     .join(' · ')

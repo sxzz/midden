@@ -1,12 +1,12 @@
 <script setup vapor lang="ts">
 import { computed, onActivated, onUnmounted, shallowRef, watch } from 'vue'
 import { errorText, type CountsSeries } from '../api'
-import { date } from '../presentation'
 import { readCounts } from '../reads'
 import { axisDate, tableRows, trends } from '../trends'
 import TrendChart from './TrendChart.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string }>()
 const series = shallowRef<CountsSeries>()
 const error = shallowRef('')
@@ -122,7 +122,7 @@ function release(event: PointerEvent) {
               <tbody>
                 <tr v-for="row in rows" :key="row.id">
                   <th scope="row">
-                    {{ date(new Date(row.at).toISOString()) }}
+                    <TimeText :at="row.at" />
                   </th>
                   <td v-for="(value, i) in row.values" :key="i">{{ value }}</td>
                 </tr>

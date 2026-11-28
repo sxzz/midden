@@ -202,7 +202,7 @@ it('orders posts by when they were added or last updated, dated to match', async
   })
   app.mount(el)
   unmount = () => app.unmount()
-  await vi.waitFor(() => expect(el.textContent).toContain('2022年7月8日'))
+  await vi.waitFor(() => expect(el.textContent).toContain('2022-07-08'))
   const sort = el.querySelector<HTMLSelectElement>('[aria-label="排序"]')!
   expect([...sort.options].map((o) => o.textContent?.trim())).toEqual([
     '发帖时间',
@@ -213,11 +213,11 @@ it('orders posts by when they were added or last updated, dated to match', async
   sort.value = 'saved'
   sort.dispatchEvent(new Event('change', { bubbles: true }))
   await vi.waitFor(() => expect(queries.at(-1)?.get('sort')).toBe('saved'))
-  await vi.waitFor(() => expect(el.textContent).toContain('2023年5月6日'))
+  await vi.waitFor(() => expect(el.textContent).toContain('2023-05-06'))
   sort.value = 'updated'
   sort.dispatchEvent(new Event('change', { bubbles: true }))
   await vi.waitFor(() => expect(queries.at(-1)?.get('sort')).toBe('updated'))
-  await vi.waitFor(() => expect(el.textContent).toContain('2024年3月4日'))
+  await vi.waitFor(() => expect(el.textContent).toContain('2024-03-04'))
 })
 it('offers the posts before the last page read below the whole list', async () => {
   const request = mockApi()

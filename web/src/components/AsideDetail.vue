@@ -2,7 +2,7 @@
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import { call, client, type CaptureRecord, type Entity } from '../api'
 import { recordCounts, recordProgress } from '../captures'
-import { date, present, storageSize } from '../presentation'
+import { present, storageSize } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import {
   authoredBy,
@@ -14,6 +14,7 @@ import {
 import { collectionRoute, shareSlug } from '../share'
 import AppLink from './ui/AppLink.vue'
 import TightText from './ui/TightText.vue'
+import TimeText from './ui/TimeText.vue'
 import type { DetailAside } from '../aside'
 // The sidebar beside a collection's page: what the page loaded, as a
 // summary with links, and for the owner the update (the page's own sheets
@@ -270,12 +271,12 @@ const progressText = computed(() =>
         >
           <dt>{{ fact(key)?.label }}</dt>
           <dd>
-            <time :datetime="fact(key)?.datetime">{{ fact(key)?.value }}</time>
+            <TimeText :at="fact(key)?.datetime" form="long" />
           </dd>
         </div>
         <div v-if="detail.savedAt">
           <dt>保存于</dt>
-          <dd>{{ date(detail.savedAt) }}</dd>
+          <dd><TimeText :at="detail.savedAt" form="long" /></dd>
         </div>
         <div v-if="captures">
           <dt>采集次数</dt>

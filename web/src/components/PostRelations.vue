@@ -1,6 +1,5 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { shortDate } from '../presentation'
 import {
   authoredBy,
   authorIdentity,
@@ -12,6 +11,7 @@ import { collectionHref } from '../share'
 import MediaThumbs from './MediaThumbs.vue'
 import LockIcon from './ui/LockIcon.vue'
 import TightText from './ui/TightText.vue'
+import TimeText from './ui/TimeText.vue'
 import type { Asset, Collection } from '../api'
 
 const INSTAGRAM_SHORTCODE = /^[\w-]{1,20}$/
@@ -93,7 +93,6 @@ const relations = computed(() => {
       /** A profile card's own account, shown inside its link. */
       account?: RelationAuthor
       published: string
-      publishedLabel: string
     }
   >()
   for (const { type, entity, outgoing, author } of candidates) {
@@ -160,7 +159,6 @@ const relations = computed(() => {
       prior.account = fillAccount(prior.account, account)
       if (!prior.published && published) {
         prior.published = published
-        prior.publishedLabel = shortDate(published)
       }
       continue
     }
@@ -171,7 +169,6 @@ const relations = computed(() => {
       author: attribution ?? prior?.author,
       account: fillAccount(account, prior?.account),
       published: published || prior?.published || '',
-      publishedLabel: shortDate(published) || prior?.publishedLabel || '',
       key,
       icon,
       // Where the link leads belongs with its kind, not in a footer of its own.
@@ -232,7 +229,7 @@ const groups = computed(() => {
       >
         <!-- The author stands beside the post link, never inside it, so a saved
              profile stays a link of its own. -->
-        <div v-if="relation.author || relation.publishedLabel" class="head">
+        <div v-if="relation.author || relation.published" class="head">
           <component
             :is="relation.author?.href ? 'a' : 'span'"
             v-if="relation.author"
@@ -260,12 +257,9 @@ const groups = computed(() => {
               >@{{ relation.author.handle }}</span
             >
           </component>
-          <time
-            v-if="relation.publishedLabel"
-            class="published"
-            :datetime="relation.published"
-            >{{ relation.publishedLabel }}</time
-          >
+          <span v-if="relation.published" class="published"
+            ><TimeText :at="relation.published"
+          /></span>
         </div>
         <a
           class="relation"

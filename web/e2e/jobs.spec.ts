@@ -39,8 +39,11 @@ test('后台任务 lists rate limits and ends one early', async ({ page }) => {
   })
   await page.goto('/settings/admin/jobs')
   const row = page.getByRole('button', { name: /X @owner · UserTweets/ })
-  const time = `${until.getHours()}:${String(until.getMinutes()).padStart(2, '0')}`
-  await expect(row).toContainText(`${time} 恢复，还有13分钟 · 等待3`)
+  // To the second, on 后台任务; past midnight it is tomorrow's.
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = until.getDate() === new Date().getDate() ? '今天' : '明天'
+  const time = `${day}${pad(until.getHours())}:${pad(until.getMinutes())}:${pad(until.getSeconds())}`
+  await expect(row).toContainText(`${time}恢复，还有13分钟 · 等待3`)
   await expect(row).toContainText('解除')
   await row.click()
   await expect(row).toHaveCount(0)

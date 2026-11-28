@@ -1,5 +1,5 @@
 // 设置 → API 令牌: how a token's permission, expiry and use read.
-import { date } from './presentation'
+import { duration } from './time'
 import type { ApiToken } from './api'
 
 export const permissionLabels: Record<ApiToken['permission'], string> = {
@@ -29,29 +29,23 @@ export const expiryPresets = [
 /** What a new token's picker starts at. */
 export const DEFAULT_EXPIRY_MS = 30 * DAY
 
-/** Time left, in the two largest units: 6 天 23 小时, 45 分钟. */
+/** Time left, in the two largest units: 6天23小时, 45分钟. */
 export function remaining(expiresAt: string, now = Date.now()): string {
   const left = Date.parse(expiresAt) - now
-  if (!(left > 0)) return '已过期'
-  if (left < MINUTE) return '不到1分钟'
-  const days = Math.floor(left / DAY)
-  const hours = Math.floor((left % DAY) / HOUR)
-  if (days) return hours ? `${days}天${hours}小时` : `${days}天`
-  const minutes = Math.floor((left % HOUR) / MINUTE)
-  if (hours) return minutes ? `${hours}小时${minutes}分钟` : `${hours}小时`
-  return `${minutes}分钟`
+  return left > 0 ? duration(left) : '已过期'
 }
 
-/** The expiry in local time and what is left: 12月3日 14:00 过期 · 剩 7 天. */
-export function expiryText(
+/**
+ * What follows the expiry's time: 过期 · 剩7天, or 已过期 once it has passed
+ * (今天14:00过期 · 剩3小时). A token that never expires has no time to follow.
+ */
+export function expiryAfter(
   token: Pick<ApiToken, 'expires_at'>,
   now = Date.now(),
 ): string {
   if (!token.expires_at) return '永不过期'
   const left = remaining(token.expires_at, now)
-  return left === '已过期'
-    ? `${date(token.expires_at)} 已过期`
-    : `${date(token.expires_at)} 过期 · 剩${left}`
+  return left === '已过期' ? left : `过期 · 剩${left}`
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -73,10 +67,4 @@ export function fromLocalInput(value: string): string | undefined {
 export function usageBars(days: { day: string; count: number }[]) {
   const max = Math.max(1, ...days.map((d) => d.count))
   return days.map((d) => ({ ...d, share: d.count / max }))
-}
-
-/** 11-26 → 11月26日. */
-export const dayLabel = (day: string) => {
-  const [, month, date] = day.split('-', 3)
-  return `${Number(month)}月${Number(date)}日`
 }

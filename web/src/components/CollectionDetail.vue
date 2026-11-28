@@ -26,7 +26,7 @@ import {
   mediaRemoved,
   withRemovedMedia,
 } from '../media-removals'
-import { date, isRemoved, present } from '../presentation'
+import { isRemoved, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import { isProfileEntity } from '../relations'
 import { collectionRoute, shareSlug } from '../share'
@@ -45,6 +45,7 @@ import CollectionSkeleton from './ui/CollectionSkeleton.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import Spinner from './ui/Spinner.vue'
+import TimeText from './ui/TimeText.vue'
 import UpdateSheet from './UpdateSheet.vue'
 import VideoRemovalSheet from './VideoRemovalSheet.vue'
 import WatchSheet from './WatchSheet.vue'
@@ -374,11 +375,6 @@ async function restore(asset: Asset) {
   }
   void reload()
 }
-const version = computed(() =>
-  collection.value
-    ? `${historical.value ? '历史' : '最新'}版本抓取于 ${date(collection.value.observed_at)}`
-    : '',
-)
 </script>
 
 <template>
@@ -402,7 +398,7 @@ const version = computed(() =>
         </button>
       </p>
     </ListSection>
-    <ListSection :footnote="version">
+    <ListSection>
       <!-- The collection stays on screen while the timeline fetches a
            point, so what changed between the two reads as a change. -->
       <CollectionPost
@@ -504,6 +500,11 @@ const version = computed(() =>
           </button>
         </template>
       </CollectionPost>
+      <template #footnote
+        >{{ historical ? '历史' : '最新' }}版本抓取于<TimeText
+          :at="collection.observed_at"
+          form="long"
+      /></template>
     </ListSection>
     <ListSection v-if="follows && !aside" title="关系网">
       <!-- What stored follows say, not the profile's own counts. -->

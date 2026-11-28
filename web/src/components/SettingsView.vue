@@ -17,6 +17,7 @@ import PasskeyList from './PasskeyList.vue'
 import SessionList from './SessionList.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
+import TimeText from './ui/TimeText.vue'
 import UsersView from './UsersView.vue'
 
 // 设置, laid out as X's: the list of sections, then the chosen section (its
@@ -353,7 +354,9 @@ async function logout() {
           </div>
           <div v-if="about.builtAt" class="fact">
             <span class="name">构建时间</span>
-            <span class="value">{{ about.builtAt }}</span>
+            <span class="value"
+              ><TimeText :at="about.builtAt" form="long"
+            /></span>
           </div>
           <AppLink class="fact" :href="REPOSITORY">
             <span class="name">源代码</span>

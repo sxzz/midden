@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   jobTypeLabel,
   queueStatus,
-  rateLimitEnd,
+  rateLimitAfter,
   rateLimitName,
   slowQueryText,
   throttleCause,
@@ -96,14 +96,19 @@ describe('后台任务', () => {
     expect(
       rateLimitName(limit({ platform: 'instagram', account: '@me' })),
     ).toBe('Instagram @me')
-    expect(rateLimitEnd(limit({}), new Date(2026, 10, 26, 15, 18))).toBe(
-      '15:30 恢复，还有12分钟',
+    // What follows the end's own <time>: how long is left, rounded up.
+    expect(rateLimitAfter(limit({}), new Date(2026, 10, 26, 15, 18))).toBe(
+      '恢复，还有12分钟',
     )
-    expect(rateLimitEnd(limit({}), new Date(2026, 10, 26, 15, 29, 30))).toBe(
-      '15:30 恢复，不到1分钟',
+    expect(rateLimitAfter(limit({}), new Date(2026, 10, 26, 15, 17, 30))).toBe(
+      '恢复，还有13分钟',
     )
-    expect(rateLimitEnd(limit({}), new Date(2026, 10, 25, 14, 0))).toBe(
-      '11月26日 15:30 恢复，还有25小时30分钟',
+    expect(rateLimitAfter(limit({}), new Date(2026, 10, 25, 14, 0))).toBe(
+      '恢复，还有1天1小时',
+    )
+    // Within ten minutes the time itself says it (3分钟后恢复).
+    expect(rateLimitAfter(limit({}), new Date(2026, 10, 26, 15, 27))).toBe(
+      '恢复',
     )
   })
 
@@ -146,16 +151,14 @@ describe('慢查询', () => {
     rows: 21,
   }
   test('when, where, how long, and the query it ran for', () => {
-    expect(slowQueryText(query, new Date(2026, 10, 27, 21))).toEqual({
-      title: '20:15:03 · GET /agent/v1/posts',
+    expect(slowQueryText(query)).toEqual({
+      at: query.at,
+      route: 'GET /agent/v1/posts',
       figures: '1,234 ms · 21行',
       query: '{"q":"#猫 lang:ja"}',
     })
-    // Another day says which; without a query, the SQL.
-    expect(
-      slowQueryText({ ...query, query: '' }, new Date(2026, 10, 28, 9)),
-    ).toMatchObject({
-      title: '11-27 20:15:03 · GET /agent/v1/posts',
+    // Without a query, the SQL.
+    expect(slowQueryText({ ...query, query: '' })).toMatchObject({
       query: 'SELECT …',
     })
   })

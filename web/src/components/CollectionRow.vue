@@ -6,7 +6,6 @@ import {
   excerpt,
   markedExcerpt,
   present,
-  shortDate,
   sourceStateNotice,
   storageSize,
 } from '../presentation'
@@ -17,6 +16,7 @@ import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import TightText from './ui/TightText.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   enlargedMedia?: boolean
   collection: Collection
@@ -55,11 +55,9 @@ const preview = computed(() =>
     : [{ text: excerpt(view.value.bio ?? view.value.body), mark: false }],
 )
 const when = computed(() =>
-  shortDate(
-    props.sort
-      ? collectionTime(props.collection, props.sort)
-      : props.collection.saved_at || props.collection.observed_at,
-  ),
+  props.sort
+    ? collectionTime(props.collection, props.sort)
+    : props.collection.saved_at || props.collection.observed_at,
 )
 const meta = computed(() =>
   [
@@ -152,7 +150,7 @@ const storage = computed(() =>
               class="handle"
               >@{{ view.handle }}</span
             ></span
-          ><span class="when">{{ when }}</span>
+          ><span class="when"><TimeText :at="when" /></span>
         </AppLink>
         <span
           v-if="preview.length && preview[0]!.text"

@@ -1,6 +1,7 @@
 import { computed, onActivated, shallowRef, watch as watchSource } from 'vue'
 import { call, client, type Watch, type WatchTarget } from '../api'
 import { everyText, nextRunText } from '../watches'
+import { useNow } from './useNow'
 
 /**
  * A profile's or a folder's watch (定期更新), for the row that opens its
@@ -32,9 +33,10 @@ export function useWatch(target: () => WatchTarget | undefined) {
     if (!w) return
     return w.enabled ? everyText(w.every) : '已关闭'
   })
-  /** When it runs next. */
+  /** When it runs next, as words for a row's hint; read on the shared clock. */
+  const now = useNow()
   const hint = computed(() =>
-    current.value?.enabled ? nextRunText(current.value) : undefined,
+    current.value?.enabled ? nextRunText(current.value, now.value) : undefined,
   )
   function changed(w: Watch | undefined) {
     ++request

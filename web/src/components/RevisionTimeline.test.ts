@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
-import { date } from '../presentation'
+import { longTime } from '../time'
 import RevisionTimeline from './RevisionTimeline.vue'
 
 let unmount = () => {}
@@ -47,7 +47,7 @@ it('runs from the oldest point on the left to the newest', async () => {
   expect(range.max).toBe('2')
   expect(range.value).toBe('2')
   expect(el.textContent).toContain('最新版本')
-  expect(el.textContent).toContain(date(points[0]!.observed_at))
+  expect(el.textContent).toContain(longTime(points[0]!.observed_at))
   drag(0)
   drag(0)
   drag(1)
@@ -56,7 +56,7 @@ it('runs from the oldest point on the left to the newest', async () => {
   // resting on one repeats nothing.
   expect(selected).toEqual(['c1', 'c2'])
   expect(el.textContent).toContain('第2 / 3次')
-  expect(el.textContent).toContain(date(points[1]!.observed_at))
+  expect(el.textContent).toContain(longTime(points[1]!.observed_at))
 })
 
 it('starts at the point shown', () => {

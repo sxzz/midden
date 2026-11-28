@@ -32,6 +32,7 @@ afterEach(() => {
   history = []
   watches = []
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const profile = collection({
@@ -222,15 +223,17 @@ it('puts the date of the version under the card, once', async () => {
   await vi.waitFor(() => expect(groups(el)).toContainEqual(['定期更新']))
   const footnotes = [...el.querySelectorAll('.section-footnote')]
   expect(footnotes).toHaveLength(1)
-  expect(footnotes[0]!.textContent).toMatch(/^最新版本抓取于 /)
+  expect(footnotes[0]!.textContent).toMatch(/^最新版本抓取于\d{4}年/)
   expect(footnotes[0]!.parentElement?.querySelector('.card-actions')).not.toBe(
     null,
   )
 })
 
 it('a watched profile says how often and when next; the row opens its sheet', async () => {
-  const next = new Date()
-  next.setHours(23, 5, 0, 0)
+  // A fixed noon (only Date is faked), so 23:05 is 今天 and never minutes away.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 24, 12))
+  const next = new Date(2026, 10, 24, 23, 5)
   watches = [
     {
       id: 'w',
@@ -256,7 +259,7 @@ it('a watched profile says how often and when next; the row opens its sheet', as
   const { el } = await mount()
   const update = el.querySelector<HTMLElement>('.update .section-body')!
   await vi.waitFor(() =>
-    expect(update.textContent).toContain('定期更新下次 今天 23:05每6小时'),
+    expect(update.textContent).toContain('定期更新下次今天23:05每6小时'),
   )
   ;[...update.querySelectorAll('button')]
     .find((b) => b.textContent?.startsWith('定期更新'))!
@@ -289,7 +292,7 @@ it('shows no update behind a public link, only 打开原文 on the card', async 
   expect(corner(el)).toEqual(['打开原文'])
   // The date of the version stays, under the card.
   const footnote = el.querySelector('.section-footnote')
-  expect(footnote?.textContent).toMatch(/^最新版本抓取于 /)
+  expect(footnote?.textContent).toMatch(/^最新版本抓取于\d{4}年/)
 })
 
 it('links each follow count to the library under the 关系 filter', async () => {

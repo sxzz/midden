@@ -195,8 +195,8 @@ it('shows and edits a watch: next run, last run, removal', async () => {
   expect(unit().value).toBe('month')
   expect(label('条数')!.querySelector('input')!.value).toBe('20')
   const facts = [...el.querySelectorAll('.fact')].map((p) => p.textContent)
-  expect(facts[0]).toMatch(/^下次 (今天|明天) \d+:\d\d$/)
-  expect(facts[1]).toMatch(/^上次 今天 \d+:\d\d · 已完成$/)
+  expect(facts[0]).toMatch(/^下次(今天|明天)\d\d:\d\d$/)
+  expect(facts[1]).toMatch(/^上次\d+秒前 · 已完成$/)
   expect(el.querySelector('.fact a')?.getAttribute('href')).toBe(
     '/captures/run',
   )

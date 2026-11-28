@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import { APIError, type FollowChanges as Changes } from '../api'
 import { asset, mockApi } from '../testing/api'
@@ -14,9 +14,17 @@ afterEach(() => {
   unmount()
   document.body.replaceChildren()
   vi.resetAllMocks()
+  vi.useRealTimers()
 })
 
-const today = new Date()
+// A fixed clock (only Date is faked, so the API's promises and the waits
+// still run): 今天, 昨天 and the clock read the same at any hour.
+const NOW = new Date(2026, 10, 24, 12)
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+const today = new Date(NOW)
 today.setHours(9, 5, 0, 0)
 const yesterday = new Date(today)
 yesterday.setDate(today.getDate() - 1)
@@ -49,8 +57,8 @@ const changes: Changes = {
     },
     {
       type: 'unfollow',
-      observed_at: '2025-03-02T03:00:00.000Z',
-      since: '2025-02-20T03:00:00.000Z',
+      observed_at: new Date(2025, 2, 2, 12).toISOString(),
+      since: new Date(2025, 1, 20, 12).toISOString(),
       account: { entity_id: 'e3', external_id: '3', name: '旧友' },
     },
   ],
@@ -79,10 +87,10 @@ it('lists follow changes under their day, newest first, saying when they happene
   })
   expect([...el.querySelectorAll('.day-label')].map(text)).toEqual([
     '今天',
-    '2025年3月2日',
+    '2025-03-02',
   ])
   const [latest, older] = el.querySelectorAll('.entry')
-  expect(text(latest!.querySelector('.time'))).toBe('9:05')
+  expect(text(latest!.querySelector('.time'))).toBe('09:05')
   // Observation times: between the fetch before and this one.
   expect(
     [...latest!.querySelectorAll('.label')].map((label) =>
@@ -90,8 +98,8 @@ it('lists follow changes under their day, newest first, saying when they happene
     ),
   ).toEqual(['新关注 1', '掉粉 1'])
   expect([...latest!.querySelectorAll('.note')].map(text)).toEqual([
-    '昨天 20:00 之后',
-    '昨天 20:00 之后',
+    '昨天20:00之后',
+    '昨天20:00之后',
   ])
   expect([...latest!.querySelectorAll('.account-row')].map(text)).toEqual([
     '小林@kobayashi',
@@ -101,7 +109,7 @@ it('lists follow changes under their day, newest first, saying when they happene
     '/media/a1-small',
   )
   expect(text(older!.querySelector('.note'))).toMatch(
-    /^2025年2月\d+日 \d+:00 之后$/,
+    /^2025-02-\d{2} \d{2}:\d{2}之后$/,
   )
 })
 

@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { date } from '../presentation'
+import { longTime } from '../time'
+import TimeText from './ui/TimeText.vue'
 import type { HistoryPoint } from '../api'
 const props = defineProps<{
   /**
@@ -57,7 +58,7 @@ function settle() {
 <template>
   <div class="timeline">
     <p class="when">
-      <strong>{{ date(at?.observed_at) }}</strong>
+      <strong><TimeText :at="at?.observed_at" form="long" /></strong>
       <span class="where">{{
         latest ? '最新版本' : `第${index + 1} / ${last + 1}次`
       }}</span>
@@ -79,7 +80,7 @@ function settle() {
         step="1"
         :value="index"
         :aria-label="label"
-        :aria-valuetext="`${date(at?.observed_at)}${latest ? '，最新版本' : ''}`"
+        :aria-valuetext="`${longTime(at?.observed_at)}${latest ? '，最新版本' : ''}`"
         @input="move"
         @change="settle"
       />
@@ -96,7 +97,7 @@ function settle() {
         <!-- The label stays while it reads, so the line does not move. -->
         更早的记录
       </button>
-      <span v-else>{{ date(ordered[0]?.observed_at) }}</span>
+      <span v-else><TimeText :at="ordered[0]?.observed_at" form="long" /></span>
       <span>最新</span>
     </p>
   </div>

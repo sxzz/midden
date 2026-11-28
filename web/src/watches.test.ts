@@ -2,9 +2,8 @@ import { expect, test } from 'vitest'
 import {
   everyText,
   fitCount,
-  lastRunText,
+  lastRunStatus,
   nextRunText,
-  runTime,
   watchSummary,
   watchTitle,
 } from './watches'
@@ -33,14 +32,6 @@ const watch = (patch: Partial<Watch> = {}): Watch => ({
 })
 
 const now = new Date('2026-11-26T12:00:00')
-
-test('run times read in local time, relative to today', () => {
-  expect(runTime('2026-11-26T09:05:00', now)).toBe('今天 9:05')
-  expect(runTime('2026-11-27T21:30:00', now)).toBe('明天 21:30')
-  expect(runTime('2026-11-25T03:00:00', now)).toBe('昨天 3:00')
-  expect(runTime('2026-12-03T09:05:00', now)).toBe('12月3日 9:05')
-  expect(runTime('2027-01-02T09:05:00', now)).toBe('2027年1月2日 9:05')
-})
 
 test('a watch says what, how often and with what', () => {
   expect(watchTitle(watch())).toBe('@cat')
@@ -114,25 +105,18 @@ test('a typed count is made one the server takes', () => {
 })
 
 test('its next and last run', () => {
-  expect(nextRunText(watch(), now)).toBe('下次 明天 1:05')
+  expect(nextRunText(watch(), now)).toBe('下次明天01:05')
   expect(nextRunText(watch({ enabled: false }), now)).toBe('已关闭')
-  expect(lastRunText(watch(), now)).toBe('')
   const run = {
     id: 'u',
     state: 'queued',
     done: false,
     created_at: '2026-11-26T01:05:00',
   }
-  expect(lastRunText(watch({ last_run: run }), now)).toBe(
-    '上次 今天 1:05 · 正在更新',
+  // The page puts the run's <time> before its status.
+  expect(lastRunStatus(run).label).toBe('正在更新')
+  expect(lastRunStatus({ ...run, paused: true }).label).toBe('已暂停')
+  expect(lastRunStatus({ ...run, state: 'complete', done: true }).label).toBe(
+    '已完成',
   )
-  expect(lastRunText(watch({ last_run: { ...run, paused: true } }), now)).toBe(
-    '上次 今天 1:05 · 已暂停',
-  )
-  expect(
-    lastRunText(
-      watch({ last_run: { ...run, state: 'complete', done: true } }),
-      now,
-    ),
-  ).toBe('上次 今天 1:05 · 已完成')
 })

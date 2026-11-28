@@ -99,7 +99,7 @@ test('opens a profile’s follow graph, with kinds to choose and more to load', 
   for (const chip of await chips.all())
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.lists')).toHaveText(
-    /^关注名单 11-2\d 完整抓取 · 粉丝名单未抓取$/,
+    /^关注名单(?:今天|昨天|(?:\d{4}-)?\d{2}-\d{2}) \d{2}:\d{2}完整抓取 · 粉丝名单未抓取$/,
   )
   expect(asked).toEqual(['?limit=300'])
 
@@ -217,7 +217,7 @@ test('marks the graph by a viewer account, and starts a comparison from it', asy
   const chip = page.locator('.viewer-bar .chip')
   await expect(chip).toHaveText(/^与 @me 的关系\s*\d+$/)
   await expect(page.locator('.viewer-bar .lists')).toHaveText(
-    /^@me 关注名单 11-21 完整抓取 · 粉丝名单未抓取$/,
+    /^@me 关注名单(?:今天|昨天|(?:\d{4}-)?\d{2}-\d{2}) \d{2}:\d{2}完整抓取 · 粉丝名单未抓取$/,
   )
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')

@@ -214,7 +214,7 @@ describe('存储用量', () => {
     expect(page).toContain('revisions 表 1.0 GB 43%')
     expect(page).toContain('catalog_search 索引 · catalog 512.0 MB')
     expect(page).toContain('其余40个')
-    expect(page).toContain('用时18.2秒')
+    expect(page).toContain('用时18秒')
     // The largest collections are the library sorted by storage.
     const largest = [...el.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('按占用空间排列收藏'),
@@ -346,7 +346,7 @@ describe('存储用量', () => {
     const el = mount(StorageView)
     await settle()
     // Three hours after the reading.
-    expect(text(el)).toContain('统计于3小时前')
+    expect(text(el)).toMatch(/统计于\s*(今天|昨天)\d\d:\d\d\s*，用时/)
     expect(button(el, '重新统计').disabled).toBe(false)
 
     button(el, '重新统计').click()
@@ -379,8 +379,7 @@ describe('存储用量', () => {
     await vi.advanceTimersByTimeAsync(2000)
     await settle()
     expect(button(el, '重新统计').disabled).toBe(false)
-    expect(text(el)).toContain('统计于不到1分钟前')
-    expect(text(el)).toContain('用时1.5秒')
+    expect(text(el)).toMatch(/统计于\s*\d秒前\s*，用时1秒/)
     const reads = calls.mock.calls.length
     await vi.advanceTimersByTimeAsync(10_000)
     expect(calls.mock.calls.length).toBe(reads)

@@ -132,7 +132,7 @@ it('picks accounts, then a mode, and how many of them', async () => {
   await vi.waitFor(() => expect(lastQuery(search).get('rel')).toBe('mutual'))
   expect(summary(el)).toBe('@friend 互关')
   expect(el.querySelector('.relation .note')?.textContent).toMatch(
-    /^关注名单未抓取 · 粉丝名单 \d\d-\d\d 部分抓取$/,
+    /^关注名单未抓取 · 粉丝名单(?:\d{4}-)?\d\d-\d\d \d\d:\d\d部分抓取$/,
   )
 
   // A second account: shared by both, by default.
@@ -149,8 +149,12 @@ it('picks accounts, then a mode, and how many of them', async () => {
   expect(
     [...el.querySelectorAll('.relation .note li')].map((li) => li.textContent),
   ).toEqual([
-    expect.stringMatching(/^@friend 关注未抓取、粉丝 \d\d-\d\d 部分$/),
-    expect.stringMatching(/^@owner 关注 \d\d-\d\d 完整、粉丝未抓取$/),
+    expect.stringMatching(
+      /^@friend 关注未抓取、粉丝(?:\d{4}-)?\d\d-\d\d \d\d:\d\d部分$/,
+    ),
+    expect.stringMatching(
+      /^@owner 关注(?:\d{4}-)?\d\d-\d\d \d\d:\d\d完整、粉丝未抓取$/,
+    ),
   ])
   // Two of two is the most.
   expect(

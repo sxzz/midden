@@ -2,11 +2,12 @@
 import { onActivated, shallowRef } from 'vue'
 import { call, client, errorText, type Watch } from '../api'
 import { toast } from '../composables/useToast'
-import { lastRunText, nextRunText, watchSummary, watchTitle } from '../watches'
+import { lastRunStatus, watchSummary, watchTitle } from '../watches'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 import WatchSheet from './WatchSheet.vue'
 
 // 采集 → 定期更新: every watched profile and folder.
@@ -96,12 +97,17 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked
       <div class="label">
         <AppLink class="name" :to="targetRoute(w)">{{ watchTitle(w) }}</AppLink>
         <small class="hint">{{ watchSummary(w) }}</small>
-        <small class="hint">{{ nextRunText(w) }}</small>
+        <small class="hint"
+          ><template v-if="w.enabled"
+            >下次<TimeText :at="w.next_run_at" /></template
+          ><template v-else>已关闭</template></small
+        >
         <small v-if="w.last_run" class="hint">
           <AppLink
             class="run"
             :to="{ name: 'capture', params: { id: w.last_run.id } }"
-            >{{ lastRunText(w) }}</AppLink
+            >上次<TimeText :at="w.last_run.created_at" /> ·
+            {{ lastRunStatus(w.last_run).label }}</AppLink
           >
         </small>
         <small v-if="w.error" class="hint failed"

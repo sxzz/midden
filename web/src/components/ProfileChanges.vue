@@ -21,6 +21,7 @@ import EyeIcon from './ui/EyeIcon.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string; showSensitive?: boolean }>()
 const changes = shallowRef<ProfileChanges>()
 const error = shallowRef('')
@@ -178,7 +179,9 @@ function open(line: ImageLine, asset: Asset) {
       <h2 class="heading day-label">{{ day.label }}</h2>
       <ol class="entries">
         <li v-for="entry in day.entries" :key="entry.id" class="entry">
-          <time class="time" :datetime="entry.datetime">{{ entry.time }}</time>
+          <span class="time"
+            ><TimeText :at="entry.datetime" form="clock"
+          /></span>
           <div class="card">
             <div v-for="line in entry.lines" :key="line.key" class="line">
               <p v-if="line.kind === 'flag'" class="flag">

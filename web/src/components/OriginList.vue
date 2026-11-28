@@ -3,12 +3,12 @@ import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type WebOrigin } from '../api'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
-import { date } from '../presentation'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 /** Under a heading of its own (设置's entry), without its title. */
 defineProps<{ bare?: boolean }>()
 
@@ -35,15 +35,6 @@ async function load() {
 onShown(load)
 
 const hostOf = (o: WebOrigin) => new URL(o.origin).host
-const details = (o: WebOrigin) =>
-  o.created_at
-    ? [
-        `添加于 ${date(o.created_at)}`,
-        o.passkeys ? `${o.passkeys}个通行密钥` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : 'Mini App地址'
 
 function openAdd() {
   addError.value = ''
@@ -98,7 +89,14 @@ async function remove() {
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
     <div v-for="o in items" :key="o.origin" class="origin">
       <span class="label"
-        >{{ hostOf(o) }}<small class="hint">{{ details(o) }}</small></span
+        >{{ hostOf(o)
+        }}<small class="hint"
+          ><template v-if="o.created_at"
+            >添加于<TimeText :at="o.created_at" /><template v-if="o.passkeys">
+              · {{ o.passkeys }}个通行密钥</template
+            ></template
+          ><template v-else>Mini App地址</template></small
+        ></span
       >
       <button
         v-if="o.id"

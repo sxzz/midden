@@ -9,13 +9,13 @@ import {
   passkeyError,
   passkeysSupported,
 } from '../passkey'
-import { date } from '../presentation'
 import { can } from '../user'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 /** Under a heading of its own (设置's section), without its title. */
 defineProps<{ bare?: boolean }>()
 
@@ -37,15 +37,6 @@ async function load() {
 }
 onShown(load)
 defineExpose({ load })
-
-const details = (p: Passkey) =>
-  [
-    p.rp_id,
-    `创建于 ${date(p.created_at)}`,
-    p.last_used_at ? `上次使用 ${date(p.last_used_at)}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
 
 async function add() {
   if (busy.value) return
@@ -123,8 +114,12 @@ async function remove() {
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
     <div v-for="p in items" :key="p.id" class="passkey">
       <span class="label"
-        >{{ p.name }}<small class="hint">{{ details(p) }}</small></span
-      >
+        >{{ p.name
+        }}<small class="hint"
+          ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
+            :at="p.created_at" /><template v-if="p.last_used_at">
+            · 上次使用<TimeText :at="p.last_used_at" /></template></small
+      ></span>
       <button
         type="button"
         class="action"

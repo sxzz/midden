@@ -13,7 +13,6 @@ import {
   nodeSize,
   nodeURL,
   peerShare,
-  shortDay,
   type GraphKind,
 } from './graph'
 import { asset } from './testing/api'
@@ -299,7 +298,7 @@ it('says how complete each list is in one line', () => {
       },
       now,
     ),
-  ).toBe('关注名单 11-20 完整抓取 · 粉丝名单未抓取')
+  ).toBe('关注名单11-20 08:00完整抓取 · 粉丝名单未抓取')
   expect(
     listsText(
       {
@@ -308,8 +307,7 @@ it('says how complete each list is in one line', () => {
       },
       now,
     ),
-  ).toBe('关注名单未抓取 · 粉丝名单 2025-1-3 部分抓取')
-  expect(shortDay('nonsense', now)).toBe('')
+  ).toBe('关注名单未抓取 · 粉丝名单2025-01-03 00:00部分抓取')
 })
 
 it("links an account to its page on its platform, by its key's type", () => {

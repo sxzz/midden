@@ -188,17 +188,6 @@ export const mediaStates: Record<CaptureMedia['state'], RecordStatus> = {
   failed: { label: '失败', tone: 'failed' },
 }
 
-export function recordTime(value: string) {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const day =
-    d.getFullYear() === new Date().getFullYear()
-      ? `${d.getMonth() + 1}月${d.getDate()}日`
-      : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
-  return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 /** Records bucketed by the day or month they were made, like the library. */
 export function groupRecords(items: CaptureRecord[], now = new Date()) {
   const groups: { label: string; items: CaptureRecord[] }[] = []
@@ -211,15 +200,9 @@ export function groupRecords(items: CaptureRecord[], now = new Date()) {
   return groups
 }
 
-/** A row's time under its group: the day is already in the group's title. */
-export function recordRowTime(value: string, now = new Date()) {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return ''
-  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-  return ['今天', '昨天'].includes(groupLabel(value, now))
-    ? time
-    : `${d.getMonth() + 1}月${d.getDate()}日 ${time}`
-}
+/** Whether a group's title names the day, so its rows show the clock alone. */
+export const groupNamesDay = (label: string) =>
+  label === '今天' || label === '昨天'
 
 /**
  * A profile as its handle, `@name`: the username when known, else the first

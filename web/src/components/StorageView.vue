@@ -9,7 +9,7 @@ import {
 } from '../api'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
-import { ago, date, storageSize } from '../presentation'
+import { storageSize } from '../presentation'
 import {
   gbMonths,
   HISTORY_RANGES,
@@ -21,12 +21,14 @@ import {
   usd,
   type HistoryRange,
 } from '../storage'
+import { duration } from '../time'
 import { formatCount } from '../trends'
 import FolderNameSheet from './FolderNameSheet.vue'
 import TrendChart from './TrendChart.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
+import TimeText from './ui/TimeText.vue'
 
 // 设置 → 管理员面板 → 存储用量: R2 from Cloudflare's analytics with the
 // month's bill, this machine's disk, the database's make-up, the daily
@@ -215,11 +217,10 @@ async function save(text: string) {
       <SkeletonRows title :rows="3" />
     </template>
     <template v-if="report && local">
-      <ListSection
-        v-if="r2"
-        title="R2"
-        :footnote="`Cloudflare分析数据，${ago(r2.fetched_at)}读取。`"
-      >
+      <ListSection v-if="r2" title="R2">
+        <template #footnote
+          >Cloudflare分析数据，<TimeText :at="r2.fetched_at" />读取。</template
+        >
         <template v-for="bucket in r2.buckets" :key="bucket.name">
           <p class="bucket">{{ bucket.name }}</p>
           <div v-if="bucket.bytes !== null" class="fact">
@@ -315,10 +316,9 @@ async function save(text: string) {
         <div v-if="composition" class="fact">
           <span class="name"
             >媒体目录<small class="hint"
-              >{{ formatCount(composition.media.files) }}个文件，{{
-                date(composition.computed_at)
-              }}
-              统计</small
+              >{{ formatCount(composition.media.files) }}个文件，<TimeText
+                :at="composition.computed_at"
+              />统计</small
             ></span
           >
           <span class="value">{{ storageSize(composition.media.bytes) }}</span>
@@ -340,11 +340,12 @@ async function save(text: string) {
         />
       </ListSection>
 
-      <ListSection
-        v-if="composition"
-        title="数据库"
-        :footnote="`统计于${ago(composition.computed_at)}（${date(composition.computed_at)}），用时${composition.seconds}秒。`"
-      >
+      <ListSection v-if="composition" title="数据库">
+        <template #footnote
+          >统计于<TimeText :at="composition.computed_at" />，用时{{
+            duration(composition.seconds * 1000, true)
+          }}。</template
+        >
         <div v-for="item in composition.items" :key="item.name" class="fact">
           <span class="name"
             ><code>{{ item.name }}</code
