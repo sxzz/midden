@@ -3,6 +3,13 @@ import { createVaporApp } from 'vue'
 import { asset, collection as collectionOf, entity } from '../testing/api'
 import CollectionAlbum from './CollectionAlbum.vue'
 import CollectionRow from './CollectionRow.vue'
+/** A card link's name: its own text, or the text it is labelled by. */
+const named = (link: Element) =>
+  link.hasAttribute('aria-labelledby')
+    ? document.querySelector(
+        `#${CSS.escape(link.getAttribute('aria-labelledby')!)}`,
+      )?.textContent
+    : link.textContent
 vi.mock('vue-router', async () => {
   const { resolve } = await import('../testing/router')
   return { useRouter: () => ({ push: vi.fn(), resolve }) }
@@ -88,7 +95,7 @@ it('preserves root text while showing a compact quote and direct relation labels
   expect(el.querySelector('.meta')?.textContent).toContain('转发 · 提及')
   const quote = el.querySelector<HTMLAnchorElement>('.relation')!
   expect(el.querySelector('.context')?.textContent).toContain('引用了这条帖子')
-  expect(quote.textContent).toContain('被引用帖的独立内容')
+  expect(named(quote)).toContain('被引用帖的独立内容')
   expect(quote.getAttribute('href')).toBe('/collection/quote')
   expect(quote.closest('button')).toBeNull()
   expect(el.textContent).not.toContain('不要在列表展示的反向引用')

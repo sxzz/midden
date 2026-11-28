@@ -1,21 +1,21 @@
 <script setup vapor lang="ts">
-import { computed } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { previewURL, type Collection } from '../api'
 import {
   collectionTime,
-  excerpt,
-  markedExcerpt,
   present,
   sourceStateNotice,
   storageSize,
 } from '../presentation'
+import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
 import MediaThumbs from './MediaThumbs.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
-import TightText from './ui/TightText.vue'
+import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   enlargedMedia?: boolean
@@ -47,13 +47,35 @@ const reposter = computed(() =>
     ? props.repostedBy
     : undefined,
 )
-// A post previews its own text and a profile its own bio, around what a
-// search found in it.
-const preview = computed(() =>
-  props.highlight?.length
-    ? markedExcerpt(view.value.bio ?? view.value.body, props.highlight)
-    : [{ text: excerpt(view.value.bio ?? view.value.body), mark: false }],
+// A post previews its own text and a profile its own bio, at most six lines
+// of it (.preview) until 展开 shows the rest in place.
+const text = computed(() => (view.value.bio ?? view.value.body).trim())
+const parts = computed(() =>
+  richText(text.value, richContext(props.collection), props.highlight),
 )
+const expanded = shallowRef(false)
+// A search's first match past what six lines show: the preview starts a
+// little before it.
+const LEAD_CHARS = 100
+const LEAD_LINES = 5
+const LINE_BREAK = /\n/g
+const shown = computed(() => {
+  const first = parts.value.find((part) => part.mark)
+  if (expanded.value || !first) return parts.value
+  const before = text.value.slice(0, first.start)
+  return before.length > LEAD_CHARS ||
+    (before.match(LINE_BREAK)?.length ?? 0) >= LEAD_LINES
+    ? partsFrom(parts.value, first.start - 20)
+    : parts.value
+})
+const preview = useTemplateRef<HTMLElement>('preview')
+const clamped = shallowRef(false)
+function measure() {
+  const el = preview.value
+  clamped.value = !!el && el.scrollHeight > el.clientHeight + 1
+}
+useResizeObserver(preview, measure)
+watch(shown, measure, { flush: 'post' })
 const when = computed(() =>
   props.sort
     ? collectionTime(props.collection, props.sort)
@@ -153,19 +175,23 @@ const storage = computed(() =>
           ><span class="when"><TimeText :at="when" /></span>
         </AppLink>
         <span
-          v-if="preview.length && preview[0]!.text"
+          v-if="text"
+          ref="preview"
           class="preview"
+          :class="{ expanded }"
           :lang="view.lang"
-          ><template v-for="(part, i) in preview" :key="i"
-            ><mark v-if="part.mark"><TightText :text="part.text" /></mark
-            ><TightText v-else :text="part.text" /></template
-        ></span>
+          ><RichText :parts="shown"
+        /></span>
+        <button
+          v-if="clamped && !expanded"
+          type="button"
+          class="expand"
+          @click="expanded = true"
+        >
+          展开
+        </button>
         <span v-if="meta" class="meta">{{ meta }}</span>
-        <PostRelations
-          :collection="collection"
-          :show-sensitive="showSensitive"
-          compact
-        />
+        <!-- The post's own media comes before the post it quotes, as on X. -->
         <MediaThumbs
           :size="enlargedMedia ? 'medium' : 'small'"
           :desktop-size="enlargedMedia ? 'large' : 'medium'"
@@ -173,6 +199,11 @@ const storage = computed(() =>
           :collection="collection"
           :assets="collection.assets || []"
           :show-sensitive="showSensitive"
+        />
+        <PostRelations
+          :collection="collection"
+          :show-sensitive="showSensitive"
+          compact
         />
         <span v-if="storage" class="storage">{{ storage }}</span>
       </span>
@@ -201,7 +232,9 @@ const storage = computed(() =>
   inset: 0;
 }
 .avatar-link,
-.content :deep(.relations a),
+.preview :deep(a),
+.expand,
+.content :deep(.relations .quote),
 .content :deep(.thumbs-group) {
   position: relative;
   z-index: 1;
@@ -346,17 +379,32 @@ const storage = computed(() =>
   font-size: 13px;
   color: var(--subtle);
 }
+/* Six lines hold a full-length tweet on a phone (about 280 Latin or 120
+   Chinese characters) and keep a long post from filling the screen. */
 .preview {
   text-wrap: pretty;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 2px;
   font-size: 15px;
   line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--text);
+}
+.preview.expanded {
+  display: block;
+  overflow: visible;
+}
+.expand {
+  display: block;
+  padding: 2px 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--link);
 }
 .meta {
   display: block;
@@ -374,11 +422,5 @@ const storage = computed(() =>
   text-align: right;
   font-size: 12px;
   color: var(--subtle);
-}
-@media (min-width: 768px) {
-  .preview {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-  }
 }
 </style>

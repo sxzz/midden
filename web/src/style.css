@@ -129,8 +129,7 @@ html {
 }
 /* A hashtag or a mention is one word: no gap after its # or @ (TightText).
    Dates keep theirs. */
-.tight,
-.mention {
+.tight {
   text-autospace: no-autospace;
 }
 /* Headings and card titles break into even lines; running text (post

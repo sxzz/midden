@@ -10,14 +10,13 @@ import {
   collectionTime,
   groupCollections,
   listSort,
-  markedExcerpt,
-  mentionParts,
   present,
   searchTerms,
   sourceStateNotice,
   tightParts,
   warningList,
 } from './presentation'
+import { richContext, richText } from './rich-text'
 import { shareSlug } from './share'
 import { asset, collection, entity } from './testing/api'
 it('keeps captionless social posts empty without using their author summary', () => {
@@ -87,8 +86,10 @@ it('presents Instagram profiles, comments, dotted mentions, and absent counts', 
     { label: '评论', value: '0' },
     { label: '点赞', value: '3' },
   ])
-  expect(mentionParts(a, a.text)).toEqual([
-    { text: 'Hello ' },
+  expect(
+    richText(a.text, richContext(a)).map(({ text, href }) => ({ text, href })),
+  ).toEqual([
+    { text: 'Hello ', href: undefined },
     { text: '@fixture.name', href: '/collection/saved-profile' },
   ])
   const profile = { ...a, text: 'Bio', graph: { ...a.graph!, root: 'author' } }
@@ -244,28 +245,10 @@ it('orders posts by posting time and accounts by when they were added', () => {
   expect(listSort('sort=followers')).toBe('updated')
   expect(listSort('tab=post&sort=following')).toBe('updated')
 })
-it('marks search terms in an excerpt around the first of them', () => {
+it('folds search terms as the server does', () => {
   expect(searchTerms('q=%20Cat%20ＰＩＬＬＯＷ%20cat')).toEqual([
     'pillow',
     'cat',
-  ])
-  expect(markedExcerpt('A CAT on a Pillow', ['pillow', 'cat'])).toEqual([
-    { text: 'A ' },
-    { text: 'CAT', mark: true },
-    { text: ' on a ' },
-    { text: 'Pillow', mark: true },
-  ])
-  expect(markedExcerpt('ｃａｔｓ', ['cat'])).toEqual([
-    { text: 'ｃａｔ', mark: true },
-    { text: 'ｓ' },
-  ])
-  const long = `${'x'.repeat(200)} 终末地 ${'y'.repeat(200)}`
-  const parts = markedExcerpt(long, ['终末'], 40)
-  expect(parts[0]).toEqual({ text: `…${'x'.repeat(19)} ` })
-  expect(parts[1]).toEqual({ text: '终末', mark: true })
-  expect(parts.at(-1)).toEqual({ text: '…' })
-  expect(markedExcerpt('nothing here', ['cat'])).toEqual([
-    { text: 'nothing here' },
   ])
 })
 it('orders search results by relevance unless asked otherwise', () => {
@@ -367,7 +350,7 @@ it('shows the exact profile UID and collection UUID in metadata', () => {
   expect(present(post).body).toBe('text')
 })
 
-it('links saved mention identities without linking emails or unsaved profiles', () => {
+it('links saved mention identities in-app and others to X, never e-mails', () => {
   const collection = xProfile()
   collection.graph!.entities.push(
     entity({
@@ -383,11 +366,16 @@ it('links saved mention identities without linking emails or unsaved profiles', 
     }),
   )
   expect(
-    mentionParts(collection, 'Hello @FRIEND! @unknown mail@friend.test'),
+    richText(
+      'Hello @FRIEND! @unknown mail@friend.test',
+      richContext(collection),
+    ).map(({ text, href }) => ({ text, href })),
   ).toEqual([
-    { text: 'Hello ' },
+    { text: 'Hello ', href: undefined },
     { text: '@FRIEND', href: '/collection/friend-id' },
-    { text: '! @unknown mail@friend.test' },
+    { text: '! ', href: undefined },
+    { text: '@unknown', href: 'https://x.com/unknown' },
+    { text: ' mail@friend.test', href: undefined },
   ])
 })
 it('reads the author as last seen, or as captured on request', () => {

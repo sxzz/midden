@@ -409,7 +409,7 @@ describe('lang attributes', () => {
     let el = mount(CollectionPost, post)
     expect(el.querySelector('.body')?.getAttribute('lang')).toBe('ja')
     expect(el.querySelector('.name')?.getAttribute('lang')).toBe('zh-Hans')
-    expect(el.querySelector('.relation .text')?.getAttribute('lang')).toBe('en')
+    expect(el.querySelector('.quote .text')?.getAttribute('lang')).toBe('en')
     unmount()
     el = mount(CollectionRow, post)
     expect(el.querySelector('.preview')?.getAttribute('lang')).toBe('ja')

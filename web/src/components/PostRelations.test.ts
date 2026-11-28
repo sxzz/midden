@@ -3,6 +3,13 @@ import { createVaporApp, nextTick } from 'vue'
 import { asset, collection as collectionOf, entity } from '../testing/api'
 import CollectionPost from './CollectionPost.vue'
 import type { Collection } from '../api'
+/** A card link's name: its own text, or the text it is labelled by. */
+const named = (link: Element) =>
+  link.hasAttribute('aria-labelledby')
+    ? document.querySelector(
+        `#${CSS.escape(link.getAttribute('aria-labelledby')!)}`,
+      )?.textContent
+    : link.textContent
 
 let unmount = () => {}
 afterEach(() => {
@@ -48,12 +55,12 @@ it('shows the quoted post as an internal collection link with its text', () => {
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
   expect(el.querySelector('.context')?.textContent).toContain('引用了这条帖子')
-  expect(link.textContent).not.toContain('引用了这条帖子')
-  expect(link.textContent).toContain('引用的原帖正文')
+  expect(named(link)).not.toContain('引用了这条帖子')
+  expect(named(link)).toContain('引用的原帖正文')
   expect(link.getAttribute('href')).toBe('/collection/saved-quote')
   expect(link.getAttribute('target')).toBeNull()
   // A saved quote is an indented aside, not a card with its own footer.
-  expect(link.textContent).not.toContain('在X')
+  expect(named(link)).not.toContain('在X')
   expect(el.querySelector('.destination')).toBeNull()
 })
 it('shows a quoted post kept by reference with its saved summary, or as an X link', () => {
@@ -78,13 +85,13 @@ it('shows a quoted post kept by reference with its saved summary, or as an X lin
       relations: [{ source: 'post', target: 'quote', type: 'quoted' }],
     }).querySelector<HTMLAnchorElement>('.relation')!
   const saved = quote(true)
-  expect(saved.textContent).toContain('原作者：已保存的原帖')
+  expect(named(saved)).toContain('原作者：已保存的原帖')
   expect(saved.getAttribute('href')).toBe('/collection/saved-quote')
   unmount()
   document.body.replaceChildren()
   const unsaved = quote(false)
   expect(document.querySelector('.context')?.textContent).toContain('在X')
-  expect(unsaved.textContent).toContain('帖子456')
+  expect(named(unsaved)).toContain('帖子456')
   expect(unsaved.getAttribute('href')).toBe('https://x.com/i/web/status/456')
 })
 it('heads a quoted post kept by reference with its saved author', () => {
@@ -133,7 +140,7 @@ it('links an unsaved repost to its X status without using untrusted payload URLs
   expect(el.querySelector('.context')?.textContent).toContain(
     '转发了这条帖子 · 在X',
   )
-  expect(link.textContent).not.toContain('在X')
+  expect(named(link)).not.toContain('在X')
   expect(link.getAttribute('href')).toBe('https://x.com/i/web/status/456')
   expect(link.getAttribute('target')).toBe('_blank')
   expect(link.getAttribute('rel')).toBe('noopener noreferrer')
@@ -155,7 +162,7 @@ it('shows profile repost attribution without confusing it with a quoted post', (
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
   expect(el.querySelector('.context')?.textContent).toContain('转发此帖的账号')
-  expect(link.textContent).toContain('转发账号')
+  expect(named(link)).toContain('转发账号')
   expect(link.getAttribute('href')).toBe('/collection/profile')
 })
 it('does not invent links for invalid identifiers or unrelated graph edges', () => {
@@ -317,7 +324,7 @@ it('attributes an incoming quote to the author the relation supplies', () => {
   expect(el.querySelector('.context')?.textContent).toContain(
     '这条帖子引用了当前帖子',
   )
-  expect(link.textContent).toContain('合成引用内容')
+  expect(named(link)).toContain('合成引用内容')
   const author = el.querySelector<HTMLAnchorElement>('.relation-author')!
   expect(author.getAttribute('href')).toBe('/collection/saved-author')
   expect(author.textContent).toContain('引用此帖的账号')

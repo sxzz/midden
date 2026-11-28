@@ -437,7 +437,7 @@ export function excerpt(text: string, limit = 120) {
 
 const SPACES = /\s+/
 /** Case and width as search folds them, one character at a time. */
-const foldChar = (c: string) => c.normalize('NFKC').toLowerCase()
+export const foldChar = (c: string) => c.normalize('NFKC').toLowerCase()
 
 /** The terms of a list query's search, longest first, to mark in results. */
 export function searchTerms(query: string | URLSearchParams): string[] {
@@ -446,55 +446,6 @@ export function searchTerms(query: string | URLSearchParams): string[] {
   const words = wordsOf(q).join(' ')
   const terms = [...words].map(foldChar).join('').split(SPACES).filter(Boolean)
   return [...new Set(terms)].toSorted((a, b) => b.length - a.length)
-}
-
-export interface Segment {
-  text: string
-  mark?: boolean
-}
-
-/**
- * An excerpt with the search terms marked, starting a little before the
- * first one when that is beyond the plain excerpt. Matching folds case and
- * width as the server does; traditional and simplified characters are left
- * as they are, so a match across them goes unmarked.
- */
-export function markedExcerpt(
-  text: string,
-  terms: string[],
-  limit = 120,
-): Segment[] {
-  const chars = [...text.replaceAll(/\s+/g, ' ').trim()]
-  let folded = ''
-  /** The character each code unit of `folded` comes from. */
-  const from: number[] = []
-  chars.forEach((c, i) => {
-    const f = foldChar(c)
-    folded += f
-    for (let k = 0; k < f.length; k++) from.push(i)
-  })
-  const marked = chars.map(() => false)
-  for (const term of terms)
-    for (
-      let at = folded.indexOf(term);
-      at !== -1;
-      at = folded.indexOf(term, at + term.length)
-    )
-      for (let k = at; k < at + term.length; k++) marked[from[k]!] = true
-  const first = marked.indexOf(true)
-  const start = first > limit - 20 ? first - 20 : 0
-  const end = Math.min(chars.length, start + limit)
-  const segments: Segment[] = start ? [{ text: '…' }] : []
-  for (let i = start; i < end; i++) {
-    const last = segments.at(-1)
-    if (last && !!last.mark === marked[i]) last.text += chars[i]
-    else
-      segments.push(
-        marked[i] ? { text: chars[i]!, mark: true } : { text: chars[i]! },
-      )
-  }
-  if (end < chars.length) segments.push({ text: '…' })
-  return segments
 }
 
 export function storageSize(bytes: number) {
@@ -507,41 +458,6 @@ export function storageSize(bytes: number) {
     index++
   }
   return `${value.toFixed(1)} ${units[index]}`
-}
-
-export interface BodyPart {
-  text: string
-  href?: string
-}
-/** Only captured, saved profile identities become internal links. */
-export function mentionParts(collection: Collection, text: string): BodyPart[] {
-  const profiles = new Map<string, string>()
-  for (const entity of collection.graph?.entities ?? []) {
-    if (!isProfileEntity(entity) || !entity.saved_collection_id) continue
-    const handle = asText(entity.data.username)
-    if (handle) profiles.set(handle.toLowerCase(), entity.saved_collection_id)
-  }
-  const parts: BodyPart[] = []
-  let offset = 0
-  const root = collection.graph?.entities.find(
-    (entity) => entity.key === collection.graph?.root,
-  )
-  const pattern = root?.type.startsWith('instagram.')
-    ? /(?<![\w@./])@(\w(?:[\w.]{0,28}\w)?)(?![\w.])/g
-    : /(?<![\w@./])@(\w{1,15})\b/g
-  for (const match of text.matchAll(pattern)) {
-    const id = profiles.get(match[1]!.toLowerCase())
-    if (!id) continue
-    if (match.index > offset)
-      parts.push({ text: text.slice(offset, match.index) })
-    parts.push({
-      text: match[0],
-      href: collectionHref(id),
-    })
-    offset = match.index + match[0].length
-  }
-  if (offset < text.length) parts.push({ text: text.slice(offset) })
-  return parts
 }
 
 /** A hashtag or a mention: # or @ and the word after it. */

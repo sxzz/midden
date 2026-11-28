@@ -4,13 +4,13 @@ import { previewURL, type Asset, type Collection } from '../api'
 import {
   isRemoved,
   isRestoring,
-  mentionParts,
   present,
   restoreLabel,
   sourceStateNotice,
   storageSize,
   warningList,
 } from '../presentation'
+import { richContext, richText } from '../rich-text'
 import { collectionHref } from '../share'
 import { longTime } from '../time'
 import MediaGallery from './MediaGallery.vue'
@@ -19,7 +19,7 @@ import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
-import TightText from './ui/TightText.vue'
+import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   collection: Collection
@@ -50,7 +50,7 @@ const notice = computed(() =>
   props.history ? '' : sourceStateNotice(props.collection),
 )
 const bodyParts = computed(() =>
-  mentionParts(props.collection, view.value.body),
+  richText(view.value.body, richContext(props.collection)),
 )
 /** "Saved at" belongs with the other timestamps, right after the source's
     own publication date, rather than in a separate footnote. */
@@ -233,12 +233,7 @@ const warnings = computed(() =>
     </header>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="view.body" class="body" :lang="view.lang">
-      <template v-for="(part, index) in bodyParts" :key="index"
-        ><a v-if="part.href" :href="part.href" class="mention">{{
-          part.text
-        }}</a
-        ><TightText v-else :text="part.text"
-      /></template>
+      <RichText :parts="bodyParts" />
     </p>
     <MediaGallery
       :assets="collection.assets || []"
@@ -294,9 +289,6 @@ const warnings = computed(() =>
 </template>
 
 <style scoped>
-.mention {
-  color: var(--link);
-}
 .post {
   padding: 14px var(--inset) 16px;
 }

@@ -7,10 +7,11 @@ import {
   isProfileEntity,
   type RelationAuthor,
 } from '../relations'
+import { richContext, richText, type RichPart } from '../rich-text'
 import { collectionHref } from '../share'
 import MediaThumbs from './MediaThumbs.vue'
 import LockIcon from './ui/LockIcon.vue'
-import TightText from './ui/TightText.vue'
+import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 import type { Asset, Collection } from '../api'
 
@@ -85,6 +86,8 @@ const relations = computed(() => {
       icon: string
       label: string
       text: string
+      /** A post's text with its links. */
+      parts: RichPart[]
       /** The text's language, when it is the saved post's own. */
       lang?: string
       href: string
@@ -178,6 +181,13 @@ const relations = computed(() => {
       text: postLink
         ? text || `帖子${externalId}`
         : name || (handle ? `@${handle}` : `账号${externalId}`),
+      // A placeholder (帖子123) is plain text.
+      parts: postLink
+        ? richText(
+            text || `帖子${externalId}`,
+            text ? richContext(props.collection, entity) : {},
+          )
+        : [],
       lang: postLink && text ? entity.saved_lang : undefined,
       href,
       external,
@@ -185,6 +195,8 @@ const relations = computed(() => {
   }
   return [...cards.values()]
 })
+// Ties each card's link to its text (aria-labelledby).
+const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
 /** Consecutive cards of one kind share a single context line above them. */
 const groups = computed(() => {
   const result: {
@@ -261,11 +273,18 @@ const groups = computed(() => {
             ><TimeText :at="relation.published"
           /></span>
         </div>
+        <!-- The card is this link (.relation::after); its author, the links
+             in its text and its media sit above it. The text stays outside
+             the link, since a link cannot hold the text's own links. -->
         <a
           class="relation"
+          :class="{ cover: !relation.account }"
           :href="relation.href"
           :target="relation.external ? '_blank' : undefined"
           :rel="relation.external ? 'noopener noreferrer' : undefined"
+          :aria-labelledby="
+            relation.account ? undefined : `${uid}-${relation.key}`
+          "
         >
           <!-- The account reads like a quoted post's author row. -->
           <span v-if="relation.account" class="account">
@@ -289,10 +308,14 @@ const groups = computed(() => {
               >@{{ relation.account.handle }}</span
             >
           </span>
-          <span v-else class="text" :lang="relation.lang"
-            ><TightText :text="relation.text"
-          /></span>
         </a>
+        <span
+          v-if="!relation.account"
+          :id="`${uid}-${relation.key}`"
+          class="text"
+          :lang="relation.lang"
+          ><RichText :parts="relation.parts"
+        /></span>
         <MediaThumbs
           v-if="relation.assets.length"
           :assets="relation.assets"
@@ -320,6 +343,7 @@ const groups = computed(() => {
 }
 /* A bordered card separates the referenced post from the surrounding text. */
 .quote {
+  position: relative;
   display: grid;
   gap: 4px;
   padding: 12px;
@@ -340,6 +364,24 @@ const groups = computed(() => {
   gap: 2px;
   color: inherit;
   text-decoration: none;
+}
+/* The whole card opens the post or account it shows. */
+.relation.cover {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.relation:not(.cover)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+a.relation-author,
+.text :deep(.rich-link),
+.quote :deep(.thumbs-group) {
+  position: relative;
+  z-index: 1;
 }
 .incoming {
   border-left: 3px solid var(--link);
@@ -441,7 +483,9 @@ const groups = computed(() => {
   font-size: 13px;
   color: var(--subtle);
 }
-.relation:active,
+.quote:has(> .relation:active) {
+  background: var(--fill);
+}
 a.relation-author:active {
   opacity: 0.6;
 }
@@ -450,5 +494,9 @@ a.relation-author:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
   border-radius: 4px;
+}
+.relation.cover:focus-visible {
+  outline-offset: -2px;
+  border-radius: inherit;
 }
 </style>
