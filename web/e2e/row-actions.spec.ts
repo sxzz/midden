@@ -293,3 +293,17 @@ test('复制链接 copies the original’s address, from a row and from the post
   await expect(copied).toBeVisible()
   await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/1')
 })
+
+test('without a clipboard, 复制链接 says to copy by hand', async ({ page }) => {
+  // As on plain http and in some web views.
+  await page.addInitScript(() => {
+    delete (Navigator.prototype as { clipboard?: unknown }).clipboard
+  })
+  await mock(page)
+  await page.goto('/')
+  await row(page, '一张照片').getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '请手动复制链接' }),
+  ).toBeVisible()
+})

@@ -276,6 +276,7 @@ function attachSavedSummaries(r: Reader, views: readonly WithGraph[]): void {
     if (post.summary) entity.saved_summary = post.summary
     if (post.text) entity.saved_text = post.text
     if (post.author) entity.saved_author = post.author
+    if (post.mentions.length) entity.saved_mentions = post.mentions
     if (post.assets.length) (entity.assets ??= []).push(...post.assets)
   }
 }
@@ -284,12 +285,15 @@ export interface SavedPost {
   summary: string
   text: string
   author?: EntityView
+  /** The accounts its root mentions, by handle and name. */
+  mentions: EntityView[]
   assets: AssetView[]
 }
 
 /**
  * Saved collections' heads: what a post shown only by reference says, who
- * wrote it (linked like any graph entity) and its content media.
+ * wrote it and whom it mentions (linked like any graph entity) and its
+ * content media.
  */
 export function savedPosts(
   r: Reader,
@@ -319,10 +323,47 @@ export function savedPosts(
     r,
     rows.map((row) => row.capture_id),
   )
+  const mentions = new Map<string, EntityView[]>()
+  for (const row of r.db.all<{
+    collection: string
+    id: string
+    version: string
+    type: string
+    external: string
+    data: string
+  }>(sql`
+    SELECT c.value AS collection, e.id, v.id AS version, e.kind AS type,
+      e.external_id AS external, v.data
+    FROM json_each(${list(ids)}) c
+    JOIN revision_entities root ON root.revision_id = ${sql.raw(head('c.value'))}
+      AND root.is_root = 1
+    JOIN entity_relations edge ON edge.revision_id = root.revision_id
+      AND edge.source_key = root.entity_key AND edge.kind = 'mentions'
+    JOIN revision_entities target ON target.revision_id = root.revision_id
+      AND target.entity_key = edge.target_key
+    JOIN entity_versions v ON v.id = target.entity_version_id
+    JOIN entities e ON e.id = v.entity_id
+    WHERE e.kind LIKE '%.profile'`)) {
+    const { username, name } = parseJson<Record<string, unknown>>(row.data)
+    const mention: EntityView = {
+      id: row.id,
+      version_id: row.version,
+      key: `saved_mention_${authors.entities.length}`,
+      type: row.type,
+      external_id: row.external,
+      data: { username, name },
+    }
+    authors.entities.push(mention)
+    mentions.set(row.collection, [
+      ...(mentions.get(row.collection) ?? []),
+      mention,
+    ])
+  }
   for (const row of rows) {
     const post: SavedPost = {
       summary: row.summary ?? '',
       text: row.text ?? '',
+      mentions: mentions.get(row.collection) ?? [],
       assets: (media.get(row.capture_id) ?? []).filter((a) => !a.purpose),
     }
     if (row.author_id) {
@@ -338,7 +379,7 @@ export function savedPosts(
     }
     out.set(row.collection, post)
   }
-  // Authors are linked and read like any graph entity.
+  // Authors and mentions are linked and read like any graph entity.
   linkSavedEntities(r, { graph: authors })
   return out
 }
@@ -512,6 +553,7 @@ export function attachIncomingRelations(r: Reader, view: CollectionView): void {
     if (assets.length) relation.entity.assets = assets
     else delete relation.entity.assets
     relation.author ??= post.author
+    if (post.mentions.length) relation.entity.saved_mentions = post.mentions
   }
   view.incoming_relations = incoming
 }

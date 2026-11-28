@@ -315,7 +315,11 @@ export function richContext(
   const type = subject?.type ?? ''
   // The accounts the text's own entity mentions come first: they are who
   // its handles meant when it was written (by id, where X gave one), even
-  // if another account in the graph goes by one of them now.
+  // if another account in the graph goes by one of them now. A post kept
+  // by reference brings its own (`saved_mentions`) from its saved copy.
+  const own = (subject?.saved_mentions ?? []).filter(
+    (item) => item.saved_collection_id,
+  )
   const mentioned = new Set(
     graph?.relations
       .filter(
@@ -329,6 +333,7 @@ export function richContext(
     (item) => isProfileEntity(item) && item.saved_collection_id,
   )
   for (const item of [
+    ...own,
     ...saved.filter((item) => mentioned.has(item.key)),
     ...saved.filter((item) => !mentioned.has(item.key)),
   ])

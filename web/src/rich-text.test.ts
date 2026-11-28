@@ -284,3 +284,30 @@ it('resolves a mention by the account its text mentions, then by handle now or b
     ['@oncbblhh', '/collection/oncbblhh-id'],
   ])
 })
+it('resolves a quoted post’s mentions by the accounts it mentions', () => {
+  const quote = entity({
+    key: 'quote',
+    type: 'x.post',
+    saved_mentions: [
+      entity({
+        key: 'saved_mention_0',
+        type: 'x.profile',
+        data: { username: 'ONCBBLHH' },
+        saved_collection_id: 'oncbblhh-id',
+      }),
+    ],
+  })
+  const post = collection({
+    id: 'post',
+    text: '',
+    graph: {
+      root: 'post',
+      entities: [entity({ key: 'post', type: 'x.post' }), quote],
+      relations: [{ source: 'post', target: 'quote', type: 'quoted' }],
+    },
+  })
+  expect(links('看@oncbblhh', richContext(post, quote))).toEqual([
+    ['看', ''],
+    ['@oncbblhh', '/collection/oncbblhh-id'],
+  ])
+})

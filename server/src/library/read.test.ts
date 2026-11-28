@@ -601,6 +601,48 @@ describe('entity links', () => {
     expect(link('mention')).toBeUndefined()
   })
 
+  test('a quoted post brings the accounts it mentions, linked like its own', async () => {
+    const { ctx } = setup({
+      2: () => ({
+        text: 'quoted @FRIEND',
+        graph: graph(
+          [
+            entity('root', 'fake.post', '2'),
+            entity('mention', 'fake.profile', 'handle:friend', {
+              username: 'FRIEND',
+              name: 'F',
+              bio: 'not carried along',
+            }),
+          ],
+          ['root', 'mentions', 'mention'],
+        ),
+      }),
+      1: () => ({
+        text: 'quoting',
+        graph: graph(
+          [entity('root', 'fake.post', '1'), entity('quote', 'fake.post', '2')],
+          ['root', 'quoted', 'quote'],
+        ),
+      }),
+      42: () => ({
+        text: 'profile',
+        graph: graph([
+          entity('root', 'fake.profile', '42', { username: 'friend' }),
+        ]),
+      }),
+    })
+    await capture(ctx, post('2'))
+    const quoting = await capture(ctx, post('1'))
+    const mentions = () =>
+      find(getCollection(ctx, quoting.collectionId), 'quote').saved_mentions
+    expect(mentions()?.map((m) => m.data)).toEqual([
+      { username: 'FRIEND', name: 'F' },
+    ])
+    expect(mentions()?.[0]?.saved_collection_id).toBeUndefined()
+    const friend = await capture(ctx, profile('42'))
+    expect(mentions()?.[0]?.saved_collection_id).toBe(friend.collectionId)
+  })
+
   test("a referenced author borrows its saved profile's own avatar", async () => {
     const { ctx } = setup({
       42: () => ({

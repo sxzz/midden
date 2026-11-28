@@ -138,6 +138,8 @@ function linkWithin(entity: EntityView, linkable: Set<string>): void {
   }
   if (entity.current) delete (entity.current as Partial<EntityVersionView>).id
   if (entity.saved_author) linkWithin(entity.saved_author, linkable)
+  for (const mention of entity.saved_mentions ?? [])
+    linkWithin(mention, linkable)
 }
 
 function savedLinks(view: CollectionView): string[] {
@@ -146,6 +148,7 @@ function savedLinks(view: CollectionView): string[] {
     if (!entity) return
     if (entity.saved_collection_id) ids.push(entity.saved_collection_id)
     add(entity.saved_author)
+    for (const mention of entity.saved_mentions ?? []) add(mention)
   }
   for (const entity of view.graph?.entities ?? []) add(entity)
   for (const relation of view.incoming_relations ?? []) {
