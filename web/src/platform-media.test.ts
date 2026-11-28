@@ -5,6 +5,7 @@ import {
   fallbackSource,
   imageSource,
   isShown,
+  isViewable,
   keptSource,
   mediaKind,
   platformImage,
@@ -108,6 +109,35 @@ describe('images', () => {
     expect(
       keptSource(video({ state: 'removed', thumbnail_url: undefined })),
     ).toEqual({ src: video().platform!.poster })
+  })
+
+  test('removed media opens from the platform, the kept thumbnail standing in', () => {
+    const removed = asset({
+      state: 'removed',
+      thumbnail: true,
+      thumbnail_url: '/media/kept.webp',
+      platform: { url: PBS },
+    })
+    expect(isViewable(removed)).toBe(true)
+    // The viewer: X's original, else the thumbnail kept.
+    expect(imageSource(removed, 'full')).toEqual({
+      src: PBS,
+      fallback: '/media/kept.webp',
+    })
+    // Its tile: the thumbnail kept, else X's.
+    expect(imageSource(removed, 'thumb')).toEqual({
+      src: '/media/kept.webp',
+      fallback:
+        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+    })
+    expect(isViewable({ ...removed, platform: undefined })).toBe(false)
+    expect(
+      isViewable(
+        asset({ state: 'pending', restoring: true, platform: { url: PBS } }),
+      ),
+    ).toBe(true)
+    expect(isViewable(asset({ mime: 'image/png', url: '/x.png' }))).toBe(true)
+    expect(isViewable(asset({ state: 'failed' }))).toBe(false)
   })
 
   test('only X’s media paths are resized', () => {

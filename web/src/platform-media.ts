@@ -34,6 +34,15 @@ export const isShown = (asset: Asset) =>
   asset.state === 'ready' ||
   ((asset.state === 'pending' || asset.state === 'failed') && !!asset.platform)
 
+/**
+ * Media the viewer can open: shown here, or removed (or downloading again
+ * after a restore) and still on the platform, which it is shown from.
+ */
+export const isViewable = (asset: Asset) =>
+  !!mediaKind(asset) &&
+  (isShown(asset) ||
+    ((asset.state === 'removed' || !!asset.restoring) && !!asset.platform))
+
 /** Where an image is shown: a list's tile, a post's page, the viewer. */
 export type ImageSlot = 'thumb' | 'detail' | 'full'
 
@@ -89,9 +98,16 @@ const platformOf = (asset: Asset, slot: ImageSlot) =>
     ? platformImage(asset.platform.url, slot)
     : undefined
 
-/** An image to show: ours, else the platform's. */
+/**
+ * An image to show: ours, else the platform's; with no file here (removed
+ * media) the thumbnail kept stands in when the platform's fails too.
+ */
 export function imageSource(asset: Asset, slot: ImageSlot): ImageSource {
-  return preferOwn(ownImage(asset, slot), platformOf(asset, slot))
+  const own = ownImage(asset, slot)
+  const platform = platformOf(asset, slot)
+  if (!own && platform && asset.thumbnail_url)
+    return { src: platform, fallback: asset.thumbnail_url }
+  return preferOwn(own, platform)
 }
 
 /** A video's still: ours, else the platform's. Empty when there is none. */

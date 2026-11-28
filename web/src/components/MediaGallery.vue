@@ -10,7 +10,7 @@ import {
   track,
   type LayoutItem,
 } from '../media-layout'
-import { isShown, keptSource, mediaKind } from '../platform-media'
+import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
 import {
   isRemoved,
   isRestoring,
@@ -85,9 +85,7 @@ const groupRatio = computed(() =>
 )
 // Opening the viewer is itself the decision to look, so it carries the whole
 // group: paging from an uncovered image must not dead-end on a missing one.
-const previews = computed(() =>
-  props.assets.filter((asset) => isShown(asset) && isMedia(asset)),
-)
+const previews = computed(() => props.assets.filter(isViewable))
 watch(
   () => props.showSensitive,
   (show) => {
@@ -144,6 +142,23 @@ watch(
               :src="keptSource(item.asset).src"
               :fallback="keptSource(item.asset).fallback"
               :alt="item.asset.alt_text || ''"
+            />
+            <!-- Gone from here, still on the platform: the viewer shows it
+                 from there. -->
+            <button
+              v-if="isViewable(item.asset)"
+              type="button"
+              class="open-removed"
+              :aria-label="
+                hidden(item.asset) && !covered
+                  ? '敏感内容，点按显示'
+                  : mediaKind(item.asset) === 'video'
+                    ? '播放视频'
+                    : '放大图片'
+              "
+              @click="
+                hidden(item.asset) ? reveal(item.asset.id) : view(item.asset)
+              "
             />
             <span v-if="isRestoring(item.asset)" class="removed-label">
               <span role="status">下载中</span>
@@ -231,6 +246,8 @@ watch(
     :initial-id="selected.id"
     :collection="collection"
     :collection-id="collection?.id"
+    :restorable="editable"
+    @restore="(asset) => emit('restore', asset)"
     @close="selected = undefined"
   />
 </template>
@@ -358,6 +375,17 @@ watch(
 .removed.blurred :deep(img) {
   filter: blur(18px);
 }
+.open-removed {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: none;
+}
+.open-removed:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
 .removed-label {
   position: relative;
   display: grid;
@@ -369,6 +397,12 @@ watch(
   color: #fff;
   font-size: 13px;
   text-align: center;
+  /* A tap on the label opens the media beneath; its link and 恢复 are its own. */
+  pointer-events: none;
+}
+.removed-label a,
+.removed-label button {
+  pointer-events: auto;
 }
 .removed-label a {
   color: inherit;

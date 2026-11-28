@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { useSensitiveMedia } from '../composables/useSensitiveMedia'
 import { layoutMedia, ratioOf, track } from '../media-layout'
-import { isShown, keptSource, mediaKind } from '../platform-media'
+import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
 import { isRemoved, isRestoring, removedLabel } from '../presentation'
 import { collectionHref } from '../share'
 import { detailTitles, kindOf } from '../titles'
@@ -54,10 +54,12 @@ const { covered, hidden, reveal, revealAll } = useSensitiveMedia(
 )
 // Opening the viewer is itself the decision to look, so it carries the whole
 // group: paging from an uncovered image must not dead-end on a missing one.
-const previews = computed(() =>
-  media.value.filter((asset) => isShown(asset) && !!mediaKind(asset)),
-)
-const viewable = (asset: Asset) => !kept(asset) && !!mediaKind(asset)
+// Removed media still on the platform is opened from there.
+const previews = computed(() => media.value.filter(isViewable))
+const viewable = isViewable
+/** What opening a tile does to the media, said after a removed one's label. */
+const action = (asset: Asset) =>
+  mediaKind(asset) === 'video' ? '播放视频' : '放大图片'
 /** What the tiles' link opens, named as that page is. */
 const detailLabel = computed(
   () =>
@@ -141,9 +143,9 @@ const overflow = computed(() => media.value.length - tiles.value.length)
         class="tile"
         :aria-label="
           isRestoring(asset)
-            ? `下载中，${detailLabel}`
+            ? `下载中，${viewable(asset) ? action(asset) : detailLabel}`
             : isRemoved(asset)
-              ? `${removedLabel(asset)}，${detailLabel}`
+              ? `${removedLabel(asset)}，${viewable(asset) ? action(asset) : detailLabel}`
               : mediaKind(asset) === 'image'
                 ? hidden(asset) && !covered
                   ? '敏感内容，点按显示'

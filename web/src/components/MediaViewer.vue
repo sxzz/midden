@@ -31,7 +31,7 @@ import {
 import { mediaRemoved } from '../media-removals'
 import { navigatesHere } from '../navigation'
 import { imageSource, mediaKind, posterSource } from '../platform-media'
-import { isRemoved, present } from '../presentation'
+import { isRemoved, isRestoring, present } from '../presentation'
 import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
 import { kindOf } from '../titles'
@@ -42,6 +42,7 @@ import MediaPreview from './MediaPreview.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ViewerDetailButton from './ui/ViewerDetailButton.vue'
 import ViewerQuality from './ViewerQuality.vue'
+import ViewerRemoved from './ViewerRemoved.vue'
 import 'photoswipe/style.css'
 // The API carries no dimensions, so an image's natural size is learned when it
 // first loads and kept for the next time the same asset is opened.
@@ -57,8 +58,17 @@ const props = defineProps<{
   /** The collection the media belongs to, or each item's own. */
   collectionId?: string
   collectionIds?: Record<string, string>
+  /** Removed media shown here may be restored (恢复): the owner's post page. */
+  restorable?: boolean
 }>()
-const emit = defineEmits<{ close: []; more: [] }>()
+const emit = defineEmits<{ close: []; more: []; restore: [asset: Asset] }>()
+// Removed media whose platform copy could not be had either: the kept
+// thumbnail stands in, and the viewer says so.
+const unloadable = shallowRef<ReadonlySet<string>>(new Set())
+function cannotLoad(asset: Asset) {
+  if (isRemoved(asset) || isRestoring(asset))
+    unloadable.value = new Set([...unloadable.value, asset.id])
+}
 // What the viewer shows: the media it was given less what it removed, which
 // the parent may not yet know to have gone.
 const list = shallowRef<Asset[]>([...props.assets])
@@ -87,7 +97,9 @@ const canRemove = computed(
     can.delete &&
     !!selectedCollection.value &&
     !!selected.value &&
-    !selected.value.purpose,
+    !selected.value.purpose &&
+    !isRemoved(selected.value) &&
+    !isRestoring(selected.value),
 )
 function askRemove() {
   menuOpen.value = false
@@ -652,6 +664,21 @@ function build(el: HTMLElement, start: number, animate: boolean) {
           onFail: () => {
             if (disposed) return
             if (playing.value === sources.get(video)) playing.value = undefined
+            // Removed: the platform's copy is gone too; the kept thumbnail
+            // stands in, and the note above says 无法加载.
+            if (
+              (isRemoved(asset) || isRestoring(asset)) &&
+              asset.thumbnail_url
+            ) {
+              const still = document.createElement('img')
+              still.className = 'kept-still'
+              still.alt = ''
+              still.src = asset.thumbnail_url
+              container.replaceChildren(still)
+              cannotLoad(asset)
+              return
+            }
+            cannotLoad(asset)
             const error = document.createElement('p')
             error.setAttribute('role', 'alert')
             error.textContent = asset.url
@@ -711,6 +738,8 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     image.onerror = () => {
       if (fellBack) return content.onError()
       fellBack = true
+      const asset = list.value[content.index]
+      if (asset) cannotLoad(asset)
       image.src = fallback
     }
     image.src = content.data.src ?? ''
@@ -877,7 +906,8 @@ watch(
       emit('close')
       return
     }
-    if (kept.length > list.value.length) list.value = kept
+    // The same items, or more: their state may have changed (a restore).
+    list.value = kept
     syncSlides()
     // A page without media of the kinds shown leaves the end as near as before.
     wantMore()
@@ -1010,6 +1040,13 @@ watch(
       </div>
     </div>
     <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
+    <ViewerRemoved
+      v-if="selected && (isRemoved(selected) || isRestoring(selected))"
+      :asset="selected"
+      :unloadable="unloadable.has(selected.id)"
+      :restorable="restorable"
+      @restore="(asset) => emit('restore', asset)"
+    />
 
     <!-- Always in the page, so the room it leaves is always read: the strip of
          thumbnails when there are several items, else just the safe area. -->
@@ -1131,7 +1168,8 @@ watch(
   width: 100%;
   height: 100%;
 }
-.stage :deep(.video-slide video) {
+.stage :deep(.video-slide video),
+.stage :deep(.video-slide .kept-still) {
   width: 100%;
   height: 100%;
   object-fit: contain;

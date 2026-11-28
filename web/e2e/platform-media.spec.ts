@@ -291,3 +291,122 @@ test('saving data, a video plays X’s size for the screen (自动)', async ({
       .getByRole('menuitemradio', { name: '自动' }),
   ).toHaveAttribute('aria-checked', 'true')
 })
+
+/** Removed media: no file here, the thumbnail its removal kept. */
+const removed = (name: string) => ({
+  id: name,
+  state: 'removed',
+  kind: 'image',
+  sensitive: false,
+  size: 0,
+  thumbnail: true,
+  thumbnail_url: `/v1/assets/${name}-kept?inline=1`,
+  recoverable: true,
+  platform: { url: `${PBS}/${name}.jpg?name=orig` },
+})
+
+test('removed media opens from X with its label and 恢复; where X fails, the kept thumbnail and 无法加载', async ({
+  page,
+}) => {
+  const cdn = await mock(
+    page,
+    [removed('away'), removed('lost')],
+    new Set(['lost']),
+  )
+  const restores: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/v1/media-removals/restore'))
+      restores.push(request.postData() ?? '')
+  })
+  // A list's tile keeps the kept thumbnail and opens the viewer.
+  await page.goto('/')
+  // The list's first load can take a while on a busy machine.
+  await expect(page.locator('.row .thumbs img').first()).toHaveAttribute(
+    'src',
+    '/v1/assets/away-kept?inline=1',
+    { timeout: 15_000 },
+  )
+  await page
+    .locator('.row .thumbs')
+    .getByRole('button', { name: '图片已移除，放大图片' })
+    .first()
+    .click()
+  await expect(
+    page.locator('dialog.viewer img.pswp__img[src*="away"]'),
+  ).toHaveAttribute('src', `${PBS}/away.jpg?name=orig`)
+  await page.keyboard.press('Escape')
+  // The post: the viewer says what it is, and offers 恢复.
+  await page.goto(`/collection/${id}`)
+  await expect(page.locator('.media .removed img').first()).toHaveAttribute(
+    'src',
+    '/v1/assets/away-kept?inline=1',
+  )
+  // Anywhere on the tile but its label's link and 恢复.
+  await page
+    .getByRole('button', { name: '放大图片', exact: true })
+    .first()
+    .click({ position: { x: 12, y: 12 } })
+  const dialog = page.locator('dialog.viewer')
+  await expect(dialog.locator('img.pswp__img[src*="away"]')).toHaveAttribute(
+    'src',
+    `${PBS}/away.jpg?name=orig`,
+  )
+  const note = dialog.locator('.removed-note')
+  await expect(note).toContainText('图片已移除')
+  await expect(note).not.toContainText('无法加载')
+  await note.getByRole('button', { name: '恢复' }).click()
+  await expect
+    .poll(() => restores)
+    .toEqual([JSON.stringify({ collection: id, asset: 'away' })])
+  // X no longer has the next one: its kept thumbnail, and 无法加载.
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.locator('img.pswp__img[src*="lost"]')).toHaveAttribute(
+    'src',
+    '/v1/assets/lost-kept?inline=1',
+  )
+  await expect(note).toContainText('图片已移除')
+  await expect(note).toContainText('无法加载')
+  await expect(dialog.locator('.pswp__error-msg')).toHaveCount(0)
+  // Nothing of ours to download or remove again.
+  await expect(dialog.getByRole('button', { name: '下载' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '更多' })).toHaveCount(0)
+  expect(cdn.every((request) => !request.referer)).toBe(true)
+})
+
+test('a removed video plays X’s largest, with X’s sizes to pick', async ({
+  page,
+}) => {
+  await mock(
+    page,
+    [
+      {
+        ...clip,
+        state: 'removed',
+        url: undefined,
+        mime: undefined,
+        thumbnail: true,
+        thumbnail_url: '/v1/assets/clip-kept?inline=1',
+      },
+    ],
+    new Set(),
+  )
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '播放视频' }).click()
+  await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
+  await playable(page)
+  await expect(page.locator('dialog.viewer .removed-note')).toContainText(
+    '视频已移除',
+  )
+  const quality = page.getByRole('button', { name: '画质' })
+  await expect(quality).toHaveText('1080p')
+  await quality.click()
+  await expect(
+    page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
+  ).toHaveText([/自动/, /1080p/, /720p/, /360p/])
+  // No 已保存 here: the one playing is checked.
+  await expect(
+    page
+      .getByRole('menu', { name: '画质' })
+      .getByRole('menuitemradio', { name: '1080p' }),
+  ).toHaveAttribute('aria-checked', 'true')
+})

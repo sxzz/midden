@@ -15,6 +15,13 @@ const items = computed(() => {
     ...choices.filter((choice) => choice.key !== 'saved'),
   ]
 })
+// The mode picked; 已保存 with no file here plays the platform's largest,
+// which is then the one checked.
+const checked = computed(() =>
+  items.value.some((item) => item.key === state.value.mode)
+    ? state.value.mode
+    : state.value.active?.key,
+)
 function pick(key: string) {
   open.value = false
   props.source.select(key)
@@ -62,11 +69,11 @@ function keydown(event: KeyboardEvent) {
         :key="item.key"
         type="button"
         role="menuitemradio"
-        :aria-checked="state.mode === item.key"
+        :aria-checked="checked === item.key"
         @click="pick(item.key)"
       >
         <span class="check" aria-hidden="true">{{
-          state.mode === item.key ? '✓' : ''
+          checked === item.key ? '✓' : ''
         }}</span>
         {{ item.label }}
       </button>
