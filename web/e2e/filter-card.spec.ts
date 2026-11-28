@@ -201,14 +201,18 @@ test.describe('at 1280px, scrolled down', () => {
     await expect(help).toBeInViewport({ ratio: 0.5 })
     await expect(box(page)).toBeInViewport({ ratio: 1 })
     await expect(box(page)).toBeFocused()
-    // Its own sticky bar covers none of it.
-    const field = (await box(page).boundingBox())!
-    expect(
-      await page.evaluate(
-        ([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.query'),
-        [field.x + 8, field.y + 2],
-      ),
-    ).toBe(true)
+    // Its own sticky bar covers none of it, once the smooth scroll is done:
+    // measured and looked at in one go.
+    await expect
+      .poll(() =>
+        box(page).evaluate((field) => {
+          const at = field.getBoundingClientRect()
+          return !!document
+            .elementFromPoint(at.x + 8, at.y + 2)
+            ?.closest('.query')
+        }),
+      )
+      .toBe(true)
   })
 })
 
