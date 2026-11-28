@@ -45,6 +45,7 @@ import AppLink from './ui/AppLink.vue'
 import CollectionSkeleton from './ui/CollectionSkeleton.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import Spinner from './ui/Spinner.vue'
 import TimeText from './ui/TimeText.vue'
 import UpdateSheet from './UpdateSheet.vue'
@@ -66,6 +67,7 @@ const emit = defineEmits<{
 const {
   collection,
   error,
+  retry,
   busy,
   record,
   points,
@@ -397,9 +399,7 @@ async function restore(asset: Asset) {
 </script>
 
 <template>
-  <ListSection v-if="error" plain>
-    <p class="banner" role="alert">{{ error }}</p>
-  </ListSection>
+  <LoadError v-if="error" :error="error" @retry="retry" />
   <ListSection v-if="!collection && !error"
     ><CollectionSkeleton detail
   /></ListSection>

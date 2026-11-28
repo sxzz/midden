@@ -10,6 +10,7 @@ import {
   type PostsLine,
 } from '../changes'
 import { useHistory } from '../composables/useHistory'
+import { useRetry } from '../composables/useRetry'
 import { toast } from '../composables/useToast'
 import { readCollection, readProfileChanges } from '../reads'
 import { collectionRoute } from '../share'
@@ -18,6 +19,7 @@ import MediaViewer from './MediaViewer.vue'
 import RevisionTimeline from './RevisionTimeline.vue'
 import AppLink from './ui/AppLink.vue'
 import EyeIcon from './ui/EyeIcon.vue'
+import LoadError from './ui/LoadError.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
@@ -137,11 +139,13 @@ function open(line: ImageLine, asset: Asset) {
   )
   viewing.value = { assets, id: asset.id }
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
   <div class="changes">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <template v-if="!changes && loading">
       <SkeletonRows title :rows="3" avatar hint label="正在读取变化" />
       <SkeletonRows title :rows="2" avatar hint />

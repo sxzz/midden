@@ -2,6 +2,7 @@
 import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { errorText, type FollowGraph } from '../api'
 import { useGraphCanvas } from '../composables/useGraphCanvas'
+import { useRetry } from '../composables/useRetry'
 import { useViewer } from '../composables/useViewer'
 import {
   GRAPH_PAGE,
@@ -20,6 +21,7 @@ import { formatCount } from '../trends'
 import GraphNodeCard from './GraphNodeCard.vue'
 import PerspectivePicker from './PerspectivePicker.vue'
 import AppLink from './ui/AppLink.vue'
+import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import Spinner from './ui/Spinner.vue'
@@ -163,6 +165,8 @@ const compareRoute = computed(() => ({
     ...(viewer.value ? { viewer: viewer.value } : {}),
   },
 }))
+// Not read: read again when it may work now.
+useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
@@ -244,7 +248,7 @@ const compareRoute = computed(() => ({
           </template>
         </div>
       </template>
-      <p v-if="error" class="banner" role="alert">{{ error }}</p>
+      <LoadError v-if="error" :error="error" @retry="load" />
       <p v-if="canvasError" class="banner" role="alert">{{ canvasError }}</p>
     </div>
     <div ref="stage" class="stage" :style="{ height: `${height}px` }">

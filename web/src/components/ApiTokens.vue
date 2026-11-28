@@ -2,6 +2,7 @@
 import { shallowRef } from 'vue'
 import { call, client, errorText, type ApiToken } from '../api'
 import { useNow } from '../composables/useNow'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
 import { expiryAfter, permissionLabels, type TokenForm } from '../tokens'
@@ -110,6 +111,8 @@ async function confirm() {
     busy.value = false
   }
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
@@ -122,6 +125,7 @@ async function confirm() {
   />
   <ListSection v-if="items || error" :title="bare ? undefined : 'API令牌'">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <button
       v-for="t in items"
       :key="t.id"

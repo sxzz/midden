@@ -2,9 +2,11 @@
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { call, client, errorText } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { defaultCenter, lastCenter } from '../graph-center'
 import PerspectivePicker from './PerspectivePicker.vue'
 import RelationGraph from './RelationGraph.vue'
+import LoadError from './ui/LoadError.vue'
 // 关系: the graph of one account with relation data (`of` in the address),
 // picked here. Without one, the owner's own account, else the one last
 // opened; with no relation data at all, only the picker.
@@ -55,6 +57,8 @@ const chosen = computed({
     if (value[0]) open(value[0])
   },
 })
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, choose)
 </script>
 
 <template>
@@ -62,7 +66,7 @@ const chosen = computed({
     <div class="picker">
       <PerspectivePicker v-model="chosen" label="中心" single empty="" />
     </div>
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="choose" />
     <RelationGraph
       v-if="center"
       :center="center"

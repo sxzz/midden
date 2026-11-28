@@ -1,10 +1,12 @@
 <script setup vapor lang="ts">
 import { computed, onActivated, onUnmounted, shallowRef, watch } from 'vue'
 import { errorText, type CountsSeries } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { readCounts } from '../reads'
 import { axisDate, tableRows, trends } from '../trends'
 import TrendChart from './TrendChart.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
+import LoadError from './ui/LoadError.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string }>()
@@ -67,11 +69,13 @@ function release(event: PointerEvent) {
   if (!(event.target instanceof Element) || !event.target.closest('.plot'))
     selected.value = undefined
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
   <div class="trends" @pointerdown="release">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div
       v-if="!series && loading"
       role="status"

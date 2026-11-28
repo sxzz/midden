@@ -7,6 +7,7 @@ import {
   type RouteLocationNormalized,
 } from 'vue-router'
 import { APIError, errorText, type PublicShareInfo } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
 import { SIDEBAR, useMedia } from '../layout'
@@ -15,7 +16,7 @@ import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import ShareAside from './ShareAside.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
-import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 // The frame of a public link (分享): what the share opens, then pages of
 // what it reaches, read without login. Sensitive media starts covered on
@@ -27,28 +28,29 @@ const share = shallowRef<PublicShareInfo>()
 const error = shallowRef('')
 const showSensitive = shallowRef(false)
 let controller = new AbortController()
-watch(
-  slug,
-  async (value) => {
-    controller.abort()
-    controller = new AbortController()
-    const { signal } = controller
-    share.value = undefined
-    error.value = ''
-    if (!value) return
-    try {
-      const found = await readShare(value, signal)
-      if (!signal.aborted) share.value = found
-    } catch (e) {
-      if (signal.aborted) return
-      error.value =
-        e instanceof APIError && e.status === 404
-          ? '链接不存在或已取消公开'
-          : errorText(e)
-    }
-  },
-  { immediate: true },
-)
+/** Read the share, when opened and again by 重试 or `useRetry`. */
+async function open(value: string) {
+  controller.abort()
+  controller = new AbortController()
+  const { signal } = controller
+  share.value = undefined
+  error.value = ''
+  if (!value) return
+  try {
+    const found = await readShare(value, signal)
+    if (!signal.aborted) share.value = found
+  } catch (e) {
+    if (signal.aborted) return
+    error.value =
+      e instanceof APIError && e.status === 404
+        ? '链接不存在或已取消公开'
+        : errorText(e)
+  }
+}
+watch(slug, open, { immediate: true })
+const retry = () => open(slug.value)
+// Not read (offline, the server away): read again when it may work now.
+useRetry(() => !!error.value, retry)
 onUnmounted(() => controller.abort())
 const nested = computed(() => route.name !== 'share')
 watch(nested, (value) => backButton(value), { immediate: true })
@@ -142,9 +144,7 @@ const viewProps = computed(() =>
         </svg>
       </button>
     </header>
-    <ListSection v-if="error" plain>
-      <p class="banner" role="alert">{{ error }}</p>
-    </ListSection>
+    <LoadError v-if="error" :error="error" @retry="retry" />
     <RouterView v-else v-slot="{ Component, route: viewRoute }">
       <KeepAlive :max="7">
         <component

@@ -19,6 +19,7 @@ import {
   recordTitle,
   titleLang,
 } from '../captures'
+import { useRetry } from '../composables/useRetry'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
@@ -92,6 +93,8 @@ async function refresh() {
 }
 /** 刷新: the same as the timer does, with the button turning meanwhile. */
 const refreshing = shallowRef(false)
+// Not read (offline, the server away): read again when it may work now.
+useRetry(() => !!error.value && !loading.value, refresh)
 async function refreshNow() {
   refreshing.value = true
   try {

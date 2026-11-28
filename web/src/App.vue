@@ -10,6 +10,7 @@ import PasskeySetup from './components/PasskeySetup.vue'
 import PublicShare from './components/PublicShare.vue'
 import AppToast from './components/ui/AppToast.vue'
 import CollectionSkeleton from './components/ui/CollectionSkeleton.vue'
+import { useRetry } from './composables/useRetry'
 import { host, loadHost, setupHost } from './host'
 import { followInternalLink, goBack } from './navigation'
 import { loadSession } from './user'
@@ -89,6 +90,13 @@ async function signedIn() {
     loading.value = false
   }
 }
+/** Signing in failed (offline, the server away): try again. */
+function retry() {
+  error.value = ''
+  loading.value = true
+  void signIn()
+}
+useRetry(() => !!error.value && !loading.value, retry)
 // The link is used up: leave its address, and the library takes over.
 function passkeyAdded() {
   void router.replace('/')
@@ -113,7 +121,10 @@ onUnmounted(() => cleanup())
   <main v-else class="gate">
     <CollectionSkeleton v-if="loading" />
     <PasskeyLogin v-else-if="browserLogin" @done="signedIn" />
-    <p v-else role="status">{{ error }}</p>
+    <div v-else class="failed">
+      <p role="status">{{ error }}</p>
+      <button type="button" @click="retry">重试</button>
+    </div>
   </main>
   <AppToast />
 </template>
@@ -136,6 +147,19 @@ onUnmounted(() => cleanup())
 .gate > [aria-busy] {
   width: 100%;
   max-width: 640px;
+}
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+.failed button {
+  min-height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--link);
+  background: var(--fill);
+  font-size: 15px;
 }
 .gate p {
   margin: 0;

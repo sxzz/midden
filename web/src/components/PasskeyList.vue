@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type Passkey } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
 import {
@@ -100,6 +101,8 @@ async function remove() {
     busy.value = false
   }
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
@@ -112,6 +115,7 @@ async function remove() {
   />
   <ListSection v-if="items || error" :title="bare ? undefined : '通行密钥'">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <div v-for="p in items" :key="p.id" class="passkey">
       <span class="label"
         >{{ p.name

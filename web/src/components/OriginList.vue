@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type WebOrigin } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
 import ConfirmSheet from './ConfirmSheet.vue'
@@ -75,6 +76,8 @@ async function remove() {
     busy.value = false
   }
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
@@ -87,6 +90,7 @@ async function remove() {
   />
   <ListSection v-if="items || error" :title="bare ? undefined : '域名'">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <div v-for="o in items" :key="o.origin" class="origin">
       <span class="label"
         >{{ hostOf(o)

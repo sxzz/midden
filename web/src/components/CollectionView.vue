@@ -9,6 +9,7 @@ import {
   useSlots,
   watch,
 } from 'vue'
+import { useRetry } from '../composables/useRetry'
 import {
   groupCollections,
   listSort,
@@ -30,8 +31,8 @@ import DeleteSheet from './DeleteSheet.vue'
 import CollectionSkeleton from './ui/CollectionSkeleton.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import LibraryLayoutToggle from './ui/LibraryLayoutToggle.vue'
-import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import type { MenuOpener } from '../action-menu'
 import type { Collection, TagChange } from '../api'
@@ -70,6 +71,12 @@ const emit = defineEmits<{
   deleted: [ids: string[], withPosts: boolean]
   mediaRemoved: []
 }>()
+// A list that failed reads again by itself when it may work now: its first
+// page, or the page after the last when one failed to come (InfiniteLoader).
+useRetry(
+  () => !!props.error && !props.loading,
+  () => (props.items.length ? emit('more') : emit('retry')),
+)
 // A public link has no selection; its filters leave out the owner's tags.
 const shared = computed(() => !!shareSlug.value)
 /**
@@ -261,10 +268,11 @@ const toolbar = computed(
       @refresh="emit('refresh')"
     />
   </div>
-  <ListSection v-if="error && !items.length">
-    <p class="banner" role="alert">{{ error }}</p>
-    <ListButton label="重试" @select="emit('retry')" />
-  </ListSection>
+  <LoadError
+    v-if="error && !items.length"
+    :error="error"
+    @retry="emit('retry')"
+  />
   <CollectionAlbum
     v-if="layout === 'album'"
     :items="
@@ -376,12 +384,6 @@ const toolbar = computed(
 .batch:active,
 .layout-bar :slotted(button:active:not(:disabled)) {
   opacity: 0.7;
-}
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
 }
 .empty {
   margin: 0;

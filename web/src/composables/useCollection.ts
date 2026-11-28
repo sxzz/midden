@@ -4,6 +4,7 @@ import { localZone } from '../folders'
 import { listSort } from '../presentation'
 import { hasDates } from '../query'
 import { readCount, readList } from '../reads'
+import { toast } from './useToast'
 /** The list's API query for a route query. */
 function request(params: string) {
   const q = new URLSearchParams(params)
@@ -136,8 +137,12 @@ export function useCollection() {
       if (
         version === generation &&
         (!(e instanceof DOMException) || e.name !== 'AbortError')
-      )
-        error.value = errorText(e)
+      ) {
+        // The list stays as it was, its 刷新 beside it to try again; an
+        // empty one says why where its rows would be, with 重试.
+        if (items.value.length) toast(errorText(e))
+        else error.value = errorText(e)
+      }
     } finally {
       if (version === generation) refreshing.value = false
     }

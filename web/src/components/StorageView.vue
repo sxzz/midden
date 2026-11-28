@@ -7,6 +7,7 @@ import {
   type StorageAlerts,
   type StorageReport,
 } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
 import { storageSize } from '../presentation'
@@ -27,6 +28,7 @@ import FolderNameSheet from './FolderNameSheet.vue'
 import TrendChart from './TrendChart.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
@@ -207,11 +209,16 @@ async function save(text: string) {
     busy.value = false
   }
 }
+// Not read: read again when it may work now.
+useRetry(
+  () => !!error.value && !loading.value,
+  () => load(),
+)
 </script>
 
 <template>
   <div class="storage" @pointerdown="release">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load()" />
     <template v-if="!report && loading">
       <SkeletonRows title :rows="3" hint label="正在读取存储用量" />
       <SkeletonRows title :rows="3" />

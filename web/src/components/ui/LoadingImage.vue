@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { shallowRef, watch } from 'vue'
+import { useRetry } from '../../composables/useRetry'
 const props = withDefaults(
   defineProps<{
     src: string
@@ -12,6 +13,8 @@ const props = withDefaults(
 )
 const state = shallowRef<'loading' | 'ready' | 'error'>('loading')
 const shown = shallowRef(props.src)
+/** Each new try is a new element, which the browser asks again. */
+const attempt = shallowRef(0)
 watch(
   () => [props.src, props.fallback],
   () => {
@@ -24,6 +27,16 @@ function failed() {
     shown.value = props.fallback
   else state.value = 'error'
 }
+// Not loaded (offline, say): load again when it may work now, from our copy
+// first again.
+useRetry(
+  () => state.value === 'error',
+  () => {
+    state.value = 'loading'
+    shown.value = props.src
+    attempt.value++
+  },
+)
 </script>
 
 <template>
@@ -33,7 +46,7 @@ function failed() {
     :aria-busy="state === 'loading'"
   >
     <img
-      :key="shown"
+      :key="`${shown}#${attempt}`"
       :src="shown"
       :alt="alt"
       :loading="loading"

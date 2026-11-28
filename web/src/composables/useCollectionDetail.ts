@@ -18,6 +18,7 @@ import { shareSlug } from '../share'
 import { trends } from '../trends'
 import { can } from '../user'
 import { useHistory } from './useHistory'
+import { useRetry } from './useRetry'
 import { toast } from './useToast'
 const collections = client.collections[':id']
 const getCollection = readCollection
@@ -105,51 +106,58 @@ export function useCollectionDetail(
   onActivated(() => {
     if (refreshed) void reload()
   })
-  watch(
-    id,
-    async (id) => {
-      controller.abort()
-      controller = new AbortController()
-      refreshed = false
-      const signal = controller.signal
-      history.reset()
-      record.value = ''
-      updating.value = false
-      older.value = false
-      clearTimeout(updateTimer)
-      clearTimeout(restoreTimer)
-      error.value = ''
-      busy.value = false
-      available.value = false
-      availabilityKnown.value = false
-      confirmDelete.value = false
-      trendable.value = false
-      changeable.value = false
-      follows.value = undefined
-      followChangeable.value = false
-      try {
-        const result = await getCollection(id, signal)
-        if (signal.aborted) return
-        show(result)
-        void historyPage()
-        void checkTrends()
-        void checkChanges(result)
-        void checkFollows(result)
-        // A public page offers no capture to check for, nor does a viewer's.
-        if (!shareSlug.value && can.capture) {
-          void checkUpdate()
-          available.value = await availability(id, signal)
-          availabilityKnown.value = true
-        }
-      } catch (e) {
-        if (!signal.aborted) {
-          error.value = errorText(e)
-          availabilityKnown.value = true
-        }
+  /**
+   * Read the collection afresh, as when it is first shown: again by 重试 or
+   * by itself (`useRetry`) after it failed.
+   */
+  async function open(id: string) {
+    controller.abort()
+    controller = new AbortController()
+    refreshed = false
+    const signal = controller.signal
+    history.reset()
+    record.value = ''
+    updating.value = false
+    older.value = false
+    clearTimeout(updateTimer)
+    clearTimeout(restoreTimer)
+    error.value = ''
+    busy.value = false
+    available.value = false
+    availabilityKnown.value = false
+    confirmDelete.value = false
+    trendable.value = false
+    changeable.value = false
+    follows.value = undefined
+    followChangeable.value = false
+    try {
+      const result = await getCollection(id, signal)
+      if (signal.aborted) return
+      show(result)
+      void historyPage()
+      void checkTrends()
+      void checkChanges(result)
+      void checkFollows(result)
+      // A public page offers no capture to check for, nor does a viewer's.
+      if (!shareSlug.value && can.capture) {
+        void checkUpdate()
+        available.value = await availability(id, signal)
+        availabilityKnown.value = true
       }
-    },
-    { immediate: true },
-  )
+    } catch (e) {
+      if (!signal.aborted) {
+        error.value = errorText(e)
+        availabilityKnown.value = true
+      }
+    }
+  }
+  watch(id, open, { immediate: true })
+  /** The collection could not be read: read it again. */
+  const retry = () => open(id())
+  // Not read (offline, the server away): read again when it may work now,
+  // and when the page is shown again from the cache, which so never keeps
+  // the failure.
+  useRetry(() => !!error.value && !collection.value, retry)
   onUnmounted(() => {
     controller.abort()
     clearTimeout(updateTimer)
@@ -336,6 +344,7 @@ export function useCollectionDetail(
   return {
     collection,
     error,
+    retry,
     busy,
     record,
     points: history.points,

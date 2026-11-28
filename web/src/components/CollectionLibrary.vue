@@ -371,9 +371,12 @@ async function show(
 ) {
   listRoute = list.path = route.fullPath
   list.query.value = query
-  if (list.loadedQuery !== effectiveQuery) {
+  // A list whose last read failed reads again whenever it is shown: the
+  // page cache never keeps a failure.
+  const failed = !!list.collection.error.value && !list.collection.loading.value
+  if (list.loadedQuery !== effectiveQuery || failed) {
+    if (list.loadedQuery !== effectiveQuery) scrolls.set(key, 0)
     list.loadedQuery = effectiveQuery
-    scrolls.set(key, 0)
     await list.collection.load(effectiveQuery)
   }
 }

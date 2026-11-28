@@ -1,10 +1,12 @@
 <script setup vapor lang="ts">
 import { onActivated, shallowRef } from 'vue'
 import { call, client, errorText, type Watch } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { toast } from '../composables/useToast'
 import { lastRunStatus, watchSummary, watchTitle } from '../watches'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
+import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -80,6 +82,8 @@ function changed(w: Watch | undefined) {
     items.value = items.value?.filter((item) => item.id !== edited.id)
 }
 const checked = (event: Event) => (event.target as HTMLInputElement).checked
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
@@ -92,6 +96,7 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked
   />
   <ListSection v-if="items || error">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <p v-else-if="!items?.length" class="banner empty">没有定期更新</p>
     <div v-for="w in items" :key="w.id" class="watch">
       <div class="label">

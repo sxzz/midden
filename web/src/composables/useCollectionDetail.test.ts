@@ -240,6 +240,52 @@ it('reports a failed reload after a refresh as a toast', async () => {
   expect(view.error()).toBe('')
   expect(updates).toEqual([])
 })
+it('keeps no failure in the page cache: shown again, a failed read reads again', async () => {
+  rejects.add('/collections/kept')
+  const view = mount()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(view.error()).toBe('接口失败')
+  const reads = () =>
+    api.mock.calls.filter(([path]) => path === '/collections/kept').length
+  expect(reads()).toBe(1)
+  // Gone back or forward to from the cache: it reads again, and shows it.
+  rejects.delete('/collections/kept')
+  await show('other')
+  await show('kept')
+  await vi.waitFor(() => expect(detail!.collection.value?.id).toBe('kept'))
+  expect(view.error()).toBe('')
+  expect(reads()).toBe(2)
+  // Read, it is not read again on being shown.
+  await show('other')
+  await show('kept')
+  expect(reads()).toBe(2)
+})
+
+it('reads again once the connection is back, once per event and not on its own', async () => {
+  rejects.add('/collections/kept')
+  const view = mount()
+  await vi.advanceTimersByTimeAsync(0)
+  const reads = () =>
+    api.mock.calls.filter(([path]) => path === '/collections/kept').length
+  expect(reads()).toBe(1)
+  // Still failing: one read per event, and none in between.
+  dispatchEvent(new Event('online'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reads()).toBe(2)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(reads()).toBe(2)
+  expect(view.error()).toBe('接口失败')
+  // Back: the next event reads it.
+  rejects.delete('/collections/kept')
+  dispatchEvent(new Event('online'))
+  await vi.waitFor(() => expect(view.error()).toBe(''))
+  expect(detail!.collection.value?.id).toBe('kept')
+  // Read, a later event asks nothing.
+  dispatchEvent(new Event('online'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reads()).toBe(3)
+})
+
 // Newest first: a content change, then a change of counts alone.
 const history: HistoryPoint[] = [
   { capture_id: 'c3', observed_at: '2026-10-01T00:00:00Z', revision_id: 'r1' },

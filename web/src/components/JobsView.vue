@@ -2,6 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText } from '../api'
 import { useNow } from '../composables/useNow'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
 import { toast } from '../composables/useToast'
@@ -15,6 +16,7 @@ import {
 } from '../jobs'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
@@ -102,12 +104,12 @@ const slowQueries = computed(() =>
   })),
 )
 const latency = computed(() => state.value?.web && webLatency(state.value.web))
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
-  <ListSection v-if="error" plain>
-    <p class="banner" role="alert">{{ error }}</p>
-  </ListSection>
+  <LoadError v-if="error" :error="error" @retry="load" />
   <template v-if="pending">
     <SkeletonRows :rows="2" label="正在读取后台任务" />
     <SkeletonRows title :rows="3" />

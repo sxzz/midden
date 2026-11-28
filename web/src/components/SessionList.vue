@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type WebSession } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
 import { toast } from '../composables/useToast'
@@ -56,12 +57,15 @@ function removeOthers() {
     '已退出其他所有设备',
   )
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
   <SkeletonRows v-if="pending" :rows="3" hint label="正在读取已登录的设备" />
   <ListSection v-else footnote="最近使用的时间精确到天。">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <div v-for="s in items" :key="s.id" class="session">
       <span class="label"
         >{{ deviceName(s)

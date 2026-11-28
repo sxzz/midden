@@ -2,6 +2,7 @@
 import { shallowRef } from 'vue'
 import { menuOpener, type MenuOpener } from '../action-menu'
 import { call, client, errorText, type AppUser, type Invite } from '../api'
+import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toast } from '../composables/useToast'
 import {
@@ -177,12 +178,15 @@ async function revokeInvite() {
     busy.value = false
   }
 }
+// Not read: read again when it may work now.
+useRetry(() => !!error.value, load)
 </script>
 
 <template>
   <SkeletonRows v-if="!users && !error" :rows="2" hint label="正在读取用户" />
   <ListSection v-if="users || error">
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <ListButton v-if="error" label="重试" @select="load" />
     <component
       :is="u.role === 'admin' ? 'div' : 'button'"
       v-for="u in users"

@@ -34,12 +34,14 @@ import {
   stateStatus,
   titleLang,
 } from '../captures'
+import { useRetry } from '../composables/useRetry'
 import { toast } from '../composables/useToast'
 import { relationsText } from '../follows'
 import AppLink from './ui/AppLink.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import LoadError from './ui/LoadError.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -171,6 +173,8 @@ const media = computed(() =>
 )
 
 let visible = true
+/** A running record's last read failed, so it is not followed meanwhile. */
+let stalled = false
 let timer: ReturnType<typeof setTimeout> | undefined
 // Leaving, switching record or reloading retires the previous poll chain.
 let run = 0
@@ -212,9 +216,12 @@ async function load() {
       cache.clear()
       void loadMembers()
     }
+    stalled = false
     if (!result.done && visible) timer = setTimeout(load, 2500)
   } catch (e) {
     if (current !== run) return
+    // A running record stops being followed until read again.
+    stalled = !!record.value && !record.value.done
     if (record.value) toast(errorText(e))
     else
       error.value =
@@ -458,12 +465,12 @@ function memberLink(m: CaptureMember) {
   if (m.kind === 'profile' && m.url) return { href: m.url }
   return undefined
 }
+// Not read, or no longer followed: read again when it may work now.
+useRetry(() => !!error.value || stalled, load)
 </script>
 
 <template>
-  <ListSection v-if="error" plain>
-    <p class="banner" role="alert">{{ error }}</p>
-  </ListSection>
+  <LoadError v-if="error" :error="error" @retry="load" />
   <!-- A failed read keeps the record it read last on screen, under the line
        saying why. -->
   <template v-if="!record && !error">

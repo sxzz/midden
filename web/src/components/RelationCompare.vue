@@ -15,6 +15,7 @@ import {
   type CompareSide,
 } from '../compare'
 import { useGraphCanvas } from '../composables/useGraphCanvas'
+import { useRetry } from '../composables/useRetry'
 import { useViewer } from '../composables/useViewer'
 import { GRAPH_PAGE } from '../graph'
 import { readCompare } from '../reads'
@@ -31,6 +32,7 @@ import GraphNodeCard from './GraphNodeCard.vue'
 import MiniAvatar from './MiniAvatar.vue'
 import PerspectivePicker from './PerspectivePicker.vue'
 import AppLink from './ui/AppLink.vue'
+import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import Spinner from './ui/Spinner.vue'
@@ -249,6 +251,8 @@ const libraryRoute = computed(() => ({
   name: 'collections',
   query: relationQuery(keys.value, side.value, min.value),
 }))
+// Not read: read again when it may work now.
+useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
@@ -458,7 +462,7 @@ const libraryRoute = computed(() => ({
           </button>
         </div>
       </div>
-      <p v-if="error" class="banner" role="alert">{{ error }}</p>
+      <LoadError v-if="error" :error="error" @retry="load" />
       <p v-if="canvasError" class="banner" role="alert">{{ canvasError }}</p>
     </div>
 
