@@ -119,8 +119,12 @@ export interface Controls {
   /** 0 for the default. */
   relMin: number
   postType: string
+  /** Post types none of which it may be. */
+  notPostType: string[]
   authors: string[]
   media: string[]
+  /** Media types it may not be. */
+  notMedia: string[]
   visibility: string
   sensitive: string
   sourceState: string
@@ -147,6 +151,101 @@ const POST_TYPE_TERMS: Record<string, string> = {
   post: 'is:original',
   quote: 'is:quote',
   repost: 'is:repost',
+}
+/** Each term's opposite: what an excluded choice writes. */
+const NOT_MEDIA_TERMS: Record<string, string> = {
+  image: '-has:image',
+  video: '-has:video',
+  text: 'has:media',
+}
+const NOT_POST_TYPE_TERMS: Record<string, string> = {
+  post: '-is:original',
+  quote: '-is:quote',
+  repost: '-is:repost',
+}
+/** In the order the chips list them, so one set is always written one way. */
+const ordered = (values: string[], terms: Record<string, string>) =>
+  Object.keys(terms)
+    .filter((value) => values.includes(value))
+    .map((value) => terms[value]!)
+
+/** The excluded choices as terms: media first, then post types. */
+export const exclusionTerms = (
+  c: Pick<Controls, 'notMedia' | 'notPostType'>,
+): string[] => [
+  ...ordered(c.notMedia, NOT_MEDIA_TERMS),
+  ...ordered(c.notPostType, NOT_POST_TYPE_TERMS),
+]
+
+/** The post type each `is:` value says. */
+const POST_TYPE_OF: Record<string, string> = {
+  original: 'post',
+  quote: 'quote',
+  repost: 'repost',
+}
+
+/**
+ * A term that excludes a media or post type, as the chip it excludes:
+ * `-has:video` is 视频 excluded, `has:media` 纯文字 excluded.
+ */
+function exclusionOf(
+  n: QueryNode,
+): { media: string } | { postType: string } | undefined {
+  if (n.type === 'atom' && n.key === 'has' && n.value === 'media')
+    return { media: 'text' }
+  if (n.type !== 'not' || n.item.type !== 'atom') return undefined
+  const { key, value } = n.item
+  if (key === 'has' && (value === 'image' || value === 'video'))
+    return { media: value }
+  // Only its own values: not `constructor` and the like.
+  const postType = key === 'is' ? POST_TYPE_OF[value] : undefined
+  if (typeof postType === 'string') return { postType }
+  return undefined
+}
+
+/** Terms after a query's own, which an OR there would otherwise swallow. */
+export function joinQuery(q: string, terms: string[]): string {
+  const own = q.trim()
+  if (!terms.length) return own
+  const { node, error } = readQuery(own)
+  const first = !error && node?.type === 'or' ? `(${own})` : own
+  return [first, ...terms].filter(Boolean).join(' ')
+}
+
+/**
+ * The excluded media and post types a list's `q` says, and the rest of it.
+ * The address has no parameters for them, so they ride in `q`; a query
+ * without them comes back as it was.
+ */
+export function takeExclusions(text: string): {
+  notMedia: string[]
+  notPostType: string[]
+  q: string
+} {
+  const none = { notMedia: [], notPostType: [], q: text }
+  const { node, error } = readQuery(text)
+  if (error || !node) return none
+  const notMedia: string[] = []
+  const notPostType: string[] = []
+  const rest: QueryNode[] = []
+  for (const n of conjuncts(node)) {
+    const found = exclusionOf(n)
+    if (!found) rest.push(n)
+    else if ('media' in found) {
+      if (!notMedia.includes(found.media)) notMedia.push(found.media)
+    } else if (!notPostType.includes(found.postType))
+      notPostType.push(found.postType)
+  }
+  if (!notMedia.length && !notPostType.length) return none
+  return {
+    notMedia,
+    notPostType,
+    q: printQuery(
+      rest.length > 1
+        ? { type: 'and', items: rest, start: 0, end: 0 }
+        : rest[0],
+    ),
+  }
 }
 
 /** A local day `days` after this one. */
@@ -179,7 +278,9 @@ export function controlTerms(
     )
   if (c.media.length)
     terms.push(anyOf(c.media.map((m) => MEDIA_TERMS[m] ?? `has:${m}`)))
+  terms.push(...ordered(c.notMedia, NOT_MEDIA_TERMS))
   if (c.postType) terms.push(POST_TYPE_TERMS[c.postType] ?? '')
+  terms.push(...ordered(c.notPostType, NOT_POST_TYPE_TERMS))
   if (c.tag.length)
     if (c.tagMode === 'all') terms.push(...c.tag.map(tag))
     else terms.push(anyOf(c.tag.map(tag)))
@@ -207,11 +308,7 @@ export function controlTerms(
 
 /** The whole query the box shows: the search's own part, then the controls'. */
 export function composeQuery(q: string, c: Controls, names: Names): string {
-  const own = q.trim()
-  const { node, error } = readQuery(own)
-  // An OR binds looser than the terms after it.
-  const first = !error && node?.type === 'or' ? `(${own})` : own
-  return [first, ...controlTerms(c, names)].filter(Boolean).join(' ')
+  return joinQuery(q, controlTerms(c, names))
 }
 
 const ACCOUNT_KEY = /^[^/\s:@]+\/[^/\s]+\/[^/\s]+$/
@@ -300,6 +397,17 @@ export function splitQuery(
       ['x', 'instagram'].includes(v)
     ) {
       c.platform = v
+      continue
+    }
+    const excluded = exclusionOf(n)
+    if (excluded && 'media' in excluded) {
+      c.notMedia = [...new Set([...(c.notMedia ?? []), excluded.media])]
+      continue
+    }
+    if (excluded && 'postType' in excluded) {
+      c.notPostType = [
+        ...new Set([...(c.notPostType ?? []), excluded.postType]),
+      ]
       continue
     }
     if (atom?.key === 'is' && !c.postType) {

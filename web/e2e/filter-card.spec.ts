@@ -9,6 +9,11 @@ const sidebar = (page: Page) =>
   page.getByRole('complementary', { name: '侧栏' })
 const card = (page: Page) => sidebar(page).getByRole('region', { name: '筛选' })
 const box = (page: Page) => page.locator('main .query .field')
+/** A choice among the card's chips, named by its state too (视频：排除). */
+const chip = (page: Page, group: string, name: string) =>
+  card(page)
+    .getByRole('group', { name: group })
+    .getByRole('button', { name: new RegExp(`^${name}：`) })
 const kindTab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: '类型' })
@@ -37,13 +42,10 @@ test.describe('at 1280px', () => {
     ).toBeDisabled()
 
     // A change applies at once, and the box says it too.
-    await card(page)
-      .getByRole('radiogroup', { name: '帖子类型' })
-      .getByText('引用', { exact: true })
-      .click()
+    await chip(page, '帖子类型', '引用').click()
     await expect(page).toHaveURL(/post_type=quote/)
     await expect(box(page)).toHaveValue('is:quote')
-    await card(page).getByRole('button', { name: '视频', exact: true }).click()
+    await chip(page, '媒体类型', '视频').click()
     await expect(page).toHaveURL(/media_type=video/)
     await expect(box(page)).toHaveValue(
       /is:quote.*has:video|has:video.*is:quote/,
@@ -52,12 +54,10 @@ test.describe('at 1280px', () => {
     await box(page).fill('is:repost')
     await box(page).press('Enter')
     await expect(page).toHaveURL(/post_type=repost/)
-    await expect(
-      card(page).getByRole('radio', { name: '转发', exact: true }),
-    ).toBeChecked()
-    await expect(
-      card(page).getByRole('button', { name: '视频', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'false')
+    await expect(chip(page, '帖子类型', '转发')).toHaveClass(/include/)
+    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
+      '视频：不限',
+    )
 
     // It stays in the window as the list scrolls.
     await page.mouse.move(500, 500)
@@ -75,8 +75,68 @@ test.describe('at 1280px', () => {
     await expect(page).toHaveURL(/:\d+\/$/)
     await expect(box(page)).toHaveValue('')
     await expect(
-      card(page).getByRole('radio', { name: '全部', exact: true }).first(),
-    ).toBeChecked()
+      card(page)
+        .getByRole('group', { name: '帖子类型' })
+        .getByRole('button', { name: '全部', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('a query’s exclusions are excluded chips, and the chips write them', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    await page.goto('/')
+    await expect(card(page)).toBeVisible()
+    const q = () => new URL(page.url()).searchParams.get('q')
+
+    await box(page).fill('-has:video -is:original')
+    await box(page).press('Enter')
+    await expect.poll(q).toBe('-has:video -is:original')
+    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
+      '视频：排除',
+    )
+    await expect(chip(page, '媒体类型', '视频')).toHaveCSS(
+      'text-decoration-line',
+      'line-through',
+    )
+    await expect(chip(page, '帖子类型', '贴文')).toHaveAccessibleName(
+      '贴文：排除',
+    )
+    // The rest are neither, and 全部 is not lit.
+    await expect(chip(page, '帖子类型', '引用')).toHaveAccessibleName(
+      '引用：不限',
+    )
+    await expect(
+      card(page)
+        .getByRole('group', { name: '帖子类型' })
+        .getByRole('button', { name: '全部', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'false')
+
+    // Excluded, then neither: the term leaves the box.
+    await chip(page, '媒体类型', '视频').click()
+    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
+      '视频：不限',
+    )
+    await expect(box(page)).toHaveValue('-is:original')
+    await expect.poll(q).toBe('-is:original')
+    // Neither, wanted, excluded.
+    await chip(page, '媒体类型', '图片').click()
+    await expect(box(page)).toHaveValue('has:image -is:original')
+    await expect(page).toHaveURL(/media_type=image/)
+    await chip(page, '媒体类型', '图片').click()
+    await expect(box(page)).toHaveValue('-has:image -is:original')
+    await expect.poll(q).toBe('-has:image -is:original')
+    expect(new URL(page.url()).searchParams.get('media_type')).toBeNull()
+
+    // A reload reads them back from the address.
+    await page.reload()
+    await expect(chip(page, '媒体类型', '图片')).toHaveAccessibleName(
+      '图片：排除',
+    )
+    await expect(chip(page, '帖子类型', '贴文')).toHaveAccessibleName(
+      '贴文：排除',
+    )
+    await expect(box(page)).toHaveValue('-has:image -is:original')
   })
 
   test('帖子 and 账号 are tabs, each with its address and its own card', async ({
@@ -93,12 +153,12 @@ test.describe('at 1280px', () => {
     // An account has no post type to filter by; one card at a time.
     await expect(card(page)).toHaveCount(1)
     await expect(
-      card(page).getByRole('radiogroup', { name: '帖子类型' }),
+      card(page).getByRole('group', { name: '帖子类型' }),
     ).toHaveCount(0)
     await kindTab(page, '帖子').click()
     await expect(page).toHaveURL(/:\d+\/$/)
     await expect(
-      card(page).getByRole('radiogroup', { name: '帖子类型' }),
+      card(page).getByRole('group', { name: '帖子类型' }),
     ).toBeVisible()
   })
 

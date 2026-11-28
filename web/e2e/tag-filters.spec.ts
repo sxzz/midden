@@ -43,7 +43,7 @@ test('tags are wanted, matched together and excluded from the filter panel', asy
   await expect(excluded).toHaveText('狗')
   await expect(excluded).toHaveCSS('text-decoration-line', 'line-through')
   await expect(mode).toHaveCount(0)
-  await expect(page.locator('.filter-summary')).toHaveText('猫、非 狗')
+  await expect(page.locator('.filter-summary')).toHaveText('猫、非狗')
   await page.screenshot({ path: 'test-results/tag-filters.png' })
 
   await chips.getByRole('button', { name: '全部', exact: true }).click()

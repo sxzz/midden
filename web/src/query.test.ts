@@ -2,13 +2,16 @@ import { expect, it } from 'vitest'
 import {
   completing,
   composeQuery,
+  exclusionTerms,
   hasDates,
   hasTerms,
   highlight,
+  joinQuery,
   KEYS,
   readQuery,
   searchesWords,
   splitQuery,
+  takeExclusions,
   wordsOf,
   type Controls,
 } from './query'
@@ -22,8 +25,10 @@ const NONE: Controls = {
   rel: '',
   relMin: 0,
   postType: '',
+  notPostType: [],
   authors: [],
   media: [],
+  notMedia: [],
   visibility: '',
   sensitive: '',
   sourceState: '',
@@ -120,6 +125,66 @@ it('gives each control the terms it says, and keeps the rest', () => {
     controls: { tag: [TAGS[0]!.id], tagMode: '', notTag: [] },
     q: `-tag:${TAGS[0]!.id}`,
   })
+})
+
+it('reads excluded media and post types as the chips they exclude', () => {
+  expect(split('-has:video -is:original cat')).toEqual({
+    controls: { notMedia: ['video'], notPostType: ['post'] },
+    q: 'cat',
+  })
+  // 纯文字 excluded is any media; with 视频 wanted beside it.
+  expect(split('has:video has:media -is:quote -is:repost').controls).toEqual({
+    media: ['video'],
+    notMedia: ['text'],
+    notPostType: ['quote', 'repost'],
+  })
+  // Inside alternatives it is the query's, as other terms are.
+  const text = '-has:video OR -is:original'
+  expect(split(text)).toEqual({ controls: {}, q: readQuery(text).parsed })
+})
+
+it('writes excluded choices as the parser echoes them, back and forth', () => {
+  const controls: Controls = {
+    ...NONE,
+    media: ['image'],
+    // Out of order: written in the chips' order all the same.
+    notMedia: ['text', 'video'],
+    postType: 'quote',
+    notPostType: ['repost', 'post'],
+  }
+  const shown = composeQuery('', controls, { tagName })
+  expect(shown).toBe(
+    'has:image -has:video has:media is:quote -is:original -is:repost',
+  )
+  expect(readQuery(shown).parsed).toBe(shown)
+  const back = split(shown)
+  expect(back.q).toBe('')
+  expect({ ...NONE, ...back.controls }).toEqual({
+    ...controls,
+    notMedia: ['video', 'text'],
+    notPostType: ['post', 'repost'],
+  })
+})
+
+it('keeps excluded choices in the address’s q, which reads them back', () => {
+  const terms = exclusionTerms({ notMedia: ['video'], notPostType: ['post'] })
+  expect(terms).toEqual(['-has:video', '-is:original'])
+  // An OR of the search's own stays one term before them.
+  const q = joinQuery('cat OR dog', terms)
+  expect(q).toBe('(cat OR dog) -has:video -is:original')
+  expect(takeExclusions(q)).toEqual({
+    notMedia: ['video'],
+    notPostType: ['post'],
+    q: 'cat OR dog',
+  })
+  expect(joinQuery(takeExclusions(q).q, terms)).toBe(q)
+  // A query without them comes back as typed; repeats count once.
+  expect(takeExclusions('a  b')).toEqual({
+    notMedia: [],
+    notPostType: [],
+    q: 'a  b',
+  })
+  expect(takeExclusions('-has:video -has:video').notMedia).toEqual(['video'])
 })
 
 it('reads back what it showed', () => {

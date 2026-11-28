@@ -1,15 +1,22 @@
 <script setup vapor lang="ts">
 import { watch } from 'vue'
-import type { Tag } from '../../api'
-defineProps<{
+/**
+ * Choices a list filters by (tags, media, post types) as pills with three
+ * states: wanted, excluded, neither.
+ */
+const props = defineProps<{
   /** Names the group for assistive tech; the heading stays outside. */
   label: string
-  tags: Tag[]
+  options: { id: string; name: string }[]
+  /** One wanted at a time: wanting one lets the other wanted one go. */
+  single?: boolean
+  /** Wanted or not, with no excluded state (a share's words-only search). */
+  includeOnly?: boolean
 }>()
-/** Tags a collection should have. */
+/** Choices it should have. */
 const include = defineModel<string[]>('include', { required: true })
-/** Tags a collection must not have. */
-const exclude = defineModel<string[]>('exclude', { required: true })
+/** Choices it must not have. */
+const exclude = defineModel<string[]>('exclude', { default: () => [] })
 // The models change only once the parent renders again; picks made before
 // that build on the last one instead of the stale models.
 type Lists = { include: string[]; exclude: string[] }
@@ -24,17 +31,15 @@ const stateIn = (lists: Lists, id: string) =>
 /** What a chip shows, read from the models so it renders again with them. */
 const state = (id: string) =>
   stateIn({ include: include.value, exclude: exclude.value }, id)
-/** Each tap moves a tag on: wanted, then excluded, then neither. */
+/** Each tap moves a choice on: wanted, then excluded, then neither. */
 function cycle(id: string) {
   const now = pending ?? { include: include.value, exclude: exclude.value }
   const was = stateIn(now, id)
+  const kept = now.include.filter((item) => item !== id)
   pending = {
-    include:
-      was === ''
-        ? [...now.include, id]
-        : now.include.filter((item) => item !== id),
+    include: was === '' ? [...(props.single ? [] : kept), id] : kept,
     exclude:
-      was === 'include'
+      was === 'include' && !props.includeOnly
         ? [...now.exclude, id]
         : now.exclude.filter((item) => item !== id),
   }
@@ -60,15 +65,15 @@ const stateNames = { include: '包含', exclude: '排除', '': '不限' }
       全部
     </button>
     <button
-      v-for="tag in tags"
-      :key="tag.id"
+      v-for="option in options"
+      :key="option.id"
       type="button"
       class="chip"
-      :class="state(tag.id)"
-      :aria-label="`${tag.name}：${stateNames[state(tag.id)]}`"
-      @click="cycle(tag.id)"
+      :class="state(option.id)"
+      :aria-label="`${option.name}：${stateNames[state(option.id)]}`"
+      @click="cycle(option.id)"
     >
-      {{ tag.name }}
+      {{ option.name }}
     </button>
   </div>
 </template>

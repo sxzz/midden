@@ -218,17 +218,25 @@ it('filters a shared folder newest posts first, without tags', async () => {
   expect(el.querySelector('[aria-label=收藏日期]')).toBeNull()
 
   // A choice goes to the address and to the public list.
-  const postType = el.querySelector<HTMLSelectElement>(
-    'select[aria-label=帖子类型]',
-  )!
-  postType.value = 'quote'
-  postType.dispatchEvent(new Event('change'))
+  const quote = () =>
+    el.querySelector<HTMLButtonElement>(
+      '[aria-label=帖子类型] [aria-label^=引用]',
+    )!
+  quote().click()
   await vi.waitFor(() =>
     expect(router.currentRoute.value.query.post_type).toBe('quote'),
   )
   await vi.waitFor(() =>
     expect(listed().at(-1)!.get('post_type')).toBe('quote'),
   )
+  // A share's search is only words: a second tap lets it go, excluding
+  // nothing.
+  quote().click()
+  await vi.waitFor(() =>
+    expect(router.currentRoute.value.query.post_type).toBeUndefined(),
+  )
+  expect(quote().className).not.toContain('exclude')
+  expect(router.currentRoute.value.query.q).toBeUndefined()
 
   // The author picker reads the share's own authors.
   const picker = el.querySelector<HTMLDetailsElement>('details.multi-select')!

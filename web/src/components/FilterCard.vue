@@ -3,9 +3,9 @@ import { computed, inject, shallowRef } from 'vue'
 import { FILTER_CARD } from '../filter-card'
 import RelationFilter from './RelationFilter.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
+import FilterChips from './ui/FilterChips.vue'
 import MultiSelect from './ui/MultiSelect.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
-import TagFilterChips from './ui/TagFilterChips.vue'
 /**
  * The list's filters as a card in the sidebar from 1000px (筛选): labelled
  * groups of compact controls, the common ones open, the rarer ones under
@@ -28,6 +28,8 @@ const {
   editTag,
   authors,
   mediaOptions,
+  postTypeOptions,
+  postTypes,
   range,
   rangeOptions,
   sourceStateNames,
@@ -41,17 +43,10 @@ const all = (options: Record<string, string>) => [
   { value: '', label: '全部' },
   ...Object.entries(options).map(([value, label]) => ({ value, label })),
 ]
-const postTypes = all({ post: '贴文', quote: '引用', repost: '转发' })
 const visibilities = all({ public: '公开', private: '私密' })
 const sensitivities = all({ contains: '包含', not_contains: '不含' })
 const platforms = all({ x: 'X', instagram: 'Instagram' })
 const sourceStates = computed(() => all(sourceStateNames.value))
-/** Media types are several at once: each a pill that toggles. */
-function toggleMedia(value: string) {
-  form.media = form.media.includes(value)
-    ? form.media.filter((type) => type !== value)
-    : [...form.media, value]
-}
 /** 更多条件 opens by itself when one of its filters is set. */
 const moreSet = () =>
   !!(
@@ -103,26 +98,25 @@ const setRange = (event: Event) =>
     <template v-if="posts">
       <div class="group">
         <span class="group-label" aria-hidden="true">帖子类型</span>
-        <SegmentedControl
-          v-model="form.postType"
+        <!-- Chips as the tags', so a type can be excluded too. -->
+        <FilterChips
+          v-model:include="postTypes"
+          v-model:exclude="form.notPostType"
           label="帖子类型"
-          :options="postTypes"
+          :options="postTypeOptions"
+          single
+          :include-only="shared"
         />
       </div>
       <div class="group">
         <span class="group-label" aria-hidden="true">媒体</span>
-        <div class="pills" role="group" aria-label="媒体类型">
-          <button
-            v-for="option in mediaOptions"
-            :key="option.value"
-            type="button"
-            class="pill"
-            :aria-pressed="form.media.includes(option.value)"
-            @click="toggleMedia(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
+        <FilterChips
+          v-model:include="form.media"
+          v-model:exclude="form.notMedia"
+          label="媒体类型"
+          :options="mediaOptions"
+          :include-only="shared"
+        />
       </div>
       <div v-if="!withinProfile" class="row">
         <MultiSelect
@@ -171,11 +165,11 @@ const setRange = (event: Event) =>
         </button>
       </div>
       <template v-else-if="tags.length">
-        <TagFilterChips
+        <FilterChips
           v-model:include="form.tag"
           v-model:exclude="form.notTag"
           label="标签筛选"
-          :tags="tags"
+          :options="tags"
         />
         <SegmentedControl
           v-if="form.tag.length > 1"

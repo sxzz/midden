@@ -166,3 +166,74 @@ it('filters deleted posts and suspended accounts, behind a share too', async () 
   const shared = await mount('source_state=deleted')
   expect(select(shared.el, '原站状态').value).toBe('deleted')
 })
+
+it('shows excluded media and post types as excluded chips, both ways', async () => {
+  const { el, search } = await mount('')
+  const chip = (group: string, name: string) =>
+    el.querySelector<HTMLButtonElement>(
+      `[aria-label="${CSS.escape(group)}"] [aria-label^="${CSS.escape(name)}："]`,
+    )!
+  const box = () =>
+    el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!
+  const last = () => new URLSearchParams(search.mock.lastCall![0] as string)
+
+  await searchFor(el, '-has:video -is:original')
+  // No parameter says them: they ride in `q`, which is no word search.
+  expect(search).toHaveBeenLastCalledWith(
+    new URLSearchParams({ q: '-has:video -is:original' }).toString(),
+  )
+  expect(select(el, '排序').value).toBe('published')
+  expect(chip('媒体类型', '视频').className).toContain('exclude')
+  expect(chip('媒体类型', '视频').getAttribute('aria-label')).toBe('视频：排除')
+  expect(chip('帖子类型', '贴文').className).toContain('exclude')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe(
+    '非视频 · 非贴文',
+  )
+  expect(box().value).toBe('-has:video -is:original')
+
+  // Excluded, then neither.
+  chip('媒体类型', '视频').click()
+  await nextTick()
+  expect(last().get('q')).toBe('-is:original')
+  expect(chip('媒体类型', '视频').className).not.toContain('exclude')
+  // Neither, wanted, excluded.
+  chip('帖子类型', '引用').click()
+  await nextTick()
+  expect(last().get('post_type')).toBe('quote')
+  expect(box().value).toBe('is:quote -is:original')
+  chip('帖子类型', '引用').click()
+  await nextTick()
+  expect(last().get('post_type')).toBeNull()
+  expect(last().get('q')).toBe('-is:original -is:quote')
+  expect(box().value).toBe('-is:original -is:quote')
+  expect(el.querySelector('.filter-summary')?.textContent).toBe(
+    '非贴文、非引用',
+  )
+  // One wanted type at a time; 纯文字 excluded is any media.
+  chip('帖子类型', '转发').click()
+  await nextTick()
+  chip('帖子类型', '贴文').click()
+  await nextTick()
+  expect(last().get('post_type')).toBe('repost')
+  chip('帖子类型', '贴文').click()
+  await nextTick()
+  expect(last().get('post_type')).toBe('post')
+  chip('媒体类型', '纯文字').click()
+  chip('媒体类型', '纯文字').click()
+  await nextTick()
+  expect(last().get('q')).toBe('has:media -is:quote')
+  unmount()
+
+  // From the address (a reload, a link), the same.
+  const linked = await mount(
+    new URLSearchParams({ q: 'cat -has:image' }).toString(),
+  )
+  expect(
+    linked.el.querySelector('[aria-label="媒体类型"] [aria-label^="图片："]')!
+      .className,
+  ).toContain('exclude')
+  expect(
+    linked.el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!
+      .value,
+  ).toBe('cat -has:image')
+})

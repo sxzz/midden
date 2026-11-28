@@ -151,7 +151,10 @@ test('a query filters the list, and the controls show what they can say', async 
   await expect(page.locator('.filter-summary')).toHaveText('图片 · 自定义')
 
   // A control's change is a term in the box.
-  await page.getByLabel('帖子类型').selectOption('quote')
+  await page
+    .getByRole('group', { name: '帖子类型' })
+    .getByRole('button', { name: /^引用：/ })
+    .click()
   await expect(box(page)).toHaveValue('#猫 cat has:image is:quote')
   await expect.poll(() => seen.lists.at(-1)?.get('post_type')).toBe('quote')
 

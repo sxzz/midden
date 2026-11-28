@@ -140,7 +140,10 @@ test('authors load with skeletons once their list opens; post type filters updat
   finishAuthors()
   await expect(skeleton).toHaveCount(0)
   expect(authorRequests).toBe(1)
-  await page.getByRole('combobox', { name: '帖子类型' }).selectOption('quote')
+  await page
+    .getByRole('group', { name: '帖子类型' })
+    .getByRole('button', { name: /^引用：/ })
+    .click()
   await expect.poll(() => query.get('post_type')).toBe('quote')
 })
 

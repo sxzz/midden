@@ -114,7 +114,7 @@ test('entity tabs keep their own filters and mobile statistic layout', async ({
   await page.getByRole('button', { name: /^筛选/ }).click()
   // An account has no author, media or sensitivity to filter by.
   await expect(page.locator('summary[aria-label="作者"]')).toHaveCount(0)
-  await expect(page.locator('summary[aria-label="媒体类型"]')).toHaveCount(0)
+  await expect(page.locator('[aria-label="媒体类型"]')).toHaveCount(0)
   await expect(page.getByLabel('敏感内容', { exact: true })).toHaveCount(0)
   await page.getByLabel('可见性').selectOption('private')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('private')
@@ -187,9 +187,12 @@ test('Chinese filters support multiple media, date bounds and storage order', as
   await page.goto('/')
   await expect(page.locator('.row .storage')).toContainText('2.0 MB')
   await page.getByRole('button', { name: /^筛选/ }).click()
-  await page.locator('summary[aria-label="媒体类型"]').click()
-  await page.getByRole('option', { name: '图片', exact: true }).click()
-  await page.getByRole('option', { name: '视频', exact: true }).click()
+  const media = (name: string) =>
+    page
+      .getByRole('group', { name: '媒体类型' })
+      .getByRole('button', { name: new RegExp(`^${name}：`) })
+  await media('图片').click()
+  await media('视频').click()
   // No date field is on screen until a custom range is asked for.
   const range = page.getByLabel('收藏日期', { exact: true })
   await expect(page.getByLabel('收藏开始日期')).toHaveCount(0)
@@ -215,13 +218,8 @@ test('Chinese filters support multiple media, date bounds and storage order', as
     'custom',
   )
   await expect(page.getByLabel('收藏开始日期')).toHaveValue('2026-09-01')
-  await page.locator('summary[aria-label="媒体类型"]').click()
-  await expect(
-    page.getByRole('option', { name: '图片', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true')
-  await expect(
-    page.getByRole('option', { name: '视频', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true')
+  await expect(media('图片')).toHaveAccessibleName('图片：包含')
+  await expect(media('视频')).toHaveAccessibleName('视频：包含')
   await page.getByLabel('排序', { exact: true }).selectOption('storage')
   await expect.poll(() => query.get('sort')).toBe('storage')
   await expect(

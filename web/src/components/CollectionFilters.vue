@@ -24,7 +24,15 @@ import { FILTER_CARD } from '../filter-card'
 import { kindOf, KINDS, localDay, type Kind } from '../folders'
 import { SIDEBAR, useMedia } from '../layout'
 import { listSort, listsProfiles, searches } from '../presentation'
-import { composeQuery, hasTerms, readQuery, splitQuery } from '../query'
+import {
+  composeQuery,
+  exclusionTerms,
+  hasTerms,
+  joinQuery,
+  readQuery,
+  splitQuery,
+  takeExclusions,
+} from '../query'
 import { readAuthors } from '../reads'
 import { defaultRelMin, isRel, relMinOf, type Rel } from '../relation-filter'
 import { shareSlug } from '../share'
@@ -34,8 +42,8 @@ import QueryBox from './QueryBox.vue'
 import RelationFilter from './RelationFilter.vue'
 import TagEditSheet from './TagEditSheet.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
+import FilterChips from './ui/FilterChips.vue'
 import MultiSelect from './ui/MultiSelect.vue'
-import TagFilterChips from './ui/TagFilterChips.vue'
 const tags = shallowRef<Tag[]>([])
 const tagError = shallowRef('')
 // Behind a public link there are no tags, save dates or sizes to offer:
@@ -103,6 +111,11 @@ function read(query: string) {
   const params = new URLSearchParams(query)
   const types = (params.get('entity_type') || '').split(',').filter(Boolean)
   const platform = only(types.map((type) => type.split('.')[0] || ''))
+  // Excluded media and post types have no parameters: the owner's `q` says
+  // them (a share's is only words).
+  const own = shared
+    ? { notMedia: [], notPostType: [], q: params.get('q') || '' }
+    : takeExclusions(params.get('q') || '')
   return {
     /** Tags wanted, any of them unless `tagMode` is `all`. */
     tag: shared ? [] : ids(params.get('tag')),
@@ -115,11 +128,12 @@ function read(query: string) {
     /** 0 for the default. */
     relMin: shared ? 0 : relMinParam(params),
     postType: params.get('post_type') || '',
+    notPostType: own.notPostType,
     authors: params.getAll('author'),
     layout: params.get('layout') === 'album' ? 'album' : '',
     order: params.get('order') || 'desc',
     sort: listSort(params),
-    q: params.get('q') || '',
+    q: own.q,
     // Which tab this form belongs to; it rides along.
     entity: params.get('entity_type') || '',
     kind: only(types.map(kindOf)),
@@ -127,6 +141,7 @@ function read(query: string) {
     tab: params.get('tab') || '',
     platform: platform === 'x' || platform === 'instagram' ? platform : '',
     media: (params.get('media_type') || '').split(',').filter(Boolean),
+    notMedia: own.notMedia,
     visibility: params.get('visibility') || '',
     sensitive: params.get('sensitive') || '',
     /** What the platform now says of it: `deleted` or `suspended`. */
@@ -247,6 +262,8 @@ const range = computed({
 const open = shallowRef(
   !!(
     form.postType ||
+    form.notPostType.length ||
+    form.notMedia.length ||
     form.platform ||
     form.tag.length ||
     form.notTag.length ||
@@ -266,10 +283,14 @@ const active = computed(() =>
     form.platform ? (form.platform === 'instagram' ? 'Instagram' : 'X') : '',
     tagSummary.value,
     relationSummary.value,
-    form.media.map((type) => mediaNames[type]).join('、'),
+    choiceSummary(form.media, form.notMedia, mediaNames),
     // Authors are selected by identity; only their names are worth showing.
     form.authors.map((id) => authorNames.value[id] || id).join('、'),
-    postTypeNames[form.postType],
+    choiceSummary(
+      form.postType ? [form.postType] : [],
+      form.notPostType,
+      postTypeNames,
+    ),
     visibilityNames[form.visibility],
     sensitiveNames[form.sensitive],
     sourceStateNames.value[form.sourceState],
@@ -300,7 +321,7 @@ function stringify(f: Form) {
       f.rel && f.relOf.length > 1 && f.relMin ? String(f.relMin) : '',
     ],
     ['post_type', f.postType],
-    ['q', f.q],
+    ['q', joinQuery(f.q, exclusionTerms(f))],
     ['layout', f.layout],
     ['tab', f.tab],
     // The default order stays out of the address; relevance is the default
@@ -386,8 +407,10 @@ const NO_CONTROLS = {
   rel: '',
   relMin: 0,
   postType: '',
+  notPostType: [],
   authors: [],
   media: [],
+  notMedia: [],
   visibility: '',
   sensitive: '',
   sourceState: '',
@@ -459,6 +482,7 @@ watch(
     form.kind,
     form.platform,
     form.postType,
+    form.notPostType.join(','),
     form.tag.join(','),
     form.tagMode,
     form.notTag.join(','),
@@ -474,6 +498,7 @@ watch(
     form.to,
     form.within,
     form.media.join(','),
+    form.notMedia.join(','),
     JSON.stringify(form.authors),
   ],
   () => search(),
@@ -595,10 +620,15 @@ const authorOptions = computed(() => {
         })
   return options
 })
-const mediaOptions = Object.entries(mediaNames).map(([value, label]) => ({
-  value,
-  label,
-}))
+const choices = (names: Record<string, string>) =>
+  Object.entries(names).map(([id, name]) => ({ id, name }))
+const mediaOptions = choices(mediaNames)
+const postTypeOptions = choices(postTypeNames)
+/** The post type control's one wanted type, as a list for the chips. */
+const postTypes = computed({
+  get: () => (form.postType ? [form.postType] : []),
+  set: (types: string[]) => (form.postType = types[0] ?? ''),
+})
 // Tags are managed where they are picked: each chip opens its editor.
 const managing = shallowRef(false)
 const editing = shallowRef<Tag>()
@@ -644,6 +674,16 @@ async function tagChanged(change: TagChange) {
   if (tag.join() !== form.tag.join()) form.tag = tag
   if (notTag.join() !== form.notTag.join()) form.notTag = notTag
 }
+/** Choices wanted and excluded, the excluded ones read 非视频. */
+const choiceSummary = (
+  wanted: string[],
+  excluded: string[],
+  names: Record<string, string>,
+) =>
+  [
+    ...wanted.map((value) => names[value]),
+    ...excluded.map((value) => `非${names[value]}`),
+  ].join('、')
 /** The 关系 filter in words, from its section, which knows the names. */
 const relationSummary = shallowRef('')
 /** Tags read by name; one no longer listed has none to show. */
@@ -654,7 +694,7 @@ const tagSummary = computed(() => {
     ...form.notTag
       .map(tagName)
       .filter(Boolean)
-      .map((name) => `非 ${name}`),
+      .map((name) => `非${name}`),
   ]
     .filter(Boolean)
     .join('、')
@@ -684,6 +724,8 @@ provide(FILTER_CARD, {
     load: loadAuthors,
   },
   mediaOptions,
+  postTypeOptions,
+  postTypes,
   range,
   rangeOptions,
   sourceStateNames,
@@ -826,11 +868,11 @@ provide(FILTER_CARD, {
             </button>
           </div>
           <template v-else-if="tags.length">
-            <TagFilterChips
+            <FilterChips
               v-model:include="form.tag"
               v-model:exclude="form.notTag"
               label="标签筛选"
-              :tags="tags"
+              :options="tags"
             />
             <!-- How several wanted tags combine; one needs no choice. -->
             <div
@@ -882,22 +924,30 @@ provide(FILTER_CARD, {
               重试
             </button>
           </p>
-          <MultiSelect
-            v-model="form.media"
-            label="媒体类型"
-            :options="mediaOptions"
-            :searchable="false"
-          />
+          <!-- Chips as the tags', so a type can be excluded too (not in a
+             share, whose search is only words). -->
+          <div class="tag-filter">
+            <p class="tag-title">媒体类型</p>
+            <FilterChips
+              v-model:include="form.media"
+              v-model:exclude="form.notMedia"
+              label="媒体类型"
+              :options="mediaOptions"
+              :include-only="shared"
+            />
+          </div>
+          <div class="tag-filter">
+            <p class="tag-title">帖子类型</p>
+            <FilterChips
+              v-model:include="postTypes"
+              v-model:exclude="form.notPostType"
+              label="帖子类型"
+              :options="postTypeOptions"
+              single
+              :include-only="shared"
+            />
+          </div>
         </template>
-        <label v-if="posts" class="option"
-          >帖子类型<span class="select"
-            ><select v-model="form.postType" aria-label="帖子类型">
-              <option value="">全部</option>
-              <option value="post">贴文</option>
-              <option value="quote">引用</option>
-              <option value="repost">转发</option></select
-            ><ChevronIcon class="select-chevron" /></span
-        ></label>
         <label class="option"
           >{{ posts ? '作者可见性' : '可见性'
           }}<span class="select"
