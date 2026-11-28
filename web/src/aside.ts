@@ -26,15 +26,16 @@ export interface DetailAside {
   watch?: { label: string; hint?: string }
   /** 已公开, or the shares it is public through; the owner's only. */
   exposure?: string
-  /** Where it is public: its own share's page, else its page in one. */
-  exposureLink?: string
   /**
    * What the owner can do from the sidebar, in the page's own sheets: start
-   * an update, edit a profile's 定期更新. None behind a public link.
+   * an update, edit a profile's 定期更新 or its 公开分享. None behind a
+   * public link.
    */
   actions?: {
     update: () => void
     editWatch?: () => void
+    /** Open the page's 公开分享 sheet, with the link and its copy. */
+    share?: () => void
     /** The update cannot start now (busy, or no capture service). */
     disabled: boolean
   }

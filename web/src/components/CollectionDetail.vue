@@ -30,7 +30,7 @@ import {
 import { isRemoved, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import { isProfileEntity } from '../relations'
-import { collectionRoute, shareSlug, shareURL } from '../share'
+import { collectionRoute, shareSlug } from '../share'
 import { rememberKind } from '../titles'
 import { can } from '../user'
 import CollectionAnnotations from './CollectionAnnotations.vue'
@@ -233,20 +233,6 @@ const sharedDirectly = computed(() =>
     (s) => s.target === 'collection' && s.target_id === props.id,
   ),
 )
-/**
- * Where a reader of the public link sees it: its own share, else its page
- * inside the first folder's or account's share it is public through.
- */
-const exposureLink = computed(() => {
-  const own = exposure.value.find(
-    (s) => s.target === 'collection' && s.target_id === props.id,
-  )
-  if (own) return shareURL(own.slug)
-  const through = exposure.value[0]
-  return through
-    ? `${shareURL(through.slug)}/collection/${encodeURIComponent(props.id)}`
-    : undefined
-})
 /** Whether and how it is public, for the sidebar's 采集. */
 const exposureText = computed(() =>
   sharedDirectly.value ? '已公开' : exposureHint.value,
@@ -308,7 +294,6 @@ useAside(() => ({
     ? { label: watchTrailing.value, hint: watchHint.value }
     : undefined,
   exposure: shareable.value ? exposureText.value || undefined : undefined,
-  exposureLink: shareable.value ? exposureLink.value : undefined,
   actions: !updatable.value
     ? undefined
     : {
@@ -316,6 +301,7 @@ useAside(() => ({
         editWatch: isProfile.value
           ? () => (watchSheet.value = true)
           : undefined,
+        share: shareable.value ? () => (sharing.value = true) : undefined,
         disabled: busy.value || loadingPoint.value || !available.value,
       },
 }))

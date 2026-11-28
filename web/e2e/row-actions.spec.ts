@@ -381,7 +381,7 @@ test('a click on the viewer’s image zooms it and stays on the list', async ({
   await expect(viewer).toBeVisible()
 })
 
-test('公开 in the sidebar opens the share’s page, and copies its address', async ({
+test('公开 in the sidebar is one row, as 定期更新, that opens the 公开分享 sheet with its link', async ({
   page,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -397,11 +397,25 @@ test('公开 in the sidebar opens the share’s page, and copies its address', a
     },
   ])
   await page.goto(`/collection/${gridId}`)
-  const status = page.getByRole('link', { name: '已公开' })
-  await expect(status).toHaveAttribute('href', /\/s\/OwnShareOwnShareOwnShar1$/)
-  await expect(status).toHaveAttribute('target', '_blank')
-  await expect(status).toHaveAttribute('rel', 'noopener noreferrer')
-  await page.getByRole('button', { name: '复制公开链接' }).click()
+  const aside = page.getByRole('complementary', { name: '侧栏' })
+  const status = aside.getByRole('button', { name: '编辑公开分享' })
+  await expect(status).toHaveText(/已公开/)
+  // No link or copy button of its own beside it.
+  await expect(aside.getByRole('link', { name: '已公开' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '复制公开链接' })).toHaveCount(
+    0,
+  )
+  // The whole row is its target, its label too.
+  const label = aside.locator('dt', { hasText: /^公开$/ })
+  // A press on it lands on the row's button, which covers the row.
+  const spot = (await label.boundingBox())!
+  await page.mouse.click(spot.x + 4, spot.y + spot.height / 2)
+  const sheet = page.getByRole('dialog', { name: '公开分享这条收藏' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('textbox', { name: '公开链接' })).toHaveValue(
+    /^http:\/\/127\.0\.0\.1:\d+\/s\/OwnShareOwnShareOwnShar1$/,
+  )
+  await sheet.getByRole('button', { name: '复制链接' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: '已复制链接' }),
   ).toBeVisible()
