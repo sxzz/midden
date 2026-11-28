@@ -497,7 +497,10 @@ for (const width of [390, 800])
       .poll(() => corner(page))
       .toEqual(['更新', '打开原文', '更多操作'])
     await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(1)
-    await page.getByRole('button', { name: '更多操作' }).click()
+    await page
+      .locator('.card-actions')
+      .getByRole('button', { name: '更多操作' })
+      .click()
     await expect(
       page.getByRole('menuitem', { name: /^公开分享/ }),
     ).toBeVisible()

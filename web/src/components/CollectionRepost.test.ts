@@ -114,16 +114,20 @@ it('reads the handle beside the name, keeps the time right and drops media count
   const head = el.querySelector('.head')!
   expect(head.querySelector('.name')?.textContent).toBe('合成原作者')
   expect(head.querySelector('.handle')?.textContent).toBe('@origin')
-  // Name and handle share one column; the time closes the same header row.
+  // Name and handle share one column; the time and the size follow them.
   expect(
     head.querySelector('.identity')?.contains(head.querySelector('.name')!),
   ).toBe(true)
-  expect(head.lastElementChild?.className).toContain('when')
+  expect([...head.children].map((child) => child.className)).toEqual([
+    'identity',
+    'when',
+    'storage',
+  ])
   expect(el.textContent).not.toContain('张图片')
   const storage = el.querySelector('.storage')!
   expect(storage.textContent).toBe('2.0 KB')
-  // Storage closes the row below the media instead of sitting over it.
-  expect(el.querySelector('.content')?.lastElementChild).toBe(storage)
+  // In the head, never over a thumbnail.
+  expect(head.contains(storage)).toBe(true)
 })
 it('shows a profile row with its own bio', () => {
   const el = mount(CollectionRow, {

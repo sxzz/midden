@@ -26,6 +26,7 @@ import BatchRefresh from './BatchRefresh.vue'
 import CollectionAlbum from './CollectionAlbum.vue'
 import CollectionFilters from './CollectionFilters.vue'
 import CollectionRow from './CollectionRow.vue'
+import CollectionRowMenu from './CollectionRowMenu.vue'
 import DeleteSheet from './DeleteSheet.vue'
 import CollectionSkeleton from './ui/CollectionSkeleton.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
@@ -33,6 +34,7 @@ import LibraryLayoutToggle from './ui/LibraryLayoutToggle.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import RefreshButton from './ui/RefreshButton.vue'
+import type { MenuOpener } from '../action-menu'
 import type { Collection, TagChange } from '../api'
 const props = defineProps<{
   items: Collection[]
@@ -155,6 +157,13 @@ watch(batch, (shown) => suppressTabBar(barKey, !!shown))
 onActivated(() => suppressTabBar(barKey, !!batch.value))
 onDeactivated(() => suppressTabBar(barKey, false))
 onUnmounted(() => suppressTabBar(barKey, false))
+/** The row whose ⋯ is open, and how it was opened. */
+const rowMenu = shallowRef<Collection>()
+const rowOpener = shallowRef<MenuOpener>()
+function openRowMenu(collection: Collection, opener: MenuOpener) {
+  rowMenu.value = collection
+  rowOpener.value = opener
+}
 const deleting = shallowRef(false)
 function deleted(withPosts: boolean) {
   const ids = selected.value
@@ -296,6 +305,7 @@ useHeaderRefresh(() =>
         :highlight="highlight"
         :selected="selecting ? selected.includes(a.id) : undefined"
         @toggle="toggle"
+        @menu="openRowMenu"
       />
     </ListSection>
     <p v-if="empty && filtered" class="empty">没有匹配的收藏</p>
@@ -306,6 +316,14 @@ useHeaderRefresh(() =>
     :loading="loading"
     :error="error"
     @more="emit('more')"
+  />
+  <CollectionRowMenu
+    v-if="rowMenu"
+    :collection="rowMenu"
+    :opener="rowOpener"
+    @close="rowOpener = undefined"
+    @deleted="(ids, withPosts) => emit('deleted', ids, withPosts)"
+    @media-removed="emit('mediaRemoved')"
   />
   <BatchRefresh
     v-if="batch"

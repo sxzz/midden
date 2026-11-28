@@ -67,10 +67,11 @@ test('a wholly sensitive group is covered once in the list and the detail', asyn
   await expect(
     page.getByRole('button', { name: '敏感内容，点按显示' }),
   ).toHaveCount(1)
-  // Nothing beneath the veil may be reached by keyboard: tabbing from the row
-  // heading lands on the veil itself, never on a covered thumbnail.
+  // Nothing beneath the veil may be reached by keyboard: tabbing from the
+  // row's last control before it (its ⋯) lands on the veil itself, never on
+  // a covered thumbnail.
   await expect(page.locator('.thumbs')).toHaveAttribute('inert', '')
-  await page.locator('.row .head').focus()
+  await page.locator('.row .more').focus()
   await page.keyboard.press('Tab')
   await expect(groupVeil(page)).toBeFocused()
   await groupVeil(page).click()

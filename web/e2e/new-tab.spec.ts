@@ -208,7 +208,7 @@ test('library items, folders and records open in a new tab', async ({
     new RegExp(`/collection/${postId}$`),
     'middle',
   )
-  // The row's whole surface is the link.
+  // The row's head is its link.
   await expect(row.locator('.head')).toHaveAttribute(
     'href',
     `/collection/${postId}`,

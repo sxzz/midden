@@ -13,7 +13,11 @@ import { useDelayedFlag } from '../composables/useDelayedFlag'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import Spinner from './ui/Spinner.vue'
 import TagChips from './ui/TagChips.vue'
-const props = defineProps<{ id: string }>()
+const props = defineProps<{
+  id: string
+  /** In a sheet of its own (a list row's ⋯): open, with no fold. */
+  unfolded?: boolean
+}>()
 const emit = defineEmits<{ saved: [] }>()
 /** Matches the server's note limit; the counter appears near it. */
 const noteLimit = 10000
@@ -50,7 +54,7 @@ const patch = (json: { note?: string; tag_names?: string[] }) =>
 const noteBusy = useDelayedFlag(() => noteSaving.value)
 const tagsBusy = useDelayedFlag(() => tagsSaving.value)
 /** Folded by default: the card says what it holds and opens on demand. */
-const open = shallowRef(false)
+const open = shallowRef(!!props.unfolded)
 const summary = computed(() => {
   if (loading.value) return ''
   if (!ready.value) return '加载失败'
@@ -279,6 +283,7 @@ onBeforeUnmount(() => {
   <!-- Rows of the detail's action card rather than a card of its own. -->
   <div class="annotations-block">
     <button
+      v-if="!unfolded"
       type="button"
       class="toggle"
       :aria-expanded="open"

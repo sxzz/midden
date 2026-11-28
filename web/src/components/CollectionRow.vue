@@ -1,7 +1,10 @@
 <script setup vapor lang="ts">
 import { useResizeObserver } from '@vueuse/core'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { menuOpener, type MenuOpener } from '../action-menu'
 import { previewURL, type Collection } from '../api'
+import { navigatesHere, openInNewTab } from '../navigation'
 import {
   collectionTime,
   present,
@@ -29,7 +32,11 @@ const props = defineProps<{
   /** Search terms to mark in the preview. */
   highlight?: string[]
 }>()
-const emit = defineEmits<{ toggle: [id: string] }>()
+const emit = defineEmits<{
+  toggle: [id: string]
+  /** Its ⋯, for the list's one menu (CollectionRowMenu). */
+  menu: [collection: Collection, opener: MenuOpener]
+}>()
 const selectable = computed(() => props.selected !== undefined)
 // Captured before the row's own buttons and links, so none of them opens
 // anything while the list is selecting.
@@ -38,6 +45,36 @@ function select(event: Event) {
   event.preventDefault()
   event.stopPropagation()
   emit('toggle', props.collection.id)
+}
+const router = useRouter()
+/** Where the last press began, to tell a click from a drag. */
+let pressedAt = { x: 0, y: 0 }
+function press(event: PointerEvent) {
+  pressedAt = { x: event.clientX, y: event.clientY }
+}
+/** Beyond this a press that moved selected text or dragged, not clicked. */
+const DRAG = 4
+const CONTROLS = 'a, button, input, textarea, select, label, video'
+/**
+ * The row opens its collection from anywhere but its own links and buttons,
+ * without being a link: its text stays selectable, and a press that moved
+ * or left text selected opens nothing. The head is the link itself, for
+ * the keyboard and the context menu, and a plain click is passed to it.
+ */
+function open(event: MouseEvent) {
+  if (selectable.value || event.defaultPrevented) return
+  if (event.target instanceof Element && event.target.closest(CONTROLS)) return
+  if (
+    Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > DRAG
+  )
+    return
+  if (getSelection()?.toString().trim()) return
+  if (navigatesHere(event))
+    (event.currentTarget as HTMLElement)
+      .querySelector<HTMLAnchorElement>('a.head')
+      ?.click()
+  else if (event.button === 1 || event.metaKey || event.ctrlKey)
+    openInNewTab(router, collectionRoute(props.collection.id))
 }
 const view = computed(() => present(props.collection))
 // Only a saved `reposted` relation to the list's own account makes this row a
@@ -110,6 +147,9 @@ const storage = computed(() =>
     @click.capture="select"
     @keydown.space="select"
     @keydown.enter="select"
+    @pointerdown="press"
+    @click="open"
+    @auxclick="open"
   >
     <!-- The repost line is a row of its own across the whole item, so the
          avatar and the name below it stay the original author's. -->
@@ -163,17 +203,47 @@ const storage = computed(() =>
         ></AppLink
       >
       <span class="content">
-        <!-- The whole row is this link; see .head::after. -->
-        <AppLink :to="collectionRoute(collection.id)" class="head">
-          <span class="identity"
-            ><strong class="name" :lang="view.nameLang">{{ view.name }}</strong
-            ><LockIcon v-if="view.locked" class="lock" /><span
-              v-if="view.handle"
-              class="handle"
-              >@{{ view.handle }}</span
-            ></span
-          ><span class="when"><TimeText :at="when" /></span>
-        </AppLink>
+        <span class="headline">
+          <!-- Not draggable, so a press that moves selects the row's text. -->
+          <AppLink
+            :to="collectionRoute(collection.id)"
+            class="head"
+            draggable="false"
+          >
+            <span class="identity"
+              ><strong class="name" :lang="view.nameLang">{{
+                view.name
+              }}</strong
+              ><LockIcon v-if="view.locked" class="lock" /><span
+                v-if="view.handle"
+                class="handle"
+                >@{{ view.handle }}</span
+              ></span
+            ><span class="when"><TimeText :at="when" /></span
+            ><span v-if="storage" class="storage">{{ storage }}</span>
+          </AppLink>
+          <button
+            v-if="!selectable"
+            type="button"
+            class="more"
+            aria-label="更多操作"
+            title="更多操作"
+            aria-haspopup="menu"
+            @click="emit('menu', collection, menuOpener($event))"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <circle cx="5.5" cy="12" r="1.6" />
+              <circle cx="12" cy="12" r="1.6" />
+              <circle cx="18.5" cy="12" r="1.6" />
+            </svg>
+          </button>
+        </span>
         <span
           v-if="text"
           ref="preview"
@@ -205,7 +275,6 @@ const storage = computed(() =>
           :show-sensitive="showSensitive"
           compact
         />
-        <span v-if="storage" class="storage">{{ storage }}</span>
       </span>
     </span>
   </div>
@@ -219,26 +288,6 @@ const storage = computed(() =>
   height: 40px;
   flex-shrink: 0;
 }
-.head {
-  color: inherit;
-  text-decoration: none;
-}
-/* The row's surface opens the collection as a link of its own would: a new
-   tab on Cmd/Ctrl or the middle button, its address in the context menu.
-   What else in the row is a link or a button sits above it. */
-.head::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.avatar-link,
-.preview :deep(a),
-.expand,
-.content :deep(.relations .quote),
-.content :deep(.thumbs-group) {
-  position: relative;
-  z-index: 1;
-}
 .row {
   position: relative;
   display: flex;
@@ -246,6 +295,7 @@ const storage = computed(() =>
   width: 100%;
   padding: 11px var(--inset);
   background: none;
+  cursor: pointer;
 }
 .row + .row::before {
   content: '';
@@ -334,12 +384,42 @@ const storage = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 名字 @handle · 昨天 · 3.2 MB, as X heads a post. */
 .head {
-  width: 100%;
-  background: none;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 5px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.head:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.more {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 24px;
+  margin: -2px -6px -2px auto;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--subtle);
+}
+.more:hover {
+  background: var(--fill);
+}
+.more:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 0;
 }
 /* The name and the handle share one shrinking column, so the time keeps its
    place at the right however long either of them is. */
@@ -347,7 +427,6 @@ const storage = computed(() =>
   display: flex;
   align-items: baseline;
   gap: 5px;
-  flex: 1;
   min-width: 0;
 }
 .name {
@@ -374,10 +453,17 @@ const storage = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.when {
+.when,
+.storage {
   flex-shrink: 0;
   font-size: 13px;
   color: var(--subtle);
+  white-space: nowrap;
+}
+.when::before,
+.storage::before {
+  content: '·';
+  margin-right: 5px;
 }
 /* Six lines hold a full-length tweet on a phone (about 280 Latin or 120
    Chinese characters) and keep a long post from filling the screen. */
@@ -414,13 +500,5 @@ const storage = computed(() =>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* Sits in the flow after the media, so it can never cover a thumbnail. */
-.storage {
-  display: block;
-  margin-top: 4px;
-  text-align: right;
-  font-size: 12px;
-  color: var(--subtle);
 }
 </style>

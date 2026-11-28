@@ -174,7 +174,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
           v-else-if="mediaKind(asset)"
           :asset="asset"
           thumbnail
-          fit="contain"
+          :fit="tiles.length > 1 ? 'cover' : 'contain'"
         />
         <span v-else class="veil">文件</span>
         <span
@@ -307,6 +307,11 @@ const overflow = computed(() => media.value.length - tiles.value.length)
 }
 .tile :deep(.image-shell) {
   min-height: 0;
+}
+/* Several tiles fill their cells, cropped about the centre as X does; a
+   single one keeps its own shape (`shape`). The viewer shows it whole. */
+.thumbs-group:not(.count-1) .tile :deep(.image-shell) {
+  object-fit: cover;
 }
 .tile.blurred :deep(img) {
   filter: blur(8px);

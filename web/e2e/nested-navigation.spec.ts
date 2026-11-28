@@ -80,7 +80,7 @@ for (const deep of [false, true]) {
     if (!deep) await page.locator('.row .head').click()
     await page.locator('.post .profile-link').click()
     await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
-    await page.locator('.post .mention').click()
+    await page.locator('.post .body .rich-link').click()
     await expect(page).toHaveURL(new RegExp(`/collection/${mentionedId}$`))
     await page.getByRole('link', { name: '返回', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
