@@ -33,3 +33,43 @@ export async function swipeImage(page: Page) {
     await client.detach()
   }
 }
+
+type Point = { x: number; y: number }
+
+/**
+ * One finger from `from` to `to` in `steps` moves, a frame apart, as a hand
+ * would; `from` alone is a tap.
+ */
+export async function touchDrag(
+  page: Page,
+  from: Point,
+  to: Point = from,
+  steps = 8,
+) {
+  const client = await page.context().newCDPSession(page)
+  try {
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [from],
+    })
+    if (to.x !== from.x || to.y !== from.y)
+      for (let step = 1; step <= steps; step++) {
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [
+            {
+              x: from.x + ((to.x - from.x) * step) / steps,
+              y: from.y + ((to.y - from.y) * step) / steps,
+            },
+          ],
+        })
+        await page.waitForTimeout(20) // Allow the library's gesture frame.
+      }
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+  } finally {
+    await client.detach()
+  }
+}

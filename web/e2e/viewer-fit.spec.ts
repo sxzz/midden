@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from './test'
+import { touchDrag } from './touch'
 import { thumb } from './viewer'
 
 const longText = Array.from(
@@ -264,4 +265,83 @@ test('the thumbnail strip follows the viewer and scrubs it', async ({
   await page.mouse.up()
   await expect(dialog.getByRole('status').first()).toHaveText('1 / 3')
   await expect(thumb(page, 1)).toHaveAttribute('aria-current', 'true')
+})
+
+/** How far the shown item's thumbnail sits from the middle of the strip. */
+async function offCentre(page: Page) {
+  const dialog = page.getByRole('dialog')
+  const strip = await box(dialog.locator('.strip'))
+  const current = await box(dialog.locator('.thumb.on'))
+  return Math.abs(
+    Math.round(current.x + current.width / 2 - (strip.x + strip.width / 2)),
+  )
+}
+
+test('by touch, the shown thumbnail comes to the middle of the strip', async ({
+  page,
+}) => {
+  const dialog = page.getByRole('dialog')
+  const counter = dialog.getByRole('status').first()
+  // Opened on a later item, the strip starts there.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: '放大图片' }).nth(1).click()
+  await expect(counter).toHaveText('2 / 3')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+  // A tap: the finger on the strip must not keep it from following.
+  await expect(thumb(page, 3)).toBeEnabled()
+  const third = await box(thumb(page, 3))
+  await touchDrag(page, {
+    x: third.x + third.width / 2,
+    y: third.y + third.height / 2,
+  })
+  await expect(counter).toHaveText('3 / 3')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+  // A tap on the one shown keeps it there.
+  const shown = await box(thumb(page, 3))
+  await touchDrag(page, {
+    x: shown.x + shown.width / 2,
+    y: shown.y + shown.height / 2,
+  })
+  await expect(counter).toHaveText('3 / 3')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+  // Keys, then a swipe across the picture.
+  await page.keyboard.press('ArrowLeft')
+  await expect(counter).toHaveText('2 / 3')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+  await touchDrag(page, { x: 300, y: 300 }, { x: 40, y: 300 })
+  await expect(counter).toHaveText('3 / 3')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+})
+
+test('the shown thumbnail is ringed inside its tile, the size of the others', async ({
+  page,
+}) => {
+  const dialog = page.getByRole('dialog')
+  await thumb(page, 2).click()
+  await expect(thumb(page, 2)).toHaveAttribute('aria-current', 'true')
+  await expect.poll(() => offCentre(page)).toBeLessThanOrEqual(1)
+  const strip = await box(dialog.locator('.strip'))
+  const on = await box(thumb(page, 2))
+  const off = await box(thumb(page, 1))
+  expect([on.width, on.height]).toEqual([off.width, off.height])
+  expect(on.y).toBeCloseTo(off.y, 1)
+  // Nothing of the tile reaches past the strip, which clips what does.
+  expect(on.y).toBeGreaterThanOrEqual(strip.y)
+  expect(on.y + on.height).toBeLessThanOrEqual(strip.y + strip.height)
+  expect(on.x).toBeGreaterThanOrEqual(strip.x)
+  expect(on.x + on.width).toBeLessThanOrEqual(strip.x + strip.width)
+  await expect(thumb(page, 2)).toHaveCSS('transform', 'none')
+  // The ring is an inset shadow on the tile's own corners, never outside it.
+  const ring = await thumb(page, 2).evaluate((el) => {
+    const after = getComputedStyle(el, '::after')
+    return {
+      shadow: after.boxShadow,
+      radius: after.borderRadius,
+      own: getComputedStyle(el).boxShadow,
+    }
+  })
+  expect(ring.shadow).toMatch(/^rgb\(255, 255, 255\) 0px 0px 0px 2px inset/)
+  expect(ring.radius).toBe('6px')
+  expect(ring.own).toBe('none')
 })

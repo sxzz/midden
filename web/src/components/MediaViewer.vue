@@ -35,6 +35,7 @@ import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
 import { kindOf } from '../titles'
 import { can } from '../user'
+import { controlsLayout, onVideoControls } from '../video-controls'
 import MediaPreview from './MediaPreview.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ViewerDetailButton from './ui/ViewerDetailButton.vue'
@@ -284,6 +285,25 @@ const pitch = () => {
     ? second.offsetLeft - first.offsetLeft
     : 0
 }
+/**
+ * The scroll position that puts thumbnail `slot` in the middle of the strip,
+ * read from where it is laid out; by the spacing where there is no layout.
+ */
+function centredLeft(el: HTMLElement, slot: number) {
+  const thumb = el.children[slot]
+  if (!(thumb instanceof HTMLElement) || !el.clientWidth) return slot * pitch()
+  const box = thumb.getBoundingClientRect()
+  const frame = el.getBoundingClientRect()
+  return Math.max(
+    0,
+    Math.round(
+      el.scrollLeft +
+        box.left +
+        box.width / 2 -
+        (frame.left + el.clientLeft + el.clientWidth / 2),
+    ),
+  )
+}
 function stripScrolled() {
   if (!scrubbing || !opened.value || !strip.value) return
   scrubFor(160)
@@ -297,7 +317,7 @@ function stripScrolled() {
 }
 function followStrip(smooth: boolean) {
   if (scrubbing || !strip.value) return
-  const left = index.value * pitch()
+  const left = centredLeft(strip.value, index.value)
   // (A document without layout, as in tests, cannot scroll smoothly.)
   if (smooth && !reducedMotion() && 'scrollTo' in strip.value)
     strip.value.scrollTo({ left, behavior: 'smooth' })
@@ -331,8 +351,17 @@ function dragEnd() {
   }
   drag = undefined
 }
+/**
+ * A tap on a thumbnail: the finger that made it set the strip scrubbing,
+ * which would keep the strip from following, so it ends here and the strip
+ * glides to the thumbnail tapped.
+ */
 function jump(slot: number) {
-  if (opened.value && !dragged) photoSwipe?.goTo(slot)
+  if (!opened.value || dragged) return
+  clearTimeout(settle)
+  scrubbing = false
+  if (slot === index.value) followStrip(true)
+  else photoSwipe?.goTo(slot)
 }
 // What the floating bars take of the stage. Media is fitted in the rest, so at
 // its default zoom it never lies under the text, the captions or the buttons.
@@ -372,6 +401,8 @@ function move(delta: number) {
 }
 // ⌘ on a Mac, Ctrl elsewhere, where ⌘ is the system's key.
 const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
+// Where the browser draws a video's native control bars.
+const controls = controlsLayout(navigator.userAgent, navigator.maxTouchPoints)
 /**
  * ⌘←/⌘→ (Ctrl elsewhere) move to the previous or next item, on a video as
  * well. It runs in the capture phase, ahead of the video's own controls,
@@ -620,12 +651,24 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     content.element = container
     content.state = 'loaded'
   })
-  // Native playback and seeking controls must not start a gallery drag.
+  // A finger on a video swipes it as it would an image, to page or to close,
+  // except on the bars of its native controls, which keep their own drags
+  // (scrubbing), and in fullscreen, where the controls are all there is. A
+  // mouse leaves the video to its controls altogether.
   pswp.on('pointerDown', (event) => {
-    const target = event.originalEvent.target
-    if (
-      target instanceof HTMLVideoElement ||
-      (target instanceof Element && target.closest('.slide-caption'))
+    const { originalEvent } = event
+    const target = originalEvent.target
+    if (target instanceof Element && target.closest('.slide-caption'))
+      event.preventDefault()
+    else if (
+      target instanceof HTMLVideoElement &&
+      (originalEvent.pointerType === 'mouse' ||
+        document.fullscreenElement === target ||
+        onVideoControls(
+          originalEvent.clientY,
+          target.getBoundingClientRect(),
+          controls,
+        ))
     )
       event.preventDefault()
   })
@@ -1097,7 +1140,10 @@ watch(
 .strip::-webkit-scrollbar {
   display: none;
 }
-/* The viewer is dark whatever the theme: a light hairline. */
+/* The viewer is dark whatever the theme: a light hairline, and on the item
+   shown a white ring with a dark edge (so it holds on a white picture). Both
+   are drawn inside the tile, following its corners, so the tile shown is the
+   size of the others and nothing of it reaches past the strip's edges. */
 .thumb::after {
   content: '';
   position: absolute;
@@ -1116,16 +1162,15 @@ watch(
   background: #1c1c1e;
   opacity: 0.55;
   scroll-snap-align: center;
-  transform: scale(0.92);
-  transition:
-    transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 200ms ease;
+  transition: opacity 200ms ease;
 }
 .thumb.on {
   opacity: 1;
-  transform: scale(1.2);
-  box-shadow: 0 0 0 1.5px #fff;
-  z-index: 1;
+}
+.thumb.on::after {
+  box-shadow:
+    inset 0 0 0 2px #fff,
+    inset 0 0 0 3px rgba(0, 0, 0, 0.45);
 }
 .thumb:disabled {
   cursor: default;

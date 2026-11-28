@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
+import { controlBands, TOUCH_MARGIN } from '../src/video-controls'
 import { expect, test } from './test'
+import { touchDrag } from './touch'
 import { thumb } from './viewer'
 import type { Locator, Page } from '@playwright/test'
 
@@ -256,3 +258,128 @@ test('detail image and video thumbnails have equal rows with uncropped media', a
     await expect(page.locator('.media video')).toHaveCount(0)
   }
 })
+
+test('a finger swipes a video as it does an image, but not from its controls', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '播放视频' }).click()
+  // (Named for the item shown, so found by its class across items.)
+  const dialog = page.locator('dialog.viewer')
+  const counter = dialog.locator('.counter')
+  const video = dialog.locator('.stage video')
+  await expect(thumb(page, 2)).toBeEnabled()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false)
+  const element = (await video.boundingBox())!
+  const middle = {
+    x: element.x + element.width / 2,
+    y: element.y + element.height / 2,
+  }
+  // The bands left to the controls are this browser's own bars, as drawn.
+  const bars = await controlBars(page)
+  const [[from, to]] = controlBands(element, 'chromium') as [[number, number]]
+  expect(from).toBeCloseTo(bars.buttons.y - TOUCH_MARGIN, 0)
+  expect(to).toBeCloseTo(bars.timeline.y + bars.timeline.height, 0)
+  expect(bars.buttons.y + bars.buttons.height).toBeCloseTo(bars.timeline.y, 0)
+  // A tap is the player's: the viewer stays.
+  await touchDrag(page, middle)
+  await expect(counter).toHaveText('1 / 2')
+  // A drag up from the timeline, or from just by the buttons, is the
+  // player's, not a swipe.
+  for (const y of [
+    bars.timeline.y + bars.timeline.height / 2,
+    bars.buttons.y - TOUCH_MARGIN + 2,
+  ]) {
+    await touchDrag(page, { x: middle.x, y }, { x: middle.x, y: y - 260 })
+    await expect(dialog).toBeVisible()
+    await expect(counter).toHaveText('1 / 2')
+  }
+  // Across the picture pages, as on an image.
+  await touchDrag(page, middle, { x: middle.x - 260, y: middle.y })
+  await expect(counter).toHaveText('2 / 2')
+  await touchDrag(page, middle, { x: middle.x + 260, y: middle.y })
+  await expect(counter).toHaveText('1 / 2')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false)
+  // Up from just past the margin above the buttons closes the viewer.
+  const above = { x: middle.x, y: bars.buttons.y - TOUCH_MARGIN - 4 }
+  await touchDrag(page, above, { x: above.x, y: above.y - 260 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('turned sideways, the controls keep their bands, and down the middle closes', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '播放视频' }).click()
+  const dialog = page.locator('dialog.viewer')
+  const video = dialog.locator('.stage video')
+  await expect(thumb(page, 2)).toBeEnabled()
+  const before = (await video.boundingBox())!
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect
+    .poll(async () => (await video.boundingBox())!.height)
+    .not.toBe(before.height)
+  const element = (await video.boundingBox())!
+  const bars = await controlBars(page)
+  const [[from, to]] = controlBands(element, 'chromium') as [[number, number]]
+  expect(from).toBeCloseTo(bars.buttons.y - TOUCH_MARGIN, 0)
+  expect(to).toBeCloseTo(bars.timeline.y + bars.timeline.height, 0)
+  const x = element.x + element.width / 2
+  const scrub = bars.timeline.y + bars.timeline.height / 2
+  await touchDrag(page, { x, y: scrub }, { x, y: scrub - 150 })
+  await expect(dialog).toBeVisible()
+  const middle = { x, y: element.y + element.height / 2 - 30 }
+  await touchDrag(page, middle, { x, y: middle.y + 200 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+type Rect = { y: number; height: number }
+
+/**
+ * The boxes Chromium lays out for the viewer's video controls: the row of
+ * buttons and the timeline below it, read from the player's shadow DOM.
+ */
+async function controlBars(page: Page) {
+  const client = await page.context().newCDPSession(page)
+  try {
+    const { root } = await client.send('DOM.getDocument', {
+      depth: -1,
+      pierce: true,
+    })
+    type Node = {
+      backendNodeId: number
+      nodeName: string
+      attributes?: string[]
+      children?: Node[]
+      shadowRoots?: Node[]
+    }
+    const found = new Map<string, number>()
+    const walk = (node: Node, inVideo: boolean) => {
+      const here = inVideo || node.nodeName === 'VIDEO'
+      const attributes = node.attributes ?? []
+      const at = attributes.indexOf('pseudo')
+      if (here && at !== -1 && !found.has(attributes[at + 1]!))
+        found.set(attributes[at + 1]!, node.backendNodeId)
+      for (const child of [
+        ...(node.children ?? []),
+        ...(node.shadowRoots ?? []),
+      ])
+        walk(child, here)
+    }
+    walk(root as Node, false)
+    const box = async (pseudo: string): Promise<Rect> => {
+      const { model } = await client.send('DOM.getBoxModel', {
+        backendNodeId: found.get(pseudo)!,
+      })
+      return { y: model.border[1]!, height: model.height }
+    }
+    return {
+      buttons: await box('-internal-media-controls-button-panel'),
+      timeline: await box('-webkit-media-controls-timeline'),
+    }
+  } finally {
+    await client.detach()
+  }
+}
