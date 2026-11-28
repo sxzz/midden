@@ -188,7 +188,7 @@ describe('at capture', () => {
     ])
   })
 
-  test('platforms not listed, other hosts and removed media get no platform addresses', async () => {
+  test('platforms not listed and other hosts get no platform addresses; removed media does', async () => {
     const { c } = setup({
       '1': [
         { ...photo, url: 'https://elsewhere.test/p.jpg' },
@@ -210,7 +210,8 @@ describe('at capture', () => {
       .set({ state: 'removed' })
       .where(eq(assets.id, video!.id))
       .run()
-    expect(read(c, '1').assets[1]!.platform).toBeUndefined()
+    // Its file is gone: the platform's is what there is to show.
+    expect(read(c, '1').assets[1]!.platform?.url).toBe('https://v.test/a.mp4')
   })
 })
 

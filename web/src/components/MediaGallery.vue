@@ -10,7 +10,7 @@ import {
   track,
   type LayoutItem,
 } from '../media-layout'
-import { isShown, mediaKind } from '../platform-media'
+import { isShown, keptSource, mediaKind } from '../platform-media'
 import {
   isRemoved,
   isRestoring,
@@ -140,8 +140,9 @@ watch(
             :class="{ blurred: hidden(item.asset) }"
           >
             <LoadingImage
-              v-if="item.asset.thumbnail_url"
-              :src="item.asset.thumbnail_url"
+              v-if="keptSource(item.asset).src"
+              :src="keptSource(item.asset).src"
+              :fallback="keptSource(item.asset).fallback"
               :alt="item.asset.alt_text || ''"
             />
             <span v-if="isRestoring(item.asset)" class="removed-label">

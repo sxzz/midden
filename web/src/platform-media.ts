@@ -1,8 +1,10 @@
-// Post media shown from the platform's CDN first (X's pbs.twimg.com and
-// video.twimg.com), with this server's copy as the fallback: the server
-// says where (`Asset.platform`, docs/architecture.md「平台媒体」). No
-// cookie and no referrer go with these requests: the page's referrer
-// policy is no-referrer (index.html, and the Worker's headers).
+// Post media is shown from this server's copy; the platform's CDN (X's
+// pbs.twimg.com and video.twimg.com) stands in where there is no file here
+// (downloading, failed, removed) or it fails to load, and serves a video's
+// smaller renditions. The server says where (`Asset.platform`,
+// docs/architecture.md「平台媒体」). No cookie and no referrer go with these
+// requests: the page's referrer policy is no-referrer (index.html, and the
+// Worker's headers).
 import type { Asset } from './api'
 
 export type PlatformMedia = NonNullable<Asset['platform']>
@@ -23,9 +25,14 @@ export function mediaKind(asset: Asset): 'image' | 'video' | undefined {
       : undefined
 }
 
-/** Media that can be shown now: saved here, or on the platform while it downloads. */
+/**
+ * Media that can be shown now: saved here, or on the platform while it
+ * downloads or after its download failed. Removed media keeps its own
+ * presentation (`keptSource`).
+ */
 export const isShown = (asset: Asset) =>
-  asset.state === 'ready' || (asset.state === 'pending' && !!asset.platform)
+  asset.state === 'ready' ||
+  ((asset.state === 'pending' || asset.state === 'failed') && !!asset.platform)
 
 /** Where an image is shown: a list's tile, a post's page, the viewer. */
 export type ImageSlot = 'thumb' | 'detail' | 'full'
@@ -59,7 +66,7 @@ export function platformImage(url: string, slot: ImageSlot): string {
 
 export interface ImageSource {
   src: string
-  /** This server's copy, tried when `src` fails to load. */
+  /** The platform's copy, tried when ours fails to load. */
   fallback?: string
 }
 
@@ -70,23 +77,39 @@ function ownImage(asset: Asset, slot: ImageSlot): string | undefined {
   return asset.url || undefined
 }
 
-/** An image to show: the platform's first, then ours. */
-export function imageSource(asset: Asset, slot: ImageSlot): ImageSource {
-  const own = ownImage(asset, slot)
-  if (asset.platform && asset.kind === 'image')
-    return {
-      src: platformImage(asset.platform.url, slot),
-      ...(own ? { fallback: own } : {}),
-    }
-  return { src: own ?? '' }
+/** Ours first, the platform's in its place or when ours fails. */
+function preferOwn(own: string | undefined, platform: string | undefined) {
+  if (own) return { src: own, ...(platform ? { fallback: platform } : {}) }
+  return { src: platform ?? '' }
 }
 
-/** A video's still: the platform's, then ours. Empty when there is none. */
+/** The platform's image at the slot's size, for an image. */
+const platformOf = (asset: Asset, slot: ImageSlot) =>
+  asset.platform && asset.kind === 'image'
+    ? platformImage(asset.platform.url, slot)
+    : undefined
+
+/** An image to show: ours, else the platform's. */
+export function imageSource(asset: Asset, slot: ImageSlot): ImageSource {
+  return preferOwn(ownImage(asset, slot), platformOf(asset, slot))
+}
+
+/** A video's still: ours, else the platform's. Empty when there is none. */
 export function posterSource(asset: Asset): ImageSource {
-  const own = asset.thumbnail_url
-  const platform = asset.platform?.poster
-  if (platform) return { src: platform, ...(own ? { fallback: own } : {}) }
-  return { src: own ?? '' }
+  return preferOwn(asset.thumbnail_url, asset.platform?.poster)
+}
+
+/**
+ * Removed media (or media a restore downloads again) by the thumbnail its
+ * removal kept, else the platform's small size or poster.
+ */
+export function keptSource(asset: Asset): ImageSource {
+  return preferOwn(
+    asset.thumbnail_url,
+    asset.kind === 'video'
+      ? asset.platform?.poster
+      : platformOf(asset, 'thumb'),
+  )
 }
 
 /** One source a video can play from, as its quality menu lists it. */
@@ -115,9 +138,9 @@ function sizeOf(variant: VideoVariant) {
 }
 
 /**
- * The sources of a video, largest first and our file last: the platform's
- * renditions (or the one a capture would download while they are not
- * known), one per size, then ours once saved.
+ * The sources of a video: our file first (the highest quality) once saved,
+ * then the platform's renditions largest first, one per size (or the one a
+ * capture downloads while they are not known).
  */
 export function videoChoices(
   asset: Asset,
@@ -141,7 +164,12 @@ export function videoChoices(
   }
   out.sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0))
   if (asset.state === 'ready' && asset.url)
-    out.push({ key: 'saved', label: SAVED_LABEL, url: asset.url, saved: true })
+    out.unshift({
+      key: 'saved',
+      label: SAVED_LABEL,
+      url: asset.url,
+      saved: true,
+    })
   return out
 }
 
@@ -174,26 +202,46 @@ export function autoChoice(
   )
 }
 
-/** What the viewer asks for (自动, or a source by key) and gets. */
-export type VideoMode = 'auto' | string
+/**
+ * What the viewer asks for: our file (`saved`, the default), 自动 (the
+ * platform's rendition that fits the screen), or a rendition by key.
+ */
+export type VideoMode = 'saved' | 'auto' | string
 
-/** The source for `mode`: the one named, else as 自动 picks. */
+/** Our file, else the platform's largest rendition. */
+const best = (choices: readonly VideoChoice[]) =>
+  choices.find((choice) => choice.saved) ?? choices[0]
+
+/**
+ * The source for `mode`: the one named; for `saved`, or one not offered,
+ * our file or else the platform's largest; for 自动 the fitting one.
+ */
 export function chooseSource(
   choices: readonly VideoChoice[],
   mode: VideoMode,
   screen: Screen,
 ): VideoChoice | undefined {
+  if (mode === 'auto') return autoChoice(choices, screen)
   return (
-    (mode !== 'auto' && choices.find((choice) => choice.key === mode)) ||
-    autoChoice(choices, screen)
+    (mode !== 'saved' && choices.find((choice) => choice.key === mode)) ||
+    best(choices)
   )
 }
 
-/** Where a platform source that failed falls back to: our file, once. */
+/**
+ * Where a source that failed (an error, or no data in time) goes on: our
+ * file to the platform's largest rendition, a platform rendition to our
+ * file; never to one that failed already.
+ */
 export function fallbackSource(
   choices: readonly VideoChoice[],
   failed: VideoChoice,
+  tried: ReadonlySet<string> = new Set(),
 ): VideoChoice | undefined {
-  if (failed.saved) return
-  return choices.find((choice) => choice.saved)
+  const next = failed.saved
+    ? choices.find((choice) => !choice.saved)
+    : choices.find((choice) => choice.saved)
+  return next && next.key !== failed.key && !tried.has(next.key)
+    ? next
+    : undefined
 }

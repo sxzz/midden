@@ -1,5 +1,6 @@
-// X media shows from X's CDN first, with our copy as the fallback
-// (docs/architecture.md「平台媒体」). Both CDNs are mocked here.
+// X media shows from our copy, and from X's CDN where ours fails or is
+// missing, or for a video's smaller sizes (docs/architecture.md「平台媒体」).
+// Our files and both CDNs are mocked here.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from './test'
@@ -64,7 +65,8 @@ async function clipFile(route: Route) {
 
 /**
  * The API with one post of `assets`, our files, and both CDNs: names in
- * `gone` answer 404 there. Each CDN request is kept with its referrer.
+ * `gone` answer 404 from the CDNs, `ours:<name>` from our files. Each CDN
+ * request is kept with its referrer.
  */
 async function mock(page: Page, assets: object[], gone: Set<string>) {
   const collection = {
@@ -92,6 +94,11 @@ async function mock(page: Page, assets: object[], gone: Set<string>) {
   })
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
+    if (
+      path.startsWith('/v1/assets/') &&
+      gone.has(`ours:${path.split('/', 4)[3]}`)
+    )
+      return r.fulfill({ status: 404, body: '' })
     if (path === '/v1/assets/clip') return clipFile(r)
     if (path.startsWith('/v1/assets/'))
       return r.fulfill({ contentType: 'image/svg+xml', body: SVG })
@@ -113,39 +120,50 @@ async function mock(page: Page, assets: object[], gone: Set<string>) {
   return cdn
 }
 
-test('an image shows from X, and from our copy when X’s is gone', async ({
+test('images show from our copy, and from X where ours fails or is missing', async ({
   page,
 }) => {
-  const cdn = await mock(page, [photo('ok'), photo('gone')], new Set(['gone']))
-  // The list: X's small size, ours for the one that failed.
+  const later = { ...photo('later'), state: 'pending', url: undefined }
+  delete (later as { mime?: string }).mime
+  const cdn = await mock(
+    page,
+    [photo('ok'), photo('broken'), later],
+    new Set(['ours:broken']),
+  )
+  // The list: ours, else X's small size.
   await page.goto('/')
   const tiles = page.locator('.row .thumbs img')
-  await expect(tiles).toHaveCount(2)
-  await expect(tiles.nth(0)).toHaveAttribute(
+  await expect(tiles).toHaveCount(3)
+  await expect(tiles.nth(0)).toHaveAttribute('src', '/v1/assets/ok?inline=1')
+  await expect(tiles.nth(1)).toHaveAttribute(
     'src',
-    `${PBS}/ok?format=webp&name=small`,
+    `${PBS}/broken?format=webp&name=small`,
   )
-  await expect(tiles.nth(1)).toHaveAttribute('src', '/v1/assets/gone?inline=1')
-  // The post: X's medium size; the viewer: X's original.
+  await expect(tiles.nth(2)).toHaveAttribute(
+    'src',
+    `${PBS}/later?format=webp&name=small`,
+  )
+  // The post: ours, else X's medium size.
   await page.goto(`/collection/${id}`)
   const media = page.locator('.media img')
-  await expect(media.nth(0)).toHaveAttribute(
+  await expect(media.nth(0)).toHaveAttribute('src', '/v1/assets/ok?inline=1')
+  await expect(media.nth(1)).toHaveAttribute(
     'src',
-    `${PBS}/ok?format=webp&name=medium`,
+    `${PBS}/broken?format=webp&name=medium`,
   )
-  await expect(media.nth(1)).toHaveAttribute('src', '/v1/assets/gone?inline=1')
+  await expect(media.nth(2)).toHaveAttribute(
+    'src',
+    `${PBS}/later?format=webp&name=medium`,
+  )
+  // The viewer: our original, else X's.
   await page.getByRole('button', { name: '放大图片' }).nth(1).click()
-  const shown = page.locator('dialog.viewer .pswp__item img.pswp__img')
   await expect(
-    shown.filter({
-      has: page.locator('xpath=self::*[contains(@src, "gone")]'),
-    }),
-  ).toHaveAttribute('src', '/v1/assets/gone?inline=1')
+    page.locator('dialog.viewer img.pswp__img[src*="broken"]'),
+  ).toHaveAttribute('src', `${PBS}/broken.jpg?name=orig`)
   await expect(page.locator('dialog.viewer .pswp__error-msg')).toHaveCount(0)
+  // X is asked only for what ours could not show.
+  expect(cdn.some((request) => request.url.includes('/ok'))).toBe(false)
   expect(cdn.every((request) => !request.referer)).toBe(true)
-  expect(cdn.map((request) => request.url)).toContain(
-    `${PBS}/gone.jpg?name=orig`,
-  )
 })
 
 const video = (page: Page) => page.locator('dialog.viewer .stage video')
@@ -155,22 +173,9 @@ const playable = (page: Page) =>
     .toBeGreaterThanOrEqual(2)
 const time = (page: Page) =>
   video(page).evaluate((v: HTMLVideoElement) => v.currentTime)
-
-test('a video plays from X with no referrer, and its quality switches in place', async ({
-  page,
-}) => {
-  const gone = new Set<string>()
-  const cdn = await mock(page, [clip], gone)
-  await page.goto(`/collection/${id}`)
-  await page.getByRole('button', { name: '播放视频' }).click()
-  await expect(video(page)).toHaveAttribute('src', /^https:\/\/video\.twimg/)
-  await playable(page)
-  expect(cdn.length).toBeGreaterThan(0)
-  expect(cdn.every((request) => !request.referer)).toBe(true)
-  const quality = page.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText(/^\d+p$/)
-  // Halfway through, paused: 360p plays from there.
-  const half = await video(page).evaluate(async (v: HTMLVideoElement) => {
+/** Paused halfway through: where a switch must go on from. */
+const halfway = (page: Page) =>
+  video(page).evaluate(async (v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = v.duration / 2
     await new Promise((done) =>
@@ -178,25 +183,39 @@ test('a video plays from X with no referrer, and its quality switches in place',
     )
     return v.currentTime
   })
+
+test('a video plays our file; a smaller size comes from X, in place, with no referrer', async ({
+  page,
+}) => {
+  const gone = new Set<string>()
+  const cdn = await mock(page, [clip], gone)
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '播放视频' }).click()
+  await expect(video(page)).toHaveAttribute('src', '/v1/assets/clip?inline=1')
+  await playable(page)
+  expect(cdn).toEqual([])
+  const quality = page.getByRole('button', { name: '画质' })
+  await expect(quality).toHaveText('已保存')
+  const half = await halfway(page)
   expect(half).toBeGreaterThan(0)
   await quality.click()
   const menu = page.getByRole('menu', { name: '画质' })
   await expect(menu.getByRole('menuitemradio')).toHaveText([
+    /已保存/,
     /自动/,
     /1080p/,
     /720p/,
     /360p/,
-    /已保存/,
   ])
   await expect(
-    menu.getByRole('menuitemradio', { name: '自动' }),
+    menu.getByRole('menuitemradio', { name: '已保存' }),
   ).toHaveAttribute('aria-checked', 'true')
   await menu.getByRole('menuitemradio', { name: '360p' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/360x640/low.mp4`)
   await expect(quality).toHaveText('360p')
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
-  // X's 720p is gone: ours takes over where it was, and the menu says so.
+  // X's 720p is gone: ours takes over where it was.
   gone.add('mid')
   await quality.click()
   await menu.getByRole('menuitemradio', { name: '720p' }).click()
@@ -205,29 +224,70 @@ test('a video plays from X with no referrer, and its quality switches in place',
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
   await expect(page.locator('dialog.viewer [role="alert"]')).toHaveCount(0)
+  expect(cdn.length).toBeGreaterThan(0)
   expect(cdn.every((request) => !request.referer)).toBe(true)
 })
 
-test('a video not saved yet plays from X alone', async ({ page }) => {
+test('our file failing gives way to X’s largest, where it was', async ({
+  page,
+}) => {
+  const gone = new Set<string>()
+  await mock(page, [clip], gone)
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '播放视频' }).click()
+  await playable(page)
+  const quality = page.getByRole('button', { name: '画质' })
+  const menu = page.getByRole('menu', { name: '画质' })
+  // On X's 360p halfway, then back to ours, which is gone now.
+  await quality.click()
+  await menu.getByRole('menuitemradio', { name: '360p' }).click()
+  await playable(page)
+  const half = await halfway(page)
+  gone.add('ours:clip')
+  await quality.click()
+  await menu.getByRole('menuitemradio', { name: '已保存' }).click()
+  await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
+  await expect(quality).toHaveText('1080p')
+  await playable(page)
+  await expect.poll(() => time(page)).toBeCloseTo(half, 1)
+  await expect(page.locator('dialog.viewer [role="alert"]')).toHaveCount(0)
+})
+
+test('a video not saved yet plays X’s largest', async ({ page }) => {
   await mock(
     page,
-    [
-      {
-        ...clip,
-        state: 'pending',
-        url: undefined,
-        mime: undefined,
-        platform: { url: `${VID}/720x1280/mid.mp4` },
-      },
-    ],
+    [{ ...clip, state: 'pending', url: undefined, mime: undefined }],
     new Set(),
   )
   await page.goto(`/collection/${id}`)
   await expect(page.getByText('媒体保存中')).toHaveCount(0)
   await page.getByRole('button', { name: '播放视频' }).click()
-  await expect(video(page)).toHaveAttribute('src', `${VID}/720x1280/mid.mp4`)
+  await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
   await playable(page)
-  // Nothing of ours to download, and no other source to pick.
+  // Nothing of ours to download.
   await expect(page.getByRole('button', { name: '下载' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '画质' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '画质' })).toHaveText('1080p')
+})
+
+test('saving data, a video plays X’s size for the screen (自动)', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: { saveData: true, effectiveType: '4g' },
+    }),
+  )
+  await mock(page, [clip], new Set())
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '播放视频' }).click()
+  await expect(video(page)).toHaveAttribute('src', /^https:\/\/video\.twimg/)
+  await playable(page)
+  const quality = page.getByRole('button', { name: '画质' })
+  await expect(quality).toHaveText(/^\d+p$/)
+  await quality.click()
+  await expect(
+    page
+      .getByRole('menu', { name: '画质' })
+      .getByRole('menuitemradio', { name: '自动' }),
+  ).toHaveAttribute('aria-checked', 'true')
 })

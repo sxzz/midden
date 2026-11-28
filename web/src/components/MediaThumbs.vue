@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { useSensitiveMedia } from '../composables/useSensitiveMedia'
 import { layoutMedia, ratioOf, track } from '../media-layout'
-import { isShown, mediaKind } from '../platform-media'
+import { isShown, keptSource, mediaKind } from '../platform-media'
 import { isRemoved, isRestoring, removedLabel } from '../presentation'
 import { collectionHref } from '../share'
 import { detailTitles, kindOf } from '../titles'
@@ -43,7 +43,7 @@ const kept = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
 // Media still downloading shows from the platform, where it has it.
 const media = computed(() =>
   props.assets.filter(
-    (asset) => isShown(asset) || (kept(asset) && !!asset.thumbnail_url),
+    (asset) => isShown(asset) || (kept(asset) && !!keptSource(asset).src),
   ),
 )
 // Whether the group is uniformly sensitive is a property of the whole row, not
@@ -159,7 +159,11 @@ const overflow = computed(() => media.value.length - tiles.value.length)
         @click.stop="view(asset)"
       >
         <template v-if="kept(asset)">
-          <LoadingImage :src="asset.thumbnail_url!" alt="" />
+          <LoadingImage
+            :src="keptSource(asset).src"
+            :fallback="keptSource(asset).fallback"
+            alt=""
+          />
           <span class="removed">{{
             isRestoring(asset) ? '下载中' : '已移除'
           }}</span>

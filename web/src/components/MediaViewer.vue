@@ -485,7 +485,7 @@ function stopVideo(video: HTMLVideoElement) {
 }
 type Slide = {
   src: string
-  /** Our copy of a platform's image, tried when `src` fails. */
+  /** The platform's original of our image, tried when `src` fails. */
   fallback?: string
   type: string
   poster?: string
@@ -503,8 +503,8 @@ function slidesOf(el: HTMLElement) {
   const height = el.clientHeight || window.innerHeight
   const slides: Slide[] = list.value.map((image) => {
     const video = mediaKind(image) === 'video'
-    // A video's sources are its VideoSource's; an image is the platform's
-    // original first, then ours.
+    // A video's sources are its VideoSource's; an image is our original,
+    // the platform's in its place or when ours fails.
     const { src, fallback } = video
       ? { src: '', fallback: undefined }
       : imageSource(image, 'full')
@@ -695,8 +695,8 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     // Only the active slide plays; native controls remain available if blocked.
     source.start()
   })
-  // PhotoSwipe loads an image from one address: a platform's that fails
-  // is followed by ours before the slide shows the error.
+  // PhotoSwipe loads an image from one address: ours that fails is
+  // followed by the platform's before the slide shows the error.
   pswp.on('contentLoadImage', (event) => {
     const { content } = event
     const image = content.element

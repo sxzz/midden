@@ -5,7 +5,7 @@ const props = withDefaults(
     src: string
     alt: string
     loading?: 'lazy' | 'eager'
-    /** Shown instead when `src` fails: our copy of a platform's image. */
+    /** Shown instead when `src` fails: the platform's copy of our image. */
     fallback?: string
   }>(),
   { loading: 'lazy' },

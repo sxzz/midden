@@ -88,9 +88,10 @@ export interface AssetView {
    */
   remote_url?: string
   /**
-   * Post media the web shows from the platform's CDN first, with this
-   * server's copy as the fallback (docs/architecture.md「平台媒体」), while
-   * it is saved here or still downloading. Only for `PLATFORM_MEDIA`.
+   * Post media's addresses on the platform's CDN, which the web shows
+   * where this server has no file (downloading, failed, removed), where
+   * its file fails to load, and for a video's smaller renditions
+   * (docs/architecture.md「平台媒体」). Only for `PLATFORM_MEDIA`.
    */
   platform?: PlatformMedia
 }
@@ -336,13 +337,9 @@ function onHost(value: string | null, hosts: readonly string[] | undefined) {
 
 function platformMedia(row: AssetRow): PlatformMedia | undefined {
   const hosts = PLATFORM_MEDIA[row.platform]
-  if (
-    !hosts ||
-    row.purpose ||
-    (row.state !== 'ready' && row.state !== 'pending') ||
-    row.restore === 'downloading'
-  )
-    return
+  // Every state: the web shows the platform's where there is no file
+  // here (downloading, failed, removed) or this one fails to load.
+  if (!hosts || row.purpose) return
   if (row.kind === 'image') {
     const url = onHost(row.source_url, hosts.image)
     return url ? { url } : undefined

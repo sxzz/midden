@@ -4,11 +4,17 @@ import type { VideoSource } from '../video-source'
 const props = defineProps<{ source: VideoSource }>()
 const open = shallowRef(false)
 const state = computed(() => props.source.state.value)
-// 自动 and each source; the button names the one playing.
-const items = computed(() => [
-  { key: 'auto', label: '自动' },
-  ...state.value.choices.map(({ key, label }) => ({ key, label })),
-])
+// 已保存 (our file, the default), 自动, then the platform's sizes; the
+// button names the one playing.
+const items = computed(() => {
+  const choices = state.value.choices.map(({ key, label }) => ({ key, label }))
+  const saved = choices.filter((choice) => choice.key === 'saved')
+  return [
+    ...saved,
+    { key: 'auto', label: '自动' },
+    ...choices.filter((choice) => choice.key !== 'saved'),
+  ]
+})
 function pick(key: string) {
   open.value = false
   props.source.select(key)

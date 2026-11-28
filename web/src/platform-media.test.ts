@@ -5,6 +5,7 @@ import {
   fallbackSource,
   imageSource,
   isShown,
+  keptSource,
   mediaKind,
   platformImage,
   posterSource,
@@ -48,7 +49,7 @@ const video = (extra: Partial<Asset> = {}) =>
   })
 
 describe('images', () => {
-  test('the platform’s at the slot’s size, ours as the fallback', () => {
+  test('ours at the slot’s size, the platform’s as the fallback', () => {
     const image = asset({
       mime: 'image/jpeg',
       url: '/media/ours.jpg',
@@ -57,31 +58,56 @@ describe('images', () => {
       platform: { url: PBS },
     })
     expect(imageSource(image, 'thumb')).toEqual({
-      src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
-      fallback: '/media/ours-small.webp',
+      src: '/media/ours-small.webp',
+      fallback:
+        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
     })
     expect(imageSource(image, 'detail')).toEqual({
-      src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=medium',
-      fallback: '/media/ours.jpg',
+      src: '/media/ours.jpg',
+      fallback:
+        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=medium',
     })
     expect(imageSource(image, 'full')).toEqual({
-      src: PBS,
-      fallback: '/media/ours.jpg',
+      src: '/media/ours.jpg',
+      fallback: PBS,
     })
   })
 
-  test('still downloading: the platform’s alone; elsewhere ours alone', () => {
-    const pending = asset({ state: 'pending', platform: { url: PBS } })
-    expect(isShown(pending)).toBe(true)
-    expect(mediaKind(pending)).toBe('image')
-    expect(imageSource(pending, 'full')).toEqual({ src: PBS })
+  test('no file here (downloading, failed): the platform’s alone', () => {
+    for (const state of ['pending', 'failed']) {
+      const missing = asset({ state, platform: { url: PBS } })
+      expect(isShown(missing)).toBe(true)
+      expect(mediaKind(missing)).toBe('image')
+      expect(imageSource(missing, 'full')).toEqual({ src: PBS })
+      expect(imageSource(missing, 'thumb')).toEqual({
+        src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+      })
+    }
     const ours = asset({ mime: 'image/png', url: '/media/x.png' })
     expect(imageSource(ours, 'thumb')).toEqual({ src: '/media/x.png' })
     expect(isShown(asset({ state: 'pending' }))).toBe(false)
+    expect(isShown(asset({ state: 'failed' }))).toBe(false)
     expect(mediaKind(asset({ state: 'pending' }))).toBeUndefined()
-    expect(isShown(asset({ state: 'failed', platform: { url: PBS } }))).toBe(
-      false,
-    )
+  })
+
+  test('removed media: the thumbnail its removal kept, else the platform’s', () => {
+    const removed = asset({
+      state: 'removed',
+      thumbnail_url: '/media/kept.webp',
+      platform: { url: PBS },
+    })
+    expect(isShown(removed)).toBe(false)
+    expect(keptSource(removed)).toEqual({
+      src: '/media/kept.webp',
+      fallback:
+        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+    })
+    expect(keptSource({ ...removed, thumbnail_url: undefined })).toEqual({
+      src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+    })
+    expect(
+      keptSource(video({ state: 'removed', thumbnail_url: undefined })),
+    ).toEqual({ src: video().platform!.poster })
   })
 
   test('only X’s media paths are resized', () => {
@@ -92,25 +118,25 @@ describe('images', () => {
     expect(platformImage('not a url', 'thumb')).toBe('not a url')
   })
 
-  test('a video’s poster: the platform’s, then ours', () => {
+  test('a video’s poster: ours, then the platform’s', () => {
     expect(posterSource(video())).toEqual({
-      src: video().platform!.poster,
-      fallback: '/media/ours.webp',
+      src: '/media/ours.webp',
+      fallback: video().platform!.poster,
     })
-    expect(
-      posterSource(video({ platform: { url: `${VID}/1920x1080/a.mp4` } })),
-    ).toEqual({ src: '/media/ours.webp' })
+    expect(posterSource(video({ thumbnail_url: undefined }))).toEqual({
+      src: video().platform!.poster,
+    })
   })
 })
 
 describe('video sources', () => {
-  test('one per size, largest first, then our file', () => {
+  test('our file first, then one per size, largest first', () => {
     expect(videoChoices(video()).map((c) => [c.label, c.url])).toEqual([
+      ['已保存', '/media/ours.mp4'],
       ['1080p', `${VID}/1920x1080/a.mp4`],
       ['720p', `${VID}/1280x720/b.mp4`],
       ['360p', `${VID}/640x360/c.mp4`],
       ['270p', `${VID}/480x270/d.mp4`],
-      ['已保存', '/media/ours.mp4'],
     ])
     // A portrait video is named by its short edge as well.
     const portrait = video({
@@ -120,12 +146,12 @@ describe('video sources', () => {
       },
     })
     expect(videoChoices(portrait).map((c) => c.label)).toEqual([
-      '720p',
       '已保存',
+      '720p',
     ])
   })
 
-  test('renditions not known yet: the one a capture downloads', () => {
+  test('renditions not known: the one a capture downloads', () => {
     const pending = video({
       state: 'pending',
       mime: undefined,
@@ -160,20 +186,32 @@ describe('video sources', () => {
     ).toBe('已保存')
   })
 
-  test('a mode picked plays, one not offered falls to 自动', () => {
+  test('已保存 by default, else the platform’s largest; a size picked plays', () => {
     const choices = videoChoices(video())
     const screen = { width: 390, height: 844, ratio: 2 }
-    expect(chooseSource(choices, '360p', screen)!.label).toBe('360p')
     expect(chooseSource(choices, 'saved', screen)!.label).toBe('已保存')
-    expect(chooseSource(choices, '4320p', screen)!.label).toBe('720p')
+    expect(chooseSource(choices, '360p', screen)!.label).toBe('360p')
+    expect(chooseSource(choices, '4320p', screen)!.label).toBe('已保存')
     expect(chooseSource(choices, 'auto', screen)!.label).toBe('720p')
+    // No file here: the platform's largest, not the fitting one.
+    const pending = videoChoices(video({ state: 'pending', url: undefined }))
+    expect(chooseSource(pending, 'saved', screen)!.label).toBe('1080p')
   })
 
-  test('a failed platform source falls back to our file, ours to nothing', () => {
+  test('a failed source gives way to the other side, once', () => {
     const choices = videoChoices(video())
-    expect(fallbackSource(choices, choices[0]!)!.label).toBe('已保存')
-    expect(fallbackSource(choices, choices.at(-1)!)).toBeUndefined()
+    const [saved, largest] = choices
+    // Ours fails: the platform's largest; a platform rendition: ours.
+    expect(fallbackSource(choices, saved!)!.label).toBe('1080p')
+    expect(fallbackSource(choices, choices.at(-1)!)!.label).toBe('已保存')
+    // Never back to one that failed.
+    expect(
+      fallbackSource(choices, largest!, new Set(['saved', '1080p'])),
+    ).toBeUndefined()
     const pending = videoChoices(video({ state: 'pending', url: undefined }))
     expect(fallbackSource(pending, pending[0]!)).toBeUndefined()
+    expect(
+      fallbackSource(videoChoices(video({ platform: undefined })), saved!),
+    ).toBeUndefined()
   })
 })

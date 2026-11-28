@@ -1,7 +1,9 @@
 // Which source a viewer's video plays from (docs/architecture.md「平台媒体」):
-// the platform's rendition that fits the screen, or the one picked in the
-// quality menu, switching to our saved file when the platform's errors or
-// sends nothing for a few seconds. Switching keeps the playback position.
+// our saved file by default (the highest quality), the platform's rendition
+// that fits the screen when the visitor saves data, or the one picked in
+// the quality menu. A source that errors or sends nothing for a few seconds
+// gives way to the other side (ours to the platform's largest, the
+// platform's to ours). Switching keeps the playback position.
 import { shallowRef } from 'vue'
 import {
   chooseSource,
@@ -22,8 +24,37 @@ export interface VideoState {
   active?: VideoChoice
 }
 
-// The quality picked last, kept for the next video while the page is open.
-let preferred: VideoMode = 'auto'
+interface Connection {
+  saveData?: boolean
+  effectiveType?: string
+}
+
+/**
+ * Whether the visitor saves data (their browser's Data Saver, or a slow
+ * connection): 自动 then plays the platform's rendition that fits the
+ * screen instead of our full-quality file. Browsers that do not say (Safari)
+ * take the usual default.
+ */
+export function savesData(
+  connection = (globalThis.navigator as { connection?: Connection } | undefined)
+    ?.connection,
+): boolean {
+  if (!connection) return false
+  return (
+    connection.saveData === true ||
+    ['slow-2g', '2g', '3g'].includes(connection.effectiveType ?? '')
+  )
+}
+
+// The quality picked in the menu, kept for the next video while the page
+// is open; until then the default.
+let preferred: VideoMode | undefined
+const defaultMode = (): VideoMode =>
+  preferred ?? (savesData() ? 'auto' : 'saved')
+/** Forget the quality picked (tests start from the default). */
+export function forgetPreference(): void {
+  preferred = undefined
+}
 
 const screenNow = (): Screen => ({
   width: window.screen?.width || window.innerWidth,
@@ -34,18 +65,20 @@ const screenNow = (): Screen => ({
 
 /** The source of one `<video>` in the viewer. */
 export class VideoSource {
-  readonly state = shallowRef<VideoState>({ choices: [], mode: preferred })
+  readonly state = shallowRef<VideoState>({ choices: [], mode: 'saved' })
   readonly #video: HTMLVideoElement
   readonly #onFail: () => void
   readonly #screen: () => Screen
   #stall: ReturnType<typeof setTimeout> | undefined
   #running = false
+  /** Sources that failed here, by key: never gone back to on their own. */
+  readonly #failedKeys = new Set<string>()
 
   constructor(
     video: HTMLVideoElement,
     asset: Asset,
     options: {
-      /** Nothing left to play: the platform's failed and ours is not saved. */
+      /** Nothing left to play: every source failed. */
       onFail: () => void
       screen?: () => Screen
     },
@@ -55,12 +88,12 @@ export class VideoSource {
     this.#screen = options.screen ?? screenNow
     this.state.value = {
       choices: videoChoices(asset),
-      mode: preferred,
+      mode: defaultMode(),
     }
     // Media elements follow the page's referrer policy, which is
     // no-referrer; the attribute says so where browsers read it.
     video.setAttribute('referrerpolicy', 'no-referrer')
-    video.addEventListener('error', () => this.#failed())
+    video.addEventListener('error', () => this.#failed(true))
     video.addEventListener('loadeddata', () => this.#clearStall())
   }
 
@@ -86,6 +119,8 @@ export class VideoSource {
   /** The quality menu picked `mode`: play from it where the video is. */
   select(mode: VideoMode): void {
     preferred = mode
+    // Picked again: worth another try.
+    this.#failedKeys.clear()
     const next = chooseSource(this.state.value.choices, mode, this.#screen())
     this.state.value = { ...this.state.value, mode }
     if (!next || next === this.state.value.active) return
@@ -125,7 +160,7 @@ export class VideoSource {
         )
     }
     if (playing) void video.play().catch(() => {})
-    if (!choice.saved) this.#stall = setTimeout(() => this.#failed(), STALL_MS)
+    this.#stall = setTimeout(() => this.#failed(false), STALL_MS)
   }
 
   #clearStall() {
@@ -133,16 +168,25 @@ export class VideoSource {
     this.#stall = undefined
   }
 
-  /** The source in use failed: ours takes over, or nothing is left. */
-  #failed() {
+  /**
+   * The source in use errored, or sent nothing in time: the other side
+   * takes over where it was. With nothing left, an error is the end; a
+   * slow source is waited for.
+   */
+  #failed(error: boolean) {
     if (!this.#running) return
     const active = this.state.value.active
     if (!active) return
-    const next = fallbackSource(this.state.value.choices, active)
+    this.#failedKeys.add(active.key)
+    const next = fallbackSource(
+      this.state.value.choices,
+      active,
+      this.#failedKeys,
+    )
     if (next) this.#play(next, { keep: true, autoplay: true })
     else {
       this.#clearStall()
-      this.#onFail()
+      if (error) this.#onFail()
     }
   }
 }
