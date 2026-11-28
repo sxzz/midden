@@ -170,7 +170,7 @@ describe('detail gallery boxes', () => {
     expect(el.querySelector('.play')).not.toBeNull()
   })
 
-  it('keeps a removed item, with its label, in a box tall enough for it', () => {
+  it('keeps a removed item in its own shape, with only a small badge', () => {
     const el = mount(MediaGallery, [
       photo('r', [1200, 200], {
         state: 'removed',
@@ -179,8 +179,9 @@ describe('detail gallery boxes', () => {
         kind: 'image',
       }),
     ])
-    expect(rows(el)[0]!.ratio).toBe(3)
-    expect(el.querySelector('.removed-label')).not.toBeNull()
+    expect(rows(el)[0]!.ratio).toBe(6)
+    expect(el.querySelector('.not-saved')?.textContent).toBe('已移除')
+    expect(el.querySelector('.removed-label')).toBeNull()
   })
 })
 

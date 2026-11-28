@@ -130,7 +130,19 @@ describe('images', () => {
       fallback:
         'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
     })
-    expect(isViewable({ ...removed, platform: undefined })).toBe(false)
+    // Off the platforms (or gone from them): the kept thumbnail, where its
+    // 恢复 is.
+    const elsewhere = { ...removed, platform: undefined }
+    expect(isViewable(elsewhere)).toBe(true)
+    expect(mediaKind(elsewhere)).toBe('image')
+    expect(imageSource(elsewhere, 'full')).toEqual({ src: '/media/kept.webp' })
+    expect(
+      isViewable({
+        ...elsewhere,
+        thumbnail: undefined,
+        thumbnail_url: undefined,
+      }),
+    ).toBe(false)
     expect(
       isViewable(
         asset({ state: 'pending', restoring: true, platform: { url: PBS } }),

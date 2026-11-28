@@ -1,22 +1,14 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, watch } from 'vue'
-import { assetURL, safeURL, type Asset, type Collection } from '../api'
+import { assetURL, type Asset, type Collection } from '../api'
 import { useSensitiveMedia } from '../composables/useSensitiveMedia'
-import {
-  layoutMedia,
-  ratioOf,
-  REMOVED_MAX_RATIO,
-  REMOVED_MIN_RATIO,
-  track,
-  type LayoutItem,
-} from '../media-layout'
+import { layoutMedia, ratioOf, track, type LayoutItem } from '../media-layout'
 import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
 import {
   isRemoved,
   isRestoring,
   mediaNotice,
   removedLabel,
-  restoreLabel,
 } from '../presentation'
 import MediaPreview from './MediaPreview.vue'
 import MediaViewer from './MediaViewer.vue'
@@ -26,12 +18,7 @@ const props = defineProps<{
   assets: Asset[]
   showSensitive?: boolean
   collection?: Collection
-  /** The owner's page: removed media can be restored. */
-  editable?: boolean
 }>()
-const emit = defineEmits<{ restore: [asset: Asset] }>()
-// Removed media has no copy here: the post's own page on the platform.
-const source = computed(() => props.collection && safeURL(props.collection.url))
 const selected = shallowRef<Asset>()
 function view(asset: Asset) {
   selected.value = asset
@@ -41,6 +28,12 @@ const { covered, hidden, reveal, revealAll } = useSensitiveMedia(
   () => props.showSensitive,
 )
 const isMedia = (asset: Asset) => !!mediaKind(asset)
+// Removed media, and media a restore downloads again, is not saved here: it
+// shows by its kept thumbnail (or the platform's) with a small badge, and
+// opens in the viewer, where 恢复 and 在原站查看 are.
+const notSaved = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
+const notSavedLabel = (asset: Asset) =>
+  isRestoring(asset) ? '下载中' : removedLabel(asset)
 // Shapes read from the media once it loads, for what the server has no size.
 const measured = shallowRef<Record<string, number>>({})
 function measure(event: Event) {
@@ -62,20 +55,11 @@ interface Slot extends LayoutItem {
 // The box is reserved from the stored size, so nothing moves as media loads.
 const rows = computed(() =>
   layoutMedia(
-    props.assets.map((asset): Slot => {
-      // Restoring media is shown as removed media is, by its thumbnail.
-      const removed = isRemoved(asset) || isRestoring(asset)
-      const ratio = ratioOf(asset) ?? measured.value[asset.id]
-      return {
-        asset,
-        box: removed || (isShown(asset) && isMedia(asset)),
-        // The label of removed media needs room.
-        ratio:
-          removed && ratio
-            ? Math.min(Math.max(ratio, REMOVED_MIN_RATIO), REMOVED_MAX_RATIO)
-            : ratio,
-      }
-    }),
+    props.assets.map((asset): Slot => ({
+      asset,
+      box: notSaved(asset) || (isShown(asset) && isMedia(asset)),
+      ratio: ratioOf(asset) ?? measured.value[asset.id],
+    })),
   ),
 )
 // The group is as wide as its widest row, so the veil over it covers the
@@ -132,59 +116,42 @@ watch(
           :style="row.ratio ? { '--cell-ratio': flex } : undefined"
           :data-asset="item.asset.id"
         >
-          <div
-            v-if="isRemoved(item.asset) || isRestoring(item.asset)"
-            class="frame removed"
-            :class="{ blurred: hidden(item.asset) }"
+          <component
+            :is="isViewable(item.asset) ? 'button' : 'div'"
+            v-if="notSaved(item.asset)"
+            :type="isViewable(item.asset) ? 'button' : undefined"
+            class="frame"
+            :class="{ sensitive: hidden(item.asset) }"
+            :aria-label="
+              hidden(item.asset) && !covered
+                ? '敏感内容，点按显示'
+                : isViewable(item.asset)
+                  ? `${notSavedLabel(item.asset)}，${mediaKind(item.asset) === 'video' ? '播放视频' : '放大图片'}`
+                  : notSavedLabel(item.asset)
+            "
+            @click="
+              !isViewable(item.asset)
+                ? undefined
+                : hidden(item.asset)
+                  ? reveal(item.asset.id)
+                  : view(item.asset)
+            "
           >
             <LoadingImage
               v-if="keptSource(item.asset).src"
+              class="kept"
+              :class="{ blurred: hidden(item.asset) }"
               :src="keptSource(item.asset).src"
               :fallback="keptSource(item.asset).fallback"
               :alt="item.asset.alt_text || ''"
             />
-            <!-- Gone from here, still on the platform: the viewer shows it
-                 from there. -->
-            <button
-              v-if="isViewable(item.asset)"
-              type="button"
-              class="open-removed"
-              :aria-label="
-                hidden(item.asset) && !covered
-                  ? '敏感内容，点按显示'
-                  : mediaKind(item.asset) === 'video'
-                    ? '播放视频'
-                    : '放大图片'
-              "
-              @click="
-                hidden(item.asset) ? reveal(item.asset.id) : view(item.asset)
-              "
-            />
-            <span v-if="isRestoring(item.asset)" class="removed-label">
-              <span role="status">下载中</span>
-            </span>
-            <span v-else class="removed-label">
-              <a
-                v-if="source"
-                :href="source"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ removedLabel(item.asset) }} · 在原站查看 ›</a
-              ><span v-else>{{ removedLabel(item.asset) }}</span>
-              <template v-if="editable">
-                <small v-if="item.asset.restore_error"
-                  >无法重新下载：{{ item.asset.restore_error }}</small
-                >
-                <button
-                  type="button"
-                  class="restore"
-                  @click="emit('restore', item.asset)"
-                >
-                  {{ restoreLabel(item.asset) }}
-                </button>
-              </template>
-            </span>
-          </div>
+            <span class="not-saved" aria-hidden="true">{{
+              isRestoring(item.asset) ? '下载中' : '已移除'
+            }}</span>
+            <span v-if="hidden(item.asset) && !covered" class="sensitive-label"
+              ><EyeIcon
+            /></span>
+          </component>
           <!-- Still downloading, it shows from the platform where it can. -->
           <p v-else-if="!isShown(item.asset)" class="notice">
             {{ mediaNotice(item.asset) }}
@@ -246,8 +213,6 @@ watch(
     :initial-id="selected.id"
     :collection="collection"
     :collection-id="collection?.id"
-    :restorable="editable"
-    @restore="(asset) => emit('restore', asset)"
     @close="selected = undefined"
   />
 </template>
@@ -357,62 +322,27 @@ watch(
   font-size: 12px;
 }
 /* The kept thumbnail, dimmed under what became of the media. */
-.removed {
-  display: grid;
-  place-items: center;
-}
-.removed :deep(.image-shell) {
-  position: absolute;
-  inset: 0;
-  min-height: 0;
-}
-.removed :deep(img) {
+.kept {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  opacity: 0.45;
+  min-height: 0;
 }
-.removed.blurred :deep(img) {
-  filter: blur(18px);
+.kept :deep(img) {
+  object-fit: contain;
 }
-.open-removed {
+/* Not saved here: a small badge in a corner, as the list's tiles have. */
+.not-saved {
   position: absolute;
-  inset: 0;
-  padding: 0;
-  border-radius: inherit;
-  background: none;
-}
-.open-removed:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-.removed-label {
-  position: relative;
-  display: grid;
-  gap: 6px;
-  justify-items: center;
-  padding: 8px 12px;
-  border-radius: 12px;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-size: 13px;
-  text-align: center;
-  /* A tap on the label opens the media beneath; its link and 恢复 are its own. */
+  font-size: 11px;
+  white-space: nowrap;
   pointer-events: none;
-}
-.removed-label a,
-.removed-label button {
-  pointer-events: auto;
-}
-.removed-label a {
-  color: inherit;
-  text-decoration: none;
-}
-.restore {
-  padding: 2px 8px;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
 }
 .notice,
 .download {

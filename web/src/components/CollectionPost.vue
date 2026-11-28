@@ -244,8 +244,6 @@ const warnings = computed(() =>
       :assets="collection.assets || []"
       :collection="collection"
       :show-sensitive="showSensitive"
-      :editable="editable"
-      @restore="(asset) => emit('restore', asset)"
     />
     <PostRelations
       :collection="collection"

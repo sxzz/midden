@@ -125,16 +125,25 @@ test('remove a post’s media, then see it as removed and restore it', async ({
   const sheet = page.getByRole('dialog', { name: '删除此帖所有媒体？' })
   await expect(sheet.getByText('可释放4.8 MB')).toBeVisible()
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
-  // The kept thumbnail, linking to the post on the platform.
-  const link = page.getByRole('link', { name: '视频已移除 · 在原站查看 ›' })
-  await expect(link).toHaveAttribute('href', 'https://x.com/synthetic/status/2')
+  // The kept thumbnail with a small badge; nothing else on the tile.
+  const tile = page.getByRole('button', { name: '视频已移除，播放视频' })
+  await expect(tile.getByText('已移除')).toBeVisible()
   await page.getByRole('button', { name: '更多操作' }).click()
   await expect(
     page.getByRole('menuitem', { name: '删除此帖所有媒体' }),
   ).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // Still stored: 恢复 links it back at once, capturing nothing.
-  await page.getByRole('button', { name: '恢复', exact: true }).click()
+  // In the viewer's ⋯ menu: the post on the platform, and 恢复, which,
+  // still stored, links it back at once, capturing nothing.
+  await tile.click({ position: { x: 4, y: 4 } })
+  const viewer = page.getByRole('dialog', { name: '视频预览' })
+  await viewer.getByRole('button', { name: '更多' }).click()
+  await expect(
+    viewer.getByRole('menuitem', { name: '在原站查看' }),
+  ).toHaveAttribute('href', 'https://x.com/synthetic/status/2')
+  await viewer.getByRole('menuitem', { name: '恢复', exact: true }).click()
+  await expect(viewer.getByRole('img', { name: '已移除' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '播放视频' })).toBeVisible()
   expect(sent[1]).toEqual({ path: '/v1/media-removals', body: { ids: [id] } })
   expect(sent.map((s) => s.path)).toEqual([
@@ -171,8 +180,17 @@ test('restore media past the grace period: 下载中 until it is in', async ({
   })
   await page.goto(`/collection/${id}`)
   await expect(page.getByText('带视频的帖子')).toBeVisible()
-  await page.getByRole('button', { name: '恢复下载' }).click()
-  await expect(page.getByRole('status').getByText('下载中')).toBeVisible()
+  await page
+    .getByRole('button', { name: '视频已移除，播放视频' })
+    .click({ position: { x: 4, y: 4 } })
+  const viewer = page.getByRole('dialog', { name: '视频预览' })
+  await viewer.getByRole('button', { name: '更多' }).click()
+  await viewer.getByRole('menuitem', { name: '恢复下载' }).click()
+  await expect(viewer.getByRole('img', { name: '下载中' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByRole('button', { name: '下载中，播放视频' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: '播放视频' })).toBeVisible({
     timeout: 10_000,
   })

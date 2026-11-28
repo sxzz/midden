@@ -305,7 +305,7 @@ const removed = (name: string) => ({
   platform: { url: `${PBS}/${name}.jpg?name=orig` },
 })
 
-test('removed media opens from X with its label and 恢复; where X fails, the kept thumbnail and 无法加载', async ({
+test('removed media shows unobstructed with a small badge, and opens from X with 恢复 in the viewer’s menu', async ({
   page,
 }) => {
   const cdn = await mock(
@@ -335,26 +335,58 @@ test('removed media opens from X with its label and 恢复; where X fails, the k
     page.locator('dialog.viewer img.pswp__img[src*="away"]'),
   ).toHaveAttribute('src', `${PBS}/away.jpg?name=orig`)
   await page.keyboard.press('Escape')
-  // The post: the viewer says what it is, and offers 恢复.
+  // The post: the picture is not covered, only a small badge in a corner.
   await page.goto(`/collection/${id}`)
-  await expect(page.locator('.media .removed img').first()).toHaveAttribute(
+  const tile = page.getByRole('button', {
+    name: '图片已移除，放大图片',
+    exact: true,
+  })
+  await expect(tile.first().locator('img')).toHaveAttribute(
     'src',
     '/v1/assets/away-kept?inline=1',
   )
-  // Anywhere on the tile but its label's link and 恢复.
-  await page
-    .getByRole('button', { name: '放大图片', exact: true })
-    .first()
-    .click({ position: { x: 12, y: 12 } })
+  await expect(tile.first().getByText('已移除', { exact: true })).toBeVisible()
+  const covered = await tile.first().evaluate((button) => {
+    const image = button.querySelector('img')!.getBoundingClientRect()
+    const badge = button.querySelector('.not-saved')!.getBoundingClientRect()
+    const at = (x: number, y: number) =>
+      document.elementFromPoint(x, y)?.tagName
+    return {
+      // What a tap at the picture's centre and quarter points reaches.
+      hits: [
+        at(image.x + image.width / 2, image.y + image.height / 2),
+        at(image.x + image.width / 4, image.y + image.height / 4),
+      ],
+      // The badge is a small corner of the picture.
+      share: (badge.width * badge.height) / (image.width * image.height),
+      // One short line: less than two lines of its own text tall.
+      oneLine:
+        badge.height <
+        2 *
+          Number(
+            getComputedStyle(
+              button.querySelector('.not-saved')!,
+            ).fontSize.slice(0, -2),
+          ) *
+          1.5,
+    }
+  })
+  expect(covered.hits).toEqual(['IMG', 'IMG'])
+  expect(covered.share).toBeLessThan(0.05)
+  expect(covered.oneLine).toBe(true)
+  await tile.first().click()
   const dialog = page.locator('dialog.viewer')
   await expect(dialog.locator('img.pswp__img[src*="away"]')).toHaveAttribute(
     'src',
     `${PBS}/away.jpg?name=orig`,
   )
-  const note = dialog.locator('.removed-note')
-  await expect(note).toContainText('图片已移除')
-  await expect(note).not.toContainText('无法加载')
-  await note.getByRole('button', { name: '恢复' }).click()
+  await expect(dialog.getByRole('img', { name: '已移除' })).toBeVisible()
+  // 恢复 and 在原站查看 are in the viewer's ⋯ menu.
+  await dialog.getByRole('button', { name: '更多' }).click()
+  await expect(
+    dialog.getByRole('menuitem', { name: '在原站查看' }),
+  ).toHaveAttribute('href', 'https://x.com/a/status/1')
+  await dialog.getByRole('menuitem', { name: '恢复' }).click()
   await expect
     .poll(() => restores)
     .toEqual([JSON.stringify({ collection: id, asset: 'away' })])
@@ -364,13 +396,49 @@ test('removed media opens from X with its label and 恢复; where X fails, the k
     'src',
     '/v1/assets/lost-kept?inline=1',
   )
-  await expect(note).toContainText('图片已移除')
-  await expect(note).toContainText('无法加载')
+  await expect(
+    dialog.getByRole('img', { name: '已移除，无法加载' }),
+  ).toBeVisible()
   await expect(dialog.locator('.pswp__error-msg')).toHaveCount(0)
   // Nothing of ours to download or remove again.
   await expect(dialog.getByRole('button', { name: '下载' })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: '更多' })).toHaveCount(0)
+  await expect(
+    dialog.getByRole('menuitem', { name: '删除此媒体' }),
+  ).toHaveCount(0)
   expect(cdn.every((request) => !request.referer)).toBe(true)
+})
+
+test('删除此媒体 keeps the viewer on the item, now from X with the badge', async ({
+  page,
+}) => {
+  await mock(page, [photo('first'), photo('second')], new Set())
+  await page.route('**/v1/media-removals**', (r) =>
+    r.fulfill({ json: { media: 1, freed_bytes: 1000, shared: 0 } }),
+  )
+  await page.goto(`/collection/${id}`)
+  await page
+    .getByRole('button', { name: '放大图片', exact: true })
+    .first()
+    .click()
+  const dialog = page.locator('dialog.viewer')
+  await expect(dialog.locator('.counter')).toHaveText('1 / 2')
+  await expect(dialog.locator('img.pswp__img[src*="first"]')).toHaveAttribute(
+    'src',
+    '/v1/assets/first?inline=1',
+  )
+  await dialog.getByRole('button', { name: '更多' }).click()
+  await dialog.getByRole('menuitem', { name: '删除此媒体' }).click()
+  await page
+    .getByRole('dialog', { name: '删除此媒体？' })
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  // The same item, shown from X now.
+  await expect(dialog.locator('.counter')).toHaveText('1 / 2')
+  await expect(dialog.locator('img.pswp__img[src*="first"]')).toHaveAttribute(
+    'src',
+    `${PBS}/first.jpg?name=orig`,
+  )
+  await expect(dialog.getByRole('img', { name: '已移除' })).toBeVisible()
 })
 
 test('a removed video plays X’s largest, with X’s sizes to pick', async ({
@@ -394,9 +462,9 @@ test('a removed video plays X’s largest, with X’s sizes to pick', async ({
   await page.getByRole('button', { name: '播放视频' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
   await playable(page)
-  await expect(page.locator('dialog.viewer .removed-note')).toContainText(
-    '视频已移除',
-  )
+  await expect(
+    page.locator('dialog.viewer').getByRole('img', { name: '已移除' }),
+  ).toBeVisible()
   const quality = page.getByRole('button', { name: '画质' })
   await expect(quality).toHaveText('1080p')
   await quality.click()

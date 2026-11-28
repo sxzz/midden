@@ -17,7 +17,8 @@ export function mediaKind(asset: Asset): 'image' | 'video' | undefined {
     if (asset.mime.startsWith('video/')) return 'video'
     return
   }
-  if (!asset.platform) return
+  // No file here: what the platform has, or had (removed media).
+  if (!asset.platform && asset.state !== 'removed' && !asset.restoring) return
   return asset.kind === 'video'
     ? 'video'
     : asset.kind === 'image'
@@ -36,12 +37,14 @@ export const isShown = (asset: Asset) =>
 
 /**
  * Media the viewer can open: shown here, or removed (or downloading again
- * after a restore) and still on the platform, which it is shown from.
+ * after a restore) and still on the platform, which it is shown from, or
+ * at least with the thumbnail its removal kept (where 恢复 is).
  */
 export const isViewable = (asset: Asset) =>
   !!mediaKind(asset) &&
   (isShown(asset) ||
-    ((asset.state === 'removed' || !!asset.restoring) && !!asset.platform))
+    ((asset.state === 'removed' || !!asset.restoring) &&
+      (!!asset.platform || !!asset.thumbnail_url)))
 
 /** Where an image is shown: a list's tile, a post's page, the viewer. */
 export type ImageSlot = 'thumb' | 'detail' | 'full'
@@ -86,7 +89,7 @@ function ownImage(asset: Asset, slot: ImageSlot): string | undefined {
   return asset.url || undefined
 }
 
-/** Ours first, the platform's in its place or when ours fails. */
+/** The first address, the second in its place or when the first fails. */
 function preferOwn(own: string | undefined, platform: string | undefined) {
   if (own) return { src: own, ...(platform ? { fallback: platform } : {}) }
   return { src: platform ?? '' }
@@ -105,9 +108,8 @@ const platformOf = (asset: Asset, slot: ImageSlot) =>
 export function imageSource(asset: Asset, slot: ImageSlot): ImageSource {
   const own = ownImage(asset, slot)
   const platform = platformOf(asset, slot)
-  if (!own && platform && asset.thumbnail_url)
-    return { src: platform, fallback: asset.thumbnail_url }
-  return preferOwn(own, platform)
+  if (own || !asset.thumbnail_url) return preferOwn(own, platform)
+  return preferOwn(platform, asset.thumbnail_url)
 }
 
 /** A video's still: ours, else the platform's. Empty when there is none. */

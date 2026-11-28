@@ -26,9 +26,6 @@ const PAIR_MAX_RATIO = 2.5
  * phone). Wider pairs are stacked, each as wide as the group.
  */
 export const PAIR_MAX_SUM = 3
-/** Where a removed item's label still fits. */
-export const REMOVED_MAX_RATIO = 3
-export const REMOVED_MIN_RATIO = 0.75
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))

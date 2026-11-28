@@ -67,6 +67,36 @@ function mountVue(component: object, props: Record<string, unknown>) {
   return el
 }
 
+/** The gallery of `assets`, its first item opened, the ⋯ menu open. */
+async function openRemoved(assets: unknown[], root?: ParentNode) {
+  const el = root ?? mountVue(MediaGallery, { assets, collection: post })
+  el.querySelector<HTMLButtonElement>('button.frame')!.click()
+  await nextTick()
+  const more = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLButtonElement>(
+      '.removed-actions [aria-label="更多"]',
+    )
+    expect(found).not.toBeNull()
+    return found!
+  })
+  more.click()
+  await nextTick()
+}
+const menuItems = () =>
+  [...document.querySelectorAll('.removed-actions [role="menuitem"]')].map(
+    (item) => item.textContent?.trim() ?? '',
+  )
+/** Picks `label` in the viewer's ⋯ menu for removed media. */
+function pickInMenu(label: string) {
+  ;[
+    ...document.querySelectorAll<HTMLElement>(
+      '.removed-actions [role="menuitem"]',
+    ),
+  ]
+    .find((item) => item.textContent?.trim() === label)!
+    .click()
+}
+
 const buttons = (root: ParentNode, text: string) =>
   [...root.querySelectorAll('button')].filter(
     (button) => button.textContent?.trim() === text,
@@ -91,76 +121,96 @@ describe('the effect a removal states', () => {
 })
 
 describe('removed media', () => {
-  it('shows the kept thumbnail and links to the post on the platform', () => {
-    const restore = vi.fn()
+  it('shows the kept thumbnail with only a small badge, opening the viewer', async () => {
     const el = mountVue(MediaGallery, {
       assets: [removedVideo],
       collection: post,
-      editable: true,
-      onRestore: restore,
     })
-    expect(el.querySelector('.removed img')?.getAttribute('src')).toBe(
+    const tile = el.querySelector<HTMLButtonElement>('button.frame')!
+    expect(tile.getAttribute('aria-label')).toBe('视频已移除，播放视频')
+    expect(tile.querySelector('.kept img')?.getAttribute('src')).toBe(
       '/media/thumb',
     )
-    const link = el.querySelector<HTMLAnchorElement>('.removed-label a')!
-    expect(link.textContent).toBe('视频已移除 · 在原站查看 ›')
-    expect(link.href).toBe('https://x.com/synthetic/status/2')
-    buttons(el, '恢复下载')[0]!.click()
-    expect(restore).toHaveBeenCalledWith(removedVideo)
-  })
-
-  it('offers no restore on a public page', () => {
-    const el = mountVue(MediaGallery, {
-      assets: [{ ...removedVideo, kind: 'image' }],
-      collection: post,
-    })
-    expect(el.textContent).toContain('图片已移除')
-    expect(el.querySelectorAll('button.restore')).toHaveLength(0)
-  })
-
-  it('names the restore by whether the original is still stored', () => {
-    const el = mountVue(MediaGallery, {
-      assets: [
-        { ...removedVideo, recoverable: true },
-        { ...removedVideo, id: 'w' },
-        { ...removedVideo, id: 'x', download_again: true },
-        { ...removedVideo, id: 'y', restore_error: '媒体服务器拒绝了请求' },
-      ],
-      collection: post,
-      editable: true,
-    })
+    expect(tile.querySelector('.not-saved')?.textContent).toBe('已移除')
+    // Nothing covers it: no label panel, link or restore on the tile.
+    expect(el.querySelector('.removed-label')).toBeNull()
+    expect(el.querySelector('a')).toBeNull()
+    expect(buttons(el, '恢复下载')).toHaveLength(0)
+    tile.click()
+    await nextTick()
     expect(
-      [...el.querySelectorAll('button.restore')].map((b) =>
-        b.textContent?.trim(),
-      ),
-    ).toEqual(['恢复', '恢复下载', '恢复下载', '恢复下载'])
-    expect(el.textContent).toContain('无法重新下载：媒体服务器拒绝了请求')
-    expect(el.textContent).not.toContain('下次更新时重新下载')
+      document
+        .querySelector('dialog.viewer [role="img"]')
+        ?.getAttribute('aria-label'),
+    ).toMatch(/^已移除/)
   })
 
-  it('shows 下载中 over the kept thumbnail while it downloads again', () => {
+  it('offers 恢复 and 在原站查看 in the viewer’s menu, no restore on a public page', async () => {
+    await openRemoved([{ ...removedVideo, kind: 'image' }])
+    expect(menuItems()).toEqual(['恢复下载', '在原站查看'])
+    expect(
+      document
+        .querySelector('.removed-actions a[role="menuitem"]')
+        ?.getAttribute('href'),
+    ).toBe('https://x.com/synthetic/status/2')
+    unmount()
+    document.body.replaceChildren()
+    shareSlug.value = 'slug'
+    try {
+      await openRemoved([{ ...removedVideo, kind: 'image' }])
+      expect(menuItems()).toEqual(['在原站查看'])
+    } finally {
+      shareSlug.value = ''
+    }
+  })
+
+  it('names the restore by whether the original is still stored', async () => {
+    const labels: string[][] = []
+    for (const item of [
+      { ...removedVideo, recoverable: true as const },
+      { ...removedVideo, id: 'w' },
+      { ...removedVideo, id: 'x', download_again: true as const },
+      { ...removedVideo, id: 'y', restore_error: '媒体服务器拒绝了请求' },
+    ]) {
+      await openRemoved([item])
+      labels.push(menuItems())
+      if (item.id === 'y')
+        expect(
+          document.querySelector('.removed-actions .note')?.textContent,
+        ).toContain('无法重新下载：媒体服务器拒绝了请求')
+      unmount()
+      document.body.replaceChildren()
+    }
+    expect(labels.map((items) => items[0])).toEqual([
+      '恢复',
+      '恢复下载',
+      '恢复下载',
+      '恢复下载',
+    ])
+  })
+
+  it('shows 下载中 on the kept thumbnail while it downloads again', () => {
     const el = mountVue(MediaGallery, {
       assets: [{ ...removedVideo, state: 'pending', restoring: true }],
       collection: post,
-      editable: true,
     })
-    expect(el.querySelector('.removed img')?.getAttribute('src')).toBe(
+    expect(el.querySelector('.kept img')?.getAttribute('src')).toBe(
       '/media/thumb',
     )
-    expect(el.querySelector('[role="status"]')?.textContent).toBe('下载中')
-    expect(el.querySelectorAll('button.restore')).toHaveLength(0)
+    expect(el.querySelector('.not-saved')?.textContent).toBe('下载中')
+    expect(buttons(el, '恢复下载')).toHaveLength(0)
     expect(el.textContent).not.toContain('媒体保存中')
   })
 
-  it('stays in list thumbnails, linking to the collection', async () => {
+  it('stays in list thumbnails with its badge, opening the viewer', () => {
     const el = mountVue(MediaThumbs, {
       assets: [removedVideo],
       collectionId: 'post',
     })
-    const tile = el.querySelector<HTMLAnchorElement>('a.tile')!
-    expect(tile.getAttribute('aria-label')).toBe('视频已移除，查看帖子')
-    expect(tile.textContent).toContain('已移除')
-    expect(tile.getAttribute('href')).toBe('/collection/post')
+    const tile = el.querySelector<HTMLButtonElement>('button.tile')!
+    expect(tile.getAttribute('aria-label')).toBe('视频已移除，播放视频')
+    expect(tile.querySelector('.removed')?.textContent).toBe('已移除')
+    expect(el.querySelector('a.tile')).toBeNull()
   })
 
   it('removes one item from the viewer (删除此媒体)', async () => {
@@ -305,8 +355,9 @@ describe('the post detail', () => {
     )
     restores({ state: 'ready' })
     restored = true
-    buttons(el, '恢复')[0]!.click()
-    await vi.waitFor(() => expect(el.querySelector('.removed')).toBeNull())
+    await openRemoved([], el)
+    pickInMenu('恢复')
+    await vi.waitFor(() => expect(el.querySelector('.not-saved')).toBeNull())
     expect(sent).toEqual([
       {
         path: '/media-removals/restore',
@@ -334,14 +385,15 @@ describe('the post detail', () => {
     })
     restores({ state: 'downloading', job: 7 })
     restored = true
-    buttons(el, '恢复下载')[0]!.click()
+    await openRemoved([], el)
+    pickInMenu('恢复下载')
     await vi.waitFor(() =>
-      expect(el.querySelector('[role="status"]')?.textContent).toBe('下载中'),
+      expect(el.querySelector('.not-saved')?.textContent).toBe('下载中'),
     )
-    expect(el.querySelector('.removed img')?.getAttribute('src')).toBe(
+    expect(el.querySelector('.kept img')?.getAttribute('src')).toBe(
       '/media/thumb',
     )
-    await vi.waitFor(() => expect(el.querySelector('.removed')).toBeNull(), {
+    await vi.waitFor(() => expect(el.querySelector('.not-saved')).toBeNull(), {
       timeout: 5000,
     })
     expect(sent.map((s) => s.path)).toEqual(['/media-removals/restore'])
@@ -399,8 +451,11 @@ describe('the profile detail', () => {
     const app = createVaporApp(CollectionDetail, { id: 'profile' })
     app.mount(el)
     unmount = () => app.unmount()
-    await vi.waitFor(() => expect(buttons(el, '恢复下载')).toHaveLength(1))
-    buttons(el, '恢复下载')[0]!.click()
+    await vi.waitFor(() =>
+      expect(el.querySelector('button.frame')).not.toBeNull(),
+    )
+    await openRemoved([], el)
+    pickInMenu('恢复下载')
     await vi.waitFor(() => expect(sent).toEqual(['/media-removals/restore']))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(sent).toEqual(['/media-removals/restore'])

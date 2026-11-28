@@ -14,6 +14,7 @@ import {
   assetURL,
   errorText,
   previewURL,
+  safeURL,
   telegramDownload,
   type Asset,
   type Collection,
@@ -58,15 +59,13 @@ const props = defineProps<{
   /** The collection the media belongs to, or each item's own. */
   collectionId?: string
   collectionIds?: Record<string, string>
-  /** Removed media shown here may be restored (恢复): the owner's post page. */
-  restorable?: boolean
 }>()
-const emit = defineEmits<{ close: []; more: []; restore: [asset: Asset] }>()
+const emit = defineEmits<{ close: []; more: [] }>()
 // Removed media whose platform copy could not be had either: the kept
 // thumbnail stands in, and the viewer says so.
 const unloadable = shallowRef<ReadonlySet<string>>(new Set())
 function cannotLoad(asset: Asset) {
-  if (isRemoved(asset) || isRestoring(asset))
+  if (notSaved(asset))
     unloadable.value = new Set([...unloadable.value, asset.id])
 }
 // What the viewer shows: the media it was given less what it removed, which
@@ -87,6 +86,15 @@ const selectedCollection = computed(
 )
 const menuOpen = shallowRef(false)
 const removing = shallowRef(false)
+/** Not saved here (已移除, or 下载中 after a restore): shown from the platform. */
+const notSaved = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
+/** The post on the platform, for 在原站查看. */
+const selectedSource = computed(() => {
+  const id = selectedCollection.value
+  const source =
+    props.collections?.find((entry) => entry.id === id) || props.collection
+  return source ? safeURL(source.url) : undefined
+})
 // The same actions from every page, so what they need is read here rather
 // than handed down: the owner's post media can be removed, which a public
 // link, a profile picture or banner (the server keeps those) or media without a
@@ -106,9 +114,10 @@ function askRemove() {
   removing.value = true
 }
 /**
- * The item is gone: the viewer stays on the next one (the previous one after
- * the last), and closes only when none is left. Pages behind it show the item
- * as removed without loading again.
+ * The item is gone from here. Still on the platform, it stays where it is,
+ * shown from there with the 已移除 badge; otherwise the viewer goes on to
+ * the next one (the previous one after the last), and closes only when none
+ * is left. Pages behind it show the item as removed without loading again.
  */
 function removed(effect: RemovalEffect) {
   removing.value = false
@@ -116,10 +125,24 @@ function removed(effect: RemovalEffect) {
   const asset = selected.value
   const collection = selectedCollection.value
   const slot = index.value
-  if (asset && collection) {
-    removedHere.add(asset.id)
+  if (asset && collection)
     mediaRemoved.value = { collection, asset: asset.id, effect }
+  // Still on the platform: the item stays, shown from there.
+  if (asset?.platform && stage.value) {
+    const gone: Asset = {
+      ...asset,
+      state: 'removed',
+      size: 0,
+      url: undefined,
+      download_url: undefined,
+      recoverable: true,
+    }
+    list.value = list.value.map((item, at) => (at === slot ? gone : item))
+    rebuild(stage.value)
+    void nextTick(() => stage.value?.focus({ preventScroll: true }))
+    return
   }
+  if (asset) removedHere.add(asset.id)
   const rest = list.value.filter((_, at) => at !== slot)
   if (!rest.length || !stage.value) {
     emit('close')
@@ -665,11 +688,8 @@ function build(el: HTMLElement, start: number, animate: boolean) {
             if (disposed) return
             if (playing.value === sources.get(video)) playing.value = undefined
             // Removed: the platform's copy is gone too; the kept thumbnail
-            // stands in, and the note above says 无法加载.
-            if (
-              (isRemoved(asset) || isRestoring(asset)) &&
-              asset.thumbnail_url
-            ) {
+            // stands in, and the badge says 无法加载.
+            if (notSaved(asset) && asset.thumbnail_url) {
               const still = document.createElement('img')
               still.className = 'kept-still'
               still.alt = ''
@@ -906,8 +926,17 @@ watch(
       emit('close')
       return
     }
-    // The same items, or more: their state may have changed (a restore).
+    // The same items, or more: their state may have changed (a restore,
+    // its download done); a slide whose media did is built again.
+    const changed = list.value.some(
+      (asset, at) =>
+        asset.state !== kept[at]!.state || asset.url !== kept[at]!.url,
+    )
     list.value = kept
+    if (changed && stage.value) {
+      rebuild(stage.value)
+      return
+    }
     syncSlides()
     // A page without media of the kinds shown leaves the end as near as before.
     wantMore()
@@ -1013,6 +1042,13 @@ watch(
             <circle cx="18.5" cy="12" r="1.6" />
           </svg>
         </button>
+        <ViewerRemoved
+          v-if="selected && notSaved(selected)"
+          :asset="selected"
+          :collection="selectedCollection"
+          :source="selectedSource"
+          :unloadable="unloadable.has(selected.id)"
+        />
         <div v-if="menuOpen" class="menu" role="menu" aria-label="更多">
           <button
             type="button"
@@ -1040,13 +1076,6 @@ watch(
       </div>
     </div>
     <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
-    <ViewerRemoved
-      v-if="selected && (isRemoved(selected) || isRestoring(selected))"
-      :asset="selected"
-      :unloadable="unloadable.has(selected.id)"
-      :restorable="restorable"
-      @restore="(asset) => emit('restore', asset)"
-    />
 
     <!-- Always in the page, so the room it leaves is always read: the strip of
          thumbnails when there are several items, else just the safe area. -->
