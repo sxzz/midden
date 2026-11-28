@@ -243,7 +243,7 @@ test('deleting in the viewer from a post keeps it open, and the post shows the m
   await expect(viewer(page).locator('.counter')).toHaveText('2 / 2')
   expect(await current(page)).toContain('/three')
   // The post behind shows it as removed, without loading again.
-  await expect(page.locator('.media .removed')).toHaveCount(1)
+  await expect(page.locator('.media .not-saved')).toHaveCount(1)
   expect(loads).toHaveLength(1)
   await page.keyboard.press('Escape')
   await expect(viewer(page)).toHaveCount(0)

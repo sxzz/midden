@@ -11,16 +11,41 @@ const head = readFileSync(
 )
 const id = '11111111-1111-4111-8111-111111111111'
 
+/** The range the viewer's preload of a neighbour's beginning asks for. */
+const PRELOAD_RANGE = `bytes=0-${1.5 * 1024 * 1024 - 1}`
+
 /**
  * A server for videos that never finishes an answer: the start of a clip,
  * then nothing, so a request is in flight until the browser gives it up. It
- * counts requests per clip, and those that ended before the answer did.
+ * counts the player's requests per clip, and those that ended before the
+ * answer did; the viewer's preloads of a beginning apart.
  */
 async function serve() {
-  const hits: Record<string, { opened: number; aborted: number }> = {}
+  const hits: Record<
+    string,
+    { opened: number; aborted: number; preloaded: number }
+  > = {}
   const server: Server = createServer((req, res) => {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'range',
+      })
+      res.end()
+      return
+    }
     const name = req.url!.split('?', 1)[0]!.slice(1).replace('.webm', '')
-    const hit = (hits[name] ??= { opened: 0, aborted: 0 })
+    const hit = (hits[name] ??= { opened: 0, aborted: 0, preloaded: 0 })
+    if (req.headers.range === PRELOAD_RANGE) {
+      hit.preloaded++
+      res.writeHead(206, {
+        'content-type': 'video/webm',
+        'content-range': `bytes 0-${head.length - 1}/${head.length}`,
+        'access-control-allow-origin': '*',
+      })
+      res.end(head)
+      return
+    }
     hit.opened++
     res.writeHead(200, {
       'content-type': 'video/webm',
@@ -87,7 +112,7 @@ async function mock(page: Page, origin: string) {
   return { requested, failed }
 }
 
-test('no list, album or post page requests a video, and the viewer only the one shown', async ({
+test('no list, album or post page requests a video, and the viewer plays only the one shown', async ({
   page,
 }) => {
   const media = await serve()
@@ -105,12 +130,15 @@ test('no list, album or post page requests a video, and the viewer only the one 
       await page.waitForTimeout(300)
       expect(seen.requested).toEqual([])
     }
-    // The viewer loads the video on screen, not its neighbours.
+    // The viewer plays the video on screen; of its neighbours it reads only
+    // the beginning, once.
     await page.getByRole('button', { name: '播放视频' }).first().click()
     await expect.poll(() => media.hits.a?.opened).toBe(1)
+    await expect.poll(() => media.hits.b?.preloaded).toBe(1)
+    await expect.poll(() => media.hits.c?.preloaded).toBe(1)
     await page.waitForTimeout(300)
-    expect(media.hits.b).toBeUndefined()
-    expect(media.hits.c).toBeUndefined()
+    expect(media.hits.b?.opened).toBe(0)
+    expect(media.hits.c?.opened).toBe(0)
     // The neighbours show their posters meanwhile.
     const videos = page.locator('dialog.viewer .stage video')
     await expect(videos.first()).toHaveAttribute('poster', PIXEL)
@@ -154,7 +182,7 @@ test('leaving a video stops its download, and coming back starts it again', asyn
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect.poll(() => media.hits.a?.aborted).toBe(2)
-    expect(media.hits.c).toBeUndefined()
+    expect(media.hits.c?.opened ?? 0).toBe(0)
     expect(seen.failed.filter((f) => f.failure !== 'net::ERR_ABORTED')).toEqual(
       [],
     )

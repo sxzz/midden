@@ -63,6 +63,17 @@ const screenNow = (): Screen => ({
   ratio: window.devicePixelRatio || 1,
 })
 
+/**
+ * The source a video starts from, as its VideoSource would pick it now:
+ * what the viewer preloads the beginning of (`viewer-preload.ts`).
+ */
+export function startSource(
+  asset: Asset,
+  screen: () => Screen = screenNow,
+): VideoChoice | undefined {
+  return chooseSource(videoChoices(asset), defaultMode(), screen())
+}
+
 /** The source of one `<video>` in the viewer. */
 export class VideoSource {
   readonly state = shallowRef<VideoState>({ choices: [], mode: 'saved' })

@@ -491,6 +491,7 @@ X 的帖子图片和视频，网页默认显示本服务保存的一份；X 的 
   - 本服务没有文件（下载中、下载失败）时默认播 X 最大的版本。
   - 正在播的来源出错（`error`），或设好地址后 5 秒内没有数据（`loadeddata`），就换到另一边，从原来的位置接着播：本服务的一份换成 X 最大的版本，X 的版本换成本服务的一份；换过去的也失败了，出错时显示「视频无法播放」，只是慢时继续等。在菜单中再选一次会重新尝试。
   - 没有版本（未知或 `[]`）时菜单只有「已保存」和 `platform.url` 一项，只有一项时没有菜单。公开页用同样的接口数据，规则相同。列表与相册不加载视频，封面先用本服务的缩略图，没有或失败时用 X 的。
+- 预加载（`web/src/viewer-preload.ts`）：查看器准备当前项前后各两项。图片由 PhotoSwipe 的 `preload`（`[2, 2]`）加载查看器会显示的那一张（本服务的原图，或按上面的规则是 X 的）。视频只取开头：对它会先播放的来源（`startSource`，默认是本服务的一份，没有时是 X 最大的版本）发一个 `Range: bytes=0-1572863` 的请求（1.5 MB，大多数视频的头几秒，留在浏览器的缓存中；播放器是否直接用上它由浏览器决定，未逐个验证），并加载它的封面；离开前后两项的范围或关闭查看器时中止。预加载与播放器无关：不改变播放的来源，失败也不算来源失败。省流量时（与上面的「自动」同一判断）什么都不预加载，PhotoSwipe 本来会布置的相邻两项图片也等到显示时才加载。
 - 不带 Cookie 和来源：请求都由浏览器直接发给 X 的 CDN，跨站，不带 x.com 的 Cookie。video.twimg.com 按 Referer 防盗链（带本站的 Referer 时 403，没有时 206），所以页面的来源策略是 `no-referrer`：生产环境由 Worker 的 `Referrer-Policy` 响应头，开发服务器由 `index.html` 的 `<meta name="referrer">`。`<video>` 没有 `referrerpolicy` 属性，只遵循页面的策略；图片另有 `referrerpolicy="no-referrer"`。网页的 CSP 在 `img-src` 允许 `https://pbs.twimg.com`、在 `media-src` 允许 `https://video.twimg.com`。
 - 隐私：查看 X 的媒体时，浏览器会连接 X 的 CDN（`pbs.twimg.com`、`video.twimg.com`），X 能看到访问者的 IP 地址、User-Agent 和所看的媒体地址，但没有 Cookie，也没有本站的地址。公开页的访客同样如此。界面上不另作说明。
 

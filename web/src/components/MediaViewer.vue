@@ -13,7 +13,6 @@ import { useRouter } from 'vue-router'
 import {
   assetURL,
   errorText,
-  previewURL,
   safeURL,
   telegramDownload,
   type Asset,
@@ -32,13 +31,15 @@ import {
 import { mediaRemoved } from '../media-removals'
 import { navigatesHere } from '../navigation'
 import { imageSource, mediaKind, posterSource } from '../platform-media'
-import { isRemoved, isRestoring, present } from '../presentation'
+import { isRemoved, isRestoring } from '../presentation'
 import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
 import { kindOf } from '../titles'
 import { can } from '../user'
 import { controlsLayout, onVideoControls } from '../video-controls'
-import { VideoSource } from '../video-source'
+import { savesData, VideoSource } from '../video-source'
+import { slideCaption } from '../viewer-caption'
+import { PRELOAD_SPAN, ViewerPreload } from '../viewer-preload'
 import MediaPreview from './MediaPreview.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ViewerDetailButton from './ui/ViewerDetailButton.vue'
@@ -216,67 +217,14 @@ function save() {
     link.remove()
   }
 }
-/**
- * The author and text of the post an item belongs to, with the item's own
- * description: built as plain DOM because it lives inside the slide, so it
- * travels with the media when the slides move. It is one link to the post.
- */
+/** The caption of the item at `slot` (`viewer-caption.ts`). */
 function captionOf(slot: number) {
   const item = list.value[slot]
   if (!item) return
   const id = props.collectionIds?.[item.id] || props.collectionId
   const source =
     props.collections?.find((entry) => entry.id === id) || props.collection
-  const view = source ? present(source) : undefined
-  if (!view && !item.alt_text) return
-  const root = document.createElement('div')
-  root.className = 'slide-caption'
-  if (view) {
-    const post = document.createElement(id ? 'a' : 'div')
-    post.className = 'post-caption'
-    if (post instanceof HTMLAnchorElement && id) post.href = collectionHref(id)
-    const avatar = document.createElement('span')
-    avatar.className = 'caption-avatar'
-    avatar.setAttribute('aria-hidden', 'true')
-    if (view.avatar && !view.avatar.sensitive) {
-      const image = document.createElement('img')
-      image.alt = ''
-      image.draggable = false
-      image.src = previewURL(view.avatar)
-      avatar.append(image)
-    } else {
-      avatar.textContent = view.name.slice(0, 1)
-      if (view.nameLang) avatar.lang = view.nameLang
-    }
-    const content = document.createElement('span')
-    content.className = 'caption-content'
-    const author = document.createElement('strong')
-    author.className = 'caption-author'
-    author.textContent = view.name
-    if (view.nameLang) author.lang = view.nameLang
-    if (view.handle) {
-      const handle = document.createElement('span')
-      handle.textContent = ` @${view.handle}`
-      author.append(handle)
-    }
-    content.append(author)
-    if (view.body) {
-      const body = document.createElement('span')
-      body.className = 'caption-body'
-      body.textContent = view.body
-      if (view.lang) body.lang = view.lang
-      content.append(body)
-    }
-    post.append(avatar, content)
-    root.append(post)
-  }
-  if (item.alt_text) {
-    const alt = document.createElement('p')
-    alt.className = 'alt'
-    alt.textContent = item.alt_text
-    root.append(alt)
-  }
-  return root
+  return slideCaption(item, source, id)
 }
 // How tall each item's caption is at the current width, which the item's
 // free area gives up; measured once off screen, as the slide that shows it
@@ -608,7 +556,9 @@ function build(el: HTMLElement, start: number, animate: boolean) {
       y: el.clientHeight || window.innerHeight,
     }),
     loop: false,
-    preload: [1, 1],
+    // Two items either side are readied (`viewer-preload.ts` for videos);
+    // a visitor saving data gets only what is shown.
+    preload: savesData() ? [0, 0] : [PRELOAD_SPAN, PRELOAD_SPAN],
     bgOpacity: 1,
     close: false,
     zoom: false,
@@ -744,25 +694,32 @@ function build(el: HTMLElement, start: number, animate: boolean) {
   })
   // PhotoSwipe loads an image from one address: ours that fails is
   // followed by the platform's before the slide shows the error.
+  // Saving data, the neighbours PhotoSwipe lays out wait until shown.
+  const deferred = new Map<number, () => void>()
   pswp.on('contentLoadImage', (event) => {
     const { content } = event
     const image = content.element
     const fallback = (content.data as Slide).fallback
-    if (!fallback || !(image instanceof HTMLImageElement)) return
+    const waits = savesData() && content.index !== pswp.currIndex
+    if ((!fallback && !waits) || !(image instanceof HTMLImageElement)) return
     event.preventDefault()
-    let fellBack = false
-    image.referrerPolicy = 'no-referrer'
-    image.alt = content.data.alt ?? ''
-    content.state = 'loading'
-    image.onload = () => content.onLoaded()
-    image.onerror = () => {
-      if (fellBack) return content.onError()
-      fellBack = true
-      const asset = list.value[content.index]
-      if (asset) cannotLoad(asset)
-      image.src = fallback
+    const load = () => {
+      let fellBack = false
+      image.referrerPolicy = 'no-referrer'
+      image.alt = content.data.alt ?? ''
+      content.state = 'loading'
+      image.onload = () => content.onLoaded()
+      image.onerror = () => {
+        if (fellBack || !fallback) return content.onError()
+        fellBack = true
+        const asset = list.value[content.index]
+        if (asset) cannotLoad(asset)
+        image.src = fallback
+      }
+      image.src = content.data.src ?? ''
     }
-    image.src = content.data.src ?? ''
+    if (waits) deferred.set(content.index, load)
+    else load()
   })
   // The caption is a child of the slide's holder, so it moves with it.
   pswp.on('afterSetContent', ({ slide }) => {
@@ -786,6 +743,7 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     videos.delete(video)
   })
   pswp.on('close', () => {
+    preloader.clear()
     for (const video of videos) stopVideo(video)
   })
   pswp.on('openingAnimationEnd', () => {
@@ -793,6 +751,9 @@ function build(el: HTMLElement, start: number, animate: boolean) {
     else opened.value = true
   })
   pswp.on('change', () => {
+    const load = deferred.get(pswp.currIndex)
+    deferred.delete(pswp.currIndex)
+    load?.()
     index.value = pswp.currIndex
     followStrip(true)
     // A video focused for its controls gives arrow keys to its player, and
@@ -901,7 +862,15 @@ onMounted(() => {
   }
   followStrip(false)
 })
+// Videos around the item shown get their beginning; the rest let go.
+const preloader = new ViewerPreload()
+watch(
+  () => [list.value, index.value] as const,
+  ([items, at]) => preloader.update(items, at),
+  { immediate: true },
+)
 onBeforeUnmount(() => {
+  preloader.clear()
   disposed = true
   for (const video of videos) sources.get(video)?.stop()
   videos.clear()
