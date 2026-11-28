@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, watch } from 'vue'
 import {
-  RouterLink,
   RouterView,
   useRoute,
   useRouter,
@@ -14,7 +13,8 @@ import { SIDEBAR, useMedia } from '../layout'
 import { readShare } from '../reads'
 import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import ShareAside from './ShareAside.vue'
-import BackLink from './ui/BackLink.vue'
+import AppLink from './ui/AppLink.vue'
+import BackButton from './ui/BackButton.vue'
 import ListSection from './ui/ListSection.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 // The frame of a public link (分享): what the share opens, then pages of
@@ -106,32 +106,9 @@ const viewProps = computed(() =>
 <template>
   <main class="page" :class="{ roomy: graph }">
     <header class="bar" :class="{ nested }">
-      <RouterLink
-        v-if="nested"
-        :to="home"
-        class="icon-button"
-        aria-label="Home"
-        title="返回首页"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M4 10.5 12 4l8 6.5" />
-          <path d="M6 9v11h12V9" />
-          <path d="M10 20v-6h4v6" />
-        </svg>
-      </RouterLink>
-      <BackLink v-if="nested && standalone" class="back">
-        <span class="chevron" aria-hidden="true">‹</span>返回
-      </BackLink>
+      <!-- Telegram draws its own back button; only stand in for it
+           elsewhere. -->
+      <BackButton v-if="nested && standalone" />
       <h1>{{ title }}</h1>
       <RefreshButton
         v-if="headerRefresh"
@@ -177,6 +154,11 @@ const viewProps = computed(() =>
         />
       </KeepAlive>
     </RouterView>
+    <!-- The share's first page, which the sidebar links to where it shows:
+         back steps there one page at a time. -->
+    <p v-if="nested && !sidebar && !error" class="share-home">
+      <AppLink :to="home">分享首页</AppLink>
+    </p>
   </main>
   <ShareAside v-if="sidebar && !error" :share="share" />
 </template>
@@ -202,9 +184,6 @@ const viewProps = computed(() =>
 }
 .bar.nested {
   padding-bottom: 12px;
-}
-.bar > .icon-button:first-child {
-  margin-left: -11px;
 }
 .bar > h1 {
   margin-right: auto;
@@ -234,19 +213,15 @@ const viewProps = computed(() =>
 .sensitive-toggle[aria-pressed='true'] {
   color: var(--link);
 }
-.back {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-left: -6px;
-  padding-right: 8px;
-  font-size: 16px;
-  color: var(--link);
+.share-home {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
 }
-.chevron {
-  font-size: 26px;
-  line-height: 1;
-  padding-right: 2px;
+.share-home a {
+  display: inline-block;
+  padding: 12px 16px;
+  color: var(--link);
 }
 h1 {
   min-width: 0;

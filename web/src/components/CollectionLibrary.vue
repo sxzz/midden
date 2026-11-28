@@ -70,7 +70,7 @@ import SideAside from './SideAside.vue'
 import SideRail from './SideRail.vue'
 import TabBar from './TabBar.vue'
 import AppLink from './ui/AppLink.vue'
-import BackLink from './ui/BackLink.vue'
+import BackButton from './ui/BackButton.vue'
 import PageTabs from './ui/PageTabs.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import SensitiveButton from './ui/SensitiveButton.vue'
@@ -773,30 +773,7 @@ const viewProps = computed(() => {
   <main class="page" :class="{ roomy, untitled }">
     <h1 v-if="untitled" class="visually-hidden">{{ title }}</h1>
     <header v-else-if="!settingsSplit" class="bar" :class="{ spaced: !home }">
-      <!-- On a desktop an arrow, as X's header has it. -->
-      <BackLink
-        v-if="nested && standalone && wide"
-        class="icon-button back-arrow"
-        aria-label="返回"
-        title="返回"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M19 12H5M11 6l-6 6 6 6" />
-        </svg>
-      </BackLink>
-      <BackLink v-else-if="nested && standalone" class="back">
-        <span class="chevron" aria-hidden="true">‹</span>返回
-      </BackLink>
+      <BackButton v-if="nested && standalone" />
       <div v-if="wide" class="heading">
         <h1>{{ title }}</h1>
         <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
@@ -1055,10 +1032,6 @@ const viewProps = computed(() => {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.back-arrow {
-  margin: 0 12px 0 -10px;
-  color: var(--text);
-}
 /* No header (收藏库, 采集): the tabs stick at the top. */
 .page.untitled {
   --page-header-height: 0px;
@@ -1108,20 +1081,6 @@ const viewProps = computed(() => {
 .icon-button:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
-}
-.back {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-left: -6px;
-  padding-right: 8px;
-  font-size: 16px;
-  color: var(--link);
-}
-.chevron {
-  font-size: 26px;
-  line-height: 1;
-  padding-right: 2px;
 }
 h1 {
   min-width: 0;

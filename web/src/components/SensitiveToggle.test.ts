@@ -85,7 +85,7 @@ it('toggles sensitive media across the collection and detail without losing the 
   await nextTick()
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).not.toBeNull()
-  el.querySelector<HTMLButtonElement>('.back')!.click()
+  el.querySelector<HTMLAnchorElement>('.back-button')!.click()
   await vi.waitFor(() => expect(el.textContent).toContain('收藏库'))
   expect(toggle().getAttribute('aria-pressed')).toBe('false')
   expect(image()).not.toBeNull()

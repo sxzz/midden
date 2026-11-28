@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { expect, test } from './test'
+import { expect, test, type Page } from './test'
 
 const slug = 'AbCdEfGhIjKlMnOpQrStUv_-'
 const postId = '11111111-1111-4111-8111-111111111111'
@@ -68,9 +68,8 @@ const profile = {
   },
 }
 
-test('a public link opens a folder and its items without login', async ({
-  page,
-}) => {
+/** Answers the share's API, recording what is asked. */
+async function serve(page: Page) {
   const requested: string[] = []
   const lists: URLSearchParams[] = []
   // A visitor's page never asks telegram.org for anything.
@@ -109,6 +108,13 @@ test('a public link opens a folder and its items without login', async ({
       return route.fulfill({ status: 404, json: { error: '内容不存在' } })
     return route.fulfill({ json })
   })
+  return { requested, lists, telegram }
+}
+
+test('a public link opens a folder and its items without login', async ({
+  page,
+}) => {
+  const { requested, lists, telegram } = await serve(page)
 
   await page.goto(`/s/${slug}`)
   await expect(page.locator('h1')).toHaveText('公开收藏夹')
@@ -170,4 +176,68 @@ test('a revoked link says so', async ({ page }) => {
   )
   await page.goto(`/s/${slug}`)
   await expect(page.getByRole('alert')).toHaveText('链接不存在或已取消公开')
+})
+
+test('a share page goes back by the round arrow, within the share, and to its first page', async ({
+  page,
+}) => {
+  await serve(page)
+  // A page before the share.
+  await page.goto('data:text/html,<p>before</p>')
+  await page.goto(`/s/${slug}`)
+  const header = page.locator('main > header')
+  const back = header.getByRole('link', { name: '返回', exact: true })
+  await expect(page.locator('h1')).toHaveText('公开收藏夹')
+  await expect(back).toHaveCount(0)
+  await page.locator('.row .head').click()
+  await expect(page.locator('h1')).toHaveText('帖子')
+  // The arrow alone, first in the header, as the library's: no home icon,
+  // no 「‹ 返回」 text.
+  await expect(back).toBeVisible()
+  await expect(back.locator('svg')).toHaveCount(1)
+  expect(await back.textContent()).toBe('')
+  expect(await header.locator(':scope > *').first().getAttribute('class')).toBe(
+    'back-button',
+  )
+  expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 })
+  await expect(
+    page.getByRole('link', { name: /Home|首页/ }).and(header.locator('a')),
+  ).toHaveCount(0)
+  await expect(header).not.toContainText('‹')
+  // On to the author, and back by the arrow and by the browser: both stay
+  // in the share.
+  await page.locator('a.profile-link').click()
+  await expect(page).toHaveURL(
+    new RegExp(`/s/${slug}/collection/${profileId}$`),
+  )
+  await back.click()
+  await expect(page).toHaveURL(new RegExp(`/s/${slug}/collection/${postId}$`))
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('公开收藏夹')
+  // Its first page from deeper in, without a sidebar: the link at the foot.
+  await page.goForward()
+  await page.locator('a.profile-link').click()
+  await expect(page).toHaveURL(
+    new RegExp(`/s/${slug}/collection/${profileId}$`),
+  )
+  await page.getByRole('link', { name: '分享首页' }).click()
+  await expect(page).toHaveURL(new RegExp(`/s/${slug}$`))
+  await expect(page.getByRole('link', { name: '分享首页' })).toHaveCount(0)
+  // Opened directly on an item, the arrow leads to the share's first page,
+  // not out of it.
+  await page.goto(`/s/${slug}/collection/${profileId}`)
+  await back.click()
+  await expect(page).toHaveURL(new RegExp(`/s/${slug}$`))
+  await expect(page.locator('h1')).toHaveText('公开收藏夹')
+  // From 1000px the sidebar links to it instead, and the arrow is the same.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(`/s/${slug}/collection/${postId}`)
+  await expect(back).toBeVisible()
+  expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 })
+  await expect(
+    page.locator('main').getByRole('link', { name: '分享首页' }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('complementary').getByRole('link', { name: '分享首页' }),
+  ).toBeVisible()
 })
