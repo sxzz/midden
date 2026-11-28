@@ -23,11 +23,21 @@ const slug = 'AbCdEfGhIjKlMnOpQrStUv_-'
  */
 async function mock(page: Page) {
   const failing: string[] = []
+  // Paths the proxy in front answers for once, as while the server restarts.
+  const down: string[] = []
+  // The mock answers even offline: no request gets through meanwhile.
+  let offline = false
   const reads = new Map<string, number>()
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     reads.set(path, (reads.get(path) ?? 0) + 1)
+    if (offline) return r.abort('internetdisconnected')
+    const away = down.indexOf(path)
+    if (away !== -1) {
+      down.splice(away, 1)
+      return r.fulfill({ status: 502, body: 'Bad Gateway' })
+    }
     const at = failing.indexOf(path)
     if (at !== -1) {
       failing.splice(at, 1)
@@ -53,6 +63,13 @@ async function mock(page: Page) {
   return {
     /** Fail the next request to `path`. */
     fail: (path: string) => failing.push(path),
+    /** Answer the next request to `path` from the proxy alone (502). */
+    down: (path: string) => down.push(path),
+    /** This device offline, or back online. */
+    offline: async (on: boolean) => {
+      offline = on
+      await page.context().setOffline(on)
+    },
     reads: (path: string) => reads.get(path) ?? 0,
   }
 }
@@ -152,4 +169,30 @@ test('采集’s records that failed to load have 重试', async ({ page }) => {
   await retry(page).click()
   await expect(alert(page)).toHaveCount(0)
   expect(api.reads('/v1/captures')).toBeGreaterThanOrEqual(2)
+})
+
+test('while the server restarts, 停机维护中, and back by itself once it answers', async ({
+  page,
+}) => {
+  const api = await mock(page)
+  api.down('/v1/collections')
+  await page.goto('/')
+  await expect(alert(page)).toHaveText('停机维护中')
+  await expect(retry(page)).toBeVisible()
+  // No click: read again after a few seconds.
+  await expect(page.locator('.row')).toHaveCount(3, { timeout: 10_000 })
+  await expect(alert(page)).toHaveCount(0)
+})
+
+test('offline, 离线; online again, read by itself', async ({ page }) => {
+  const api = await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(3)
+  await api.offline(true)
+  await page.locator('.row').first().locator('.head').click()
+  await expect(alert(page)).toHaveText('离线')
+  await expect(retry(page)).toBeVisible()
+  await api.offline(false)
+  await expect(page.getByText('收藏 0').first()).toBeVisible()
+  await expect(alert(page)).toHaveCount(0)
 })

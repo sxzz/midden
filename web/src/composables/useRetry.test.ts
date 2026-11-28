@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, KeepAlive, nextTick, shallowRef } from 'vue'
+import { serverDown } from '../api'
 import { useRetry } from './useRetry'
 
 const failed = shallowRef(false)
@@ -38,6 +39,8 @@ afterEach(() => {
   shown.value = 'part'
   retry.mockReset()
   visibility('visible')
+  serverDown.value = false
+  vi.useRealTimers()
 })
 
 it('retries what failed once per reason: online, looked at again, shown again', async () => {
@@ -70,4 +73,39 @@ it('asks nothing while nothing failed', async () => {
   shown.value = 'part'
   await nextTick()
   expect(retry).not.toHaveBeenCalled()
+})
+
+it('while the server is away, retries at growing intervals while looked at, and at once when it is back', async () => {
+  vi.useFakeTimers()
+  mount()
+  failed.value = true
+  serverDown.value = true
+  await nextTick()
+  const at = (ms: number) => vi.advanceTimersByTime(ms)
+  at(4999)
+  expect(retry).toHaveBeenCalledTimes(0)
+  at(1)
+  expect(retry).toHaveBeenCalledTimes(1)
+  at(10_000)
+  expect(retry).toHaveBeenCalledTimes(2)
+  at(20_000)
+  expect(retry).toHaveBeenCalledTimes(3)
+  at(30_000)
+  at(30_000)
+  expect(retry).toHaveBeenCalledTimes(5)
+  // Not looked at: nothing; looked at again: at once, then on as before.
+  visibility('hidden')
+  at(120_000)
+  expect(retry).toHaveBeenCalledTimes(5)
+  visibility('visible')
+  expect(retry).toHaveBeenCalledTimes(6)
+  at(30_000)
+  expect(retry).toHaveBeenCalledTimes(7)
+  // The server answers again: what failed reads at once, and no more after.
+  serverDown.value = false
+  await nextTick()
+  expect(retry).toHaveBeenCalledTimes(8)
+  failed.value = false
+  at(120_000)
+  expect(retry).toHaveBeenCalledTimes(8)
 })

@@ -5,6 +5,7 @@ import {
   type InferResponseType,
   type parseResponse,
 } from 'hono/client'
+import { shallowRef } from 'vue'
 import { host } from './host'
 import { queryErrorText } from './query-errors'
 import type { Api } from '@midden/server/api'
@@ -25,16 +26,47 @@ export const API_URL: string = (import.meta.env.VITE_API_URL ?? '').replace(
 /** The API's address as an agent is given it: always absolute. */
 export const apiAddress = () => API_URL || location.origin
 
+/** What a failed request says when no answer of the server's says it. */
+export const OFFLINE = '离线'
+export const MAINTENANCE = '停机维护中'
+export const UNREACHABLE = '无法连接服务器'
+
+/**
+ * Whether the server is away (stopped for a deploy, or not reached at all)
+ * as last asked: then what failed is read again by itself, at growing
+ * intervals, and at once when it answers again (useRetry).
+ */
+export const serverDown = shallowRef(false)
+
+/**
+ * A request that got no answer, in the app's words: this device offline,
+ * else the server not reached (down, or the name, TLS or CORS failing).
+ * A cancelled request stays as it is.
+ */
+export function networkError(e: unknown) {
+  if (!(e instanceof TypeError)) return e
+  if (globalThis.navigator?.onLine === false) return new APIError(0, OFFLINE)
+  serverDown.value = true
+  return new APIError(0, UNREACHABLE)
+}
+
 /** The server's `/v1` API, typed from its route definitions. */
 export const client = hc<Api>(`${API_URL}/v1`, {
-  fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-    // Ahead of images and video, which share the same connection. The
-    // session cookie is the API host's, sent to it from this origin too.
-    fetch(input, {
-      priority: 'high',
-      ...init,
-      credentials: API_URL ? 'include' : 'same-origin',
-    }),
+  fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+    try {
+      // Ahead of images and video, which share the same connection. The
+      // session cookie is the API host's, sent to it from this origin too.
+      const response = await fetch(input, {
+        priority: 'high',
+        ...init,
+        credentials: API_URL ? 'include' : 'same-origin',
+      })
+      if (response.ok) serverDown.value = false
+      return response
+    } catch (e) {
+      throw networkError(e)
+    }
+  },
 })
 
 /**
@@ -72,6 +104,11 @@ export async function call<T extends ClientResponse<unknown>>(
       code?: string
       kind?: string
       detail?: Record<string, string | number>
+    }
+    // No answer of ours: the proxy in front, while the server restarts.
+    if (!body.error && [502, 503, 504].includes(response.status)) {
+      serverDown.value = true
+      throw new APIError(response.status, MAINTENANCE)
     }
     // A query it cannot run, in the app's words.
     if (body.code === 'query_invalid' && body.kind)

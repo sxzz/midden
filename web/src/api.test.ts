@@ -52,3 +52,50 @@ it('calls the page’s own origin when no API address is built in', async () => 
   expect(api.apiAddress()).toBe(location.origin)
   expect(body).toEqual(BODY)
 })
+
+it('names a failed request in the app’s words, and knows when the server is away', async () => {
+  vi.resetModules()
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const api = await import('./api')
+  async function fails() {
+    try {
+      await api.call(api.client.instance.$get())
+    } catch (e) {
+      return [api.errorText(e), api.serverDown.value]
+    }
+    throw new Error('answered')
+  }
+  const answers = async () => {
+    fetch.mockResolvedValueOnce(Response.json({}))
+    await api.call(api.client.instance.$get())
+  }
+  // The proxy in front, while the server restarts: no answer of ours.
+  for (const status of [502, 503, 504]) {
+    await answers()
+    fetch.mockResolvedValueOnce(new Response('Bad Gateway', { status }))
+    expect(await fails()).toEqual(['停机维护中', true])
+  }
+  // Answering again, it is back.
+  await answers()
+  expect(api.serverDown.value).toBe(false)
+  // Our own 503 keeps its words.
+  fetch.mockResolvedValueOnce(
+    Response.json({ error: '采集服务暂时不可用' }, { status: 503 }),
+  )
+  expect(await fails()).toEqual(['采集服务暂时不可用', false])
+  // No answer while online: not reached.
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  expect(await fails()).toEqual(['无法连接服务器', true])
+  // No answer while offline: this device, not the server.
+  await answers()
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  expect(await fails()).toEqual(['离线', false])
+  onLine.mockRestore()
+  // A cancelled request stays one.
+  fetch.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
+  await expect(api.call(api.client.instance.$get())).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+})
