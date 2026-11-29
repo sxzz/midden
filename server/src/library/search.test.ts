@@ -126,14 +126,14 @@ describe('folding', () => {
   })
 
   test('terms the index can find, and the rest', () => {
-    const query = parseSearch('原神 a xiaomuoz')!
-    expect(query.terms).toEqual(['原神', 'a', 'xiaomuoz'])
+    const query = parseSearch('原神 a keronuoy')!
+    expect(query.terms).toEqual(['原神', 'a', 'keronuoy'])
     expect(query.short).toEqual(['a'])
     expect(query.words).toBe('"原神"')
-    expect(query.trigrams).toBe('"xiaomuoz"')
+    expect(query.trigrams).toBe('"keronuoy"')
     // The pair, and the six trigrams of the long term.
     expect(query.fuzzy).toEqual({
-      trigrams: ['xia', 'iao', 'aom', 'omu', 'muo', 'uoz'],
+      trigrams: ['ker', 'ero', 'ron', 'onu', 'nuo', 'uoy'],
       pairs: ['原神'],
       min: 4,
     })
@@ -214,18 +214,18 @@ describe('library search', () => {
 
   test('a typo finds by trigrams when little else does', async () => {
     const { ctx, all } = await library({
-      handle: { text: 'drawing', author: 'Mou', handle: 'xiaomouz' },
-      text: { text: 'art by xiaomouz today' },
-      far: { text: 'xiaoming' },
+      handle: { text: 'drawing', author: 'Mou', handle: 'keronouy' },
+      text: { text: 'art by keronouy today' },
+      far: { text: 'keronets' },
     })
     // Sharing a prefix is a partial match, after the real ones.
-    expect(all({ q: 'xiaomouz' })).toEqual(['handle', 'text', 'far'])
-    // Only the handle is the whole query; the text has all but `@xi`.
-    expect(all({ q: '@xiaomouz' })).toEqual(['handle', 'text'])
+    expect(all({ q: 'keronouy' })).toEqual(['handle', 'text', 'far'])
+    // Only the handle is the whole query; the text has all but `@ke`.
+    expect(all({ q: '@keronouy' })).toEqual(['handle', 'text'])
     // Three of the six trigrams of the misspelling are right, as they are
     // for a name sharing its start.
-    expect(all({ q: 'xiaomuoz' }).toSorted()).toEqual(['far', 'handle', 'text'])
-    expect(countCollections(ctx.db, { q: 'xiaomuoz' }).count).toBe(3)
+    expect(all({ q: 'keronuoy' }).toSorted()).toEqual(['far', 'handle', 'text'])
+    expect(countCollections(ctx.db, { q: 'keronuoy' }).count).toBe(3)
     expect(all({ q: 'qqqqqq' })).toEqual([])
   })
 
@@ -398,9 +398,9 @@ describe('library search', () => {
       noted: { text: 'drawing' },
       other: { text: 'painting' },
     })
-    updateAnnotation(ctx.db, ids.noted!, { note: 'by xiaomouz' })
-    expect(all({ q: 'xiaomuoz', notes: true })).toEqual(['noted'])
-    expect(all({ q: 'xiaomuoz' })).toEqual([])
+    updateAnnotation(ctx.db, ids.noted!, { note: 'by keronouy' })
+    expect(all({ q: 'keronuoy', notes: true })).toEqual(['noted'])
+    expect(all({ q: 'keronuoy' })).toEqual([])
   })
 
   test('the note indexes follow the notes: set, changed, cleared, deleted', async () => {

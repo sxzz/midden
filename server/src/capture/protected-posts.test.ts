@@ -36,7 +36,7 @@ import {
 // follow. FxTwitter gives its profile; UserTweets answers only that the
 // user is unavailable.
 
-const ID = '2119008349526343680'
+const ID = '900000000000000201'
 const URL_ = `https://x.com/i/user/${ID}`
 const UNAVAILABLE =
   '{"data":{"user":{"result":{"__typename":"UserUnavailable"}}}}'
@@ -45,8 +45,8 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
 const user = {
   type: 'profile',
   id: ID,
-  name: 'Hang Seng Bank',
-  screen_name: 'Hang_Seng_Bank',
+  name: 'Locked Fixture',
+  screen_name: 'locked_fixture',
   protected: true,
   avatar_url: `https://pbs.twimg.com/profile_images/1/a_400x400.jpg`,
   banner_url: `https://pbs.twimg.com/profile_banners/${ID}/1`,

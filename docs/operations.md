@@ -861,7 +861,7 @@ docker compose up -d --wait midden && docker compose up -d --wait midden-worker
 - 日志位置：容器标准输出（`docker compose logs`，json-file 按 10 MB × 5 轮转，部署重建容器后清空），以及数据目录中的 `logs/midden.log`（网页进程）和 `logs/worker.log`（任务，抓取失败在这里），各按 10 MB 轮转，保留 5 个文件，跨部署保留。查找某个账号的失败：
 
   ```sh
-  grep -h xiaomouzovo data/logs/worker.log* | grep -E '"level":(40|50)'
+  grep -h keronouyovo data/logs/worker.log* | grep -E '"level":(40|50)'
   ```
 
 - 缩略图下载失败记 `thumbnail download failed`（warn，带 `assetId`、`blobId`），不影响原文件和抓取；服务器忙时随下载任务重试（`job will retry`）。

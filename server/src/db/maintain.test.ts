@@ -34,7 +34,7 @@ afterEach(async () => {
 const TEXTS = [
   'a marmalade sunset over the bay',
   '終末地 的同人图',
-  'xiaomouz draws cats',
+  'keronouy draws cats',
   'blue whale song',
   '猫咪 在睡觉',
   'the quick brown fox',
@@ -50,7 +50,7 @@ const QUERIES = [
   '猫咪',
   '猫',
   'cats',
-  'xiaomuoz',
+  'keronuoy',
   'brown',
   'whale',
   '原神',

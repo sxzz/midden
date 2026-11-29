@@ -8,7 +8,7 @@ import {
   mediaThumbnail,
 } from './thumbnails.ts'
 
-const media = 'https://pbs.twimg.com/media/HHmqKLibgAAy4BT'
+const media = 'https://pbs.twimg.com/media/AAAAfixtureAAA1'
 
 test('an image larger than `small` takes it, as WebP; a smaller one stands for itself', () => {
   for (const url of [`${media}.jpg?name=orig`, `${media}?format=png&name=orig`])
@@ -30,7 +30,7 @@ test('an image larger than `small` takes it, as WebP; a smaller one stands for i
 
 test("a video's poster takes `small` without its extension, which would ignore it", () => {
   const poster =
-    'https://pbs.twimg.com/amplify_video_thumb/2113693950116577280/img/t6nDZxNu8uaLlVRD'
+    'https://pbs.twimg.com/amplify_video_thumb/900000000000000401/img/FixtureThumbKey1'
   expect(
     mediaThumbnail(`${poster}.jpg`, { width: 1080, height: 1080 }, true),
   ).toBe(`${poster}?format=webp&name=small`)
@@ -52,7 +52,7 @@ test("a video's poster takes `small` without its extension, which would ignore i
 
 test('avatars take the 200 px size; banners 600 by 200', () => {
   const avatar =
-    'https://pbs.twimg.com/profile_images/1747761429581901824/FtPuS1WS'
+    'https://pbs.twimg.com/profile_images/900000000000000402/FixtuRe1'
   for (const url of [`${avatar}.jpg`, `${avatar}_400x400.jpg`])
     expect(avatarThumbnail(url)).toBe(`${avatar}_200x200.jpg`)
   expect(avatarThumbnail(`${avatar}.png`)).toBe(`${avatar}_200x200.png`)
@@ -65,7 +65,7 @@ test('avatars take the 200 px size; banners 600 by 200', () => {
   ).toBeUndefined()
 
   const banner =
-    'https://pbs.twimg.com/profile_banners/1716664662954274816/1751068510'
+    'https://pbs.twimg.com/profile_banners/900000000000000403/1700000000'
   for (const url of [banner, `${banner}/1500x500`])
     expect(bannerThumbnail(url)).toBe(`${banner}/600x200`)
   expect(bannerThumbnail('https://media.test/banner')).toBeUndefined()

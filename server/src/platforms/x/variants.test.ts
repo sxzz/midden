@@ -8,7 +8,7 @@ import { createXPlatform } from './index.ts'
 const fixture = JSON.parse(
   readFileSync(new URL('testdata/post.json', import.meta.url), 'utf8'),
 )
-const BASE = 'https://video.twimg.com/amplify_video/2102713644429766656'
+const BASE = 'https://video.twimg.com/amplify_video/900000000000000404'
 // As FxTwitter lists them: the playlist first, MP4s by bitrate, no sizes.
 const formats = [
   { url: `${BASE}/pl/wX5F.m3u8?tag=29`, container: 'm3u8' },
@@ -38,7 +38,7 @@ const formats = [
   },
 ]
 const video = {
-  id: '2102713644429766656',
+  id: '900000000000000404',
   type: 'video',
   url: `${BASE}/vid/avc1/720x1280/MuO2.mp4?tag=29`,
   thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg',

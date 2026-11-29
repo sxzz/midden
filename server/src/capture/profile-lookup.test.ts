@@ -177,10 +177,10 @@ describe('member names', () => {
       path.startsWith('/id:7') ? user('7', 'Alice') : notFound,
     )
     // Saved by its handle; the library knows its id from a list.
-    listed(ctx, '1546010181070249984', 'Raffel12310', 'Harel')
+    listed(ctx, '900000000000000301', 'orla_fixture', 'Orla')
     const saved = await capture(ctx, { url: 'https://x.com/i/user/7' })
     const missing = await capture(ctx, {
-      url: 'https://x.com/i/user/1546010181070249984',
+      url: 'https://x.com/i/user/900000000000000301',
     })
     expect(missing.state).toBe('failed')
     const update = startUpdate(ctx, {
@@ -199,9 +199,9 @@ describe('member names', () => {
         }),
         expect.objectContaining({
           kind: 'profile',
-          url: 'https://x.com/i/user/1546010181070249984',
-          handle: 'Raffel12310',
-          name: 'Harel',
+          url: 'https://x.com/i/user/900000000000000301',
+          handle: 'orla_fixture',
+          name: 'Orla',
         }),
       ]),
     )

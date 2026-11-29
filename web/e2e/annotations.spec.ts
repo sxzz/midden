@@ -3,15 +3,15 @@ import { expect, test, type Page } from './test'
 const id = '33333333-3333-4333-8333-333333333333'
 const post = {
   id,
-  url: 'https://x.com/TroisiemeMiracle/status/3',
+  url: 'https://x.com/SyntheticMiracle/status/3',
   external_id: '3',
   provider_id: 'x',
   revision_id: 'r',
   text: '一条帖子',
   text_kind: 'plain',
   adapter_version: '1',
-  author_name: 'TroisiemeMiracle',
-  author_handle: 'TroisiemeMiracle',
+  author_name: 'SyntheticMiracle',
+  author_handle: 'SyntheticMiracle',
   warnings: [],
   saved_at: '2026-09-29T10:00:00Z',
   observed_at: '2026-09-29T10:00:00Z',
@@ -206,7 +206,7 @@ test('on a phone 更新 is a round icon and the name stays on one line', async (
   expect(box.height).toBe(open.height)
   await expect(update.getByText('更新')).toBeHidden()
   const name = page.locator('.post .name').first()
-  await expect(name).toHaveText('TroisiemeMiracle')
+  await expect(name).toHaveText('SyntheticMiracle')
   const lines = await name.evaluate((el) => {
     const range = document.createRange()
     range.selectNodeContents(el)

@@ -32,7 +32,7 @@ function setup(fetcher: typeof fetch) {
 }
 
 // Profiles are read by id only.
-const url = 'https://x.com/i/user/1546010181070249984'
+const url = 'https://x.com/i/user/900000000000000301'
 const byId = url
 
 describe('capture failure logs', () => {
@@ -67,7 +67,7 @@ describe('capture failure logs', () => {
         provider: 'fxtwitter',
         operation: 'profile',
         status: 404,
-        url: 'https://api.fxtwitter.com/2/profile/id%3A1546010181070249984?about_account=1',
+        url: 'https://api.fxtwitter.com/2/profile/id%3A900000000000000301?about_account=1',
         body: '{"code":404,"message":"User not found"}',
       },
     })

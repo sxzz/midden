@@ -218,7 +218,7 @@ export function profileHandle(url: string, username?: string) {
 }
 
 /**
- * An account as its stored name and handle say, `Harel @Raffel12310`; else
+ * An account as its stored name and handle say, `Orla @orla_fixture`; else
  * as `profileHandle` does. A profile saved by its id has only
  * `x.com/i/user/<id>` for a link, which says nothing.
  */

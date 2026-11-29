@@ -14,7 +14,7 @@ import {
 } from './platform-media'
 import type { Asset } from './api'
 
-const PBS = 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR.jpg?name=orig'
+const PBS = 'https://pbs.twimg.com/media/AAAAfixtureAAA2.jpg?name=orig'
 const VID = 'https://video.twimg.com/amplify_video/1/vid/avc1'
 const asset = (extra: Partial<Asset>): Asset =>
   ({
@@ -61,12 +61,12 @@ describe('images', () => {
     expect(imageSource(image, 'thumb')).toEqual({
       src: '/media/ours-small.webp',
       fallback:
-        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+        'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
     })
     expect(imageSource(image, 'detail')).toEqual({
       src: '/media/ours.jpg',
       fallback:
-        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=medium',
+        'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=medium',
     })
     expect(imageSource(image, 'full')).toEqual({
       src: '/media/ours.jpg',
@@ -81,7 +81,7 @@ describe('images', () => {
       expect(mediaKind(missing)).toBe('image')
       expect(imageSource(missing, 'full')).toEqual({ src: PBS })
       expect(imageSource(missing, 'thumb')).toEqual({
-        src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+        src: 'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
       })
     }
     const ours = asset({ mime: 'image/png', url: '/media/x.png' })
@@ -101,10 +101,10 @@ describe('images', () => {
     expect(keptSource(removed)).toEqual({
       src: '/media/kept.webp',
       fallback:
-        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+        'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
     })
     expect(keptSource({ ...removed, thumbnail_url: undefined })).toEqual({
-      src: 'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+      src: 'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
     })
     expect(
       keptSource(video({ state: 'removed', thumbnail_url: undefined })),
@@ -128,7 +128,7 @@ describe('images', () => {
     expect(imageSource(removed, 'thumb')).toEqual({
       src: '/media/kept.webp',
       fallback:
-        'https://pbs.twimg.com/media/HX0uyZuWoAAiyNR?format=webp&name=small',
+        'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
     })
     // Off the platforms (or gone from them): the kept thumbnail, where its
     // 恢复 is.

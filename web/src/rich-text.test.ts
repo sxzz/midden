@@ -62,12 +62,12 @@ it('prefers the display text X gave a bio link', () => {
             metadata: {
               description: 'FANBOX→ https://artist.fanbox.cc/posts/123456789',
               raw_description: {
-                text: 'FANBOX→ https://t.co/EANIUhVcTr',
+                text: 'FANBOX→ https://t.co/FiXtUrE001',
                 facets: [
                   {
                     type: 'url',
                     indices: [8, 31],
-                    original: 'https://t.co/EANIUhVcTr',
+                    original: 'https://t.co/FiXtUrE001',
                     replacement: 'https://artist.fanbox.cc/posts/123456789',
                     display: 'artist.fanbox.cc/posts/12…',
                   },
@@ -265,7 +265,7 @@ it('resolves a mention by the account its text mentions, then by handle now or b
         // Saved by its old handle, renamed since.
         profile('renamed', 'oldname', 'renamed-id', 'NewName'),
         // Known by its handle alone (no id), linked by the server.
-        profile('handle-only', 'ONCBBLHH', 'oncbblhh-id'),
+        profile('handle-only', 'ZQMVVTPK', 'zqmvvtpk-id'),
       ],
       relations: [
         { source: 'post', target: 'mentioned', type: 'mentions' },
@@ -274,14 +274,14 @@ it('resolves a mention by the account its text mentions, then by handle now or b
     },
   })
   expect(
-    links('@friend @OLDNAME @newname @oncbblhh', richContext(post)).filter(
+    links('@friend @OLDNAME @newname @zqmvvtpk', richContext(post)).filter(
       ([, href]) => href,
     ),
   ).toEqual([
     ['@friend', '/collection/mentioned-id'],
     ['@OLDNAME', '/collection/renamed-id'],
     ['@newname', '/collection/renamed-id'],
-    ['@oncbblhh', '/collection/oncbblhh-id'],
+    ['@zqmvvtpk', '/collection/zqmvvtpk-id'],
   ])
 })
 it('resolves a quoted post’s mentions by the accounts it mentions', () => {
@@ -292,8 +292,8 @@ it('resolves a quoted post’s mentions by the accounts it mentions', () => {
       entity({
         key: 'saved_mention_0',
         type: 'x.profile',
-        data: { username: 'ONCBBLHH' },
-        saved_collection_id: 'oncbblhh-id',
+        data: { username: 'ZQMVVTPK' },
+        saved_collection_id: 'zqmvvtpk-id',
       }),
     ],
   })
@@ -306,9 +306,9 @@ it('resolves a quoted post’s mentions by the accounts it mentions', () => {
       relations: [{ source: 'post', target: 'quote', type: 'quoted' }],
     },
   })
-  expect(links('看@oncbblhh', richContext(post, quote))).toEqual([
+  expect(links('看@zqmvvtpk', richContext(post, quote))).toEqual([
     ['看', ''],
-    ['@oncbblhh', '/collection/oncbblhh-id'],
+    ['@zqmvvtpk', '/collection/zqmvvtpk-id'],
   ])
 })
 it('always shows a link’s whole host; only its path is cut', () => {

@@ -520,7 +520,7 @@ it('says why a protected account has no posts, as a note rather than a failure, 
           {
             collection_id: 'profile',
             url: 'https://x.com/i/user/1',
-            handle: 'Hang_Seng_Bank',
+            handle: 'locked_fixture',
             state: 'complete',
             error: note,
             posts: {
@@ -540,7 +540,7 @@ it('says why a protected account has no posts, as a note rather than a failure, 
   )
   await vi.waitFor(() => expect(el.textContent).toContain(note))
   expect(tabs()).toEqual([])
-  expect(el.textContent).toContain('@Hang_Seng_Bank资料 ✓ · 帖子0')
+  expect(el.textContent).toContain('@locked_fixture资料 ✓ · 帖子0')
   expect(el.querySelector('.state')?.textContent).toContain('已完成')
   expect(el.textContent).not.toContain('失败原因')
   expect(el.textContent).not.toContain('帖子获取中断')
@@ -618,9 +618,9 @@ it('names profile members by their stored name and handle, linked to the library
   })
   const { el } = mount(() => detail({ complete: 3, partial: 0, failed: 0 }), {
     '': [
-      account('1546010181070249984', {
-        handle: 'Raffel12310',
-        name: 'Harel',
+      account('900000000000000301', {
+        handle: 'orla_fixture',
+        name: 'Orla',
       }),
       // Saved by its handle, its account under its id: that one opens.
       account('2', {
@@ -637,15 +637,15 @@ it('names profile members by their stored name and handle, linked to the library
       }),
     ],
   })
-  await vi.waitFor(() => expect(el.textContent).toContain('Harel'))
+  await vi.waitFor(() => expect(el.textContent).toContain('Orla'))
   const rows = [...el.querySelectorAll('.member')].map((row) => ({
     text: row.querySelector('.line-text')!.firstChild!.textContent,
     href: row.querySelector('a')?.getAttribute('href'),
   }))
   expect(rows).toEqual([
     {
-      text: 'Harel @Raffel12310',
-      href: expect.stringMatching(/1546010181070249984$/),
+      text: 'Orla @orla_fixture',
+      href: expect.stringMatching(/900000000000000301$/),
     },
     { text: '@VueUse', href: expect.stringMatching(/by-id$/) },
     { text: 'Cat @cat', href: 'https://x.com/i/user/3' },

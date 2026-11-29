@@ -225,9 +225,9 @@ test('shows collection progress, member failures, stop and retry', async ({
         ...complete,
         job_id: 'member-account',
         kind: 'profile',
-        url: 'https://x.com/i/user/1546010181070249984',
-        handle: 'Raffel12310',
-        name: 'Harel',
+        url: 'https://x.com/i/user/900000000000000301',
+        handle: 'orla_fixture',
+        name: 'Orla',
       }
       const unsaved = {
         ...account,
@@ -312,7 +312,7 @@ test('shows collection progress, member failures, stop and retry', async ({
     page.getByRole('link', { name: /^x\.com\/fixture\/status\/3/ }),
   ).toHaveAttribute('href', new RegExp(`/collection/${collection}$`))
   await expect(
-    page.getByRole('link', { name: /^Harel @Raffel12310/ }),
+    page.getByRole('link', { name: /^Orla @orla_fixture/ }),
   ).toHaveAttribute('href', new RegExp(`/collection/${collection}$`))
   await expect(page.getByRole('link', { name: /^Cat @cat/ })).toHaveAttribute(
     'href',
