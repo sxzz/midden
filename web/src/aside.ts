@@ -81,3 +81,14 @@ export function useAside(source: () => DetailAside | undefined) {
 export const filterSlot = shallowRef<HTMLElement | null>(null)
 /** Whether a list's 筛选 card is in the sidebar now, saying its count. */
 export const filterCardShown = shallowRef(false)
+/**
+ * The lists whose card is in the sidebar. Switching lists (帖子 to 账号)
+ * shows one and hides the other in either order, so a count of them, not
+ * the last one to say, tells whether a card is there.
+ */
+const cards = new Set<symbol>()
+export function placeFilterCard(card: symbol, shown: boolean) {
+  if (shown) cards.add(card)
+  else cards.delete(card)
+  filterCardShown.value = cards.size > 0
+}

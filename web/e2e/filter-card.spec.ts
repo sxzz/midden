@@ -40,6 +40,16 @@ test.describe('at 1280px', () => {
     await expect(
       card(page).getByRole('button', { name: '重置' }),
     ).toBeDisabled()
+    // Switching tabs puts the other list's card there, whichever of the
+    // two lists shows or hides first: still no box of its own.
+    for (const name of ['账号', '帖子', '账号', '帖子']) {
+      await kindTab(page, name).click()
+      await expect(kindTab(page, name)).toHaveAttribute('aria-current', 'page')
+      await expect(card(page)).toBeVisible()
+      await expect(
+        sidebar(page).getByRole('region', { name: '结果' }),
+      ).toHaveCount(0)
+    }
 
     // A change applies at once, and the box says it too.
     await chip(page, '帖子类型', '引用').click()

@@ -19,7 +19,7 @@ import {
   type Tag,
   type TagChange,
 } from '../api'
-import { filterCardShown, filterSlot } from '../aside'
+import { filterSlot, placeFilterCard } from '../aside'
 import { FILTER_CARD } from '../filter-card'
 import {
   folderFilter,
@@ -698,17 +698,9 @@ const slotTarget = computed(() => filterSlot.value)
 const inAside = computed(
   () => !!props.aside && sidebarRoom.value && shown.value && !!slotTarget.value,
 )
-watch(
-  inAside,
-  (now, before) => {
-    if (now) filterCardShown.value = true
-    else if (before) filterCardShown.value = false
-  },
-  { immediate: true },
-)
-onUnmounted(() => {
-  if (inAside.value) filterCardShown.value = false
-})
+const card = Symbol('filters')
+watch(inAside, (now) => placeFilterCard(card, now), { immediate: true })
+onUnmounted(() => placeFilterCard(card, false))
 async function tagChanged(change: TagChange) {
   editing.value = undefined
   emit('tagsChanged', change)
