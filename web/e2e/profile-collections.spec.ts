@@ -161,7 +161,7 @@ test('Instagram profile queries Instagram posts and links dotted mentions', asyn
       .locator('.post .body')
       .getByRole('link', { name: '@friend.name', exact: true }),
   ).toHaveAttribute('href', `/collection/${mentionedId}`)
-  await related.locator('.row').click()
+  await related.locator('.row .preview').click({ position: { x: 4, y: 4 } })
   await expect(page).toHaveURL(new RegExp(`/collection/${postId}$`))
   await expect(
     page
@@ -233,7 +233,7 @@ test('profile shows related collection rows and total storage, with internal bio
   await album.click()
   await expect(album).toHaveAttribute('aria-pressed', 'true')
   await related.getByRole('button', { name: '信息流', exact: true }).click()
-  await related.locator('.row').click()
+  await related.locator('.row .preview').click({ position: { x: 4, y: 4 } })
   await expect(page).toHaveURL(new RegExp(`/collection/${postId}$`))
   await expect(page.locator('.post .body')).toHaveText('相关帖子也提到 @friend')
   await page

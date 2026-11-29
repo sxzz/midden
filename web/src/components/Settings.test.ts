@@ -160,6 +160,15 @@ describe('设置', () => {
     )!
     expect(source.href).toBe('https://github.com/sxzz/midden')
     expect(source.target).toBe('_blank')
+    // 版本 is a whole row too, to the build's commit (in tests, none: the
+    // commits).
+    const version = [...el.querySelectorAll('a.fact')].find((a) =>
+      a.textContent?.includes('版本'),
+    ) as HTMLAnchorElement
+    expect(version.href).toMatch(
+      /^https:\/\/github\.com\/sxzz\/midden\/commits?\//,
+    )
+    expect(version.target).toBe('_blank')
   })
 
   it('turns 显示敏感内容 on and off for every page, also in the Mini App', async () => {

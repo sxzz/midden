@@ -127,12 +127,14 @@ it('states the build: its commit linked, and when it was built', () => {
   expect(buildFacts(sha, '')).toEqual({
     version: 'abcdef0',
     commitURL: `https://github.com/sxzz/midden/commit/${sha}`,
+    url: `https://github.com/sxzz/midden/commit/${sha}`,
     builtAt: '',
   })
   expect(buildFacts(`${sha}-dirty`, '').version).toBe('abcdef0-dirty')
   expect(buildFacts('dev', '2026-11-25T08:00:00Z')).toMatchObject({
     version: 'dev',
     commitURL: '',
+    url: 'https://github.com/sxzz/midden/commits/main',
     builtAt: expect.stringContaining('2026'),
   })
 })

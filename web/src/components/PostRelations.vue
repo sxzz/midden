@@ -349,7 +349,8 @@ const groups = computed(() => {
   padding: 12px;
   border: 1px solid var(--separator);
   border-radius: 14px;
-  background: var(--card);
+  /* A shade off the post's own card, light or dark, so it reads as inset. */
+  background: color-mix(in srgb, var(--text) 4%, var(--card));
 }
 /* Author first, the way the quoted post itself would be read. */
 .head {

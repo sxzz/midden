@@ -215,7 +215,10 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   // outside git, and the source.
   await page.getByRole('link', { name: '关于' }).click()
   await expect(page.locator('h1')).toHaveText('关于')
-  const version = page.getByRole('link', { name: /^[0-9a-f]{7}(-dirty)? ↗$/ })
+  // The whole row, as 源代码's.
+  const version = page.getByRole('link', {
+    name: /^版本\s*[0-9a-f]{7}(-dirty)? ↗$/,
+  })
   await expect(version).toHaveAttribute(
     'href',
     /^https:\/\/github\.com\/sxzz\/midden\/commit\/[0-9a-f]{40}$/,

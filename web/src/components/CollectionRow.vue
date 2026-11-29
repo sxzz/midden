@@ -203,48 +203,45 @@ const storage = computed(() =>
           >{{ view.name.slice(0, 1) }}</span
         ></AppLink
       >
+      <!-- Not draggable, so a press that moves selects the row's text. -->
+      <AppLink
+        :to="collectionRoute(collection.id)"
+        class="head"
+        draggable="false"
+      >
+        <span class="identity"
+          ><strong class="name" :lang="view.nameLang">{{ view.name }}</strong
+          ><LockIcon v-if="view.locked" class="lock"
+        /></span>
+        <span class="byline"
+          ><span v-if="view.handle" class="handle">@{{ view.handle }}</span
+          ><span class="when"><TimeText :at="when" /></span
+          ><span v-if="storage" class="storage">{{ storage }}</span></span
+        >
+      </AppLink>
+      <button
+        v-if="!selectable"
+        type="button"
+        class="more"
+        aria-label="更多操作"
+        title="更多操作"
+        aria-haspopup="menu"
+        @click="emit('menu', collection, menuOpener($event))"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <circle cx="5.5" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="18.5" cy="12" r="1.6" />
+        </svg>
+      </button>
+      <!-- The body runs under the avatar too, the whole width of the row. -->
       <span class="content">
-        <span class="headline">
-          <!-- Not draggable, so a press that moves selects the row's text. -->
-          <AppLink
-            :to="collectionRoute(collection.id)"
-            class="head"
-            draggable="false"
-          >
-            <span class="identity"
-              ><strong class="name" :lang="view.nameLang">{{
-                view.name
-              }}</strong
-              ><LockIcon v-if="view.locked" class="lock" /><span
-                v-if="view.handle"
-                class="handle"
-                >@{{ view.handle }}</span
-              ></span
-            ><span class="when"><TimeText :at="when" /></span
-            ><span v-if="storage" class="storage">{{ storage }}</span>
-          </AppLink>
-          <button
-            v-if="!selectable"
-            type="button"
-            class="more"
-            aria-label="更多操作"
-            title="更多操作"
-            aria-haspopup="menu"
-            @click="emit('menu', collection, menuOpener($event))"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="5.5" cy="12" r="1.6" />
-              <circle cx="12" cy="12" r="1.6" />
-              <circle cx="18.5" cy="12" r="1.6" />
-            </svg>
-          </button>
-        </span>
         <span
           v-if="text"
           ref="preview"
@@ -283,7 +280,6 @@ const storage = computed(() =>
 
 <style scoped>
 .avatar-link {
-  align-self: flex-start;
   display: block;
   width: 40px;
   height: 40px;
@@ -301,7 +297,7 @@ const storage = computed(() =>
 .row + .row::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto calc(var(--inset) + 52px);
+  inset: 0 0 auto var(--inset);
   height: 1px;
   background: var(--separator);
 }
@@ -317,7 +313,7 @@ const storage = computed(() =>
 }
 /* Line the separator up with the avatar, past the check column. */
 .row.selectable + .row.selectable::before {
-  left: calc(var(--inset) + 86px);
+  left: calc(var(--inset) + 34px);
 }
 .row.selectable:focus-visible {
   outline: 2px solid var(--link);
@@ -325,6 +321,7 @@ const storage = computed(() =>
 }
 .check {
   display: grid;
+  grid-row: 1 / span 2;
   place-items: center;
   align-self: center;
   width: 22px;
@@ -338,9 +335,16 @@ const storage = computed(() =>
   background: var(--link);
   box-shadow: none;
 }
+/* Avatar | name over handle · time · size | ⋯, as one header; the body
+   under it, from the avatar's edge across the row. */
 .post {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+}
+.selectable .post {
+  grid-template-columns: 22px 40px minmax(0, 1fr) auto;
 }
 .avatar {
   width: 40px;
@@ -361,8 +365,11 @@ const storage = computed(() =>
   color: var(--link);
 }
 .content {
-  flex: 1;
+  grid-column: -4 / -1;
   min-width: 0;
+}
+.content:not(:empty) {
+  margin-top: 6px;
 }
 .repost {
   display: flex;
@@ -389,16 +396,9 @@ const storage = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.headline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* 名字 @handle · 昨天 · 3.2 MB, as X heads a post. */
+/* 名字 over @handle · 昨天 · 3.2 MB, each line cut short on its own. */
 .head {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
+  display: grid;
   min-width: 0;
   color: inherit;
   text-decoration: none;
@@ -408,15 +408,15 @@ const storage = computed(() =>
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* Beside both lines, centred on them; round. */
 .more {
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-  width: 28px;
-  height: 24px;
-  margin: -2px -6px -2px auto;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 50%;
   color: var(--subtle);
 }
 .more:hover {
@@ -426,13 +426,11 @@ const storage = computed(() =>
   outline: 2px solid var(--link);
   outline-offset: 0;
 }
-/* The name and the handle share one shrinking column, so the time keeps its
-   place at the right however long either of them is. */
 .identity {
   display: flex;
   align-items: baseline;
-  gap: 5px;
   min-width: 0;
+  line-height: 1.3;
 }
 .name {
   min-width: 0;
@@ -444,31 +442,34 @@ const storage = computed(() =>
 }
 /* Tucked against the name the way X shows a protected account. */
 .lock {
+  flex-shrink: 0;
   align-self: center;
-  margin-left: -3px;
+  margin-left: 2px;
   font-size: 15px;
+}
+/* The handle gives up room first: the name identifies the account, and the
+   time and the size are short. */
+.byline {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--subtle);
+  white-space: nowrap;
 }
 .handle {
   min-width: 0;
-  /* The handle gives up room first: the name identifies the account. */
-  flex-shrink: 8;
-  font-size: 14px;
-  color: var(--subtle);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .when,
 .storage {
   flex-shrink: 0;
-  font-size: 13px;
-  color: var(--subtle);
-  white-space: nowrap;
 }
-.when::before,
-.storage::before {
+.byline > * + *::before {
   content: '·';
-  margin-right: 5px;
+  margin: 0 5px;
 }
 /* Six lines hold a full-length tweet on a phone (about 280 Latin or 120
    Chinese characters) and keep a long post from filling the screen. */
@@ -479,7 +480,6 @@ const storage = computed(() =>
   line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 2px;
   font-size: 15px;
   line-height: 1.45;
   white-space: pre-wrap;

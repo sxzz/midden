@@ -363,16 +363,12 @@ async function logout() {
           @cleared="emit('cleared')"
         />
         <ListSection v-else-if="section.value === 'about'">
-          <div class="fact">
+          <AppLink class="fact" :href="about.url">
             <span class="name">版本</span>
-            <AppLink
-              v-if="about.commitURL"
-              class="value"
-              :href="about.commitURL"
-              ><code>{{ about.version }}</code> ↗</AppLink
+            <span class="value link"
+              ><code>{{ about.version }}</code> ↗</span
             >
-            <code v-else class="value">{{ about.version }}</code>
-          </div>
+          </AppLink>
           <div v-if="about.builtAt" class="fact">
             <span class="name">构建时间</span>
             <span class="value"

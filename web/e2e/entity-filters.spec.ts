@@ -1,3 +1,4 @@
+import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
 /** The library's 帖子 and 账号 tabs. */
@@ -341,4 +342,27 @@ test('sensitive filter applies immediately and clears', async ({ page }) => {
   )
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect.poll(() => query.get('sensitive')).toBeNull()
+})
+
+test.describe('on a touch phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('the sort pickers read at 筛选’s size, their selects 16px against iOS’s zoom', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    await page.goto('/')
+    const sort = page.getByRole('combobox', { name: '排序', exact: true })
+    await expect(sort).toBeVisible()
+    const size = (locator: ReturnType<Page['locator']>) =>
+      locator.evaluate((el) => getComputedStyle(el).fontSize)
+    const toggle = page.getByRole('button', { name: '筛选' })
+    const shown = sort.locator('xpath=..').locator('.sort-value')
+    await expect(shown).toHaveText('发帖时间')
+    expect(await size(shown)).toBe(await size(toggle))
+    expect(await size(sort)).toBe('16px')
+    // Picking still goes through the select.
+    await sort.selectOption('updated')
+    await expect(shown).toHaveText('更新时间')
+  })
 })

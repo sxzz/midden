@@ -133,13 +133,15 @@ async function mock(page: Page, session = ADMIN, shares: unknown[] = []) {
 const row = (page: Page, text: string) =>
   page.locator('.row', { hasText: text })
 
-test('the head reads 名字 @handle · 时间 · 大小 on one line', async ({
+test('the head reads 名字 over @handle · 时间 · 大小, ⋯ round beside both, the body under the avatar', async ({
   page,
 }) => {
   await mock(page)
   await page.goto('/')
-  const head = row(page, '四张照片').locator('.head')
-  await expect(head).toHaveText(/^山野记录@mountain_log.+3\.2 MB$/)
+  const item = row(page, '四张照片')
+  const head = item.locator('.head')
+  await expect(head.locator('.identity')).toHaveText('山野记录')
+  await expect(head.locator('.byline')).toHaveText(/^@mountain_log.+3\.2 MB$/)
   // The dots between are the CSS's own.
   for (const selector of ['.when', '.storage'])
     expect(
@@ -147,16 +149,30 @@ test('the head reads 名字 @handle · 时间 · 大小 on one line', async ({
         .locator(selector)
         .evaluate((el) => getComputedStyle(el, '::before').content),
     ).toBe('"·"')
-  const box = async (selector: string) =>
-    (await head.locator(selector).boundingBox())!
-  const handle = await box('.handle')
-  const when = await box('.when')
-  const size = await box('.storage')
+  const box = async (locator: ReturnType<Page['locator']>) =>
+    (await locator.boundingBox())!
+  const name = await box(head.locator('.identity'))
+  const handle = await box(head.locator('.handle'))
+  const when = await box(head.locator('.when'))
+  const size = await box(head.locator('.storage'))
+  // Two lines: the name, then the rest in a row.
+  expect(handle.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
   expect(when.x).toBeGreaterThanOrEqual(handle.x + handle.width)
   expect(size.x).toBeGreaterThanOrEqual(when.x + when.width)
-  // Right after the handle, not pushed to the far edge.
-  expect(when.x - (handle.x + handle.width)).toBeLessThan(24)
-  expect(Math.abs(size.y - when.y)).toBeLessThan(4)
+  expect(Math.abs(size.y - handle.y)).toBeLessThan(4)
+  // ⋯ is a circle at the right, centred on the two lines.
+  const more = await box(item.getByRole('button', { name: '更多操作' }))
+  expect(more.width).toBe(more.height)
+  const lines = await box(head)
+  expect(
+    Math.abs(more.y + more.height / 2 - (lines.y + lines.height / 2)),
+  ).toBeLessThan(2)
+  expect(more.x).toBeGreaterThan(lines.x + lines.width)
+  // The text starts at the avatar's edge, not the name's.
+  const avatar = await box(item.locator('.avatar-link'))
+  const text = await box(item.locator('.preview'))
+  expect(text.x).toBe(avatar.x)
+  expect(text.y).toBeGreaterThan(avatar.y + avatar.height)
 })
 
 test('a row’s ⋯ offers its page’s actions, and a viewer only what they may', async ({

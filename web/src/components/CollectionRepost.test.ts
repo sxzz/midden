@@ -95,7 +95,7 @@ it('says nothing about a reposter in a list that belongs to no account', () => {
   expect(el.querySelector('.repost')).toBeNull()
   expect(el.querySelector('.meta')?.textContent).toContain('转发')
 })
-it('reads the handle beside the name, keeps the time right and drops media counts', () => {
+it('reads the name over the handle, the time and the size, and drops media counts', () => {
   const el = mount(CollectionRow, {
     collection: {
       ...repost,
@@ -114,15 +114,17 @@ it('reads the handle beside the name, keeps the time right and drops media count
   const head = el.querySelector('.head')!
   expect(head.querySelector('.name')?.textContent).toBe('合成原作者')
   expect(head.querySelector('.handle')?.textContent).toBe('@origin')
-  // Name and handle share one column; the time and the size follow them.
-  expect(
-    head.querySelector('.identity')?.contains(head.querySelector('.name')!),
-  ).toBe(true)
+  // The name on its line; the handle, the time and the size on the next.
   expect([...head.children].map((child) => child.className)).toEqual([
     'identity',
-    'when',
-    'storage',
+    'byline',
   ])
+  expect(head.querySelector('.identity')?.textContent).toBe('合成原作者')
+  expect(
+    [...head.querySelector('.byline')!.children].map(
+      (child) => child.className,
+    ),
+  ).toEqual(['handle', 'when', 'storage'])
   expect(el.textContent).not.toContain('张图片')
   const storage = el.querySelector('.storage')!
   expect(storage.textContent).toBe('2.0 KB')

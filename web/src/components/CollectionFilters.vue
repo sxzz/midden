@@ -182,6 +182,15 @@ const posts = computed(() => shownKind(form) === 'post')
 const defaultSort = (f: Form, q = f.q) =>
   listSort(new URLSearchParams({ tab: shownKind(f), q }))
 /** How the two directions of the chosen order read. */
+const SORT_NAMES: Record<string, string> = {
+  relevance: '相关度',
+  published: '发帖时间',
+  saved: '添加时间',
+  updated: '更新时间',
+  storage: '存储空间',
+  followers: '粉丝数',
+  following: '关注数',
+}
 const orderNames = computed(() =>
   form.sort === 'storage'
     ? { desc: '从大到小', asc: '从小到大' }
@@ -819,8 +828,13 @@ provide(FILTER_CARD, {
         >
           {{ reset === undefined ? '清除' : '重置' }}
         </button>
+        <!-- Each picker shows its value at the line's size; the select over
+             it keeps 16px, under which iOS zooms the page on focus. -->
         <span class="sort"
           ><span class="select"
+            ><span class="sort-value" aria-hidden="true">{{
+              SORT_NAMES[form.sort] ?? form.sort
+            }}</span
             ><select v-model="form.sort" aria-label="排序">
               <option v-if="searching" value="relevance">相关度</option>
               <option v-if="posts" value="published">发帖时间</option>
@@ -833,6 +847,9 @@ provide(FILTER_CARD, {
               </template></select
             ><ChevronIcon class="select-chevron" /></span
           ><span v-if="form.sort !== 'relevance'" class="select"
+            ><span class="sort-value" aria-hidden="true">{{
+              form.order === 'asc' ? orderNames.asc : orderNames.desc
+            }}</span
             ><select v-model="form.order" aria-label="排序方向">
               <option value="desc">{{ orderNames.desc }}</option>
               <option value="asc">{{ orderNames.asc }}</option></select
@@ -1095,13 +1112,25 @@ provide(FILTER_CARD, {
 }
 .sort .select {
   max-width: none;
-}
-.sort select {
   min-height: 40px;
+  padding-right: 26px;
+  color: var(--link);
+}
+/* The native picker, invisible, covers the value it shows. */
+.sort select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   border: 0;
   background: none;
   color: var(--link);
-  font: inherit;
+  opacity: 0;
+  cursor: pointer;
+}
+.sort .select:has(select:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 .hint {
   margin: 0;
