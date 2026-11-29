@@ -145,9 +145,10 @@ function escape(event: KeyboardEvent) {
       ))
   )
     return
-  // Closed dropdowns and dialogs stay in the page, unrendered.
+  // Closed dropdowns and dialogs stay in the page, unrendered; a passive
+  // layer (the toast region) is shown even when empty and never takes Esc.
   const layers = document.querySelectorAll(
-    'dialog, [popover], [role="menu"], [role="dialog"]',
+    ':is(dialog, [popover], [role="menu"], [role="dialog"]):not([data-layer="passive"])',
   )
   if ([...layers].some((el) => el.getClientRects().length)) return
   closeBatch()
