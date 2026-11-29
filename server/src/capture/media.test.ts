@@ -252,6 +252,36 @@ describe('media', () => {
     ])
   })
 
+  test('media a later capture no longer lists leave the post with it, its failures with them', async () => {
+    // As X media marked unavailable once Atmosphere leaves them out.
+    let listed = [
+      { url: 'https://m.test/a.jpg', immutableKey: 'photo-a' },
+      { url: 'https://m.test/gone.jpg', immutableKey: 'photo-gone' },
+      { url: 'https://m.test/b.jpg', immutableKey: 'photo-b' },
+    ]
+    const { ctx, requests } = setup(() => listed, {
+      'https://m.test/a.jpg': JPEG,
+      'https://m.test/b.jpg': JPEG2,
+    })
+    const first = await capture(ctx, '1')
+    expect(first.state).toBe('partial')
+    listed = listed.filter((r) => r.immutableKey !== 'photo-gone')
+    const job = submit(ctx, { refreshId: first.collectionId })
+    await ctx.queue.drain()
+    const second = ctx.db
+      .select()
+      .from(captures)
+      .where(eq(captures.id, job.id))
+      .get()!
+    expect(second.state).toBe('complete')
+    expect(second.revisionId).not.toBe(first.revisionId)
+    // The two kept are reused, the one left out is not asked for again.
+    expect(requests.filter((url) => url.endsWith('/gone.jpg'))).toHaveLength(1)
+    expect(requests).toHaveLength(3)
+    const shown = getCollection(ctx, second.collectionId).assets
+    expect(shown.map((a) => a.state)).toEqual(['ready', 'ready'])
+  })
+
   test('only purposed media and no text is still nothing saved', async () => {
     const { ctx } = setup(() => [], {})
     // A graph is content, so this capture completes.

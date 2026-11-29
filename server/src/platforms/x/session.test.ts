@@ -212,6 +212,58 @@ test('session Fetch lists no restricted embedded posts: their content is not kep
   }
 })
 
+/** A post's media as X lists it, `availability` its `ext_media_availability`. */
+const media = (id: string, type: 'photo' | 'video', availability?: object) => ({
+  id_str: id,
+  media_key: `3_${id}`,
+  type,
+  display_url: 'pic.example.test/fixture',
+  expanded_url: 'https://example.test/fixture/photo/1',
+  url: 'https://t.example.test/fixture',
+  indices: [0, 0],
+  media_url_https: `https://media.test/${id}.jpg`,
+  original_info: { width: 800, height: 600 },
+  ...(type === 'video'
+    ? {
+        video_info: {
+          variants: [
+            {
+              bitrate: 832000,
+              content_type: 'video/mp4',
+              url: `https://media.test/${id}/vid/avc1/640x360/v.mp4`,
+            },
+          ],
+        },
+      }
+    : {}),
+  ...(availability ? { ext_media_availability: availability } : {}),
+})
+test('session Fetch keeps no media X marks unavailable: nothing to download or retry', async () => {
+  const host = {
+    t: (key: string) => key,
+    twitterProxy: {
+      fetch: async () => {
+        throw new Error('Unexpected extra request')
+      },
+    },
+  }
+  const raw = tweet('900123', '42')
+  raw.legacy.extended_entities.media = [
+    media('101', 'photo', { status: 'Available' }),
+    media('102', 'photo', { status: 'Unavailable', reason: 'Deleted' }),
+    media('103', 'photo'),
+    media('104', 'video', { status: 'Unavailable', reason: 'Copyright' }),
+    media('105', 'video'),
+  ]
+  const result = await parseSessionResult('900123', raw, host)
+  assert.deepEqual(
+    result.resources.map((r) => r.immutableKey),
+    ['x:media:image:101', 'x:media:image:103', 'x:media:video:105'],
+  )
+  assert.equal(result.incomplete, false)
+  assert.equal(result.summary, 'User 42：post 900123[图片][图片][视频]')
+})
+
 test("the account's tombstones and unavailable reasons say why a post is gone", () => {
   const tombstone = (text: string) => ({
     __typename: 'TweetTombstone',

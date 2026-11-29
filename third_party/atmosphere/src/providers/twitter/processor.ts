@@ -903,6 +903,10 @@ export const buildAPITwitterStatus = async (
       original: media.url,
       replacement: media.expanded_url,
     });
+    /* X hides media it marks unavailable (a photo since deleted from the
+       post, a takedown), and their files are gone: they are not the post's
+       media. The link in the text stays as it is. */
+    if (media.ext_media_availability?.status === "Unavailable") return;
     const mediaObject = processMedia(host, media);
     if (mediaObject) {
       apiStatus.media.all = apiStatus.media?.all ?? [];

@@ -79,6 +79,8 @@ type TweetMedia = {
     palette?: MediaPlaceholderColor[];
   };
   ext_alt_text?: string;
+  /** X's clients hide media whose `status` is `Unavailable` (`reason` e.g. `Deleted`). */
+  ext_media_availability?: { status?: string; reason?: string };
   id_str: string;
   indices: [number, number];
   media_key: string;

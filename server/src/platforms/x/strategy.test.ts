@@ -781,6 +781,75 @@ test("an account's timeline hands each post its raw node, a repost the reposted 
     0,
   )
 })
+test("an account's timeline lists no media X marks unavailable, nor does the post's capture keep them", async () => {
+  const photo = (id: string, availability?: object) => ({
+    id_str: id,
+    media_key: `3_${id}`,
+    type: 'photo',
+    url: 'https://t.example.test/fixture',
+    indices: [0, 0],
+    media_url_https: `https://media.test/${id}.jpg`,
+    original_info: { width: 800, height: 600 },
+    ...(availability ? { ext_media_availability: availability } : {}),
+  })
+  const unavailable = { status: 'Unavailable', reason: 'Deleted' }
+  const node = rawTweet('40')
+  node.legacy.extended_entities.media = [
+    photo('101'),
+    photo('102', unavailable),
+    { ...photo('103', unavailable), type: 'video' },
+  ]
+  const r = normalizeProfile({ ...user, protected: true }, '123', 'fxtwitter')
+  await fetchSessionTimeline(
+    r,
+    credential,
+    AbortSignal.timeout(2000),
+    async () =>
+      Response.json({
+        data: {
+          user: {
+            result: {
+              timeline: {
+                timeline: {
+                  instructions: [
+                    {
+                      type: 'TimelineAddEntries',
+                      entries: [
+                        {
+                          content: {
+                            itemContent: {
+                              __typename: 'TimelineTweet',
+                              tweet_results: { result: node },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      }),
+  )
+  const [listed] = r.relatedTargets
+  assert.deepEqual(listed.mediaTypes, ['image'])
+  const prefetch = JSON.parse(Buffer.from(listed.prefetch).toString())
+  const host = {
+    t: (key: string) => key,
+    twitterProxy: {
+      fetch: async () => {
+        throw new Error('Unexpected extra request')
+      },
+    },
+  }
+  const post = await parseSessionResult('40', prefetch.node, host)
+  assert.deepEqual(
+    post.resources.map((x) => x.immutableKey),
+    ['x:media:image:101'],
+  )
+})
 test("an account's timeline lists reposts at their repost time and marks the pinned post", async () => {
   const at = (date: string) => `${date} 00:00:00 +0000 2026`
   const tweet = (id: string, created: string, author = '123') => {
