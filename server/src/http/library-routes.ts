@@ -8,6 +8,7 @@ import { compareRelations, compareSides } from '#library/compare.ts'
 import { selectionCounts, type Selection } from '#library/counts.ts'
 import { getEntity } from '#library/entities.ts'
 import { collectionFilter, FilterQuery } from '#library/filter-query.ts'
+import { folderPostTerms } from '#library/folder-query.ts'
 import { visibleFolder } from '#library/folders.ts'
 import {
   accountGraph,
@@ -21,7 +22,18 @@ import {
   followCounts,
   listFollowChanges,
 } from '#library/follows.ts'
-import { listAuthors, listCollections } from '#library/list.ts'
+import {
+  accountsOnly,
+  addCounts,
+  ignoredOf,
+  typesOfKind,
+  withoutPostOnly,
+} from '#library/kind-filter.ts'
+import {
+  listAuthors,
+  listCollections,
+  type FilterCounts,
+} from '#library/list.ts'
 import { listPerspectives } from '#library/perspectives.ts'
 import {
   COUNTS_LIMIT,
@@ -38,11 +50,21 @@ import { readCtx, viewers } from './auth.ts'
 import { Cursor, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { ReadContext } from '#library/views.ts'
+import type { PostOnly } from '#query/kind.ts'
 
 const text = v.optional(v.string())
 
 /** The list's filters, and a folder it starts from (`folder=<id>`). */
-const ListFilters = v.object({ ...FilterQuery.entries, folder: text })
+const ListFilters = v.object({
+  ...FilterQuery.entries,
+  folder: text,
+  /**
+   * The folder the owner's list started from, its saved filter in the
+   * other parameters as they may have changed it: on the accounts tab what
+   * it saved applies as saved, only what was added is left out.
+   */
+  from_folder: text,
+})
 /** ... and the page to read. */
 const Filters = v.object({ ...ListFilters.entries, cursor: text })
 
@@ -173,11 +195,24 @@ export const CompareQuery = v.object({
 function listQuery(
   r: ReadContext,
   input: v.InferOutput<typeof ListFilters>,
-): Selection {
+): Selection & { ignored: PostOnly[] } {
   if (!sees(r.principal).tags && (input.tag || input.tag_mode || input.not_tag))
     throw new AppError('invalid_filter')
-  const own = collectionFilter({ ...input, q: undefined })
+  const given = collectionFilter({ ...input, q: undefined })
   const types = r.platforms.types()
+  // A list of accounts leaves out what only posts have (kind-filter.ts),
+  // but for what a folder saved, which applies as saved: the folder it
+  // starts from (`folder`) whole, the one its parameters are (`from_folder`)
+  // where they still say the same.
+  const accounts = accountsOnly(given.entityType)
+  const started =
+    accounts && input.from_folder
+      ? visibleFolder(r, input.from_folder)
+      : undefined
+  const saved = started ? folderPostTerms(r.db, types, started) : undefined
+  const { filter: own, ignored } = accounts
+    ? withoutPostOnly(given, saved?.filter)
+    : { filter: given, ignored: [] }
   const timeZone = own.timeZone ? { timeZone: own.timeZone } : {}
   const folder = input.folder ? visibleFolder(r, input.folder) : undefined
   if (input.folder && !folder) throw new AppError('not_found', '收藏夹不存在')
@@ -204,11 +239,14 @@ function listQuery(
         filter: base,
         scoped: true,
         limits: OWNER_LIMITS,
+        ignorePostTerms: accounts,
+        ...(saved ? { keepPostTerms: saved.terms } : {}),
         ...timeZone,
       })
     : undefined
   const extra = bothExtras(inFolder?.extra, compiled?.extra)
   return {
+    ignored: ignoredOf(ignored, compiled?.ignored),
     filter: {
       ...(compiled?.filter ?? base),
       // The folder's order unless the request gives one.
@@ -217,6 +255,32 @@ function listQuery(
     },
     ...(extra ? { extra } : {}),
   }
+}
+
+/**
+ * A list's counts, and what a list of accounts left out. Asked of both
+ * kinds at once (a folder's tabs), the accounts among them are counted as
+ * their own tab lists them, without what only posts have.
+ */
+function selectionTotals(
+  r: ReadContext,
+  input: v.InferOutput<typeof ListFilters>,
+): FilterCounts & { ignored?: PostOnly[] } {
+  const selection = listQuery(r, input)
+  const { ignored } = selection
+  if (ignored.length) return { ...selectionCounts(r.db, selection), ignored }
+  const types = r.platforms.types()
+  const posts = typesOfKind(input.entity_type, 'post', types)
+  const accounts = typesOfKind(input.entity_type, 'profile', types)
+  if (posts && accounts) {
+    const asAccounts = listQuery(r, { ...input, entity_type: accounts })
+    if (asAccounts.ignored.length)
+      return addCounts(
+        selectionCounts(r.db, listQuery(r, { ...input, entity_type: posts })),
+        selectionCounts(r.db, asAccounts),
+      )
+  }
+  return selectionCounts(r.db, selection)
 }
 
 /** Reading the library: collections, their history, and entities. */
@@ -241,12 +305,7 @@ export function libraryRoutes(ctx: AccountsContext) {
       // Cached like the folders' counts; the web asks before splitting a
       // folder into post and account tabs.
       .get('/collections/count', viewers, query(ListFilters), (c) =>
-        c.json(
-          selectionCounts(
-            ctx.db,
-            listQuery(readCtx(ctx, c), c.req.valid('query')),
-          ),
-        ),
+        c.json(selectionTotals(readCtx(ctx, c), c.req.valid('query'))),
       )
 
       // What the query box offers for the value being typed.

@@ -74,11 +74,21 @@ async function mock(page: Page) {
           ]
         case '/v1/collections':
           return { items: [accounts ? profile : post] }
-        case '/v1/collections/count':
+        case '/v1/collections/count': {
           // A folder counts both kinds at once, for its tabs.
-          return types
-            ? { count: 1, types: { [accounts ? 'x.profile' : 'x.post']: 1 } }
-            : { count: 2, types: { 'x.post': 1, 'x.profile': 1 } }
+          if (!types)
+            return { count: 2, types: { 'x.post': 1, 'x.profile': 1 } }
+          // Accounts have no media: a list of them leaves it out.
+          const media =
+            accounts &&
+            (url.searchParams.has('media_type') ||
+              /has:/.test(url.searchParams.get('q') ?? ''))
+          return {
+            count: 1,
+            types: { [accounts ? 'x.profile' : 'x.post']: 1 },
+            ...(media ? { ignored: ['media'] } : {}),
+          }
+        }
         default:
           return path.endsWith('s') ? [] : { items: [] }
       }
@@ -192,6 +202,38 @@ test('tapping 探索 again clears the filters of both tabs', async ({ page }) =>
   await kindTab(page, '账号').click()
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
   await expect(box(page)).toHaveValue('')
+})
+
+test('the accounts tab says what it leaves out, on the library, in a folder and behind a share', async ({
+  page,
+}) => {
+  const total = page.locator('.layout-bar .total')
+  for (const start of [
+    '/?media_type=image',
+    `/folder/${FOLDER}?q=cat&media_type=image&tab=post`,
+    `/s/${SLUG}?media_type=image`,
+  ]) {
+    await page.goto(start)
+    await expect(total, start).toHaveText('1条')
+    const counted = page.waitForRequest(
+      (r) =>
+        r.url().includes('/collections/count') &&
+        r.url().includes('entity_type=x.profile'),
+    )
+    await kindTab(page, '账号').click()
+    await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+    // A folder's list names the folder it started from: what it saved
+    // applies as saved there, only what was added is left out.
+    const from = new URL((await counted).url()).searchParams.get('from_folder')
+    expect(from, start).toBe(start.startsWith('/folder/') ? FOLDER : null)
+    // Kept in the address, said beside the count.
+    await expect(page).toHaveURL(/media_type=image/)
+    await expect(total, start).toHaveText('1个账号 · 已忽略：媒体')
+    // Back on posts it applies again, and nothing is left out.
+    await kindTab(page, '帖子').click()
+    await expect(page).toHaveURL(/media_type=image/)
+    await expect(total, start).toHaveText('1条')
+  }
 })
 
 test('filtering a folder adds no step: Back returns to where it was opened', async ({

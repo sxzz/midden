@@ -49,6 +49,7 @@ import {
   type QueryNode,
 } from './ast.ts'
 import { BEYOND_SHARE } from './keys.ts'
+import { dropTerms, orderPostOnly, postOnly, type PostOnly } from './kind.ts'
 import { printQuery } from './print.ts'
 import type { Executor } from '#db/client.ts'
 
@@ -95,6 +96,17 @@ export interface CompileOptions {
   /** The folder this query is saved as: it may not name itself. */
   within?: string
   /**
+   * A list of accounts: terms only posts have (`from:`, `has:image`, `is:`,
+   * …, see `postOnly`) are left out wherever they are, folders it names
+   * included, and reported as `ignored`, rather than select nothing.
+   */
+  ignorePostTerms?: boolean
+  /**
+   * Of those, the ones kept as written (`key:value`): a folder's own, which
+   * the list started from and which apply as it saved them.
+   */
+  keepPostTerms?: ReadonlySet<string>
+  /**
    * Whom it is compiled for. What they write is read in their sight: a
    * viewer has no tags and only the publicly shared folders, and what they
    * cannot see answers as what does not exist. A folder's own saved query
@@ -110,6 +122,8 @@ export interface CompiledQuery {
   /** The request's filter with what the query could say in its terms. */
   filter: CollectionFilter
   extra?: QueryExtra
+  /** What `ignorePostTerms` left out, in a list's order. */
+  ignored?: PostOnly[]
 }
 
 /**
@@ -833,6 +847,10 @@ function respan(
   }
 }
 
+/** A term as `keepPostTerms` names it. */
+export const termKey = (leaf: Leaf) =>
+  leaf.type === 'atom' ? `${leaf.key}:${leaf.value}` : leaf.value
+
 /** The top level's terms: an AND's, or the one. */
 const conjuncts = (node: Expanded): Expanded[] =>
   node.type === 'and' ? node.items : [node]
@@ -1074,7 +1092,18 @@ function compileNode(
         return false
     }
   }
-  const expanded = c.expand(node, o.within ? [o.within] : [])
+  let expanded = c.expand(node, o.within ? [o.within] : [])
+  const left = new Set<PostOnly>()
+  if (o.ignorePostTerms) {
+    // Nothing left of it selects what the list does without it.
+    expanded = dropTerms(expanded, (term) => {
+      const name = postOnly(term)
+      if (!name || o.keepPostTerms?.has(termKey(term as Leaf))) return false
+      left.add(name)
+      return true
+    }) ?? { type: 'all', start: node.start, end: node.end }
+  }
+  const ignored = left.size ? { ignored: orderPostOnly(left) } : {}
   for (const item of conjuncts(expanded)) if (!lower(item)) rest.push(item)
   if (tagsWanted.length) {
     filter.tag = tagsWanted.join(',')
@@ -1098,11 +1127,12 @@ function compileNode(
     parts.push({ where: holdsOrNoted('k', fold(text), notes), cost: 5 })
   // Only what the filter cannot say makes SQL of its own: a query the
   // filter says all of runs as the filter does.
-  if (!parts.length) return { node, parsed, filter }
+  if (!parts.length) return { node, parsed, filter, ...ignored }
   return {
     node,
     parsed,
     filter,
+    ...ignored,
     extra: {
       ctes: c.ctes,
       where: sql.join(
@@ -1115,6 +1145,8 @@ function compileNode(
         parsed,
         ...(c.folders.length ? [JSON.stringify(c.folders)] : []),
         ...(c.notes ? ['notes'] : []),
+        // The same query with terms left out selects something else.
+        ...(left.size ? [`ignored:${[...left].join(',')}`] : []),
       ].join('\n'),
       ...(c.relative ? { volatile: true } : {}),
     },

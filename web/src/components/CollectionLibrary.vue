@@ -387,17 +387,20 @@ async function show(
 }
 /**
  * The API query of a folder's list: a viewer's starts from the folder on
- * the server (`folder=<id>`), the address holding only their own filters.
+ * the server (`folder=<id>`), the address holding only their own filters;
+ * the admin's address holds the folder's filter as they may have changed
+ * it, and names the folder (`from_folder`) so that on the accounts tab
+ * what it saved applies as saved, only what was added left out.
  */
 function inFolder(query: string, saved: LibraryFolder) {
-  if (isSaved(saved)) return query
   const q = new URLSearchParams(query)
-  q.set('folder', saved.id)
+  q.set(isSaved(saved) ? 'from_folder' : 'folder', saved.id)
   return q.toString()
 }
 /** The kinds a folder filter's results hold. */
 async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
-  // The folders were just loaded with their own counts.
+  // The folders were just loaded with their own counts, which are what its
+  // tabs show while nothing was added to what it saved.
   // Not counted yet: both tabs, as with an unknown count.
   if (filter === (isSaved(saved) ? savedFilter(saved) : folderFilter('')))
     return folderKinds(saved.types ?? undefined)
@@ -726,6 +729,7 @@ function listProps(list: ReturnType<typeof createList>, error = '') {
     error: error || collection.error.value,
     next: collection.next.value,
     total: collection.total.value,
+    ignored: collection.ignored.value,
     asideFilters: true,
     onSearch: search,
     onRefresh: () => {
@@ -789,6 +793,7 @@ const viewProps = computed(() => {
         items: [],
         next: '',
         total: undefined,
+        ignored: [],
         loading: !missing,
       })
     // 重置 returns to what the folder saved; a viewer's address holds only

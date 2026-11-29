@@ -61,8 +61,18 @@ watch(
   },
   { immediate: true },
 )
-const { items, next, total, loading, refreshing, error, load, refresh, more } =
-  useCollection()
+const {
+  items,
+  next,
+  total,
+  ignored,
+  loading,
+  refreshing,
+  error,
+  load,
+  refresh,
+  more,
+} = useCollection()
 const folder = computed(() => props.share?.target === 'folder')
 // The layout is not part of what is listed.
 const listed = computed(() => {
@@ -117,6 +127,7 @@ const pageTabs = computed(() =>
       :error="error"
       :next="next"
       :total="total"
+      :ignored="ignored"
       :show-sensitive="showSensitive"
       :refreshing="refreshing"
       aside-filters

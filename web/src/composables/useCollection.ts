@@ -42,6 +42,11 @@ export function useCollection() {
   const totalStorageBytes = shallowRef<number>()
   /** How many the list holds over all its pages, once counted. */
   const total = shallowRef<number>()
+  /**
+   * What a list of accounts left out of its conditions, only posts having
+   * it (`media`, `author`, …), as the count says.
+   */
+  const ignored = shallowRef<string[]>([])
   const loading = shallowRef(false)
   /** A soft refresh is running; the current items stay on screen meanwhile. */
   const refreshing = shallowRef(false)
@@ -61,12 +66,20 @@ export function useCollection() {
     counter?.abort()
     counter = new AbortController()
     const version = ++counting
-    if (!keep) total.value = undefined
+    if (!keep) {
+      total.value = undefined
+      ignored.value = []
+    }
     try {
       const counted = await readCount(request(params), counter.signal)
-      if (version === counting) total.value = counted.count
+      if (version !== counting) return
+      total.value = counted.count
+      ignored.value = 'ignored' in counted ? (counted.ignored ?? []) : []
     } catch {
-      if (version === counting) total.value = undefined
+      if (version === counting) {
+        total.value = undefined
+        ignored.value = []
+      }
     }
   }
   async function load(params: string, append = false) {
@@ -155,6 +168,7 @@ export function useCollection() {
     items,
     totalStorageBytes,
     total,
+    ignored,
     next,
     loading,
     refreshing,

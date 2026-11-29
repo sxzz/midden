@@ -574,6 +574,98 @@ describe('api', () => {
       expect((await call(`/collections/compare?${query}`)).status).toBe(400)
   })
 
+  test('a list of accounts leaves out what only posts have, and says so', async () => {
+    const { ctx, call } = setup()
+    const send = (method: string, path: string, body: unknown) =>
+      call(path, { method, body: JSON.stringify(body) })
+    await send('POST', '/captures', { url: 'https://fake.test/p/1' })
+    await send('POST', '/captures', { url: 'https://fake.test/u/7' })
+    await ctx.queue.drain()
+    const json = async (path: string) => (await call(path)).json()
+    const accounts = 'entity_type=fake.profile'
+    const counted = (await json(`/collections/count?${accounts}`)) as {
+      count: number
+    }
+    expect(counted.count).toBeGreaterThan(0)
+    // The list's own parameters: none of them an account can meet.
+    const own =
+      'author=x%2Fuser%2F1&media_type=image&post_type=quote&sensitive=contains'
+    expect(
+      ((await json(`/collections?${accounts}&${own}`)) as { items: unknown[] })
+        .items,
+    ).toHaveLength(counted.count)
+    expect(await json(`/collections/count?${accounts}&${own}`)).toEqual({
+      ...counted,
+      ignored: ['author', 'media', 'post_type', 'sensitive'],
+    })
+    // The query's terms, wherever they are; has:link is a bio's too.
+    const q = encodeURIComponent('-has:video (is:quote OR from:@nobody)')
+    expect(await json(`/collections/count?${accounts}&q=${q}`)).toEqual({
+      ...counted,
+      ignored: ['author', 'media', 'post_type'],
+    })
+    expect(
+      await json(`/collections/count?${accounts}&q=has%3Alink`),
+    ).not.toHaveProperty('ignored')
+    // Posts keep them all.
+    expect(
+      await json(`/collections/count?entity_type=fake.post&q=has%3Avideo`),
+    ).toEqual({ count: 0, types: {} })
+    // Both kinds at once (a folder's tabs): its accounts as their tab
+    // lists them, its posts as theirs.
+    expect(await json('/collections/count?q=has%3Avideo')).toEqual({
+      count: counted.count,
+      types: { 'fake.profile': counted.count },
+    })
+    // A folder's own conditions apply as saved, on its accounts tab too:
+    // only what is added to them is left out.
+    const saved = (await (
+      await send('POST', '/folders', {
+        name: '视频',
+        filter: `media_type=video&q=${encodeURIComponent('is:quote OR has:image')}`,
+      })
+    ).json()) as { id: string; filter: string | null; query: string }
+    expect(await json('/folders')).toContainEqual(
+      expect.objectContaining({ name: '视频', count: 0, types: {} }),
+    )
+    const address = new URLSearchParams(
+      saved.filter ?? `q=${encodeURIComponent(saved.query)}`,
+    )
+    address.set('from_folder', saved.id)
+    const tab = new URLSearchParams(address)
+    tab.set('entity_type', 'fake.profile')
+    expect(await json(`/collections/count?${tab}`)).toEqual({
+      count: 0,
+      types: {},
+    })
+    // Its tabs, both kinds at once, as its own count says.
+    expect(await json(`/collections/count?${address}`)).toEqual({
+      count: 0,
+      types: {},
+    })
+    // What the owner added on its accounts tab is left out, said so.
+    const added = new URLSearchParams(tab)
+    added.set('sensitive', 'contains')
+    added.set('q', `${added.get('q') ?? ''} -is:repost`.trim())
+    expect(await json(`/collections/count?${added}`)).toEqual({
+      count: 0,
+      types: {},
+      ignored: ['post_type', 'sensitive'],
+    })
+    // A viewer's list starts from the folder whole: the same.
+    expect(
+      await json(
+        `/collections/count?folder=${saved.id}&entity_type=fake.profile&sensitive=contains`,
+      ),
+    ).toEqual({ count: 0, types: {}, ignored: ['sensitive'] })
+    // Without from_folder the same address is anyone's: all of it left out.
+    tab.delete('from_folder')
+    expect(await json(`/collections/count?${tab}`)).toMatchObject({
+      count: counted.count,
+      ignored: ['media', 'post_type'],
+    })
+  })
+
   test('saves library filters as folders', async () => {
     const { ctx, call } = setup()
     const send = (method: string, path: string, body: unknown) =>

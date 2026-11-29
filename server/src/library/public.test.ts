@@ -867,6 +867,44 @@ describe('public lists', () => {
     expect(await list('&sort=updated&order=desc')).toEqual(await list())
   })
 
+  test('the accounts tab leaves out what only posts have, the visitor’s alone', async () => {
+    const { c, ids, read } = await setup()
+    const accounts = createFolder(c.db, {
+      name: '账号',
+      filter: 'entity_type=fake.profile',
+    })
+    const slug = share(c, 'folder', accounts.id)
+    const tab = 'entity_type=fake.profile'
+    const list = async (query: string) =>
+      ((await read(slug, `/collections?${tab}&${query}`)).body as Listed).items
+        .map((item) => item.id)
+        .toSorted()
+    const all = [ids.five!, ids.bob!].toSorted()
+    for (const [query, ignored] of [
+      ['media_type=image&sensitive=contains', ['media', 'sensitive']],
+      [
+        `q=${encodeURIComponent('has:video OR is:quote')}`,
+        ['media', 'post_type'],
+      ],
+    ] as const) {
+      expect(await list(query), query).toEqual(all)
+      expect(
+        (await read(slug, `/collections/count?${tab}&${query}`)).body,
+      ).toEqual({ count: 2, types: { 'fake.profile': 2 }, ignored })
+    }
+    // Posts keep them; so does a share whose folder says them, whose reach
+    // is never widened.
+    const videos = share(
+      c,
+      'folder',
+      createFolder(c.db, { name: '视频', filter: 'media_type=video' }).id,
+    )
+    expect((await read(videos, `/collections/count?${tab}`)).body).toEqual({
+      count: 0,
+      types: {},
+    })
+  })
+
   test("a visitor's filters only narrow the folder's", async () => {
     const { ids, list, authors, read, slug, c } = await tagged('a1', 'm1', 'x1')
     const set = async (query: string) => (await list(query)).toSorted()

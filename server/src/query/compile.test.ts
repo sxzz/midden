@@ -820,6 +820,79 @@ describe('what the filter can say', () => {
     }
   })
 
+  test('a list of accounts leaves out what only posts have, and says what', () => {
+    const accounts = { entityType: reader.types.accounts.join(',') }
+    const compile = (text: string) =>
+      compileQuery(text, {
+        db: ctx.db,
+        types: reader.types,
+        kind: 'all',
+        principal: SYSTEM,
+        filter: accounts,
+        scoped: true,
+        ignorePostTerms: true,
+      })!
+    const all = members(accounts)
+    expect(all.length).toBeGreaterThan(0)
+    for (const [q, ignored] of [
+      ['from:@alice', ['author']],
+      ['has:image', ['media']],
+      ['-has:media', ['media']],
+      ['is:quote OR is:repost', ['post_type']],
+      ['sensitive:yes -quotes:@alice', ['sensitive', 'quotes']],
+      [
+        '(reposts:@alice OR reposted-by:@alice) has:video',
+        ['media', 'reposts', 'reposted_by'],
+      ],
+    ] as const) {
+      const compiled = compile(q)
+      expect(compiled.ignored, q).toEqual(ignored)
+      expect(members(compiled.filter, compiled.extra), q).toEqual(all)
+      // The canonical query is the one written: the address keeps it.
+      expect(compiled.parsed, q).toBe(
+        compileQuery(q, {
+          db: ctx.db,
+          types: reader.types,
+          kind: 'all',
+          principal: SYSTEM,
+          filter: accounts,
+          scoped: true,
+        })!.parsed,
+      )
+    }
+    // The rest stays: a term an account can meet, beside one it cannot.
+    const kept = compile('state:deleted has:image')
+    expect(kept.ignored).toEqual(['media'])
+    expect(kept.filter.sourceState).toBe('deleted')
+    expect(kept.filter.mediaType).toBeUndefined()
+    // A folder's own terms, kept as written: only the rest is left out.
+    const own = compileQuery('has:image is:quote', {
+      db: ctx.db,
+      types: reader.types,
+      kind: 'all',
+      principal: SYSTEM,
+      filter: accounts,
+      scoped: true,
+      ignorePostTerms: true,
+      keepPostTerms: new Set(['has:image']),
+    })!
+    expect(own.ignored).toEqual(['post_type'])
+    expect(own.filter.mediaType).toBe('image')
+    // Nothing of the kind: nothing reported, has:link a bio's too.
+    expect(compile('has:link').ignored).toBeUndefined()
+    // Without the option, posts' terms select as written.
+    expect(
+      compileQuery('has:image', {
+        db: ctx.db,
+        types: reader.types,
+        kind: 'all',
+        principal: SYSTEM,
+        filter: accounts,
+        scoped: true,
+      })!.filter.mediaType,
+    ).toBe('image')
+  })
+
   test('folder: in the query reads as folder= does', () => {
     const folder = ctx.db.get<{ id: string }>(sql`SELECT id FROM folders`)!.id
     const a = readSearch(reader, 'posts', { q: ['folder:imgs cat'] })

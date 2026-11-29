@@ -14,9 +14,9 @@ import {
   type Leaf,
   type QueryNode,
 } from '#query/ast.ts'
-import { compileQuery, type Types } from '#query/compile.ts'
+import { compileQuery, termKey, type Types } from '#query/compile.ts'
 import { wordTerm } from '#query/convert.ts'
-import { withoutKind } from '#query/kind.ts'
+import { postOnly, withoutKind } from '#query/kind.ts'
 import { printQuery } from '#query/print.ts'
 import { SYSTEM } from '#users/principal.ts'
 import { filterString, parseFilterQuery } from './filter-query.ts'
@@ -101,6 +101,42 @@ export function folderSelection(
     filter: { ...compiled.filter, ...order },
     ...(compiled.extra ? { extra: compiled.extra } : {}),
   }
+}
+
+/**
+ * What a folder says that only posts have, as it saved it: its filter (for
+ * the list's own parameters) and its terms, `key:value`, those of the
+ * folders it names too. A list of accounts that started from the folder
+ * keeps these and leaves out only what was added (kind-filter.ts).
+ */
+export function folderPostTerms(
+  db: Executor,
+  types: Types,
+  folder: FolderQuery,
+): { filter: CollectionFilter; terms: Set<string> } {
+  const terms = new Set<string>()
+  let node: QueryNode | undefined
+  try {
+    node = parseQuery(folder.query, OWNER_LIMITS)
+  } catch {}
+  const queries = node
+    ? [
+        node,
+        ...namedFolders(db, node).flatMap((named) => {
+          try {
+            return [parseQuery(named.query, OWNER_LIMITS)].filter(
+              (inner): inner is QueryNode => !!inner,
+            )
+          } catch {
+            return []
+          }
+        }),
+      ]
+    : []
+  for (const query of queries)
+    for (const { leaf } of leaves(query))
+      if (postOnly(leaf)) terms.add(termKey(leaf))
+  return { filter: folderSelection(db, types, folder).filter, terms }
 }
 
 /**

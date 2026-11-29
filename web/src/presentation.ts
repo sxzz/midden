@@ -305,6 +305,24 @@ export function listsProfiles(query: string | URLSearchParams) {
     .split(',')
     .some((type) => type.endsWith('.profile'))
 }
+/** What only posts have, by the name the server reports leaving it out. */
+const POST_ONLY_NAMES: Record<string, string> = {
+  author: '作者',
+  media: '媒体',
+  post_type: '帖子类型',
+  sensitive: '敏感内容',
+  quotes: '引用',
+  reposts: '转发',
+  reposted_by: '转发者',
+}
+/**
+ * The conditions a list of accounts left out, in words: 「已忽略：媒体、
+ * 作者」, or nothing.
+ */
+export function ignoredText(names: readonly string[] = []) {
+  const words = names.map((name) => POST_ONLY_NAMES[name] ?? name)
+  return words.length ? `已忽略：${[...new Set(words)].join('、')}` : ''
+}
 /**
  * Whether a list's API query counts accounts: the entity types it asks
  * for say what its count is of, never the tab beside them.

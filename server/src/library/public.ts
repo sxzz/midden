@@ -17,6 +17,7 @@ import {
   type FollowChanges,
   type FollowCounts,
 } from './follows.ts'
+import { accountsOnly, ignoredOf, withoutPostOnly } from './kind-filter.ts'
 import {
   listAuthors,
   listCollections,
@@ -36,6 +37,7 @@ import {
 } from './read.ts'
 import { openShare, type OpenShare, type ShareTarget } from './shares.ts'
 import { suggestWithin, type Suggestion, type SuggestKind } from './suggest.ts'
+import type { PostOnly } from '#query/kind.ts'
 import type {
   CollectionView,
   EntityVersionView,
@@ -259,8 +261,14 @@ const said = (value: unknown) =>
 function visitorNarrowing(
   ctx: ReadContext,
   params: Omit<PublicListQuery, 'related_to' | 'cursor'>,
-): { narrow: Narrowing; extra?: QueryExtra } {
-  const visitor = collectionFilter(params)
+): { narrow: Narrowing; extra?: QueryExtra; ignored: PostOnly[] } {
+  const given = collectionFilter(params)
+  // On the accounts tab what only posts have is left out, the visitor's
+  // own conditions alone: the share's are its reach, never widened.
+  const accounts = accountsOnly(given.entityType)
+  const { filter: visitor, ignored } = accounts
+    ? withoutPostOnly(given)
+    : { filter: given, ignored: [] }
   const own: Narrowing = {}
   for (const key of NARROWING)
     if (key !== 'q' && said(visitor[key]))
@@ -277,6 +285,7 @@ function visitorNarrowing(
         scoped: true,
         limits: OWNER_LIMITS,
         prefix: 'visitor',
+        ignorePostTerms: accounts,
         ...(visitor.timeZone ? { timeZone: visitor.timeZone } : {}),
       })
     : undefined
@@ -288,7 +297,11 @@ function visitorNarrowing(
       throw new AppError('invalid_filter')
     Object.assign(narrow, { [key]: value })
   }
-  return { narrow, ...(compiled?.extra ? { extra: compiled.extra } : {}) }
+  return {
+    narrow,
+    ...(compiled?.extra ? { extra: compiled.extra } : {}),
+    ignored: ignoredOf(ignored, compiled?.ignored),
+  }
 }
 
 /**
@@ -316,6 +329,7 @@ function publicSelection(
     narrow: visitor.narrow,
     extra: bothExtras(extra, visitor.extra),
     cursor: cursor || undefined,
+    ignored: visitor.ignored,
   }
 }
 
@@ -339,10 +353,13 @@ export function countPublicCollections(
   ctx: ReadContext,
   slug: string,
   query: PublicListQuery,
-): FilterCounts {
+): FilterCounts & { ignored?: PostOnly[] } {
   const share = open(ctx, slug)
-  const { base, narrow, extra } = publicSelection(ctx, share, query)
-  return narrowedCounts(ctx.db, base, narrow, extra)
+  const { base, narrow, extra, ignored } = publicSelection(ctx, share, query)
+  return {
+    ...narrowedCounts(ctx.db, base, narrow, extra),
+    ...(ignored.length ? { ignored } : {}),
+  }
 }
 
 /**

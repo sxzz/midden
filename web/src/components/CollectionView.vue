@@ -13,6 +13,7 @@ import { useRetry } from '../composables/useRetry'
 import {
   countsProfiles,
   groupCollections,
+  ignoredText,
   listSort,
   listsProfiles,
   searches,
@@ -48,6 +49,8 @@ const props = defineProps<{
   next: string
   /** How many the list holds over all its pages, once counted. */
   total?: number
+  /** What a list of accounts left out, only posts having it (its count's). */
+  ignored?: string[]
   hideFilters?: boolean
   /** One account's own list: no author or platform to filter by. */
   withinProfile?: boolean
@@ -221,19 +224,21 @@ const empty = computed(
   () => !props.loading && !props.error && !props.items.length,
 )
 // Accounts are counted as accounts; anything else a list holds, as items.
-const totalText = computed(() =>
-  props.total === undefined
-    ? ''
-    : `${props.total.toLocaleString('zh-CN')}${
-        (
-          props.listed === undefined
-            ? listsProfiles(props.query)
-            : countsProfiles(props.listed)
-        )
-          ? '个账号'
-          : '条'
-      }`,
-)
+// What the count left out follows it, as the filter summary is joined.
+const totalText = computed(() => {
+  if (props.total === undefined) return ''
+  const count = `${props.total.toLocaleString('zh-CN')}${
+    (
+      props.listed === undefined
+        ? listsProfiles(props.query)
+        : countsProfiles(props.listed)
+    )
+      ? '个账号'
+      : '条'
+  }`
+  const ignored = ignoredText(props.ignored)
+  return ignored ? `${count} · ${ignored}` : count
+})
 /**
  * The toolbar: always on a list with filters, so 刷新 sits in one place
  * from the first paint and nothing comes or goes there as the list loads;
