@@ -16,6 +16,7 @@ import {
 } from 'vue'
 import { call, client } from '../api'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
+import { composing } from '../composing'
 import {
   completing,
   KEYS,
@@ -168,6 +169,10 @@ let timer: ReturnType<typeof setTimeout> | undefined
 onUnmounted(() => clearTimeout(timer))
 
 /** What completes the term at the caret, at once or after a short pause. */
+/** The caret moved by a key: the term under it may be another. */
+function caretMoved(event: KeyboardEvent) {
+  if (!composing(event)) complete()
+}
 function complete() {
   const el = input.value
   if (!el || document.activeElement !== el) return close()
@@ -269,6 +274,9 @@ function accept(option: Option) {
   complete()
 }
 function keydown(event: KeyboardEvent) {
+  // The input method's: its candidates, the Enter that commits them, the
+  // Esc that cancels them, never the list's or the search's.
+  if (composing(event)) return
   const open = options.value.length > 0
   if (event.key === 'ArrowDown' && open) {
     event.preventDefault()
@@ -287,7 +295,7 @@ function keydown(event: KeyboardEvent) {
     // would (its ✕ does that).
     event.preventDefault()
     close()
-  } else if (event.key === 'Enter' && !event.isComposing) {
+  } else if (event.key === 'Enter') {
     // Inside the filters' own form, Enter is this box's alone.
     event.preventDefault()
     submit()
@@ -426,8 +434,8 @@ function insert(snippet: string, caret: number) {
         :aria-describedby="error || parsed ? `${id}-note` : undefined"
         @input="complete"
         @click="complete"
-        @keyup.left="complete"
-        @keyup.right="complete"
+        @keyup.left="caretMoved"
+        @keyup.right="caretMoved"
         @keydown="keydown"
         @blur="blurred"
       />

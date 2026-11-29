@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, useTemplateRef } from 'vue'
+import { composing } from '../../composing'
 import ChevronIcon from './ChevronIcon.vue'
 const props = withDefaults(
   defineProps<{
@@ -62,6 +63,8 @@ function toggle(value: string) {
     : [...selected.value, value]
 }
 function close(event: KeyboardEvent) {
+  // The search field's input method cancelling its text.
+  if (composing(event)) return
   event.preventDefault()
   if (dropdown.value) {
     dropdown.value.open = false

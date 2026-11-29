@@ -10,6 +10,7 @@ import {
 import { useRouter } from 'vue-router'
 import { call, client, errorText, type Tag } from '../api'
 import { useDelayedFlag } from '../composables/useDelayedFlag'
+import { composing } from '../composing'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import Spinner from './ui/Spinner.vue'
 import TagChips from './ui/TagChips.vue'
@@ -131,6 +132,12 @@ watch(() => props.id, load, { immediate: true })
 function editTags(ids: string[]) {
   selected.value = ids
   queueTags()
+}
+/** Enter in the name creates it, unless it commits an input method's text. */
+function enterTag(event: KeyboardEvent) {
+  if (composing(event)) return
+  event.preventDefault()
+  createTag()
 }
 function createTag() {
   const wanted = name.value.trim()
@@ -375,7 +382,7 @@ onBeforeUnmount(() => {
               aria-label="新标签名称"
               placeholder="新标签名称"
               maxlength="64"
-              @keydown.enter.prevent="createTag"
+              @keydown.enter="enterTag"
             /><button
               type="button"
               class="create-action"

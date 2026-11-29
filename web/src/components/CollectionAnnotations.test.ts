@@ -245,8 +245,24 @@ it('applies tag edits at once and keeps the list in place while they save', asyn
   // Removed, the tag stays offered, unchosen; nothing reloads the vocabulary.
   expect(chips(el)).toEqual(['甲', '乙'])
   open = deferred()
-  await input(el.querySelector('[aria-label="新标签名称"]')!, '丙')
-  press(el, 'button', '创建')
+  const field = el.querySelector<HTMLInputElement>('[aria-label="新标签名称"]')!
+  await input(field, '丙')
+  // The Enter that commits an input method's text creates nothing.
+  for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+    const key = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+    field.dispatchEvent(key)
+    expect(key.defaultPrevented).toBe(false)
+  }
+  await nextTick()
+  expect(chips(el)).toEqual(['甲', '乙'])
+  field.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+  )
   await nextTick()
   expect(chips(el)).toEqual(['甲', '乙', '丙'])
   expect(checked(el, '丙')).toBe(true)

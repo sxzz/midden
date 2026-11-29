@@ -294,6 +294,51 @@ test('terms are completed: keys, values and handles the library knows', async ({
   expect(seen.lists.at(-1)?.get('media_type')).toBe('video')
 })
 
+test('keys an input method takes are never the box’s', async ({ page }) => {
+  const seen = await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.total')).toHaveText('3条')
+  await box(page).click()
+  await page.keyboard.type('cat ha')
+  const options = page.getByRole('listbox', { name: '补全' })
+  const option = (name: string) => options.getByRole('option', { name })
+  await expect(option('has:')).toHaveAttribute('aria-selected', 'true')
+  const lists = seen.lists.length
+  // Choosing and committing the input method's candidates: Chrome says
+  // so with isComposing, Safari's committing Enter only with keyCode 229.
+  for (const init of [
+    { key: 'ArrowDown', isComposing: true },
+    { key: 'Enter', isComposing: true },
+    { key: 'Tab', isComposing: true },
+    { key: 'Escape', isComposing: true },
+    { key: 'Enter', keyCode: 229 },
+    { key: 'Escape', keyCode: 229 },
+  ])
+    await box(page).evaluate((el, init) => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true }))
+    }, init)
+  await expect(box(page)).toHaveValue('cat ha')
+  await expect(option('has:')).toHaveAttribute('aria-selected', 'true')
+  // Committed, the next Enter is the list's again.
+  await page.keyboard.press('Enter')
+  await expect(box(page)).toHaveValue('cat has:')
+  await page.keyboard.press('Escape')
+  await expect(options).toBeHidden()
+  await box(page).evaluate((el) => {
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        keyCode: 229,
+        bubbles: true,
+      }),
+    )
+  })
+  // Nor does it run the search: no step of the address, no list read.
+  await page.waitForTimeout(300)
+  await expect(page).not.toHaveURL(/q=/)
+  expect(seen.lists.length).toBe(lists)
+})
+
 test('any query saves as a folder, which opens by its query', async ({
   page,
 }) => {

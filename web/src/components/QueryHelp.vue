@@ -4,6 +4,7 @@
 // its key (or operator) into the box at the caret.
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
+import { composing } from '../composing'
 import { KEYS, SHARE_KEYS } from '../query'
 import { shareSlug } from '../share'
 import { can } from '../user'
@@ -166,7 +167,8 @@ useAnchoredPopover({
   },
 })
 function escape(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
+  // The box's input method cancelling its text keeps the help open.
+  if (event.key !== 'Escape' || composing(event)) return
   event.preventDefault()
   emit('close')
 }
