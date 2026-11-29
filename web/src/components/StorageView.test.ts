@@ -80,12 +80,6 @@ const LOCAL: StorageReport['local'] = {
     freelist_pages: 1000,
     wal_bytes: 4 * 2 ** 20,
   },
-  thumbnails: {
-    count: 34_567,
-    bytes: 1.2 * GiB,
-    local_count: 34_567,
-    local_bytes: 1.2 * GiB,
-  },
   deploy_backups: { files: 1, bytes: 2.3 * GiB },
   disk: { free_bytes: 120 * GiB, total_bytes: 460 * GiB },
 }
@@ -132,6 +126,13 @@ const FULL: StorageReport = {
     usd: 2.4,
   },
   local: LOCAL,
+  media_store: 'local',
+  thumbnails: {
+    count: 34_567,
+    bytes: 1.2 * GiB,
+    local_count: 34_567,
+    local_bytes: 1.2 * GiB,
+  },
   composition: {
     computed_at: '2026-11-26T03:00:00.000Z',
     seconds: 18.2,
@@ -166,24 +167,46 @@ function api(report: StorageReport) {
 }
 
 describe('存储用量', () => {
-  it('says how many thumbnails are still on this machine while they move to R2', async () => {
+  it('counts thumbnails in R2 under R2, and under 本机 only those not uploaded yet', async () => {
     api({
       ...FULL,
-      local: {
-        ...LOCAL,
-        thumbnails: {
-          count: 34_567,
-          bytes: 1.2 * GiB,
-          local_count: 1000,
-          local_bytes: 30 * 2 ** 20,
-        },
+      media_store: 'r2',
+      thumbnails: {
+        count: 34_567,
+        bytes: 1.2 * GiB,
+        local_count: 1000,
+        local_bytes: 30 * 2 ** 20,
       },
     })
     const el = mount(StorageView)
     await settle()
-    expect(text(el)).toContain(
-      '缩略图 34,567个，本机1,000个（30.0 MB），其余在R2 1.2 GB',
-    )
+    const section = (title: string) =>
+      text(
+        [...el.querySelectorAll('section')].find(
+          (s) => s.querySelector('h2')?.textContent === title,
+        )!,
+      )
+    expect(section('R2')).toContain('缩略图 33,567个 1.2 GB')
+    expect(section('本机')).toContain('缩略图待上传 1,000个 30.0 MB')
+    expect(section('本机')).not.toMatch(/缩略图 /)
+  })
+
+  it('has no thumbnails under 本机 once all are in R2, even without the analytics', async () => {
+    api({
+      ...FULL,
+      r2: null,
+      cost: null,
+      media_store: 'r2',
+      thumbnails: { count: 10, bytes: 2048, local_count: 0, local_bytes: 0 },
+    })
+    const el = mount(StorageView)
+    await settle()
+    expect(titles(el)).toEqual(['R2', '本机', '数据库', '趋势', '提醒阈值'])
+    const page = text(el)
+    expect(page).toContain('缩略图 10个 2.0 KB')
+    expect(page).not.toContain('缩略图待上传')
+    expect(page).not.toContain('Cloudflare')
+    expect(button(el, '刷新')).toBeUndefined()
   })
 
   it('groups R2, the bill, this machine, the database, trends and thresholds', async () => {

@@ -74,6 +74,7 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
     databasePath: config.databasePath,
     mediaDir: config.mediaDir,
     cloudflare: config.cloudflare,
+    mediaStore: config.media.store,
     logger,
     notify,
   })

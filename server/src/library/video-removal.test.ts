@@ -22,7 +22,7 @@ import {
 import { testContext } from '#testing/context.ts'
 import { fakePlatform } from '#testing/fake-platform.ts'
 import { entity, expectCatalogFresh, graph } from '#testing/library.ts'
-import { localUsage } from '#usage/local.ts'
+import { thumbnailUsage } from '#usage/local.ts'
 import { updateAnnotation } from './annotations.ts'
 import { deleteCollection } from './delete.ts'
 import { storageUsed } from './read.ts'
@@ -257,7 +257,7 @@ describe('removing a profile’s videos (删除所有视频)', () => {
       names.reduce((sum, name) => sum + VIDEO(`${name}.mp4`).length, 0)
     const going = ['mine', 'quoting', 'quoted', 'alone', 'copy']
     const thumbnail = await addThumbnail(c, 'mine.mp4')
-    const usage = await usageOf(c)
+    const thumbnails = thumbnailUsage(c.db)
     const used = storageUsed(c.db)
     const expected = {
       posts: 5,
@@ -342,7 +342,7 @@ describe('removing a profile’s videos (删除所有视频)', () => {
         .filter((b) => hashes.includes(b.hash)),
     ).toEqual([])
     expect(storageUsed(c.db)).toBe(used - expected.freed_bytes)
-    expect((await usageOf(c)).thumbnails).toEqual(usage.thumbnails)
+    expect(thumbnailUsage(c.db)).toEqual(thumbnails)
     expectCatalogFresh(c)
 
     // The next capture of the profile and its posts downloads none of them.
@@ -472,13 +472,4 @@ async function addThumbnail(c: CaptureContext, file: string) {
     })
     .run()
   return { key }
-}
-
-function usageOf(c: CaptureContext) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'usage-'))
-  return localUsage({
-    db: c.db,
-    dataDir: dir,
-    databasePath: path.join(dir, 'midden.db'),
-  })
 }

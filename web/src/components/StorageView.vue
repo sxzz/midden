@@ -102,6 +102,9 @@ onShown(
 const r2 = computed(() => report.value?.r2 ?? undefined)
 const cost = computed(() => report.value?.cost ?? undefined)
 const local = computed(() => report.value?.local)
+/** With R2 as the media store, thumbnails are there once uploaded. */
+const remote = computed(() => report.value?.media_store === 'r2')
+const thumbnails = computed(() => report.value?.thumbnails)
 const composition = computed(() => report.value?.composition ?? undefined)
 const counting = computed(() => !!report.value?.composition_job)
 
@@ -224,11 +227,23 @@ useRetry(
       <SkeletonRows title :rows="3" />
     </template>
     <template v-if="report && local">
-      <ListSection v-if="r2" title="R2">
-        <template #footnote
+      <ListSection v-if="r2 || remote" title="R2">
+        <template v-if="r2" #footnote
           >Cloudflare分析数据，<TimeText :at="r2.fetched_at" />读取。</template
         >
-        <template v-for="bucket in r2.buckets" :key="bucket.name">
+        <div v-if="remote && thumbnails" class="fact">
+          <span class="name"
+            >缩略图<small class="hint"
+              >{{
+                formatCount(thumbnails.count - thumbnails.local_count)
+              }}个</small
+            ></span
+          >
+          <span class="value">{{
+            storageSize(thumbnails.bytes - thumbnails.local_bytes)
+          }}</span>
+        </div>
+        <template v-for="bucket in r2?.buckets ?? []" :key="bucket.name">
           <p class="bucket">{{ bucket.name }}</p>
           <div v-if="bucket.bytes !== null" class="fact">
             <span class="name">存储</span>
@@ -247,7 +262,12 @@ useRetry(
             <span class="value">{{ times(bucket.class_b) }}</span>
           </div>
         </template>
-        <ListButton label="刷新" :disabled="loading" @select="load(true)" />
+        <ListButton
+          v-if="r2"
+          label="刷新"
+          :disabled="loading"
+          @select="load(true)"
+        />
       </ListSection>
 
       <ListSection v-if="cost" title="本月费用" :footnote="costMonth">
@@ -308,17 +328,19 @@ useRetry(
           >
           <span class="value">{{ storageSize(local.database.bytes) }}</span>
         </div>
-        <div class="fact">
+        <!-- Only what is on this machine: with R2, the thumbnails not
+             uploaded yet. -->
+        <div
+          v-if="thumbnails && (!remote || thumbnails.local_count > 0)"
+          class="fact"
+        >
           <span class="name"
-            >缩略图<small class="hint"
-              >{{ formatCount(local.thumbnails.count) }}个{{
-                local.thumbnails.local_count < local.thumbnails.count
-                  ? `，本机${formatCount(local.thumbnails.local_count)}个（${storageSize(local.thumbnails.local_bytes)}），其余在R2`
-                  : ''
-              }}</small
+            >{{ remote ? '缩略图待上传' : '缩略图'
+            }}<small class="hint"
+              >{{ formatCount(thumbnails.local_count) }}个</small
             ></span
           >
-          <span class="value">{{ storageSize(local.thumbnails.bytes) }}</span>
+          <span class="value">{{ storageSize(thumbnails.local_bytes) }}</span>
         </div>
         <div v-if="composition" class="fact">
           <span class="name"

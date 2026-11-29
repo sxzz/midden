@@ -483,6 +483,15 @@ describe('storage usage', () => {
     expect(report.r2).toBeNull()
     expect(report.cost).toBeNull()
     expect(report.local.database.bytes).toBeGreaterThan(0)
+    // Thumbnails are reported apart from this machine's own figures.
+    expect(report.local).not.toHaveProperty('thumbnails')
+    expect(report.media_store).toBe('local')
+    expect(report.thumbnails).toEqual({
+      count: 0,
+      bytes: 0,
+      local_count: 0,
+      local_bytes: 0,
+    })
     expect(failing.entries).toContainEqual(
       expect.objectContaining({
         level: levels.warn,

@@ -2,7 +2,7 @@ import { asc, gte, sql } from 'drizzle-orm'
 import { storageSnapshots, type BucketDay } from '#db/schema.ts'
 import type { Database } from '#db/client.ts'
 import type { R2Day } from './cost.ts'
-import type { LocalUsage } from './local.ts'
+import type { LocalUsage, ThumbnailUsage } from './local.ts'
 
 export const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10)
 
@@ -19,10 +19,15 @@ export interface SnapshotDay {
  * Today's local figures: the latest reading of the day replaces the one
  * before it.
  */
-export function recordLocal(db: Database, usage: LocalUsage, now: number) {
+export function recordLocal(
+  db: Database,
+  usage: LocalUsage,
+  thumbnails: ThumbnailUsage,
+  now: number,
+) {
   const values = {
     dbBytes: usage.database.bytes,
-    thumbnailBytes: usage.thumbnails.bytes,
+    thumbnailBytes: thumbnails.bytes,
     freeBytes: usage.disk.free_bytes,
     updatedAt: new Date(now),
   }

@@ -18,16 +18,6 @@ export interface LocalUsage {
     /** The write-ahead log beside it; 0 when there is none. */
     wal_bytes: number
   }
-  /**
-   * Thumbnails, by the sizes recorded when they were made; `local_*` those
-   * not yet moved to the remote store (all of them without one).
-   */
-  thumbnails: {
-    count: number
-    bytes: number
-    local_count: number
-    local_bytes: number
-  }
   deploy_backups: { files: number; bytes: number }
   /** The volume holding the data directory, as this process may use it. */
   disk: { free_bytes: number; total_bytes: number }
@@ -68,14 +58,19 @@ async function directorySize(
   return { files, bytes }
 }
 
-export async function localUsage(options: {
-  db: Database
-  dataDir: string
-  databasePath: string
-}): Promise<LocalUsage> {
-  const { db, dataDir } = options
-  const pageSize = pragma(db, 'page_size')
-  const pages = pragma(db, 'page_count')
+/**
+ * Thumbnails, by the sizes recorded when they were made, wherever they are;
+ * `local_*` those still on this machine (with R2 as the media store, those
+ * not uploaded yet; without it, all of them).
+ */
+export interface ThumbnailUsage {
+  count: number
+  bytes: number
+  local_count: number
+  local_bytes: number
+}
+
+export function thumbnailUsage(db: Database): ThumbnailUsage {
   // Removed media (已移除) keeps its thumbnail once the blob, and with it
   // its `blob_thumbnails` row, is gone; each file once.
   const files = sql`
@@ -100,12 +95,22 @@ export async function localUsage(options: {
       coalesce(sum(local), 0) AS local_count,
       coalesce(sum(CASE WHEN local THEN size END), 0) AS local_bytes
     FROM (${files})`)
-  const thumbnails = {
+  return {
     count: Number(sums?.count ?? 0),
     bytes: Number(sums?.bytes ?? 0),
     local_count: Number(sums?.local_count ?? 0),
     local_bytes: Number(sums?.local_bytes ?? 0),
   }
+}
+
+export async function localUsage(options: {
+  db: Database
+  dataDir: string
+  databasePath: string
+}): Promise<LocalUsage> {
+  const { db, dataDir } = options
+  const pageSize = pragma(db, 'page_size')
+  const pages = pragma(db, 'page_count')
   const disk = await statfs(dataDir)
   return {
     database: {
@@ -115,7 +120,6 @@ export async function localUsage(options: {
       freelist_pages: pragma(db, 'freelist_count'),
       wal_bytes: await fileSize(`${options.databasePath}-wal`),
     },
-    thumbnails,
     deploy_backups: await directorySize(path.join(dataDir, DEPLOY_BACKUPS)),
     disk: {
       free_bytes: disk.bavail * disk.bsize,

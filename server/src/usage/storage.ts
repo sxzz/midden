@@ -17,7 +17,12 @@ import {
   type CompositionJob,
 } from './composition.ts'
 import { monthCost, type MonthCost } from './cost.ts'
-import { localUsage, type LocalUsage } from './local.ts'
+import {
+  localUsage,
+  thumbnailUsage,
+  type LocalUsage,
+  type ThumbnailUsage,
+} from './local.ts'
 import {
   isoDay,
   r2Days,
@@ -47,6 +52,8 @@ export interface StorageUsageOptions {
   mediaDir: string
   /** Without it there are no R2 figures. */
   cloudflare?: { accountId: string; apiToken: string }
+  /** Where media goes (config's MEDIA_STORE); local when not said. */
+  mediaStore?: 'local' | 'r2'
   logger: Logger
   notify: (text: string) => void
   now?: () => number
@@ -77,7 +84,11 @@ export interface StorageReport {
   /** Null when the analytics are not configured or the last read failed. */
   r2: { fetched_at: string; buckets: BucketUsage[] } | null
   cost: MonthCost | null
+  /** This machine's own: its disk, the database, the deploy's backups. */
   local: LocalUsage
+  /** Where media goes: with R2, thumbnails are there once uploaded. */
+  media_store: 'local' | 'r2'
+  thumbnails: ThumbnailUsage
   composition: Composition | null
   /** A reading the page asked for that the worker has not finished. */
   composition_job: CompositionJob | null
@@ -195,7 +206,7 @@ export class StorageUsage {
     await this.refreshR2()
     const { db } = this.#options
     const local = await this.#local()
-    recordLocal(db, local, now)
+    recordLocal(db, local, thumbnailUsage(db), now)
     const month = isoDay(now).slice(0, 7)
     const cost = this.#cost(snapshots(db, `${month}-01`))
     checkAlerts(
@@ -300,6 +311,8 @@ export class StorageUsage {
             },
       cost,
       local: await this.#local(),
+      media_store: this.#options.mediaStore ?? 'local',
+      thumbnails: thumbnailUsage(db),
       composition: storedComposition(db) ?? null,
       composition_job: compositionJob(db, now),
       history,
