@@ -1,5 +1,12 @@
 import { appHref } from './app-path'
 import { startTheme } from './theme'
+/** Pixels on each side, as Telegram gives its safe areas. */
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
 interface Telegram {
   isVersionAtLeast?: (version: string) => boolean
   downloadFile?: (
@@ -17,6 +24,14 @@ interface Telegram {
   ready: () => void
   expand: () => void
   disableVerticalSwipes?: () => void
+  /** Bot API 8.0: the page fills the screen, under Telegram's controls. */
+  isFullscreen?: boolean
+  /** Bot API 8.0: the device's (status bar, notch, home indicator). */
+  safeAreaInset?: Partial<Insets>
+  /** Bot API 8.0: inside the safe area, what Telegram's own controls cover. */
+  contentSafeAreaInset?: Partial<Insets>
+  setHeaderColor?: (color: string) => void
+  setBackgroundColor?: (color: string) => void
   onEvent: (name: string, fn: () => void) => void
   offEvent: (name: string, fn: () => void) => void
   BackButton: {
@@ -168,6 +183,95 @@ export function applyTheme(
   set('--fill', format(shade(parse(card), dark ? 0.07 : -0.06)))
 }
 
+const SIDES = ['top', 'right', 'bottom', 'left'] as const
+const px = (value: unknown) =>
+  typeof value === 'number' && value > 0 ? value : 0
+/**
+ * The room Telegram's chrome takes from the page on each side: the device's
+ * safe area and, inside it, Telegram's own controls (in fullscreen the
+ * 关闭 and menu pills under the status bar). The top counts only in
+ * fullscreen; otherwise Telegram's header is above the page, which then
+ * starts below it.
+ */
+export function hostInsets(tg: Telegram): { safe: Insets; content: Insets } {
+  const read = (from: Partial<Insets> | undefined): Insets => ({
+    top: tg.isFullscreen ? px(from?.top) : 0,
+    right: px(from?.right),
+    bottom: px(from?.bottom),
+    left: px(from?.left),
+  })
+  return {
+    safe: read(tg.safeAreaInset),
+    content: read(tg.contentSafeAreaInset),
+  }
+}
+/** On <html> while Telegram's controls lie in a row over the page's top. */
+export const CONTROL_ROW = 'host-control-row'
+/**
+ * Hands the insets to style.css, which adds them up with the browser's own
+ * (`env(safe-area-inset-*)`) into `--app-inset-*`. In fullscreen the top
+ * of the content safe area is the row of Telegram's controls (关闭 or 返回 at
+ * the left, the menu at the right), which the page's own top control
+ * shares, in the middle (style.css, PageTabs).
+ */
+export function applyInsets(tg: Telegram) {
+  const root = document.documentElement
+  const { safe, content } = hostInsets(tg)
+  for (const side of SIDES) {
+    root.style.setProperty(`--host-safe-${side}`, `${safe[side]}px`)
+    root.style.setProperty(`--host-content-${side}`, `${content[side]}px`)
+  }
+  root.classList.toggle(CONTROL_ROW, content.top > 0)
+}
+function clearInsets() {
+  const root = document.documentElement
+  for (const side of SIDES) {
+    root.style.removeProperty(`--host-safe-${side}`)
+    root.style.removeProperty(`--host-content-${side}`)
+  }
+  root.classList.remove(CONTROL_ROW)
+}
+
+/** Open media viewers, which are black whatever the theme. */
+let darkViews = 0
+/**
+ * Telegram's header (in fullscreen, the status bar's backdrop) and the
+ * colour around the page take the page's own, or black under the viewer,
+ * so the status bar's text reads on what is behind it.
+ */
+function paintChrome(tg: Telegram) {
+  const page = getComputedStyle(document.documentElement)
+    .getPropertyValue('--page')
+    .trim()
+  const color = darkViews > 0 ? '#000000' : page
+  if (!HEX.test(color)) return
+  try {
+    // Before 6.9 the header takes only the theme's own two colours.
+    if (tg.isVersionAtLeast?.('6.9')) tg.setHeaderColor?.(color)
+    if (tg.isVersionAtLeast?.('6.1')) tg.setBackgroundColor?.(color)
+  } catch {}
+}
+/** The media viewer is open until the returned function is called. */
+export function darkHostChrome() {
+  darkViews++
+  const tg = host()
+  if (tg?.initData) paintChrome(tg)
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    darkViews--
+    const tg = host()
+    if (tg?.initData) paintChrome(tg)
+  }
+}
+
+const INSET_EVENTS = [
+  'safeAreaChanged',
+  'contentSafeAreaChanged',
+  'fullscreenChanged',
+]
+
 export function setupHost(back: () => void = () => history.back()) {
   // Lets the collection be reviewed in both schemes outside Telegram.
   const forced = new URLSearchParams(location.search).get('theme')
@@ -178,15 +282,25 @@ export function setupHost(back: () => void = () => history.back()) {
     if (forced !== 'dark' && forced !== 'light') startTheme()
     return () => {}
   }
-  const theme = () => applyTheme(tg.themeParams, tg.colorScheme)
+  const theme = () => {
+    applyTheme(tg.themeParams, tg.colorScheme)
+    paintChrome(tg)
+  }
+  const insets = () => applyInsets(tg)
   theme()
+  insets()
   tg.ready()
+  // Fullsize when opened compact; fullscreen is the bot's launch mode
+  // (BotFather), not asked for here.
   tg.expand()
   tg.disableVerticalSwipes?.()
   tg.onEvent('themeChanged', theme)
+  for (const name of INSET_EVENTS) tg.onEvent(name, insets)
   tg.BackButton.onClick(back)
   return () => {
     tg.offEvent('themeChanged', theme)
+    for (const name of INSET_EVENTS) tg.offEvent(name, insets)
+    clearInsets()
     tg.BackButton.offClick(back)
   }
 }

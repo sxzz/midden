@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
   inset: auto 0
     max(
       24px,
-      env(safe-area-inset-bottom),
+      calc(var(--app-inset-bottom) + 12px),
       calc(var(--tab-bar-offset, 0px) + 12px)
     );
   transition: bottom 220ms ease;
@@ -108,7 +108,8 @@ onBeforeUnmount(() => {
   height: auto;
   margin: 0;
   border: 0;
-  padding: 0 var(--gutter);
+  padding: 0 calc(var(--app-inset-right) + var(--gutter)) 0
+    calc(var(--app-inset-left) + var(--gutter));
   overflow: visible;
   background: none;
   color: inherit;

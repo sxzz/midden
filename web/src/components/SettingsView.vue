@@ -377,7 +377,7 @@ async function logout() {
 <style scoped>
 .column-head {
   position: sticky;
-  top: 0;
+  top: var(--app-inset-top);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -628,13 +628,13 @@ code {
 .settings.split {
   display: grid;
   grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--app-inset-top));
 }
 .split .list {
   position: sticky;
-  top: 0;
+  top: var(--app-inset-top);
   align-self: start;
-  max-height: 100dvh;
+  max-height: calc(100dvh - var(--app-inset-top));
   overflow: hidden auto;
   scrollbar-width: none;
 }

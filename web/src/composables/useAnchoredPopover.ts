@@ -1,5 +1,5 @@
 import { nextTick, onUnmounted, watch } from 'vue'
-import { placeMenu, type Box } from '../action-menu'
+import { placeMenu, windowRoom, type Box } from '../action-menu'
 
 /**
  * An element in the top layer (`popover="manual"`, over sticky bars and
@@ -23,10 +23,7 @@ export function useAnchoredPopover(options: {
     const spot = placeMenu(
       box,
       { width: el.offsetWidth, height: el.offsetHeight },
-      {
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight,
-      },
+      windowRoom(),
     )
     el.style.top = `${spot.top}px`
     el.style.left = `${spot.left}px`

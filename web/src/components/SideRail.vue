@@ -160,7 +160,7 @@ const { way: installWay, install } = useInstall()
    menu to open over it. */
 .rail {
   position: sticky;
-  top: 0;
+  top: var(--app-inset-top);
   z-index: 20;
   flex: none;
   align-self: flex-start;
@@ -170,9 +170,9 @@ const { way: installWay, install } = useInstall()
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100dvh;
+  height: calc(100dvh - var(--app-inset-top));
   min-height: 480px;
-  padding: 4px 12px 12px;
+  padding: 4px 12px max(12px, var(--app-inset-bottom));
 }
 .label {
   display: none;

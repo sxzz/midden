@@ -134,13 +134,15 @@ function clicked(event: MouseEvent) {
 /* Shared by every sheet (see the script); not scoped, so the content each
    one slots in (`.action`, `.primary`, `.destructive`) is styled here. */
 
-/* Phones: a sheet from the bottom edge, as iOS's action sheets. */
+/* Phones: a sheet from the bottom edge, as iOS's action sheets, never up
+   into the status bar or Telegram's controls (style.css's insets). */
 dialog.sheet-dialog {
-  width: 100%;
+  inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
+  width: calc(100% - var(--app-inset-left) - var(--app-inset-right));
   max-width: 480px;
-  max-height: calc(100dvh - 16px);
+  max-height: calc(100dvh - var(--app-inset-top) - 16px);
   margin: auto auto 0;
-  padding: 0 8px max(8px, env(safe-area-inset-bottom));
+  padding: 0 8px max(8px, var(--app-inset-bottom));
   border: 0;
   background: none;
   color: var(--text);
@@ -255,9 +257,14 @@ dialog.sheet-page {
   dialog.sheet-dialog {
     --card: var(--raised);
     --fill: var(--raised-fill);
-    width: calc(100vw - 48px);
+    /* In the middle of what the insets leave. */
+    inset: var(--app-inset-top) var(--app-inset-right) var(--app-inset-bottom)
+      var(--app-inset-left);
+    width: calc(100vw - var(--app-inset-left) - var(--app-inset-right) - 48px);
     max-width: 480px;
-    max-height: calc(100dvh - 64px);
+    max-height: calc(
+      100dvh - var(--app-inset-top) - var(--app-inset-bottom) - 64px
+    );
     padding: 0;
     border: 1px solid var(--raised-border);
     border-radius: 14px;

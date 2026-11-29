@@ -80,20 +80,47 @@ const GAP = 4
 /** Kept free between the menu and the window's edges. */
 const EDGE = 8
 
+export interface Viewport {
+  width: number
+  height: number
+  /** Kept free besides along each edge (style.css's `--app-inset-*`). */
+  insets?: Box
+}
+const NONE: Box = { top: 0, right: 0, bottom: 0, left: 0 }
+/** The window as menus have it, less what its edges take (style.css). */
+export function windowRoom(): Viewport {
+  const root = document.documentElement
+  const style = getComputedStyle(root)
+  const read = (side: keyof Box) =>
+    Number(style.getPropertyValue(`--app-inset-${side}`).replace('px', '')) || 0
+  return {
+    width: root.clientWidth,
+    height: root.clientHeight,
+    insets: {
+      top: read('top'),
+      right: read('right'),
+      bottom: read('bottom'),
+      left: read('left'),
+    },
+  }
+}
+
 /**
  * Where a dropdown of `size` goes for a button at `anchor`, in a window of
  * `viewport`: under the button, or above it when only there is room, or
  * on the roomier side with a height it scrolls in. It lines up with the
  * button's left edge, or its right edge when the button is in the right
- * half of the window, and moves sideways to stay inside.
+ * half of the window, and moves sideways to stay inside, clear of the
+ * window's insets.
  */
 export function placeMenu(
   anchor: Box,
   size: { width: number; height: number },
-  viewport: { width: number; height: number },
+  viewport: Viewport,
 ): Placement {
-  const below = viewport.height - anchor.bottom - GAP - EDGE
-  const over = anchor.top - GAP - EDGE
+  const insets = viewport.insets ?? NONE
+  const below = viewport.height - insets.bottom - anchor.bottom - GAP - EDGE
+  const over = anchor.top - insets.top - GAP - EDGE
   let top: number
   let maxHeight: number | undefined
   let above = false
@@ -111,8 +138,8 @@ export function placeMenu(
   }
   const rightHalf = (anchor.left + anchor.right) / 2 > viewport.width / 2
   let left = rightHalf ? anchor.right - size.width : anchor.left
-  left = Math.min(left, viewport.width - EDGE - size.width)
-  left = Math.max(left, EDGE)
+  left = Math.min(left, viewport.width - insets.right - EDGE - size.width)
+  left = Math.max(left, insets.left + EDGE)
   return { top, left, maxHeight, above }
 }
 

@@ -148,7 +148,8 @@ onUnmounted(() => cleanup())
   width: 100%;
   place-items: center;
   min-height: 100dvh;
-  padding: 32px;
+  padding: calc(var(--app-inset-top) + 32px) 32px
+    calc(var(--app-inset-bottom) + 32px);
 }
 .gate > [aria-busy] {
   width: 100%;

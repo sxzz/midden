@@ -5,6 +5,7 @@ import {
   openDropdown,
   placeMenu,
   swallowClick,
+  windowRoom,
   type MenuOpener,
 } from '../../action-menu'
 import { showSheet } from '../../sheet-focus'
@@ -109,10 +110,7 @@ function place() {
   const spot = placeMenu(
     box,
     { width: el.offsetWidth, height: el.offsetHeight },
-    {
-      width: document.documentElement.clientWidth,
-      height: document.documentElement.clientHeight,
-    },
+    windowRoom(),
   )
   el.style.top = `${spot.top}px`
   el.style.left = `${spot.left}px`
@@ -214,10 +212,12 @@ function chose(event: MouseEvent) {
 
 <style scoped>
 .sheet {
-  width: 100%;
+  inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
+  width: calc(100% - var(--app-inset-left) - var(--app-inset-right));
   max-width: 480px;
+  max-height: calc(100dvh - var(--app-inset-top) - 16px);
   margin: auto auto 0;
-  padding: 0 8px max(8px, env(safe-area-inset-bottom));
+  padding: 0 8px max(8px, var(--app-inset-bottom));
   border: 0;
   background: none;
   color: var(--text);

@@ -81,3 +81,145 @@ it('follows a start parameter once, before the router reads the address', async 
   expect(location.pathname).toBe('/settings')
   history.replaceState(null, '', '/')
 })
+
+/** A Mini App with Bot API 8.0's insets, whose events `emit` fires. */
+function fakeMiniApp(state: Record<string, unknown> = {}) {
+  const handlers = new Map<string, Set<() => void>>()
+  const calls: string[] = []
+  const noop = () => {}
+  const tg = {
+    initData: 'signed',
+    themeParams: {
+      bg_color: '#ffffff',
+      secondary_bg_color: '#efeff4',
+    } as Record<string, string>,
+    colorScheme: 'light',
+    isVersionAtLeast: () => true,
+    ready: noop,
+    expand: () => calls.push('expand'),
+    disableVerticalSwipes: noop,
+    setHeaderColor: (color: string) => calls.push(`header ${color}`),
+    setBackgroundColor: (color: string) => calls.push(`background ${color}`),
+    onEvent: (name: string, fn: () => void) => {
+      if (!handlers.has(name)) handlers.set(name, new Set())
+      handlers.get(name)!.add(fn)
+    },
+    offEvent: (name: string, fn: () => void) => handlers.get(name)?.delete(fn),
+    BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
+    isFullscreen: false,
+    safeAreaInset: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentSafeAreaInset: { top: 0, right: 0, bottom: 0, left: 0 },
+    ...state,
+  }
+  vi.stubGlobal('Telegram', { WebApp: tg })
+  const emit = (name: string) => {
+    for (const fn of handlers.get(name) ?? []) fn()
+  }
+  return { tg, emit, calls, handlers }
+}
+const prop = (name: string) =>
+  document.documentElement.style.getPropertyValue(name)
+const row = () =>
+  document.documentElement.classList.contains('host-control-row')
+
+it('reads the insets of fullscreen, its top counting only there', async () => {
+  const { hostInsets } = await import('./host')
+  const iphone = {
+    safeAreaInset: { top: 59, right: 0, bottom: 34, left: 0 },
+    contentSafeAreaInset: { top: 46, right: 0, bottom: 0, left: 0 },
+  }
+  expect(hostInsets({ ...iphone, isFullscreen: true } as never)).toEqual({
+    safe: { top: 59, right: 0, bottom: 34, left: 0 },
+    content: { top: 46, right: 0, bottom: 0, left: 0 },
+  })
+  // Fullsize: Telegram's header is above the page.
+  expect(hostInsets({ ...iphone, isFullscreen: false } as never)).toEqual({
+    safe: { top: 0, right: 0, bottom: 34, left: 0 },
+    content: { top: 0, right: 0, bottom: 0, left: 0 },
+  })
+  // An older client has none.
+  expect(hostInsets({} as never)).toEqual({
+    safe: { top: 0, right: 0, bottom: 0, left: 0 },
+    content: { top: 0, right: 0, bottom: 0, left: 0 },
+  })
+})
+
+it('follows the insets as Telegram changes them, and lets go', async () => {
+  const { tg, emit, calls, handlers } = fakeMiniApp()
+  const { setupHost } = await import('./host')
+  const stop = setupHost()
+  expect(calls).toContain('expand')
+  expect(prop('--host-safe-top')).toBe('0px')
+  expect(prop('--host-content-top')).toBe('0px')
+  // Gone fullscreen: the status bar, then Telegram's controls under it.
+  Object.assign(tg, {
+    isFullscreen: true,
+    safeAreaInset: { top: 59, right: 0, bottom: 34, left: 0 },
+  })
+  emit('fullscreenChanged')
+  emit('safeAreaChanged')
+  expect(prop('--host-safe-top')).toBe('59px')
+  expect(prop('--host-safe-bottom')).toBe('34px')
+  expect(prop('--host-content-top')).toBe('0px')
+  tg.contentSafeAreaInset = { top: 46, right: 0, bottom: 0, left: 0 }
+  emit('contentSafeAreaChanged')
+  expect(prop('--host-content-top')).toBe('46px')
+  // The page's top control goes into the row of Telegram's controls.
+  expect(row()).toBe(true)
+  // Turned sideways: the notch at the left.
+  Object.assign(tg, {
+    safeAreaInset: { top: 0, right: 0, bottom: 21, left: 59 },
+  })
+  emit('safeAreaChanged')
+  expect(prop('--host-safe-left')).toBe('59px')
+  expect(prop('--host-safe-top')).toBe('0px')
+  // Back to fullsize: nothing at the top.
+  tg.isFullscreen = false
+  emit('fullscreenChanged')
+  expect(prop('--host-content-top')).toBe('0px')
+  expect(row()).toBe(false)
+  tg.isFullscreen = true
+  emit('fullscreenChanged')
+  expect(row()).toBe(true)
+  stop()
+  expect(prop('--host-safe-left')).toBe('')
+  expect(row()).toBe(false)
+  for (const name of [
+    'safeAreaChanged',
+    'contentSafeAreaChanged',
+    'fullscreenChanged',
+  ])
+    expect(handlers.get(name)?.size).toBe(0)
+})
+
+it('gives Telegram the page colour, black while the viewer is open', async () => {
+  const { calls, tg, emit } = fakeMiniApp()
+  const { darkHostChrome, setupHost } = await import('./host')
+  const stop = setupHost()
+  // The light theme's page is the recessed secondary colour.
+  expect(calls).toContain('header #efeff4')
+  expect(calls).toContain('background #efeff4')
+  calls.length = 0
+  const release = darkHostChrome()
+  expect(calls).toEqual(['header #000000', 'background #000000'])
+  calls.length = 0
+  release()
+  release()
+  expect(calls).toEqual(['header #efeff4', 'background #efeff4'])
+  calls.length = 0
+  tg.themeParams = { bg_color: '#212121', secondary_bg_color: '#181818' }
+  tg.colorScheme = 'dark'
+  emit('themeChanged')
+  expect(calls).toEqual(['header #181818', 'background #181818'])
+  stop()
+})
+
+it('leaves the header alone on a client that takes only theme keys', async () => {
+  const { calls } = fakeMiniApp({
+    isVersionAtLeast: (version: string) => version <= '6.1',
+  })
+  const { setupHost } = await import('./host')
+  setupHost()()
+  expect(calls.filter((c) => c.startsWith('header'))).toEqual([])
+  expect(calls).toContain('background #efeff4')
+})

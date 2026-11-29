@@ -191,7 +191,7 @@ function submit() {
 /* Sticky as the row's item, as the rail (see SideRail). */
 .aside {
   position: sticky;
-  top: 0;
+  top: var(--app-inset-top);
   flex: none;
   align-self: flex-start;
   width: var(--sidebar-width);
@@ -199,8 +199,8 @@ function submit() {
 }
 /* A long sidebar scrolls on its own, and only up and down. */
 .sticky {
-  max-height: 100dvh;
-  padding-bottom: 32px;
+  max-height: calc(100dvh - var(--app-inset-top));
+  padding-bottom: max(32px, var(--app-inset-bottom));
   overflow: hidden auto;
   scrollbar-width: none;
 }

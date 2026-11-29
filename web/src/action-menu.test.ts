@@ -85,4 +85,17 @@ describe('placeMenu', () => {
       above: true,
     })
   })
+
+  it('keeps clear of the window insets (Telegram fullscreen, a notch)', () => {
+    const insets = { top: 105, right: 0, bottom: 21, left: 59 }
+    const room = { ...viewport, insets }
+    const tall = { width: 240, height: 900 }
+    // Above a button near the top, it stops under the inset.
+    const up = placeMenu(box(100, 600), tall, room)
+    expect(up).toMatchObject({ top: 105 + 8, maxHeight: 600 - 4 - 8 - 105 })
+    // Below, the bottom inset is room it does not have.
+    const down = placeMenu(box(100, 100), tall, room)
+    expect(down.maxHeight).toBe(800 - 21 - 140 - 4 - 8)
+    expect(placeMenu(box(2, 50), size, room).left).toBe(59 + 8)
+  })
 })

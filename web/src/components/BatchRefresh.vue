@@ -151,7 +151,7 @@ function onStarted(record: string) {
 <style scoped>
 .toolbar {
   position: sticky;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: max(8px, var(--app-inset-bottom));
   z-index: 5;
   display: flex;
   align-items: center;

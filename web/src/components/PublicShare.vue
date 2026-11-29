@@ -107,11 +107,11 @@ const viewProps = computed(() =>
 
 <template>
   <main class="page" :class="{ roomy: graph }">
-    <header class="bar" :class="{ nested }">
+    <header class="bar" :class="{ nested }" data-page-head>
       <!-- Telegram draws its own back button; only stand in for it
            elsewhere. -->
       <BackButton v-if="nested && standalone" />
-      <h1>{{ title }}</h1>
+      <h1 data-row-title>{{ title }}</h1>
       <RefreshButton
         v-if="headerRefresh"
         class="header-refresh"
@@ -172,8 +172,8 @@ const viewProps = computed(() =>
      wide for it is cut at its edge. Unlike hidden, this leaves the column
      no scroller, so its header still sticks to the window. */
   overflow-x: clip;
-  padding-top: var(--tg-content-safe-area-inset-top, 0px);
-  padding-bottom: max(32px, env(safe-area-inset-bottom));
+  padding-top: var(--app-inset-top);
+  padding-bottom: max(32px, var(--app-inset-bottom));
 }
 .bar {
   display: flex;
@@ -252,7 +252,7 @@ h1 {
   }
   .bar {
     position: sticky;
-    top: 0;
+    top: var(--app-inset-top);
     z-index: 10;
     min-height: 53px;
     margin-bottom: 8px;

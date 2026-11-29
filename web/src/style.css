@@ -94,13 +94,120 @@
     --column-width: 680px;
   }
 }
+/* What the screen's edges take from the page, on each side: the browser's
+   safe area (env(), a notch or the home indicator; zero in a browser tab
+   that does not reach them) or, in Telegram, the device's safe area plus
+   what Telegram's own controls cover inside it (host.ts sets --host-*;
+   zero but in fullscreen, at the top). Everything that sits against an
+   edge (sticky bars, the bottom bar, sheets, the viewer's bars, the toast)
+   keeps this much off it. Registered as lengths, so scripts read pixels
+   (action-menu.ts). */
+@property --app-inset-top {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --app-inset-right {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --app-inset-bottom {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --app-inset-left {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  /* Telegram's fullscreen: the row of its controls under the status bar
+     (zero high elsewhere). The page's top control shares it (below). */
+  --app-row-top: max(env(safe-area-inset-top, 0px), var(--host-safe-top, 0px));
+  --app-row-height: var(--host-content-top, 0px);
+  --app-inset-top: calc(var(--app-row-top) + var(--app-row-height));
+  --app-inset-right: calc(
+    max(env(safe-area-inset-right, 0px), var(--host-safe-right, 0px)) +
+      var(--host-content-right, 0px)
+  );
+  --app-inset-bottom: calc(
+    max(env(safe-area-inset-bottom, 0px), var(--host-safe-bottom, 0px)) +
+      var(--host-content-bottom, 0px)
+  );
+  --app-inset-left: calc(
+    max(env(safe-area-inset-left, 0px), var(--host-safe-left, 0px)) +
+      var(--host-content-left, 0px)
+  );
+}
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  padding: 0 var(--app-inset-right) 0 var(--app-inset-left);
   background: var(--page);
   overflow-wrap: break-word;
+}
+/* In Telegram's fullscreen on a phone the page's top control sits in the
+   row of Telegram's controls, as BotFather's own page does: a chip in the
+   middle, as high as Telegram's pills and as glassy, between 关闭/返回 and
+   the menu. Telegram does not say how wide those are (about 70pt each on
+   a 390pt iPhone, wider in some languages), so the chip keeps 100px from
+   each edge and shrinks. The page's tabs are the chip (PageTabs, `.row-chip`)
+   or, on a page without tabs, its title (`data-row-title`); the content
+   starts under the row and scrolls on under it. */
+@media (max-width: 699px) {
+  html.host-control-row {
+    --row-chip-height: clamp(28px, calc(var(--app-row-height) - 14px), 34px);
+  }
+  html.host-control-row .row-chip,
+  html.host-control-row main:not(:has(.page-tabs)) [data-row-title] {
+    position: fixed;
+    top: calc(
+      var(--app-row-top) +
+        (var(--app-row-height) - var(--row-chip-height)) / 2
+    );
+    left: 50%;
+    z-index: 25;
+    translate: -50% 0;
+    max-width: calc(
+      100vw - var(--app-inset-left) - var(--app-inset-right) - 200px
+    );
+    height: var(--row-chip-height);
+    margin: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    box-shadow:
+      0 0 0 0.5px var(--separator),
+      0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+  html.host-control-row main:not(:has(.page-tabs)) [data-row-title] {
+    padding: 0 14px;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: var(--row-chip-height);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The content starts a little below the row. */
+  html.host-control-row main.page {
+    padding-top: calc(var(--app-inset-top) + 8px);
+  }
+  /* Its header keeps only the actions, at the right, or nothing. */
+  html.host-control-row main:not(:has(.page-tabs)) [data-page-head] {
+    justify-content: flex-end;
+  }
+  html.host-control-row
+    main:not(:has(.page-tabs))
+    [data-page-head]:not(:has(> :not([data-row-title]))) {
+    min-height: 0;
+    padding: 0;
+  }
 }
 button,
 input,

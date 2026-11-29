@@ -114,16 +114,10 @@ onUnmounted(() => {
 </template>
 
 <style>
-/* Telegram reports its own insets where the device's are not exposed. */
 :root {
   --tab-bar-height: 52px;
-  --tab-bar-inset: max(
-    env(safe-area-inset-bottom, 0px),
-    calc(
-      var(--tg-safe-area-inset-bottom, 0px) +
-        var(--tg-content-safe-area-inset-bottom, 0px)
-    )
-  );
+  /* The home indicator's, or Telegram's (style.css). */
+  --tab-bar-inset: var(--app-inset-bottom);
 }
 /* Room the page keeps below its content while the bar is on it, hidden for
    now or not, so a list never ends behind it. */
@@ -141,7 +135,7 @@ body[data-tab-bar='shown'] {
   position: fixed;
   inset: auto 0 0;
   z-index: 20;
-  padding-bottom: var(--tab-bar-inset);
+  padding: 0 var(--app-inset-right) var(--tab-bar-inset) var(--app-inset-left);
   background: color-mix(in srgb, var(--card) 88%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);

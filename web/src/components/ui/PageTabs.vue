@@ -5,7 +5,8 @@ import type { RouteLocationRaw } from 'vue-router'
 // one is bold over a short rounded bar, the others grey; a thin line under
 // all of them. Each tab is a page of its own (a link). `end` holds a button
 // at the right, where X has its +. Stays under the header as the page
-// scrolls.
+// scrolls. In Telegram's fullscreen on a phone it is a segmented chip in
+// the row of Telegram's controls instead (style.css's `.row-chip`).
 defineProps<{
   label: string
   tabs: { label: string; to: RouteLocationRaw; on: boolean }[]
@@ -15,7 +16,7 @@ defineProps<{
 </script>
 
 <template>
-  <nav class="page-tabs" :aria-label="label">
+  <nav class="page-tabs row-chip" :aria-label="label">
     <AppLink
       v-for="tab in tabs"
       :key="tab.label"
@@ -34,7 +35,7 @@ defineProps<{
 <style scoped>
 .page-tabs {
   position: sticky;
-  top: var(--page-header-height, 0px);
+  top: calc(var(--app-inset-top) + var(--page-header-height, 0px));
   z-index: 9;
   display: flex;
   align-items: stretch;
@@ -82,6 +83,27 @@ defineProps<{
   height: 4px;
   border-radius: 999px;
   background: var(--link);
+}
+@media (max-width: 699px) {
+  :global(html.host-control-row .page-tabs) {
+    gap: 2px;
+    padding: 2px;
+  }
+  :global(html.host-control-row .page-tabs .tab) {
+    flex: 0 1 auto;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  :global(html.host-control-row .page-tabs .tab.on) {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+  :global(html.host-control-row .page-tabs .tab.on .text::after) {
+    display: none;
+  }
+  :global(html.host-control-row .page-tabs .tab:focus-visible) {
+    border-radius: 999px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .tab {

@@ -21,7 +21,7 @@ import {
 } from '../api'
 import { appPath } from '../app-path'
 import { toast } from '../composables/useToast'
-import { host } from '../host'
+import { darkHostChrome, host } from '../host'
 import {
   bottomBudget,
   captionLines,
@@ -850,8 +850,12 @@ function build(el: HTMLElement, start: number, animate: boolean) {
   })
   pswp.init()
 }
+// Telegram's status bar and controls over black, as in fullscreen they lie
+// over the viewer.
+let restoreChrome = () => {}
 onMounted(() => {
   if (!stage.value) return
+  restoreChrome = darkHostChrome()
   opener =
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -925,6 +929,7 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => {
+  restoreChrome()
   preloader.clear()
   disposed = true
   for (const video of videos) sources.get(video)?.stop()
@@ -1259,13 +1264,13 @@ watch(
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px)
-    calc(env(safe-area-inset-right, 0px) + 14px) 12px
-    calc(env(safe-area-inset-left, 0px) + 14px);
+  padding: calc(var(--app-inset-top) + 12px) calc(var(--app-inset-right) + 14px)
+    12px calc(var(--app-inset-left) + 14px);
 }
 .chrome-bottom {
   bottom: 0;
-  padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 8px);
+  padding: 10px var(--app-inset-right) calc(var(--app-inset-bottom) + 8px)
+    var(--app-inset-left);
   background: rgba(0, 0, 0, 0.55);
 }
 /* The thumbnails, as in the iOS Photos viewer: the item shown sits in the
@@ -1462,8 +1467,9 @@ watch(
 }
 .save-error {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
-  inset-inline: 14px;
+  top: calc(var(--app-inset-top) + 64px);
+  right: calc(var(--app-inset-right) + 14px);
+  left: calc(var(--app-inset-left) + 14px);
   padding: 10px 14px;
   background: rgba(0, 0, 0, 0.8);
   border-radius: 12px;
@@ -1528,8 +1534,8 @@ watch(
   display: grid;
   gap: 4px;
   justify-items: center;
-  padding: 24px calc(env(safe-area-inset-right, 0px) + 14px) 8px
-    calc(env(safe-area-inset-left, 0px) + 14px);
+  padding: 24px calc(var(--app-inset-right) + 14px) 8px
+    calc(var(--app-inset-left) + 14px);
   color: #fff;
 }
 .viewer .pswp__item > .slide-caption {

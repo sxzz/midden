@@ -815,13 +815,18 @@ const viewProps = computed(() => {
   <SideRail v-if="wide" />
   <main class="page" :class="{ roomy, untitled }">
     <h1 v-if="untitled" class="visually-hidden">{{ title }}</h1>
-    <header v-else-if="!settingsSplit" class="bar" :class="{ spaced: !home }">
+    <header
+      v-else-if="!settingsSplit"
+      class="bar"
+      :class="{ spaced: !home }"
+      data-page-head
+    >
       <BackButton v-if="nested && standalone" />
       <div v-if="wide" class="heading">
         <h1>{{ title }}</h1>
         <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
       </div>
-      <h1 v-else>{{ title }}</h1>
+      <h1 v-else data-row-title>{{ title }}</h1>
       <RefreshButton
         v-if="headerRefresh"
         class="header-refresh"
@@ -1016,7 +1021,7 @@ const viewProps = computed(() => {
      wide for it is cut at its edge. Unlike hidden, this leaves the column
      no scroller, so its header still sticks to the window. */
   overflow-x: clip;
-  padding-top: var(--tg-content-safe-area-inset-top, 0px);
+  padding-top: var(--app-inset-top);
   /* The bottom bar's room, and some more so the end does not touch it. */
   padding-bottom: calc(var(--tab-bar-space, 16px) + 16px);
 }
@@ -1086,6 +1091,13 @@ const viewProps = computed(() => {
   width: 53px;
   color: var(--text);
 }
+/* In the chip of Telegram's control row (PageTabs), one of its segments. */
+@media (max-width: 699px) {
+  :global(html.host-control-row .tabs-end) {
+    width: 30px;
+    border-radius: 999px;
+  }
+}
 .sensitive-toggle.tabs-end {
   color: var(--subtle);
 }
@@ -1139,7 +1151,7 @@ h1 {
   }
   .bar {
     position: sticky;
-    top: 0;
+    top: var(--app-inset-top);
     z-index: 10;
     min-height: 53px;
     margin-bottom: 8px;
