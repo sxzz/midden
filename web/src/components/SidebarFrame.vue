@@ -67,6 +67,8 @@ function submit() {
         />
       </form>
       <div class="content">
+        <!-- What the page needs said first: above even the 筛选 card. -->
+        <slot name="top" />
         <div v-if="filters" ref="slotEl" class="filter-slot" />
         <slot />
       </div>

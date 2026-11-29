@@ -212,6 +212,49 @@ describe('folders', () => {
     })
   })
 
+  test('never keep posts or accounts in a folder’s query', async () => {
+    const c = setup()
+    const saved = (await capture(c, post('a1'))).collectionId
+    const tag = updateAnnotation(c.db, saved, { tagNames: ['读'] }).tags[0]!
+    // Every way the language says the kind, on each way a folder is saved:
+    // its query, a list filter's `q`, and a change to either.
+    const cases: [string, string][] = [
+      ['type:post', ''],
+      ['type:profile cat', 'cat'],
+      ['-type:post cat', 'cat'],
+      ['type:account type:"POST" cat', 'cat'],
+      ['cat (type:post OR tag:读)', `cat tag:${tag.id}`],
+      ['(type:post OR type:profile) platform:x', 'platform:x'],
+      ['(type:post cat) OR dog', 'cat OR dog'],
+      ['-(type:post cat) dog', '-cat dog'],
+    ]
+    for (const [i, [text, kept]] of cases.entries()) {
+      const made = createFolder(c.db, { name: `q${i}`, query: text })
+      expect(made.query).toBe(kept.replace(tag.id, '读'))
+      const row = c.db.$client
+        .prepare('SELECT query FROM folders WHERE id = ?')
+        .get(made.id) as { query: string }
+      expect(row.query).toBe(kept)
+      const filtered = createFolder(c.db, {
+        name: `f${i}`,
+        filter: `q=${encodeURIComponent(text)}&entity_type=x.profile`,
+      })
+      expect(filtered.query).not.toMatch(/type:/)
+      expect(
+        updateFolder(c.db, filtered.id, { query: `${text} lang:ja` }).query,
+      ).not.toMatch(/type:/)
+    }
+    // As the list's filter says it: platforms, never one kind.
+    const posts = createFolder(c.db, {
+      name: 'posts',
+      filter: 'q=type%3Apost&entity_type=x.post',
+    })
+    expect(posts).toMatchObject({
+      query: 'platform:x',
+      filter: 'entity_type=x.post%2Cx.profile',
+    })
+  })
+
   test('the migration leaves the kind out of saved filters', () => {
     const db = migratedBefore('folder_kindless_filters')
     const before = [

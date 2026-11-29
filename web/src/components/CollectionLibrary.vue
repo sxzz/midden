@@ -30,11 +30,9 @@ import {
   folderModified,
   folderQuery,
   hasFilters,
-  kindlessFilter,
+  kindlessAddress,
   KINDS,
   listTab,
-  namedKinds,
-  onKind,
   savedFilter,
   tabKind,
   type Kind,
@@ -67,6 +65,7 @@ import AccountsDialog from './AccountsDialog.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderMenuSheet from './FolderMenuSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
+import FolderStatus from './FolderStatus.vue'
 import FolderStrip from './FolderStrip.vue'
 import ShareSheet from './ShareSheet.vue'
 import SideAside from './SideAside.vue'
@@ -397,10 +396,7 @@ function inFolder(query: string, saved: LibraryFolder) {
 async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
   // The folders were just loaded with their own counts.
   // Not counted yet: both tabs, as with an unknown count.
-  if (
-    filter ===
-    (isSaved(saved) ? kindlessFilter(savedFilter(saved)) : folderFilter(''))
-  )
+  if (filter === (isSaved(saved) ? savedFilter(saved) : folderFilter('')))
     return folderKinds(saved.types ?? undefined)
   if (counted?.filter !== filter) {
     const q = new URLSearchParams(inFolder(filter, saved))
@@ -421,32 +417,10 @@ async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
 /** Show the open folder's list for the address, on the tab it asks for. */
 async function showFolder(saved: LibraryFolder, key: string) {
   const address = queryOf(route)
-  const asked = new URLSearchParams(address).get('tab')
-  // What it can hold: a query that says the kind (`type:post`) holds that
-  // kind alone, and has no tabs; another kind's tab is not its own.
-  const held = isSaved(saved) ? namedKinds(savedFilter(saved)) : KINDS
-  const params = new URLSearchParams(address)
-  const named = namedKinds(params)
-  let normal: string | undefined
-  if (held.length === 1 && params.has('tab')) {
-    params.delete('tab')
-    normal = params.toString()
-  } else if (
-    (asked === 'post' || asked === 'profile') &&
-    named.length === 1 &&
-    named[0] !== asked
-  )
-    normal = onKind(address, asked)
-  if (normal !== undefined) {
-    void router.replace(`/folder/${saved.id}${normal ? `?${normal}` : ''}`)
-    return false
-  }
-  const found = (await kindsFor(folderFilter(address), saved)).filter((k) =>
-    held.includes(k),
-  )
+  const kinds = await kindsFor(folderFilter(address), saved)
   if (viewKey(route) !== key || queryOf(route) !== address) return false
-  const kinds = found.length ? found : [held[0]!]
-  const kind = kinds.find((k) => k === asked) ?? kinds[0]!
+  const asked = new URLSearchParams(address).get('tab')
+  const kind = kinds.find((k) => k === asked) ?? kinds[0] ?? 'post'
   folderKindsShown.value = kinds
   folderKind.value = kind
   // The view and the filters read the kind from the query they are given.
@@ -461,7 +435,9 @@ async function showFolder(saved: LibraryFolder, key: string) {
   return true
 }
 function folderTabLink(kind: Kind) {
-  return `/folder/${folderId.value}?${onKind(queryOf(route), kind)}`
+  const q = new URLSearchParams(queryOf(route))
+  q.set('tab', kind)
+  return `/folder/${folderId.value}?${q}`
 }
 /** 帖子 and 账号 as X's tabs, each to its list as it was left. */
 const homeTabs = computed(() =>
@@ -483,6 +459,20 @@ watch(
   () => route.fullPath,
   async () => {
     backButton(nested.value)
+    // Posts or accounts typed in the query (`type:profile`), as a link or
+    // the sidebar's search may bring it: the tab says it instead.
+    const kindless =
+      home.value || folderId.value
+        ? kindlessAddress(queryOf(route), !!folderId.value)
+        : undefined
+    if (kindless !== undefined) {
+      void router.replace(
+        folderId.value
+          ? `/folder/${folderId.value}?${folderAddress(kindless)}`
+          : `/${kindless ? `?${kindless}` : ''}`,
+      )
+      return
+    }
     const key = viewKey(route)
     // Counts change with what was saved meanwhile; a list shown again
     // refreshes them, filtering within it does not.
@@ -555,16 +545,18 @@ function deleted(id: string, withPosts: boolean) {
   forget([id], withPosts)
   void router.push(listRoute)
 }
-/** `replace`: the same list said another way, not a step back can undo. */
-function search(q: string, replace = false) {
+/**
+ * The list's filters changed: the same page said another way, in place of
+ * the address, so Back leaves the list rather than step through them.
+ */
+function search(q: string) {
   let target = `/${q ? `?${q}` : ''}`
   if (folderId.value) target = `/folder/${folderId.value}?${folderAddress(q)}`
   if (route.fullPath === target) {
     const list = folderId.value ? folderList : lists[tab.value]
     if (list.loadedQuery !== undefined)
       void list.collection.load(list.loadedQuery)
-  } else if (replace) void router.replace(target)
-  else void router.push(target)
+  } else void router.replace(target)
 }
 /** What the lists hold changed; reload them when they are next shown. */
 function stale() {
@@ -790,7 +782,14 @@ const viewProps = computed(() => {
         total: undefined,
         loading: !missing,
       })
-    Object.assign(props, { folder: true })
+    // 重置 returns to what the folder saved; a viewer's address holds only
+    // their own filters, the server starting from the folder.
+    Object.assign(props, {
+      folder: true,
+      reset: savedFolder.value
+        ? folderQuery(savedFilter(savedFolder.value))
+        : undefined,
+    })
     if (missing) props.onRetry = loadFolders
     return props
   }
@@ -871,7 +870,7 @@ const viewProps = computed(() => {
         </AppLink>
       </template>
     </PageTabs>
-    <PageTabs v-if="home" label="类型" :tabs="homeTabs">
+    <PageTabs v-if="home" label="类型" :tabs="homeTabs" replace>
       <template #end>
         <SensitiveButton
           v-if="sensitiveShown"
@@ -888,20 +887,13 @@ const viewProps = computed(() => {
       :tabs="folderTabs"
       replace
     />
-    <div v-if="modified" class="folder-status" role="status">
-      <span class="folder-status-text">筛选条件已修改</span>
-      <button type="button" :disabled="busy" @click="openSheet('create')">
-        另存为
-      </button>
-      <button
-        type="button"
-        class="primary"
-        :disabled="busy"
-        @click="updateFilter"
-      >
-        保存条件
-      </button>
-    </div>
+    <!-- Beside the sidebar it heads the sidebar instead (below). -->
+    <FolderStatus
+      v-if="modified && !sidebar"
+      :busy="busy"
+      @save-as="openSheet('create')"
+      @save="updateFilter"
+    />
     <RouterView v-slot="{ Component, route: viewRoute }">
       <KeepAlive :max="cachedViews">
         <component :is="Component" :key="viewKey(viewRoute)" v-bind="viewProps">
@@ -989,7 +981,16 @@ const viewProps = computed(() => {
     />
     <TabBar v-if="!wide" />
   </main>
-  <SideAside v-if="sidebar" :folders="folders" :total="shownTotal" />
+  <SideAside v-if="sidebar" :folders="folders" :total="shownTotal">
+    <template v-if="modified" #top>
+      <FolderStatus
+        aside
+        :busy="busy"
+        @save-as="openSheet('create')"
+        @save="updateFilter"
+      />
+    </template>
+  </SideAside>
 </template>
 
 <style scoped>
@@ -1102,37 +1103,6 @@ h1 {
   font-weight: 600;
 }
 /* A changed folder says so above its filters, with what can be done. */
-.folder-status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 var(--gutter) 12px;
-  padding: 8px 8px 8px 14px;
-  border-radius: var(--radius);
-  background: var(--card);
-  font-size: 14px;
-}
-.folder-status-text {
-  margin-right: auto;
-  color: var(--subtle);
-}
-.folder-status button {
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  color: var(--link);
-  background: var(--fill);
-}
-.folder-status .primary {
-  font-weight: 600;
-}
-.folder-status button:disabled {
-  opacity: 0.5;
-}
-.folder-status button:active:not(:disabled) {
-  opacity: 0.7;
-}
 /* The desktop layout (layout.ts), X's: the rail, the column between
    thin lines, the sidebar, centred together (App's .shell). The column's
    header stays at the top as the page scrolls. */

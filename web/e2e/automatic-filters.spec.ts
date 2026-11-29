@@ -80,9 +80,7 @@ test('filter changes apply immediately without collapsing controls', async ({
     'aria-selected',
     'false',
   )
+  // Filters and tabs replaced the address: Back leaves the list.
   await page.goBack()
-  await expect(list.getByRole('option', { name: '作者甲' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  await expect(page).toHaveURL('about:blank')
 })

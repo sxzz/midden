@@ -11,11 +11,7 @@ import { detectLang, langMatches } from '#lang/detect.ts'
 import { updateAnnotation } from '#library/annotations.ts'
 import { domainsOf, hashtagsOf } from '#library/facets.ts'
 import { filterString, parseFilterQuery } from '#library/filter-query.ts'
-import {
-  folderFilter,
-  folderSelection,
-  storedQuery,
-} from '#library/folder-query.ts'
+import { folderFilter, folderSelection } from '#library/folder-query.ts'
 import { createFolder, updateFolder } from '#library/folders.ts'
 import {
   countCollections,
@@ -34,9 +30,16 @@ import {
   libraryContext,
 } from '#testing/library.ts'
 import { SYSTEM, type Principal } from '#users/principal.ts'
-import { parseQuery, QueryError, type Leaf, type QueryNode } from './ast.ts'
+import {
+  OWNER_LIMITS,
+  parseQuery,
+  QueryError,
+  type Leaf,
+  type QueryNode,
+} from './ast.ts'
 import { compileQuery, type CompileOptions } from './compile.ts'
 import { filterToQuery, wordTerm } from './convert.ts'
+import { printQuery } from './print.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { FetchResponse } from '#platforms/protocol.ts'
 
@@ -946,9 +949,11 @@ describe('folders as queries', () => {
     for (const raw of filters) {
       const { filter } = parseFilterQuery(raw)
       const converted = filterToQuery(raw)
+      // As the migration kept it: canonical, and still with the kind of a
+      // filter of one kind, which a folder saved now drops (`storedQuery`).
       const folder = {
         ...converted,
-        query: storedQuery(ctx.db, reader.types, converted.query, converted.tz),
+        query: printQuery(parseQuery(converted.query, OWNER_LIMITS)),
       }
       const selection = folderSelection(ctx.db, reader.types, folder)
       const label = `${raw} → ${folder.query}`

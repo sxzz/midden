@@ -175,6 +175,43 @@ test('a query filters the list, and the controls show what they can say', async 
   await expect(page.locator('.filter-summary')).toHaveText('自定义')
 })
 
+test('posts or accounts typed in the query are the library’s tab, never its query', async ({
+  page,
+}) => {
+  const seen = await mock(page)
+  await page.goto('/')
+  await expect(page.getByText('第 1 只猫')).toBeVisible()
+  const kindTab = (name: string) =>
+    page
+      .getByRole('navigation', { name: '类型' })
+      .getByRole('link', { name, exact: true })
+
+  await box(page).fill('cat type:account')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(
+    /entity_type=x\.profile(,|%2C)instagram\.profile/,
+  )
+  await expect(kindTab('账号')).toHaveAttribute('aria-current', 'page')
+  await expect(box(page)).toHaveValue('cat')
+  await expect
+    .poll(() => seen.lists.at(-1)?.get('entity_type'))
+    .toBe('x.profile,instagram.profile')
+  expect(seen.lists.at(-1)?.get('q')).toBe('cat')
+  // The tab it came from stays as it was left.
+  await kindTab('帖子').click()
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(box(page)).toHaveValue('')
+
+  // A platform stays with the kind; from an address too, as the sidebar's
+  // search gives one.
+  await page.goto('/?entity_type=x.post&q=-type%3Apost+dog')
+  await expect(page).toHaveURL(/entity_type=x\.profile&q=dog$/)
+  await expect(kindTab('账号')).toHaveAttribute('aria-current', 'page')
+  await expect(box(page)).toHaveValue('dog platform:x')
+  for (const list of seen.lists)
+    expect(list.get('q') ?? '').not.toMatch(/type:/)
+})
+
 test('a query it cannot read says why and where, and is not run', async ({
   page,
 }) => {

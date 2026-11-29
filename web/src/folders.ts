@@ -5,7 +5,7 @@
 // list's own form of it (local dates, the tab's entity types left out).
 // These convert between the two.
 
-import { hasDates } from './query'
+import { hasDates, takeKind } from './query'
 import { defaultRelMin } from './relation-filter'
 
 /** The list tab a query belongs to. */
@@ -45,29 +45,46 @@ export function listTab(query: string | URLSearchParams): ListTab {
 const typesOf = (q: URLSearchParams) =>
   (q.get('entity_type') || '').split(',').filter(Boolean)
 
-/** The kinds entity types name; none named is no limit, both kinds. */
-export function namedKinds(query: string | URLSearchParams): Kind[] {
-  const types = typesOf(new URLSearchParams(query))
-  const kinds = KINDS.filter((kind) => types.some((t) => kindOf(t) === kind))
-  return kinds.length ? kinds : KINDS
-}
-
 /** The same platforms' types of one kind. */
 const inKind = (types: string[], kind: Kind) => [
   ...new Set(types.map((type) => `${type.split('.', 1)[0]}.${kind}`)),
 ]
 
 /**
- * A folder address on one kind's tab. Its entity types agree with the tab:
- * types naming the other kind alone are that platform's in this kind.
+ * A home (or share) list's address on one kind's tab, which its entity
+ * types say: the platforms it names, in that kind; posts of every platform
+ * are the default, left out.
  */
 export function onKind(raw: string, kind: Kind) {
   const q = new URLSearchParams(raw)
-  q.set('tab', kind)
-  const types = typesOf(q)
-  const named = namedKinds(q)
-  if (named.length === 1 && named[0] !== kind)
-    q.set('entity_type', inKind(types, kind).join(','))
+  const named = PLATFORMS.filter((p) =>
+    typesOf(q).some((type) => type.split('.', 1)[0] === p),
+  )
+  const types =
+    named.length && named.length < PLATFORMS.length
+      ? named.map((p) => `${p}.${kind}`).join(',')
+      : kind === 'post'
+        ? ''
+        : KIND_TYPES.profile.join(',')
+  if (types) q.set('entity_type', types)
+  else q.delete('entity_type')
+  return q.toString()
+}
+
+/**
+ * An address whose `q` says posts or accounts (`type:profile`) on the tab
+ * that says it instead, without those terms: a folder's `tab`, a home or
+ * share list's entity types. Undefined when its `q` says no kind.
+ */
+export function kindlessAddress(raw: string, folder: boolean) {
+  const taken = takeKind(new URLSearchParams(raw).get('q') ?? '')
+  if (!taken) return
+  const q = new URLSearchParams(raw)
+  if (taken.q) q.set('q', taken.q)
+  else q.delete('q')
+  if (!taken.kind) return q.toString()
+  if (!folder) return onKind(q.toString(), taken.kind)
+  q.set('tab', taken.kind)
   return q.toString()
 }
 
@@ -300,22 +317,7 @@ export function folderQuery(filter: string) {
  * what it holds.
  */
 export function folderModified(raw: string, filter: string) {
-  return folderFilter(raw) !== kindlessFilter(filter)
-}
-
-/**
- * A saved filter as an address compares with it: its entity types as
- * platforms. A folder whose query says the kind (`type:post`) has a
- * filter naming that kind alone, which is what it can hold
- * (`namedKinds`), not a filter the address shows.
- */
-export function kindlessFilter(filter: string) {
-  const q = new URLSearchParams(filter)
-  if (!q.has('entity_type')) return filter
-  const types = platformTypes(typesOf(q))
-  if (types) q.set('entity_type', types)
-  else q.delete('entity_type')
-  return q.toString()
+  return folderFilter(raw) !== filter
 }
 
 /**

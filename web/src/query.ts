@@ -10,7 +10,9 @@ import {
   parseQuery,
   printQuery,
   QueryError,
+  withoutKind,
   type Leaf,
+  type QueryKind,
   type QueryNode,
 } from '@midden/server/query'
 import { queryErrorText } from './query-errors'
@@ -207,6 +209,25 @@ function exclusionOf(
   const postType = key === 'is' ? POST_TYPE_OF[value] : undefined
   if (typeof postType === 'string') return { postType }
   return undefined
+}
+
+/**
+ * A list's `q` without the terms that say posts or accounts (`type:post`,
+ * `-type:profile`, wherever they are), and the kind its top-level ones ask
+ * for: the list's 帖子/账号 tab says that, never the query. Undefined when
+ * it has none, or cannot be read.
+ */
+export function takeKind(
+  text: string,
+): { kind?: QueryKind; q: string } | undefined {
+  const { node, error } = readQuery(text)
+  if (error) return undefined
+  const taken = withoutKind(node)
+  if (!taken.changed) return undefined
+  return {
+    ...(taken.kind ? { kind: taken.kind } : {}),
+    q: printQuery(taken.node),
+  }
 }
 
 /** Terms after a query's own, which an OR there would otherwise swallow. */

@@ -7,10 +7,9 @@ import {
   folderModified,
   folderQuery,
   hasFilters,
-  kindlessFilter,
+  kindlessAddress,
   listTab,
   localZone,
-  namedKinds,
   onKind,
   retagQuery,
   savedFilter,
@@ -180,39 +179,65 @@ it('saves perspectives as a set, the default threshold left out', () => {
   )
 })
 
-it('keeps a one-kind folder (type:post) to its kind, and the tab with the types', () => {
-  // The server's filter for `type:post` names posts alone: what the folder
-  // can hold, and no change when the address shows it.
-  const posts = 'entity_type=instagram.post%2Cx.post'
-  expect(namedKinds(posts)).toEqual(['post'])
-  expect(namedKinds('q=a')).toEqual(['post', 'profile'])
-  expect(namedKinds('entity_type=x.post,x.profile')).toEqual([
-    'post',
-    'profile',
-  ])
-  expect(kindlessFilter(posts)).toBe('')
-  expect(kindlessFilter('entity_type=x.post&tag=t')).toBe(
-    'entity_type=x.post%2Cx.profile&tag=t',
-  )
-  expect(kindlessFilter('tag=t')).toBe('tag=t')
-  expect(folderModified(folderQuery(posts), posts)).toBe(false)
-  expect(folderModified(`${folderQuery(posts)}&tag=t`, posts)).toBe(true)
+it('asks a tab for its own kind, and counts by the types asked for', () => {
   // A tab never asks for the other kind's types: the same platforms', in
   // its own kind.
   expect(apiQuery('entity_type=instagram.post,x.post', 'profile')).toBe(
     'entity_type=instagram.profile%2Cx.profile',
+  )
+  expect(apiQuery('entity_type=x.post&tab=profile', 'profile')).toBe(
+    'entity_type=x.profile',
   )
   expect(
     countsProfiles(apiQuery('entity_type=instagram.post,x.post', 'post')),
   ).toBe(false)
   expect(countsProfiles('entity_type=x.profile&tab=post')).toBe(true)
   expect(countsProfiles('tab=profile')).toBe(false)
-  // Switching tabs keeps types naming one kind with the tab.
-  expect(onKind('entity_type=x.post&tag=t', 'profile')).toBe(
-    'entity_type=x.profile&tag=t&tab=profile',
+  // A folder's address names platforms, whichever kind its types say.
+  const filter = 'entity_type=x.post%2Cx.profile&q=a'
+  expect(folderModified('entity_type=x.post&q=a&tab=profile', filter)).toBe(
+    false,
   )
-  expect(onKind('entity_type=x.post,x.profile', 'profile')).toBe(
-    'entity_type=x.post%2Cx.profile&tab=profile',
+})
+
+it('says posts or accounts typed in a query with the tab instead', () => {
+  // A home tab by its entity types, the platforms named kept.
+  expect(kindlessAddress('q=type%3Aprofile+cat', false)).toBe(
+    'q=cat&entity_type=x.profile%2Cinstagram.profile',
   )
-  expect(onKind('q=a&tab=profile', 'post')).toBe('q=a&tab=post')
+  expect(
+    kindlessAddress('entity_type=x.profile&q=-type%3Aprofile+cat', false),
+  ).toBe('entity_type=x.post&q=cat')
+  expect(
+    kindlessAddress(
+      'entity_type=x.profile%2Cinstagram.profile&q=type%3Apost',
+      false,
+    ),
+  ).toBe('')
+  // A folder by its tab; its entity types are platforms.
+  expect(
+    kindlessAddress(
+      'entity_type=x.post%2Cx.profile&q=cat+type%3Aaccount',
+      true,
+    ),
+  ).toBe('entity_type=x.post%2Cx.profile&q=cat&tab=profile')
+  expect(kindlessAddress('q=type%3A%22POST%22&tab=profile', true)).toBe(
+    'tab=post',
+  )
+  // Inside an OR it says no kind, and still goes.
+  expect(kindlessAddress('q=cat+OR+type%3Aprofile&tab=post', true)).toBe(
+    'q=cat&tab=post',
+  )
+  // Nothing to change.
+  expect(kindlessAddress('q=cat&tab=post', true)).toBeUndefined()
+  expect(kindlessAddress('q=types%3Apost', false)).toBeUndefined()
+  expect(kindlessAddress('q=%28', false)).toBeUndefined()
+  // Home's tabs as their entity types.
+  expect(onKind('entity_type=instagram.post&tag=t', 'profile')).toBe(
+    'entity_type=instagram.profile&tag=t',
+  )
+  expect(onKind('entity_type=x.profile%2Cinstagram.profile', 'post')).toBe('')
+  expect(onKind('q=a', 'profile')).toBe(
+    'q=a&entity_type=x.profile%2Cinstagram.profile',
+  )
 })

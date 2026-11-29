@@ -21,7 +21,7 @@ import {
 } from '../api'
 import { filterCardShown, filterSlot } from '../aside'
 import { FILTER_CARD } from '../filter-card'
-import { kindOf, KINDS, localDay, type Kind } from '../folders'
+import { folderFilter, kindOf, KINDS, localDay, type Kind } from '../folders'
 import { SIDEBAR, useMedia } from '../layout'
 import { listSort, listsProfiles, searches } from '../presentation'
 import {
@@ -32,6 +32,7 @@ import {
   readQuery,
   splitQuery,
   takeExclusions,
+  takeKind,
 } from '../query'
 import { readAuthors } from '../reads'
 import { defaultRelMin, isRel, relMinOf, type Rel } from '../relation-filter'
@@ -76,6 +77,11 @@ const props = defineProps<{
    */
   folder?: boolean
   /**
+   * The address query 重置 returns to, a folder's saved filter; without
+   * it, no filter at all.
+   */
+  reset?: string
+  /**
    * From 1000px the controls may go to the sidebar as its 筛选 card (the
    * library's lists, a folder's, a share's), the query box staying here.
    */
@@ -84,8 +90,11 @@ const props = defineProps<{
   total?: string
 }>()
 const emit = defineEmits<{
-  /** `replace`: the same list, said by the controls where they can. */
-  search: [query: string, replace?: boolean]
+  /**
+   * What the list shows now; the page puts it in place of its address,
+   * so Back never steps through filters.
+   */
+  search: [query: string]
   /** A tag was renamed, merged into another or deleted. */
   tagsChanged: [change: TagChange]
 }>()
@@ -423,12 +432,36 @@ const NO_CONTROLS = {
   zone: '',
 } as const
 function submitQuery(text: string) {
-  const { node, error } = readQuery(text)
-  if (error) return
+  if (readQuery(text).error) return
+  // Posts or accounts is the tab's to say, never the query's: its terms
+  // go, and the tab they ask for opens. One account's list has no tabs.
+  const taken = props.withinProfile ? undefined : takeKind(text)
+  const { node } = readQuery(taken ? taken.q : text)
   const { controls, q } = splitQuery(node, tagId, authorKeyOf)
+  const kind = taken?.kind
+  const switched = !!kind && kind !== shownKind(form)
+  // The order this kind of list has by default moves to the other's.
+  const defaultOrder =
+    form.sort === defaultSort(form, new URLSearchParams(settled).get('q') || '')
   Object.assign(form, structuredClone(NO_CONTROLS), controls, { q })
   customRange.value = !form.within && !!(form.from || form.to)
+  if (switched) {
+    if (props.folder) form.tab = kind
+    else form.kind = kind
+    if (defaultOrder) form.sort = defaultSort(form)
+  }
   search()
+  // A home tab is a list of its own: the other tab shows what was asked,
+  // and this one stays as it was.
+  if (switched && !props.folder) restore()
+}
+/** The form as the list shown has it. */
+function restore() {
+  Object.assign(form, read(props.query))
+  customRange.value = !form.within && !!(form.from || form.to)
+  settled = build()
+  searching.value = searches(settled)
+  recompose()
 }
 /**
  * A query that arrives whole (from the sidebar, a link) moves its terms to
@@ -452,26 +485,32 @@ function absorb() {
   settled = query
   searching.value = searches(query)
   recompose()
-  emit('search', query, true)
+  emit('search', query)
 }
 function clear() {
   const { layout, entity, tab } = form
-  const q = new URLSearchParams()
+  // A folder's filters return to what it saved, elsewhere to none.
+  const q = new URLSearchParams(props.reset ?? '')
+  q.delete('layout')
+  q.delete('tab')
   if (layout) q.set('layout', layout)
   if (tab) q.set('tab', tab)
-  // A home tab keeps its kind; a folder's kind is one of its filters.
+  // A home tab keeps its kind; a folder's is its tab.
   if (!props.folder && listsProfiles(`entity_type=${entity}`))
     q.set('entity_type', 'x.profile,instagram.profile')
   Object.assign(form, read(q.toString()))
-  customRange.value = false
+  customRange.value = !form.within && !!(form.from || form.to)
   settled = build()
-  searching.value = false
+  searching.value = searches(settled)
   recompose()
   emit('search', q.toString())
 }
 /** The tab, the layout and the account a list belongs to are not filters:
     they alone leave nothing to clear. */
 const clearable = computed(() => {
+  // In a folder: anything other than what it saved.
+  if (props.reset !== undefined)
+    return folderFilter(props.query) !== folderFilter(props.reset)
   const q = new URLSearchParams(props.query)
   if (!props.folder) q.delete('entity_type')
   q.delete('layout')
@@ -770,7 +809,7 @@ provide(FILTER_CARD, {
           class="toggle reset"
           @click="clear"
         >
-          清除
+          {{ reset === undefined ? '清除' : '重置' }}
         </button>
         <span class="sort"
           ><span class="select"

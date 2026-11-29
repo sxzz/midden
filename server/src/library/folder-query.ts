@@ -16,6 +16,7 @@ import {
 } from '#query/ast.ts'
 import { compileQuery, type Types } from '#query/compile.ts'
 import { wordTerm } from '#query/convert.ts'
+import { withoutKind } from '#query/kind.ts'
 import { printQuery } from '#query/print.ts'
 import { SYSTEM } from '#users/principal.ts'
 import { filterString, parseFilterQuery } from './filter-query.ts'
@@ -348,7 +349,7 @@ export function displayQuery(db: Executor, query: string): string {
  * that would include itself, an unknown tag or folder, is a `QueryError`).
  * `self` is the folder being saved. No `note:`: a folder's query never reads
  * notes (`Compiler.inherited`), and a shared folder would tell its readers
- * what one says.
+ * what one says. No `type:` either: it is dropped (`withoutKind`).
  */
 export function storedQuery(
   db: Executor,
@@ -357,7 +358,8 @@ export function storedQuery(
   tz: string,
   self?: string,
 ): string {
-  const node = parseQuery(text, OWNER_LIMITS)
+  // Posts or accounts is the list's tab, never the folder's: it holds both.
+  const node = withoutKind(parseQuery(text, OWNER_LIMITS)).node
   if (!node) return ''
   const ids = rewrite(node, (leaf) => {
     if (leaf.type !== 'atom') return leaf

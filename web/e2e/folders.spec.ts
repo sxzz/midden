@@ -141,67 +141,128 @@ async function mockKinds(page: Page, folders: unknown[], lists: string[]) {
   })
 }
 
-test('a folder whose query holds posts alone has no 账号 tab, and counts posts as posts', async ({
+const box = (page: Page) => page.getByRole('combobox', { name: '搜索或筛选' })
+const kindTab = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: '类型' })
+    .getByRole('link', { name, exact: true })
+
+test('posts or accounts typed in a folder’s query are its tab, never its query', async ({
   page,
 }) => {
-  const id = '00000000-0000-7000-8000-0000000000c2'
-  const lists: string[] = []
-  await mockKinds(
-    page,
-    [
-      {
-        id,
-        name: '分享测试',
-        query: 'type:post',
-        // The server's filter for `type:post` names posts alone.
-        filter: 'entity_type=instagram.post%2Cx.post',
-        count: 3,
-        types: { 'x.post': 3 },
-        created_at: '2026-11-01T00:00:00.000Z',
-        updated_at: '2026-11-01T00:00:00.000Z',
-      },
-    ],
-    lists,
-  )
-  // An address whose tab says accounts while its types say posts.
-  await page.goto(`/folder/${id}?entity_type=instagram.post,x.post&tab=profile`)
-  await expect(page).not.toHaveURL(/tab=/)
-  await expect(page.getByText('一只猫')).toBeVisible()
-  await expect(page.locator('.total')).toHaveText('3条')
-  await expect(page.getByText(/个账号/)).toHaveCount(0)
-  await expect(page.getByRole('navigation', { name: '类型' })).toHaveCount(0)
-  await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
-  expect(lists.length).toBeGreaterThan(0)
-  for (const search of lists)
-    expect(new URLSearchParams(search).get('entity_type')).toBe(
-      'instagram.post,x.post',
-    )
-})
-
-test('a folder’s tabs keep the address’s types with them', async ({ page }) => {
   const lists: string[] = []
   await mockKinds(page, [folder], lists)
-  // Types naming posts alone, on a folder of both kinds.
+  await page.goto(`/folder/${folderId}`)
+  await expect(page).toHaveURL(/q=cat/)
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+
+  // Typed, the term goes and the tab it asks for opens.
+  await box(page).fill('cat type:profile')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/tab=profile/)
+  await expect(box(page)).toHaveValue('cat')
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.total')).toHaveText('2个账号')
+  expect(new URLSearchParams(lists.at(-1)).get('q')).toBe('cat')
+  // The tab is not a filter: nothing to save.
+  await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
+
+  // As the language spells it otherwise, and on an address.
+  await box(page).fill('-type:profile cat')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/tab=post/)
+  await expect(box(page)).toHaveValue('cat')
+  await page.goto(`/folder/${folderId}?q=cat+type%3A%22account%22&tab=post`)
+  await expect(page).toHaveURL(/tab=profile/)
+  await expect(page).not.toHaveURL(/type/)
+  await expect(box(page)).toHaveValue('cat')
+  await expect(page.locator('.total')).toHaveText('2个账号')
+  for (const search of lists)
+    expect(new URLSearchParams(search).get('q') ?? '').not.toMatch(/type:/)
+})
+
+test('a folder’s tabs ask for their own kind of the address’s platforms', async ({
+  page,
+}) => {
+  const lists: string[] = []
+  await mockKinds(page, [folder], lists)
+  // Types naming posts alone, on a folder of both kinds: a platform.
   await page.goto(`/folder/${folderId}?q=cat&entity_type=x.post`)
-  const tabs = page.getByRole('navigation', { name: '类型' })
-  await expect(tabs.getByRole('link', { name: '帖子' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('.total')).toHaveText('3条')
 
-  await tabs.getByRole('link', { name: '账号' }).click()
-  await expect(page).toHaveURL(/entity_type=x\.profile/)
+  await kindTab(page, '账号').click()
   await expect(page).toHaveURL(/tab=profile/)
   await expect(page.locator('.total')).toHaveText('2个账号')
   expect(new URLSearchParams(lists.at(-1)).get('entity_type')).toBe('x.profile')
 
-  await tabs.getByRole('link', { name: '帖子' }).click()
-  await expect(page).toHaveURL(/entity_type=x\.post(&|$)/)
+  await kindTab(page, '帖子').click()
   await expect(page.locator('.total')).toHaveText('3条')
+  expect(new URLSearchParams(lists.at(-1)).get('entity_type')).toBe('x.post')
+})
 
-  // A tab the types disagree with is put right, to the tab.
-  await page.goto(`/folder/${folderId}?q=cat&entity_type=x.post&tab=profile`)
-  await expect(page).toHaveURL(/entity_type=x\.profile/)
-  await expect(page.locator('.total')).toHaveText('2个账号')
+test('重置 in a folder returns to what it saved', async ({ page }) => {
+  const lists: string[] = []
+  await mockKinds(page, [folder], lists)
+  await page.goto(`/folder/${folderId}?q=dog&media_type=image&tab=profile`)
+  // Without the sidebar, above the list.
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('status')
+      .filter({ hasText: '筛选条件已修改' }),
+  ).toBeVisible()
+  // In the column, as the sidebar's card names it.
+  const reset = page.getByRole('button', { name: '重置', exact: true })
+  await reset.click()
+  await expect(page).toHaveURL(/q=cat/)
+  await expect(page).not.toHaveURL(/media_type/)
+  // The tab stays as it was.
+  await expect(page).toHaveURL(/tab=profile/)
+  await expect(box(page)).toHaveValue('cat')
+  await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
+  expect(new URLSearchParams(lists.at(-1)).get('q')).toBe('cat')
+  // What it saved leaves nothing to reset.
+  await expect(reset).toHaveCount(0)
+  // An empty filter is a change to it too.
+  await box(page).fill('')
+  await box(page).press('Enter')
+  await expect(page.getByText('筛选条件已修改')).toBeVisible()
+  await reset.click()
+  await expect(box(page)).toHaveValue('cat')
+  await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
+})
+
+test.describe('at 1280px', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('the 筛选 card’s 重置 in a folder returns to what it saved', async ({
+    page,
+  }) => {
+    await mockKinds(page, [folder], [])
+    await page.goto(`/folder/${folderId}`)
+    const sidebar = page.getByRole('complementary', { name: '侧栏' })
+    const card = sidebar.getByRole('region', { name: '筛选' })
+    const reset = card.getByRole('button', { name: '重置' })
+    await expect(reset).toBeDisabled()
+    await box(page).fill('dog')
+    await box(page).press('Enter')
+    // At the top of the sidebar, over the 筛选 card, and not in the column.
+    const status = sidebar.getByRole('status').filter({
+      hasText: '筛选条件已修改',
+    })
+    await expect(status).toBeVisible()
+    await expect(page.getByText('筛选条件已修改')).toHaveCount(1)
+    await expect(status.getByRole('button', { name: '保存条件' })).toBeVisible()
+    await expect(status.getByRole('button', { name: '另存为' })).toBeVisible()
+    const above = await status.boundingBox()
+    const under = await card.boundingBox()
+    expect(above!.y + above!.height).toBeLessThanOrEqual(under!.y)
+    await expect(reset).toBeEnabled()
+    await reset.click()
+    await expect(page).toHaveURL(/q=cat/)
+    await expect(box(page)).toHaveValue('cat')
+    await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
+    await expect(reset).toBeDisabled()
+  })
 })

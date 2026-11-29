@@ -127,6 +127,7 @@ onUnmounted(() => {
     :filters="lists"
     @search="search"
   >
+    <template #top><slot name="top" /></template>
     <template v-if="lists">
       <!-- The 筛选 card says the count at its foot; without it, here. -->
       <section

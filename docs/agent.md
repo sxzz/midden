@@ -683,7 +683,7 @@ The same for accounts, by any account reference.
 
 ### POST /agent/v1/folders
 
-Save a query as a folder: `{"name": "猫", "query": "猫 has:image tag:cats", "sort": "published"}`. `query` is required: the language of section 6, or `""` for everything (a folder may be only an order), with the admin's limits, not the agent's (up to 1024 terms); tags and folders it names must exist. `sort` and `order` are the list's order, `tz` the zone of its relative dates (`saved:7d`, `since:`). A folder holds posts and accounts alike. Answers `201` with the folder as `GET /folders` lists it; `400 query_invalid` (with `position`) for a query it cannot read; `409 conflict` when the name is taken.
+Save a query as a folder: `{"name": "猫", "query": "猫 has:image tag:cats", "sort": "published"}`. `query` is required: the language of section 6, or `""` for everything (a folder may be only an order), with the admin's limits, not the agent's (up to 1024 terms); tags and folders it names must exist. `sort` and `order` are the list's order, `tz` the zone of its relative dates (`saved:7d`, `since:`). A folder holds posts and accounts alike, so its query never keeps a `type:` term: one is dropped from its AND, OR or `-` (`type:profile 猫` is saved as `猫`, and `query` answers so). Answers `201` with the folder as `GET /folders` lists it; `400 query_invalid` (with `position`) for a query it cannot read; `409 conflict` when the name is taken.
 
 ### PATCH /agent/v1/folders/{id}
 

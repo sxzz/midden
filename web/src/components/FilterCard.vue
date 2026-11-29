@@ -10,8 +10,9 @@ import SegmentedControl from './ui/SegmentedControl.vue'
  * The list's filters as a card in the sidebar from 1000px (筛选): labelled
  * groups of compact controls, the common ones open, the rarer ones under
  * 更多条件; every change applies at once, as the column's panel does, and
- * 重置 clears them all. The form is CollectionFilters' (see filter-card.ts),
- * so the query box in the column says the same.
+ * 重置 clears them all (a folder's go back to what it saved). The form is
+ * CollectionFilters' (see filter-card.ts), so the query box in the column
+ * says the same.
  */
 const {
   form,

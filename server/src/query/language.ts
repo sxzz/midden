@@ -17,4 +17,5 @@ export {
 } from './ast.ts'
 export { filterToQuery, wordTerm } from './convert.ts'
 export { BEYOND_SHARE, KEYS, SHARE_KEYS, type Key } from './keys.ts'
+export { withoutKind, type QueryKind } from './kind.ts'
 export { printQuery } from './print.ts'

@@ -1,0 +1,174 @@
+import { expect, test, type Page } from './test'
+
+// A list's filters, its order, layout and 帖子/账号 tab are how one page
+// shows: changing them replaces the address, so Back leaves the list rather
+// than step through them, on the library, in a folder and behind a share.
+// Opening another page (a folder) still adds one.
+
+const FOLDER = '00000000-0000-7000-8000-0000000000e1'
+const SLUG = 'AbCdEfGhIjKlMnOpQrStUv_-'
+const author = {
+  key: 'profile',
+  type: 'x.profile',
+  external_id: '100',
+  data: { name: '猫咪账号', username: 'cat' },
+}
+const post = {
+  id: '55555555-5555-4555-8555-555555555555',
+  url: 'https://x.com/cat/status/1',
+  observed_at: '2026-11-05T08:00:00Z',
+  saved_at: '2026-11-05T08:00:00Z',
+  created_at: '2026-11-05T08:00:00Z',
+  revision_id: 'r1',
+  author_name: '猫咪账号',
+  text: '一只猫',
+  assets: [],
+  graph: {
+    root: 'post',
+    entities: [
+      { key: 'post', type: 'x.post', external_id: '1', data: {} },
+      author,
+    ],
+    relations: [{ source: 'post', target: 'profile', type: 'authored_by' }],
+  },
+}
+const profile = {
+  ...post,
+  id: '77777777-7777-4777-8777-777777777777',
+  url: 'https://x.com/cat',
+  text: '',
+  graph: { root: 'profile', relations: [], entities: [author] },
+}
+
+/** The library, a folder of both kinds and a share of it, as a mock. */
+async function mock(page: Page) {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.replace(`/public/${SLUG}`, '')
+    const types = url.searchParams.get('entity_type') ?? ''
+    const accounts = types.includes('profile')
+    const json = (() => {
+      switch (path) {
+        case '/v1/session':
+          return {}
+        case `/v1`:
+          return { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 1 }
+        case '/v1/folders':
+          return [
+            {
+              id: FOLDER,
+              name: '猫',
+              query: 'cat',
+              filter: 'q=cat',
+              sort: '',
+              order: '',
+              tz: '',
+              count: 2,
+              types: { 'x.post': 1, 'x.profile': 1 },
+              counted_at: '2026-11-05T08:00:00.000Z',
+              stale: false,
+              created_at: '2026-11-01T00:00:00.000Z',
+              updated_at: '2026-11-01T00:00:00.000Z',
+            },
+          ]
+        case '/v1/collections':
+          return { items: [accounts ? profile : post] }
+        case '/v1/collections/count':
+          // A folder counts both kinds at once, for its tabs.
+          return types
+            ? { count: 1, types: { [accounts ? 'x.profile' : 'x.post']: 1 } }
+            : { count: 2, types: { 'x.post': 1, 'x.profile': 1 } }
+        default:
+          return path.endsWith('s') ? [] : { items: [] }
+      }
+    })()
+    return route.fulfill({ json })
+  })
+}
+
+const box = (page: Page) => page.getByRole('combobox', { name: '搜索或筛选' })
+const kindTab = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: '类型' })
+    .getByRole('link', { name, exact: true })
+
+/** Search, switch tabs by a tab and by a typed term, order, lay out, clear. */
+async function filterAround(page: Page, clear: string) {
+  await box(page).fill('cat')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/q=cat/)
+  await kindTab(page, '账号').click()
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await box(page).fill('type:post dog')
+  await box(page).press('Enter')
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/q=dog/)
+  await page.getByRole('combobox', { name: '排序', exact: true }).selectOption({
+    label: '更新时间',
+  })
+  await expect(page).toHaveURL(/sort=updated/)
+  await page.getByRole('button', { name: '相册' }).click()
+  await expect(page).toHaveURL(/layout=album/)
+  await page.getByRole('button', { name: clear, exact: true }).click()
+  await expect(page).not.toHaveURL(/q=dog/)
+}
+
+test.beforeEach(({ page }) => mock(page))
+
+test('filtering the library adds no step to go back through', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByText('一只猫')).toBeVisible()
+  await filterAround(page, '清除')
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
+test('filtering a folder adds no step: Back returns to where it was opened', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page
+    .getByRole('navigation', { name: '收藏夹' })
+    .getByRole('link', { name: /猫/ })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/folder/${FOLDER}`))
+  await filterAround(page, '重置')
+  await expect(page).toHaveURL(/q=cat/)
+  await page.goBack()
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(page.getByText('一只猫')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
+test('filtering a share’s list adds no step to go back through', async ({
+  page,
+}) => {
+  await page.goto(`/s/${SLUG}`)
+  await expect(page.getByText('一只猫')).toBeVisible()
+  await filterAround(page, '清除')
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
+test('a share’s other tab keeps the filters, but not an order it has not', async ({
+  page,
+}) => {
+  await page.goto(`/s/${SLUG}?q=cat&media_type=image&sort=published&order=asc`)
+  await expect(box(page)).toHaveValue('cat has:image')
+  await kindTab(page, '账号').click()
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/q=cat/)
+  await expect(page).toHaveURL(/media_type=image/)
+  await expect(page).toHaveURL(/entity_type=x\.profile/)
+  await expect(page).not.toHaveURL(/sort=|order=/)
+  await expect(box(page)).toHaveValue('cat has:image')
+  await kindTab(page, '帖子').click()
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/q=cat/)
+  await expect(page).not.toHaveURL(/entity_type/)
+  await expect(box(page)).toHaveValue('cat has:image')
+})

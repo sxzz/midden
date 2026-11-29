@@ -53,6 +53,8 @@ const props = defineProps<{
   withinProfile?: boolean
   /** A folder's list, whose filter may hold posts and accounts alike. */
   folder?: boolean
+  /** The address query 重置 returns to: a folder's saved filter. */
+  reset?: string
   enlargedMedia?: boolean
   /** Display name of the account this list belongs to, for its reposts. */
   repostedBy?: string
@@ -64,7 +66,7 @@ const props = defineProps<{
 /** `actions`: more buttons for the toolbar, styled like 多选. */
 const slots = useSlots()
 const emit = defineEmits<{
-  search: [query: string, replace?: boolean]
+  search: [query: string]
   /** Read the list again as it is, keeping what is shown meanwhile. */
   refresh: []
   more: []
@@ -252,9 +254,10 @@ const toolbar = computed(
     :query="query"
     :within-profile="withinProfile"
     :folder="folder"
+    :reset="reset"
     :aside="asideFilters"
     :total="totalText"
-    @search="(value, replace) => emit('search', value, replace)"
+    @search="(value) => emit('search', value)"
     @tags-changed="(change) => emit('tagsChanged', change)"
   />
   <div v-if="toolbar" class="layout-bar">
