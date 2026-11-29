@@ -162,27 +162,50 @@ describe('VideoSource', () => {
     expect(video.getAttribute('src')).toBe('/media/ours.mp4')
   })
 
-  test('no file here: the platform’s largest plays, and its failure is the end', () => {
+  test('no file here: the platform’s sizes play in turn, the last failing the end', () => {
     const onFail = vi.fn()
     const video = player()
     const source = new VideoSource(
       video,
-      asset({ state: 'pending', mime: undefined, url: undefined }),
+      asset({ state: 'removed', mime: undefined, url: undefined }),
       { onFail, screen },
     )
     source.start()
     expect(video.getAttribute('src')).toBe(`${VID}/1920x1080/a.mp4`)
+    video.dispatchEvent(new Event('loadeddata'))
+    video.currentTime = 3
+    video.dispatchEvent(new Event('error'))
+    // The next size, where it was, the menu still there to pick from.
+    expect(video.getAttribute('src')).toBe(`${VID}/1280x720/b.mp4`)
+    expect(source.state.value.active?.label).toBe('720p')
+    expect(source.state.value.choices).toHaveLength(2)
+    video.dispatchEvent(new Event('loadedmetadata'))
+    expect(video.currentTime).toBe(3)
+    expect(onFail).not.toHaveBeenCalled()
     video.dispatchEvent(new Event('error'))
     expect(onFail).toHaveBeenCalledOnce()
+    // Slow is not failed: it is waited for.
+    const slow = player()
+    const waited = new VideoSource(
+      slow,
+      asset({ state: 'removed', mime: undefined, url: undefined }),
+      { onFail, screen },
+    )
+    waited.start()
+    vi.advanceTimersByTime(STALL_MS * 3)
+    expect(slow.getAttribute('src')).toBe(`${VID}/1920x1080/a.mp4`)
   })
 
-  test('both sides failing is the end', () => {
+  test('both sides failing goes on to the platform’s other sizes, then ends', () => {
     const onFail = vi.fn()
     const video = player()
     const source = new VideoSource(video, asset(), { onFail, screen })
     source.start()
     video.dispatchEvent(new Event('error'))
     expect(video.getAttribute('src')).toBe(`${VID}/1920x1080/a.mp4`)
+    video.dispatchEvent(new Event('error'))
+    expect(video.getAttribute('src')).toBe(`${VID}/1280x720/b.mp4`)
+    expect(onFail).not.toHaveBeenCalled()
     video.dispatchEvent(new Event('error'))
     expect(onFail).toHaveBeenCalledOnce()
   })

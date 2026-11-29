@@ -485,6 +485,53 @@ test('a removed video plays X’s largest, with X’s sizes to pick', async ({
   ).toHaveAttribute('aria-checked', 'true')
 })
 
+test('a removed video whose largest size X no longer serves plays the next, its menu there', async ({
+  page,
+}) => {
+  await mock(
+    page,
+    [
+      {
+        ...clip,
+        state: 'removed',
+        url: undefined,
+        mime: undefined,
+        thumbnail: true,
+        thumbnail_url: '/v1/assets/clip-kept?inline=1',
+      },
+    ],
+    new Set(['big']),
+  )
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '视频已移除，播放视频' }).click()
+  await expect(video(page)).toHaveAttribute('src', `${VID}/720x1280/mid.mp4`)
+  await playable(page)
+  const dialog = page.locator('dialog.viewer')
+  await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
+  const quality = dialog.getByRole('button', { name: '画质' })
+  await expect(quality).toHaveText('720p')
+  await quality.click()
+  await expect(
+    page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
+  ).toHaveText([/自动/, /1080p/, /720p/, /360p/])
+  await page
+    .getByRole('menu', { name: '画质' })
+    .getByRole('menuitemradio', { name: '360p' })
+    .click()
+  await expect(video(page)).toHaveAttribute('src', `${VID}/360x640/low.mp4`)
+  // The menu and 恢复's ⋯ sit apart in the toolbar, the badge in the middle.
+  const boxes = await Promise.all(
+    [
+      quality,
+      dialog.getByRole('button', { name: '更多' }),
+      dialog.locator('.middle .not-saved'),
+    ].map((locator) => locator.boundingBox()),
+  )
+  const [menu, more, badge] = boxes.map((box) => box!)
+  expect(menu!.x + menu!.width).toBeLessThanOrEqual(more!.x)
+  expect(badge!.x + badge!.width).toBeLessThanOrEqual(menu!.x)
+})
+
 /**
  * The contrast ratio (WCAG) of an element's text, or of its icon's colour,
  * against the surface behind it: the nearest ancestor with a background.

@@ -181,19 +181,24 @@ export class VideoSource {
 
   /**
    * The source in use errored, or sent nothing in time: the other side
-   * takes over where it was. With nothing left, an error is the end; a
-   * slow source is waited for.
+   * takes over where it was. One that errors with the other side tried
+   * (or none here, as for removed media) goes on to the platform's next
+   * size, so the menu stays while any can play. With nothing left, an
+   * error is the end; a slow source is waited for.
    */
   #failed(error: boolean) {
     if (!this.#running) return
     const active = this.state.value.active
     if (!active) return
     this.#failedKeys.add(active.key)
-    const next = fallbackSource(
-      this.state.value.choices,
-      active,
-      this.#failedKeys,
-    )
+    const { choices } = this.state.value
+    const next =
+      fallbackSource(choices, active, this.#failedKeys) ??
+      (error
+        ? choices.find(
+            (choice) => !choice.saved && !this.#failedKeys.has(choice.key),
+          )
+        : undefined)
     if (next) this.#play(next, { keep: true, autoplay: true })
     else {
       this.#clearStall()
