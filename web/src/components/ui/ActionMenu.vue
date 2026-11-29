@@ -229,7 +229,14 @@ function chose(event: MouseEvent) {
   outline: none;
 }
 .sheet::backdrop {
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--backdrop);
+}
+/* Raised over the page in the dark, as the sheets (style.css). */
+.sheet {
+  --card: var(--sheet-card);
+}
+.group {
+  box-shadow: inset 0 0.5px 0 var(--sheet-edge);
 }
 .group {
   width: 100%;

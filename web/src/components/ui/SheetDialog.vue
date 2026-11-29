@@ -152,7 +152,18 @@ dialog.sheet-dialog:not([open]) {
   display: none;
 }
 dialog.sheet-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--backdrop);
+}
+/* Raised over the page in the dark (style.css's --sheet-*). */
+@media (max-width: 699px) {
+  dialog.sheet-dialog {
+    --page: var(--sheet-page);
+    --card: var(--sheet-card);
+    --fill: var(--sheet-fill);
+  }
+  .sheet-group {
+    box-shadow: inset 0 0.5px 0 var(--sheet-edge);
+  }
 }
 .sheet-group {
   display: block;

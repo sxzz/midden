@@ -21,6 +21,13 @@
   --destructive-fill: #d9363e;
   /* The edge of a media tile (see MediaGallery). */
   --media-edge: rgba(0, 0, 0, 0.1);
+  /* A sheet on a phone, and what dims the page under it; the dark theme
+     raises it (below). */
+  --sheet-page: var(--page);
+  --sheet-card: var(--card);
+  --sheet-fill: var(--fill);
+  --sheet-edge: transparent;
+  --backdrop: rgba(0, 0, 0, 0.4);
   --radius: 10px;
   /* How far a focus ring reaches past its control: its width and offset
      (`:focus-visible` below). Scrollers keep this much room. */
@@ -59,6 +66,14 @@
   --raised-shadow:
     0 24px 64px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.5);
   --media-edge: rgba(255, 255, 255, 0.14);
+  /* A sheet on a phone is a surface raised over the dimmed page, as iOS
+     has it in the dark: lighter than the page, its groups lighter still,
+     whatever palette (ours, Telegram's) the page has. */
+  --sheet-page: color-mix(in srgb, var(--card) 60%, var(--page));
+  --sheet-card: color-mix(in srgb, var(--card), #fff 6%);
+  --sheet-fill: color-mix(in srgb, var(--fill), #fff 6%);
+  --sheet-edge: rgba(255, 255, 255, 0.12);
+  --backdrop: rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
 @media (max-width: 360px) {
