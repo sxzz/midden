@@ -8,6 +8,7 @@ import InviteSetup from './components/InviteSetup.vue'
 import PasskeyLogin from './components/PasskeyLogin.vue'
 import PasskeySetup from './components/PasskeySetup.vue'
 import PublicShare from './components/PublicShare.vue'
+import TelegramBind from './components/TelegramBind.vue'
 import AppToast from './components/ui/AppToast.vue'
 import CollectionSkeleton from './components/ui/CollectionSkeleton.vue'
 import { useRetry } from './composables/useRetry'
@@ -20,9 +21,9 @@ const route = useRoute()
 // once one of its own pages is shown.
 const shared = computed(() => !!route.meta.public)
 // A /passkey link adds a passkey first, which also signs in; an invite
-// registers a viewer, which signs them in too.
+// registers a viewer, and a Telegram bind link binds the Mini App's
+// account, which sign them in too.
 const setup = computed(() => !!route.meta.setup)
-const invite = computed(() => route.meta.setup === 'invite')
 const ready = shallowRef(false)
 const error = shallowRef('')
 const loading = shallowRef(true)
@@ -108,7 +109,12 @@ onUnmounted(() => cleanup())
   <div v-if="shared" class="shell"><PublicShare /></div>
   <main v-else-if="setup" class="gate">
     <InviteSetup
-      v-if="invite"
+      v-if="route.meta.setup === 'invite'"
+      :token="route.hash.slice(1)"
+      @done="passkeyAdded"
+    />
+    <TelegramBind
+      v-else-if="route.meta.setup === 'bind'"
       :token="route.hash.slice(1)"
       @done="passkeyAdded"
     />

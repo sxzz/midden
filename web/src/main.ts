@@ -2,7 +2,7 @@ import { createApp, vaporInteropPlugin } from 'vue'
 import { legacyAddress } from './app-path'
 import App from './App.vue'
 import { watchInstall } from './composables/useInstall'
-import { loadHost } from './host'
+import { followStartParam, loadHost } from './host'
 import { followShare } from './share'
 import { trackInput } from './sheet-focus'
 import { trackTabs } from './tab-state'
@@ -19,7 +19,11 @@ watchInstall()
 // Telegram's script reads the Mini App's launch data from the address
 // (`#tgWebAppData=…`), so the router loads only after the script.
 void loadHost()
-  .then(() => import('./router'))
+  .then(() => {
+    // A Mini App link names a page (startapp): the first address is it.
+    followStartParam()
+    return import('./router')
+  })
   .then(({ router }) => {
     // Set before the first navigation, which installing the router starts.
     followShare(router)

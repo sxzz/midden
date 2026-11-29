@@ -1,0 +1,301 @@
+import { mockDesktop, POST_ID } from './desktop-mock'
+import { expect, test, type Page } from './test'
+
+// Telegram on the web: a viewer binds their Telegram account in 设置 → 账号,
+// the admin's invites have a Telegram link too, and the Mini App opens what
+// a link's start parameter names (`t.me/<bot>?startapp=<param>`).
+
+const VIEWER = {
+  user: { id: 'v1', name: '小明', role: 'viewer' },
+  can: {
+    capture: false,
+    organize: false,
+    share: false,
+    delete: false,
+    admin: false,
+  },
+}
+const ADMIN = {
+  user: { id: 'a1', name: '管理员', role: 'admin' },
+  can: {
+    capture: true,
+    organize: true,
+    share: true,
+    delete: true,
+    admin: true,
+  },
+}
+const TOKEN = 'B'.repeat(43)
+const BIND_LINK = `https://t.me/MiddenBot?startapp=b_${TOKEN}`
+const INVITE_LINK = `https://t.me/MiddenBot?startapp=i_${TOKEN}`
+
+/** Inside Telegram, opened from a Mini App link with `param`. */
+async function miniApp(page: Page, param?: string) {
+  await page.addInitScript((start) => {
+    const noop = () => {}
+    Object.assign(globalThis, {
+      Telegram: {
+        WebApp: {
+          initData: 'signed',
+          initDataUnsafe: {
+            ...(start ? { start_param: start } : {}),
+            user: { first_name: 'Ann' },
+          },
+          themeParams: {},
+          colorScheme: 'light',
+          ready: noop,
+          expand: noop,
+          onEvent: noop,
+          offEvent: noop,
+          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
+        },
+      },
+    })
+  }, param)
+}
+
+test.describe('设置 → 账号 → Telegram', () => {
+  test.use({ viewport: { width: 1280, height: 900 } })
+
+  test('a viewer binds their account with a link, and unbinds it', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await mockDesktop(page)
+    const sent: string[] = []
+    let state = {
+      bot: 'MiddenBot',
+      binding: null as null | Record<string, unknown>,
+      pending: null as null | Record<string, unknown>,
+    }
+    await page.route('**/v1/**', (r) => {
+      const request = r.request()
+      const path = new URL(request.url()).pathname.replace(/^\/v1/, '')
+      if (path === '/session') return r.fulfill({ json: VIEWER })
+      const method = request.method()
+      if (path === '/telegram/bind') {
+        sent.push(`${method} ${path}`)
+        const pending = {
+          url: BIND_LINK,
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        }
+        state = { ...state, pending }
+        return r.fulfill({ json: pending })
+      }
+      if (path === '/telegram' && method === 'DELETE') {
+        sent.push(`${method} ${path}`)
+        state = { ...state, binding: null }
+        return r.fulfill({ status: 204 })
+      }
+      if (path === '/telegram') return r.fulfill({ json: state })
+      return r.fallback()
+    })
+    await page.goto('/settings/account')
+    const pane = page.getByRole('region', { name: '账号' })
+    await expect(pane.getByRole('heading', { name: 'Telegram' })).toBeVisible()
+    await pane.getByRole('button', { name: '绑定Telegram' }).click()
+    const sheet = page.getByRole('dialog', { name: '绑定Telegram' })
+    await expect(sheet.getByRole('textbox')).toHaveValue(BIND_LINK)
+    await expect(sheet).toContainText(/剩(9|10)分钟，只能用一次。/)
+    await expect(
+      sheet.getByRole('link', { name: '在Telegram中打开' }),
+    ).toHaveAttribute('href', BIND_LINK)
+    await sheet.getByRole('button', { name: '复制链接' }).click()
+    await expect(
+      page.getByRole('status').filter({ hasText: '已复制链接' }),
+    ).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(BIND_LINK)
+    expect(sent).toEqual(['POST /telegram/bind'])
+    // Opened in Telegram: 设置 sees it by itself.
+    state = {
+      bot: 'MiddenBot',
+      binding: {
+        name: 'Ann Lee',
+        username: 'ann',
+        created_at: new Date().toISOString(),
+      },
+      pending: null,
+    }
+    await expect(sheet).toBeHidden({ timeout: 8000 })
+    await expect(
+      page.getByRole('status').filter({ hasText: '已绑定Telegram' }),
+    ).toBeVisible()
+    await expect(pane).toContainText('@ann')
+    await expect(pane).toContainText('Ann Lee')
+    await pane.getByRole('button', { name: '解绑' }).click()
+    const confirm = page.getByRole('dialog', { name: '解绑Telegram？' })
+    await expect(confirm).toContainText('@ann将不能登录Mini App。')
+    await confirm.getByRole('button', { name: '解绑' }).click()
+    await expect(
+      pane.getByRole('button', { name: '绑定Telegram' }),
+    ).toBeVisible()
+    expect(sent).toEqual(['POST /telegram/bind', 'DELETE /telegram'])
+  })
+
+  test('the admin has nothing to bind', async ({ page }) => {
+    await mockDesktop(page)
+    const asked: string[] = []
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname.replace(/^\/v1/, '')
+      if (path === '/session') return r.fulfill({ json: ADMIN })
+      if (path.startsWith('/telegram')) asked.push(path)
+      return r.fallback()
+    })
+    await page.goto('/settings/account')
+    const pane = page.getByRole('region', { name: '账号' })
+    await expect(pane.getByRole('button', { name: /^昵称/ })).toBeVisible()
+    await expect(pane.getByText('Telegram')).toHaveCount(0)
+    expect(asked).toEqual([])
+  })
+})
+
+test('the admin’s invite has a Telegram link beside the web one', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockDesktop(page)
+  const invite = {
+    id: 'i1',
+    label: '小红',
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    url: `https://midden.test/invite#${TOKEN}`,
+    mini_app_url: INVITE_LINK,
+  }
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^\/v1/, '')
+    if (path === '/session') return r.fulfill({ json: ADMIN })
+    if (path === '/users')
+      return r.fulfill({
+        json: [
+          {
+            id: 'a1',
+            name: '管理员',
+            note: null,
+            role: 'admin',
+            created_at: '2026-01-01T00:00:00Z',
+            revoked_at: null,
+            passkeys: 1,
+            sessions: 1,
+            tokens: 0,
+          },
+        ],
+      })
+    if (path === '/invites') return r.fulfill({ json: [invite] })
+    return r.fallback()
+  })
+  await page.goto('/settings/admin/users')
+  await page
+    .getByRole('region', { name: '用户' })
+    .getByRole('button', { name: /^小红/ })
+    .click()
+  const sheet = page.getByRole('dialog', { name: '邀请小红' })
+  await expect(sheet.getByLabel('网页')).toHaveValue(invite.url)
+  await expect(sheet.getByLabel('Telegram')).toHaveValue(INVITE_LINK)
+  await sheet.getByRole('button', { name: '复制Telegram链接' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '已复制链接' }),
+  ).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(INVITE_LINK)
+})
+
+test.describe('a Mini App link', () => {
+  test('to a collection opens it, once', async ({ page }) => {
+    await miniApp(page, `c_${POST_ID}`)
+    await mockDesktop(page)
+    await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
+    await page.goto('/')
+    await expect(page).toHaveURL(new RegExp(`/collection/${POST_ID}$`))
+    // The launch data stays for the visit: a reload stays where one went.
+    await page.evaluate(() => history.replaceState(null, '', '/settings'))
+    await page.reload()
+    await expect(page).toHaveURL(/\/settings$/)
+  })
+
+  test('to a capture record opens it', async ({ page }) => {
+    const record = '01a20000-0000-7000-8000-000000000009'
+    await miniApp(page, `r_${record}`)
+    await mockDesktop(page)
+    await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
+    await page.goto('/')
+    await expect(page).toHaveURL(new RegExp(`/captures/${record}$`))
+  })
+
+  test('to an invite joins with a nickname alone, bound and signed in', async ({
+    page,
+  }) => {
+    await miniApp(page, `i_${TOKEN}`)
+    await mockDesktop(page)
+    let session = false
+    const joined: unknown[] = []
+    await page.route('**/v1/**', (r) => {
+      const request = r.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/v1/session')
+        return session
+          ? r.fulfill({ json: VIEWER })
+          : r.fulfill({ status: 401, json: { error: '需要登录' } })
+      if (path === '/v1/auth/invite/check') return r.fulfill({ status: 204 })
+      if (path === '/v1/auth/invite/telegram') {
+        joined.push(request.postDataJSON())
+        session = true
+        return r.fulfill({ json: { user: VIEWER.user } })
+      }
+      return r.fallback()
+    })
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('加入Midden')
+    // Telegram's first name to start from; no passkey to make.
+    await expect(page.getByLabel('昵称')).toHaveValue('Ann')
+    await expect(page.getByLabel('通行密钥名称')).toHaveCount(0)
+    await page.getByLabel('昵称').fill('安')
+    await page.getByRole('button', { name: '加入' }).click()
+    await expect(page.locator('h1')).toHaveText('收藏库')
+    await expect(page).toHaveURL(/\/$/)
+    expect(joined).toEqual([{ token: TOKEN, name: '安', init_data: 'signed' }])
+  })
+
+  test('to a bind link binds the account, then signs in', async ({ page }) => {
+    await miniApp(page, `b_${TOKEN}`)
+    await mockDesktop(page)
+    let session = false
+    const bound: unknown[] = []
+    await page.route('**/v1/**', (r) => {
+      const request = r.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/v1/session')
+        return session
+          ? r.fulfill({ json: VIEWER })
+          : r.fulfill({ status: 401, json: { error: '需要登录' } })
+      if (path === '/v1/auth/telegram/bind') {
+        bound.push(request.postDataJSON())
+        session = true
+        return r.fulfill({ json: {} })
+      }
+      return r.fallback()
+    })
+    await page.goto('/')
+    await expect(
+      page.getByRole('status').filter({ hasText: '已绑定Telegram' }),
+    ).toBeVisible()
+    await expect(page.locator('h1')).toHaveText('收藏库')
+    expect(bound).toEqual([{ token: TOKEN, init_data: 'signed' }])
+  })
+
+  test('to a bind link no longer good says why', async ({ page }) => {
+    await miniApp(page, `b_${TOKEN}`)
+    await mockDesktop(page)
+    await page.route('**/v1/auth/telegram/bind', (r) =>
+      r.fulfill({ status: 403, json: { error: '绑定链接已失效' } }),
+    )
+    await page.goto('/')
+    await expect(page.getByRole('alert')).toHaveText('绑定链接已失效')
+  })
+})

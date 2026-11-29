@@ -12,6 +12,7 @@ import InviteSetup from './components/InviteSetup.vue'
 import PasskeySetup from './components/PasskeySetup.vue'
 import PublicHome from './components/PublicHome.vue'
 import SettingsView from './components/SettingsView.vue'
+import TelegramBind from './components/TelegramBind.vue'
 import WatchesView from './components/WatchesView.vue'
 import { settingsSections } from './settings-sections'
 import type { HistoryTab } from './share'
@@ -179,6 +180,14 @@ export const router = createRouter({
       name: 'invite',
       component: InviteSetup,
       meta: { setup: 'invite' },
+    },
+    // A viewer's Telegram bind link, opened in the Mini App
+    // (`startapp=b_<token>`, host.ts): binds the account and signs it in.
+    {
+      path: '/bind',
+      name: 'bind',
+      component: TelegramBind,
+      meta: { setup: 'bind' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

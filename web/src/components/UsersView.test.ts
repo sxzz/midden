@@ -38,6 +38,7 @@ const pending: Invite = {
   created_at: '2026-11-27T00:00:00Z',
   expires_at: new Date(Date.now() + 6 * 86_400_000 + 3_600_000).toISOString(),
   url: 'https://midden.test/invite#kept',
+  mini_app_url: null,
 }
 
 let unmount = () => {}
@@ -258,6 +259,9 @@ it('shows a pending invite’s link again, and makes it again once confirmed', a
   expect(openSheet().querySelector('input')?.value).toBe(
     'https://midden.test/invite#kept',
   )
+  // No bot running: the web link alone.
+  expect(openSheet().querySelectorAll('input')).toHaveLength(1)
+  expect(button(openSheet(), '复制Telegram链接')).toBeUndefined()
   button(openSheet(), '完成').click()
   await settle()
   // One whose token was not kept: no link, nothing said of it.
@@ -276,4 +280,27 @@ it('shows a pending invite’s link again, and makes it again once confirmed', a
     ),
   )
   expect(sent).toEqual(['POST /invites/old/regenerate'])
+})
+
+it('shows an invite’s Telegram link beside the web one while the bot runs', async () => {
+  const telegram = 'https://t.me/MiddenBot?startapp=i_kept'
+  mockApi((path) => {
+    if (path === '/users') return [admin]
+    if (path === '/invites') return [{ ...pending, mini_app_url: telegram }]
+    return
+  })
+  const el = mount()
+  await vi.waitFor(() => expect(el.querySelectorAll('.invite')).toHaveLength(1))
+  el.querySelector<HTMLButtonElement>('.invite button.open')!.click()
+  await settle()
+  const fields = [...openSheet().querySelectorAll('label')].map((label) => ({
+    name: label.querySelector('span')?.textContent,
+    value: label.querySelector('input')?.value,
+  }))
+  expect(fields).toEqual([
+    { name: '网页', value: 'https://midden.test/invite#kept' },
+    { name: 'Telegram', value: telegram },
+  ])
+  expect(button(openSheet(), '复制链接')).toBeDefined()
+  expect(button(openSheet(), '复制Telegram链接')).toBeDefined()
 })

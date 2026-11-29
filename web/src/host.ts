@@ -7,6 +7,11 @@ interface Telegram {
     callback?: (accepted: boolean) => void,
   ) => void
   initData: string
+  /** The launch data unchecked: `start_param` is a Mini App link's `startapp`. */
+  initDataUnsafe?: {
+    start_param?: string
+    user?: { first_name?: string; last_name?: string; username?: string }
+  }
   colorScheme: string
   themeParams: Record<string, string | undefined>
   ready: () => void
@@ -57,6 +62,47 @@ export function loadHost(path = location.pathname): Promise<void> {
     document.head.append(script)
   })
   return loading
+}
+
+const ID = /^[a-f\d-]{1,64}$/
+const TOKEN = /^[\w-]{43}$/
+/**
+ * Where a Mini App link (`t.me/<bot>?startapp=<param>`, the server's
+ * `startParam`) leads: a collection (`c_`), a capture record (`r_`), an
+ * invite (`i_`) or a Telegram bind link (`b_`); undefined for anything
+ * else. Tokens go in the fragment, as their links on the web have them.
+ */
+export function startAddress(param: string): string | undefined {
+  const value = param.slice(2)
+  switch (param.slice(0, 2)) {
+    case 'c_':
+      return ID.test(value) ? appHref(`/collection/${value}`) : undefined
+    case 'r_':
+      return ID.test(value) ? appHref(`/captures/${value}`) : undefined
+    case 'i_':
+      return TOKEN.test(value) ? `${appHref('/invite')}#${value}` : undefined
+    case 'b_':
+      return TOKEN.test(value) ? `${appHref('/bind')}#${value}` : undefined
+  }
+}
+
+const OPENED = 'midden:start-param'
+/**
+ * Opened from a Mini App link: go where it leads, once. Telegram keeps the
+ * launch data for the whole visit, so a reload, which has the same
+ * parameter, stays where the user went since. Call it after `loadHost` and
+ * before the router reads the address; the pages that need signing in
+ * (a collection, a record) sign in there as anywhere.
+ */
+export function followStartParam() {
+  const param = host()?.initDataUnsafe?.start_param
+  if (!param) return
+  try {
+    if (sessionStorage.getItem(OPENED) === param) return
+    sessionStorage.setItem(OPENED, param)
+  } catch {}
+  const address = startAddress(param)
+  if (address) history.replaceState(history.state, '', address)
 }
 
 const HEX = /^#[\da-f]{6}$/i

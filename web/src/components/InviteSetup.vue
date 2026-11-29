@@ -1,5 +1,7 @@
 <script setup vapor lang="ts">
 import { onMounted, shallowRef } from 'vue'
+import { call, client } from '../api'
+import { host } from '../host'
 import {
   checkInvite,
   defaultPasskeyName,
@@ -9,10 +11,16 @@ import {
 import ListSection from './ui/ListSection.vue'
 // An invite's link (`/invite#<token>`, the token from the fragment): a
 // nickname of their own and a passkey make a viewer, who is then signed
-// in. The invite's label is the admin's note, never shown here.
+// in. Opened in Telegram (the Mini App link, `startapp=i_<token>`), the
+// nickname alone: the Telegram account opening it is bound to the new
+// viewer and signs them in, a passkey they may add later. The invite's
+// label is the admin's note, never shown here.
 const props = defineProps<{ token: string }>()
 const emit = defineEmits<{ done: [] }>()
-const name = shallowRef('')
+const initData = host()?.initData
+const name = shallowRef(
+  (initData && host()?.initDataUnsafe?.user?.first_name?.slice(0, 32)) || '',
+)
 const passkeyName = shallowRef(defaultPasskeyName())
 const busy = shallowRef(true)
 const error = shallowRef('')
@@ -34,11 +42,18 @@ async function join() {
   busy.value = true
   error.value = ''
   try {
-    await joinWithInvite(
-      props.token,
-      chosen,
-      passkeyName.value.trim() || defaultPasskeyName(),
-    )
+    if (initData)
+      await call(
+        client.auth.invite.telegram.$post({
+          json: { token: props.token, name: chosen, init_data: initData },
+        }),
+      )
+    else
+      await joinWithInvite(
+        props.token,
+        chosen,
+        passkeyName.value.trim() || defaultPasskeyName(),
+      )
     emit('done')
   } catch (e) {
     error.value = passkeyError(e)
@@ -56,7 +71,7 @@ async function join() {
         <span class="name">昵称</span>
         <input v-model="name" maxlength="32" autocomplete="nickname" />
       </label>
-      <label class="field">
+      <label v-if="!initData" class="field">
         <span class="name">通行密钥名称</span>
         <input v-model="passkeyName" maxlength="64" autocomplete="off" />
       </label>
@@ -65,7 +80,7 @@ async function join() {
         class="action strong"
         :disabled="busy || !name.trim()"
       >
-        创建通行密钥
+        {{ initData ? '加入' : '创建通行密钥' }}
       </button>
     </ListSection>
     <p v-if="error" class="error" role="alert">{{ error }}</p>

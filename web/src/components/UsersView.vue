@@ -113,11 +113,21 @@ function remove() {
 const inviting = shallowRef(false)
 const inviteError = shallowRef('')
 /** The invite whose link shows. */
-const link = shallowRef<{ id: string; title: string; url: string | null }>()
-const linkOf = (invite: Pick<Invite, 'id' | 'label'>, url: string | null) => ({
+const link = shallowRef<{
+  id: string
+  title: string
+  url: string | null
+  miniAppUrl: string | null
+}>()
+/** Its links: on the web, and in Telegram while the bot runs. */
+const linkOf = (
+  invite: Pick<Invite, 'id' | 'label'>,
+  links: Pick<Invite, 'url' | 'mini_app_url'>,
+) => ({
   id: invite.id,
   title: `邀请${invite.label}`,
-  url,
+  url: links.url,
+  miniAppUrl: links.mini_app_url,
 })
 function invite() {
   inviteError.value = ''
@@ -129,7 +139,7 @@ async function createInvite(label: string) {
   try {
     const made = await call(client.invites.$post({ json: { label } }))
     inviting.value = false
-    link.value = linkOf(made.invite, made.url)
+    link.value = linkOf(made.invite, made)
     await load()
   } catch (e) {
     inviteError.value = errorText(e)
@@ -153,7 +163,7 @@ async function regenerate() {
       client.invites[':id'].regenerate.$post({ param: { id: pending.id } }),
     )
     regenerating.value = undefined
-    link.value = linkOf(made.invite, made.url)
+    link.value = linkOf(made.invite, made)
     await load()
   } catch (e) {
     regenerating.value = undefined
@@ -215,7 +225,7 @@ useRetry(() => !!error.value, load)
         type="button"
         class="open"
         aria-haspopup="dialog"
-        @click="link = linkOf(i, i.url)"
+        @click="link = linkOf(i, i)"
       >
         <span class="label"
           >{{ i.label }}<small class="hint">{{ inviteLeft(i) }}</small></span
@@ -308,6 +318,7 @@ useRetry(() => !!error.value, load)
     :open="!!link"
     :title="link?.title ?? ''"
     :url="link?.url ?? null"
+    :mini-app-url="link?.miniAppUrl ?? null"
     @done="link = undefined"
     @regenerate="askRegenerate"
   />

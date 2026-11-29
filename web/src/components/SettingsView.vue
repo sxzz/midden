@@ -15,6 +15,7 @@ import ApiTokens from './ApiTokens.vue'
 import NicknameSheet from './NicknameSheet.vue'
 import PasskeyList from './PasskeyList.vue'
 import SessionList from './SessionList.vue'
+import TelegramAccount from './TelegramAccount.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
@@ -328,13 +329,17 @@ async function logout() {
             <span class="chevron" aria-hidden="true">›</span>
           </AppLink>
         </nav>
-        <ListSection v-if="section.value === 'account'">
-          <button type="button" class="fact" @click="naming = true">
-            <span class="name">昵称</span>
-            <span class="value">{{ currentUser().name }}</span>
-            <span class="chevron" aria-hidden="true">›</span>
-          </button>
-        </ListSection>
+        <template v-if="section.value === 'account'">
+          <ListSection>
+            <button type="button" class="fact" @click="naming = true">
+              <span class="name">昵称</span>
+              <span class="value">{{ currentUser().name }}</span>
+              <span class="chevron" aria-hidden="true">›</span>
+            </button>
+          </ListSection>
+          <!-- The admin's Telegram is OWNER_TELEGRAM_ID: nothing to bind. -->
+          <TelegramAccount v-if="!can.admin" />
+        </template>
         <PasskeyList v-else-if="section.value === 'passkeys'" bare />
         <ApiTokens v-else-if="section.value === 'tokens'" bare />
         <AdminView

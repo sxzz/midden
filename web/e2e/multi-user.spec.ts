@@ -40,6 +40,7 @@ const FOR_VIEWERS = [
   /^GET \/collections\/[\w-]+(\/history(\/[\w-]+)?|\/counts|\/profile-changes|\/follows|\/follow-changes|\/graph)?$/,
   /^GET \/entities\/[\w-]+$/,
   /^(GET|POST|PATCH|DELETE) \/(passkeys|sessions|tokens)(\/.*)?$/,
+  /^(GET|DELETE) \/telegram$|^POST \/telegram\/bind$/,
   /^GET \/assets\//,
 ]
 
@@ -75,6 +76,8 @@ async function asViewer(page: Page) {
         })),
       })
     if (path === '/tokens') return r.fulfill({ json: [] })
+    if (path === '/telegram')
+      return r.fulfill({ json: { bot: null, binding: null, pending: null } })
     // The archive's counts, today's captures and updates too.
     if (path === '/library/stats')
       return r.fulfill({

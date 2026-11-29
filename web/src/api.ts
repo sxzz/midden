@@ -236,6 +236,7 @@ export type SessionInfo = Ok<typeof client.session.$get>
 export type AppUser = Ok<typeof client.users.$get>[number]
 /** An invite still good. */
 export type Invite = Ok<typeof client.invites.$get>[number]
+export type TelegramState = Ok<typeof client.telegram.$get>
 export type Passkey = Ok<typeof client.passkeys.$get>[number]
 /** A browser or Mini App signed in (已登录的设备). */
 export type WebSession = Ok<typeof client.sessions.$get>[number]
