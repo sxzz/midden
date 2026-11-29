@@ -1,3 +1,4 @@
+import { showSensitive } from './sensitive'
 import { expect, test, type Page } from './test'
 
 const id = '22222222-2222-4222-8222-222222222222'
@@ -256,7 +257,7 @@ for (const [label, viewport] of sizes) {
         '山野记录',
       )
       await expect(page.locator('.cover')).toHaveCount(0)
-      await page.getByRole('button', { name: '显示敏感内容' }).click()
+      await showSensitive(page, true)
       await expect(page.locator('.cover')).toBeVisible()
       await expectCover(page)
     })

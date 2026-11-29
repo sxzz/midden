@@ -100,14 +100,14 @@ for (const width of [390, 1280]) {
       await expect(page.locator('main > header')).toHaveCount(0)
       expect((await nav.boundingBox())!.y, address).toBeLessThan(2)
     }
-    // The eye stays, at the right of 收藏库's tabs.
+    // 显示敏感内容 is in 设置, not by the tabs.
     await page.goto('/')
     await expect(
-      page
-        .getByRole('navigation', { name: '类型' })
-        .first()
-        .getByRole('button', { name: '显示敏感内容' }),
+      page.getByRole('navigation', { name: '类型' }).first(),
     ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: '显示敏感内容' }),
+    ).toHaveCount(0)
     // A folder keeps its title.
     await page.goto(`/s/${FOLDER_SLUG}`)
     await expect(page.locator('main h1').first()).toBeVisible()

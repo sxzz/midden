@@ -1,3 +1,4 @@
+import { showSensitive } from './sensitive'
 import { expect, test } from './test'
 
 const id = '22222222-2222-4222-8222-222222222222'
@@ -115,15 +116,21 @@ test('showing sensitive media globally covers the group again when turned off', 
   page,
 }) => {
   await serve(page, [image(1, true), image(2, true)])
-  const toggle = page.getByRole('button', { name: '显示敏感内容' })
-  await toggle.click()
+  await expect(groupVeil(page)).toHaveCount(1)
+  // No eye in the page: the setting is in 设置.
+  await expect(page.getByRole('button', { name: '显示敏感内容' })).toHaveCount(
+    0,
+  )
+  await showSensitive(page, true)
+  await expect(page.getByText('敏感媒体测试')).toBeVisible()
   await expect(groupVeil(page)).toHaveCount(0)
-  await toggle.click()
+  await showSensitive(page, false)
+  await expect(page.getByText('敏感媒体测试')).toBeVisible()
   await expect(groupVeil(page)).toHaveCount(1)
   await groupVeil(page).click()
   await expect(groupVeil(page)).toHaveCount(0)
-  await toggle.click()
-  await toggle.click()
+  await showSensitive(page, true)
+  await showSensitive(page, false)
   await expect(groupVeil(page)).toHaveCount(1)
 })
 

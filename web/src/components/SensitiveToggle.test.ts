@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, vaporInteropPlugin } from 'vue'
 import { router } from '../router'
+import { showSensitive } from '../sensitive'
 import { mockApi } from '../testing/api'
 import CollectionLibrary from './CollectionLibrary.vue'
 const collection = {
@@ -46,8 +47,8 @@ it('toggles sensitive media across the collection and detail without losing the 
   await router.isReady()
   app.mount(el)
   unmount = () => app.unmount()
-  const toggle = () =>
-    el.querySelector<HTMLButtonElement>('[aria-label="显示敏感内容"]')!
+  // 设置's switch.
+  const toggle = () => (showSensitive.value = !showSensitive.value)
   const image = () =>
     el.querySelector('img[src="/v1/assets/sensitive-image?inline=1"]')
   await vi.waitFor(() => expect(el.textContent).toContain('测试正文'))
@@ -55,10 +56,11 @@ it('toggles sensitive media across the collection and detail without losing the 
   originalImage.dispatchEvent(new Event('load'))
   await nextTick()
   expect(originalImage.classList.contains('pending')).toBe(false)
-  expect(toggle().getAttribute('aria-pressed')).toBe('false')
+  // Not in the page's header any more.
+  expect(el.querySelector('[aria-label="显示敏感内容"]')).toBeNull()
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).not.toBeNull()
-  toggle().click()
+  toggle()
   await nextTick()
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).toBeNull()
@@ -68,7 +70,7 @@ it('toggles sensitive media across the collection and detail without losing the 
   )
   await vi.waitFor(() => expect(image()).not.toBeNull())
   expect(image()?.closest('.blurred, .sensitive')).toBeNull()
-  toggle().click()
+  toggle()
   await nextTick()
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).not.toBeNull()
@@ -79,39 +81,27 @@ it('toggles sensitive media across the collection and detail without losing the 
   el.querySelector<HTMLButtonElement>('.group-veil')!.click()
   await nextTick()
   expect(image()).not.toBeNull()
-  toggle().click()
+  toggle()
   await nextTick()
-  toggle().click()
+  toggle()
   await nextTick()
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).not.toBeNull()
   el.querySelector<HTMLAnchorElement>('.back-button')!.click()
   await vi.waitFor(() => expect(el.textContent).toContain('收藏库'))
-  expect(toggle().getAttribute('aria-pressed')).toBe('false')
+  expect(showSensitive.value).toBe(false)
   expect(image()).not.toBeNull()
   expect(image()?.closest('.blurred, .sensitive')).not.toBeNull()
   expect(image()).toBe(originalImage)
   expect(image()?.classList.contains('pending')).toBe(false)
 })
 it('remembers the choice in this browser across reloads', async () => {
-  vi.spyOn(globalThis, 'scrollTo').mockImplementation(() => {})
+  vi.resetModules()
   localStorage.setItem('midden.showSensitive', '1')
-  location.hash = '/'
-  const el = document.createElement('div')
-  document.body.append(el)
-  await router.push('/')
-  const app = createApp(CollectionLibrary).use(vaporInteropPlugin).use(router)
-  await router.isReady()
-  app.mount(el)
-  unmount = () => app.unmount()
-  const toggle = el.querySelector<HTMLButtonElement>(
-    '[aria-label="显示敏感内容"]',
-  )!
-  expect(toggle.getAttribute('aria-pressed')).toBe('true')
-  toggle.click()
-  await nextTick()
+  const reloaded = (await import('../sensitive')).showSensitive
+  expect(reloaded.value).toBe(true)
+  reloaded.value = false
   expect(localStorage.getItem('midden.showSensitive')).toBeNull()
-  toggle.click()
-  await nextTick()
+  reloaded.value = true
   expect(localStorage.getItem('midden.showSensitive')).toBe('1')
 })

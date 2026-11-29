@@ -6,6 +6,7 @@ import { PROFILE_PATH, useInstall } from '../composables/useInstall'
 import { toast } from '../composables/useToast'
 import { host } from '../host'
 import { RAIL, SIDEBAR, useMedia } from '../layout'
+import { showSensitive } from '../sensitive'
 import { buildFacts, REPOSITORY } from '../settings'
 import { searchSettings, shownSections, splitMatch } from '../settings-sections'
 import { darkTheme } from '../theme'
@@ -39,6 +40,9 @@ const dark = computed(() => !!darkTheme.value?.value)
 function setDark(event: Event) {
   const theme = darkTheme.value
   if (theme) theme.value = (event.target as HTMLInputElement).checked
+}
+function setSensitive(event: Event) {
+  showSensitive.value = (event.target as HTMLInputElement).checked
 }
 /** This user's sections: a viewer has none of the admin's (user.ts). */
 const sections = shownSections(can.admin)
@@ -178,7 +182,7 @@ async function logout() {
         >
           没有找到「{{ query.trim() }}」
         </p>
-        <label v-if="themeShown && !query" class="row theme-row">
+        <label v-if="themeShown && !query" class="row switch-row">
           <span class="row-text"><span class="row-label">深色模式</span></span>
           <input
             type="checkbox"
@@ -186,6 +190,18 @@ async function logout() {
             class="switch"
             :checked="dark"
             @change="setDark"
+          />
+        </label>
+        <label v-if="!query" class="row switch-row">
+          <span class="row-text"
+            ><span class="row-label">显示敏感内容</span></span
+          >
+          <input
+            type="checkbox"
+            role="switch"
+            class="switch"
+            :checked="showSensitive"
+            @change="setSensitive"
           />
         </label>
         <button
@@ -502,13 +518,16 @@ mark {
   background: color-mix(in srgb, var(--link) 30%, transparent);
   color: inherit;
 }
-/* 深色模式: a switch, as iOS's settings have it. */
-.theme-row {
+/* 深色模式, 显示敏感内容: switches, as iOS's settings have them, together. */
+.switch-row {
   margin-top: 8px;
   cursor: pointer;
   box-shadow: inset 0 1px 0 var(--separator);
 }
-.theme-row .row-text {
+.switch-row + .switch-row {
+  margin-top: 0;
+}
+.switch-row .row-text {
   flex: 1;
 }
 .switch {
@@ -555,8 +574,8 @@ mark {
   margin-top: 8px;
   box-shadow: inset 0 1px 0 var(--separator);
 }
-.theme-row + .install-row,
-.theme-row + .logout,
+.switch-row + .install-row,
+.switch-row + .logout,
 .install-row + .logout {
   margin-top: 0;
 }

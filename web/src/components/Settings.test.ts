@@ -162,6 +162,25 @@ describe('设置', () => {
     expect(source.target).toBe('_blank')
   })
 
+  it('turns 显示敏感内容 on and off for every page, also in the Mini App', async () => {
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+    const { showSensitive } = await import('../sensitive')
+    showSensitive.value = false
+    mockApi()
+    const el = mount(SettingsView)
+    const row = [...el.querySelectorAll('label')].find(
+      (label) => label.textContent?.trim() === '显示敏感内容',
+    )!
+    const toggle = row.querySelector<HTMLInputElement>('[role=switch]')!
+    expect(toggle.checked).toBe(false)
+    toggle.click()
+    expect(showSensitive.value).toBe(true)
+    expect(localStorage.getItem('midden.showSensitive')).toBe('1')
+    toggle.click()
+    expect(showSensitive.value).toBe(false)
+    expect(localStorage.getItem('midden.showSensitive')).toBeNull()
+  })
+
   it('has no logout in the Mini App, which signs in on every open', () => {
     vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
     mockApi()

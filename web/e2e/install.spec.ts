@@ -32,13 +32,15 @@ test("on a phone, Chrome's prompt is a row under 深色模式", async ({
 }) => {
   await mockDesktop(page)
   await page.goto('/settings')
-  await expect(list(page).getByRole('switch')).toBeVisible()
+  await expect(
+    list(page).getByRole('switch', { name: '深色模式' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', ADD)).toHaveCount(0)
   await firePrompt(page)
   const row = list(page).getByRole('button', ADD)
   await expect(row).toBeVisible()
-  // Right under 深色模式, 退出登录 under it.
-  await expect(list(page).locator('.theme-row + .install-row')).toHaveText(
+  // Right under the switches (深色模式, 显示敏感内容), 退出登录 under it.
+  await expect(list(page).locator('.switch-row + .install-row')).toHaveText(
     '添加到桌面',
   )
   await expect(list(page).locator('.install-row + .logout')).toHaveCount(1)
@@ -112,7 +114,9 @@ test('offers nothing in an installed app', async ({ page }) => {
   })
   await mockDesktop(page)
   await page.goto('/settings')
-  await expect(list(page).getByRole('switch')).toBeVisible()
+  await expect(
+    list(page).getByRole('switch', { name: '深色模式' }),
+  ).toBeVisible()
   await firePrompt(page)
   await expect(
     list(page).getByRole('button', { name: '退出登录' }),
@@ -157,7 +161,9 @@ test.describe('in Safari on an iPhone', () => {
     await page.goto('/settings')
     const link = list(page).getByRole('link', ADD)
     await expect(link).toHaveAttribute('href', '/midden.mobileconfig')
-    await expect(list(page).locator('.theme-row + .install-row')).toHaveCount(1)
+    await expect(list(page).locator('.switch-row + .install-row')).toHaveCount(
+      1,
+    )
     const response = await page.request.get((await link.getAttribute('href'))!)
     expect(response.headers()['content-type']).toBe(
       'application/x-apple-aspen-config',

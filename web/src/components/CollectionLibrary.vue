@@ -51,6 +51,7 @@ import { countsProfiles, present } from '../presentation'
 import { listQuery } from '../reads'
 import { isProfileEntity } from '../relations'
 import { restoreScroll } from '../scroll-restore'
+import { showSensitive } from '../sensitive'
 import { findEntry, findSection } from '../settings-sections'
 import {
   arrivedByReset,
@@ -76,28 +77,8 @@ import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
 import PageTabs from './ui/PageTabs.vue'
 import RefreshButton from './ui/RefreshButton.vue'
-import SensitiveButton from './ui/SensitiveButton.vue'
 import UpdateSheet from './UpdateSheet.vue'
 import WatchSheet from './WatchSheet.vue'
-// Remembered in this browser, so a reload does not cover the media again.
-const SENSITIVE_KEY = 'midden.showSensitive'
-const showSensitive = shallowRef(readFlag(SENSITIVE_KEY))
-watch(showSensitive, (on) => writeFlag(SENSITIVE_KEY, on))
-function readFlag(key: string) {
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-function writeFlag(key: string, on: boolean) {
-  try {
-    if (on) localStorage.setItem(key, '1')
-    else localStorage.removeItem(key)
-  } catch {
-    // Storage can be off; the choice then lasts until the page reloads.
-  }
-}
 const route = useRoute()
 const router = useRouter()
 // Posts and accounts are one set of filters on two lists: a tab carries the
@@ -186,7 +167,6 @@ const capture = computed(() => route.name === 'capture')
 const historyPage = computed(() =>
   String(route.name ?? '').startsWith('collection-history'),
 )
-const stats = computed(() => route.name === 'collection-history-data')
 const graphPage = computed(() => route.name === 'collection-graph')
 const comparePage = computed(() => route.name === 'compare')
 const relationsPage = computed(() => route.name === 'relations')
@@ -263,13 +243,6 @@ watch(title, (value) => setDocumentTitle(value), { immediate: true })
  * the tabs' right, the title only for screen readers and the window.
  */
 const untitled = computed(() => home.value || capturesTab.value)
-/** Settings and 采集 have no media to cover. */
-const sensitiveShown = computed(
-  () =>
-    barTabOf(route.name) !== 'settings' &&
-    barTabOf(route.name) !== 'captures' &&
-    !stats.value,
-)
 /**
  * The desktop layout (layout.ts): the rail in the bottom bar's place, and
  * from 1000px the sidebar. Relation graphs need the room more than a
@@ -855,12 +828,6 @@ const viewProps = computed(() => {
           <circle cx="18.5" cy="12" r="1.6" />
         </svg>
       </button>
-      <SensitiveButton
-        v-if="sensitiveShown"
-        class="icon-button sensitive-toggle"
-        :pressed="showSensitive"
-        @toggle="showSensitive = !showSensitive"
-      />
     </header>
     <PageTabs v-if="capturesTab" label="采集" :tabs="captureTabs">
       <template #end>
@@ -889,16 +856,7 @@ const viewProps = computed(() => {
         </AppLink>
       </template>
     </PageTabs>
-    <PageTabs v-if="home" label="类型" :tabs="homeTabs" replace>
-      <template #end>
-        <SensitiveButton
-          v-if="sensitiveShown"
-          class="tabs-end sensitive-toggle"
-          :pressed="showSensitive"
-          @toggle="showSensitive = !showSensitive"
-        />
-      </template>
-    </PageTabs>
+    <PageTabs v-if="home" label="类型" :tabs="homeTabs" replace />
     <FolderStrip v-if="home" :folders="folders" />
     <PageTabs
       v-if="folderId && folderKindsShown.length > 1"
@@ -1082,8 +1040,7 @@ const viewProps = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* The header's actions on a page without one (显示敏感内容), and 采集账号:
-   at the right of the tabs, where X has its +. */
+/* 采集账号, at the right of 采集's tabs, where X has its +. */
 .tabs-end {
   display: grid;
   flex: none;
@@ -1098,9 +1055,6 @@ const viewProps = computed(() => {
     border-radius: 999px;
   }
 }
-.sensitive-toggle.tabs-end {
-  color: var(--subtle);
-}
 .tabs-end:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
@@ -1108,9 +1062,6 @@ const viewProps = computed(() => {
 .tabs-end:focus-visible {
   outline-offset: -2px;
   border-radius: 0;
-}
-.sensitive-toggle[aria-pressed='true'] {
-  color: var(--link);
 }
 .icon-button:active {
   background: var(--fill);
