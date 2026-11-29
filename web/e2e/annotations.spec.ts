@@ -207,7 +207,8 @@ test('on a phone 更新 is a round icon and the name stays on one line', async (
   await expect(update.getByText('更新')).toBeHidden()
   const name = page.locator('.post .name').first()
   await expect(name).toHaveText('SyntheticMiracle')
-  const lines = await name.evaluate((el) => {
+  // The text's own lines (the lock beside it is not text).
+  const lines = await name.locator('.name-text').evaluate((el) => {
     const range = document.createRange()
     range.selectNodeContents(el)
     return new Set([...range.getClientRects()].map((rect) => rect.top)).size

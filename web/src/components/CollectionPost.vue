@@ -207,13 +207,15 @@ const warnings = computed(() =>
         :href="collectionHref(view.profileCollectionId)"
       >
         <strong class="name" :lang="view.nameLang"
-          >{{ view.name }}<LockIcon v-if="view.locked" class="lock"
+          ><span class="name-text">{{ view.name }}</span
+          ><LockIcon v-if="view.locked" class="lock"
         /></strong>
         <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
       </a>
       <div v-else class="identity">
         <strong class="name" :lang="view.nameLang"
-          >{{ view.name }}<LockIcon v-if="view.locked" class="lock"
+          ><span class="name-text">{{ view.name }}</span
+          ><LockIcon v-if="view.locked" class="lock"
         /></strong>
         <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
       </div>
@@ -414,18 +416,31 @@ const warnings = computed(() =>
   min-width: 0;
   flex: 1;
 }
+/* One line, cut short beside the card's buttons; the lock stays. */
 .name {
-  display: block;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 16px;
   font-weight: 600;
 }
+.name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lock {
+  flex: none;
   margin-left: 3px;
 }
 .handle {
   display: block;
+  overflow: hidden;
   font-size: 13px;
   color: var(--subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .profile-link {
   color: inherit;
