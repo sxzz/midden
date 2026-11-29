@@ -169,10 +169,13 @@ test('leaving a video stops its download, and coming back starts it again', asyn
     await expect(counter).toHaveText('2 / 3')
     await expect.poll(() => media.hits.a?.aborted).toBe(1)
     await expect.poll(() => media.hits.b?.opened).toBe(1)
-    expect(seen.failed).toContainEqual({
-      url: `${media.origin}/a.webm`,
-      failure: 'net::ERR_ABORTED',
-    })
+    // The server sees the close before the page reports the failed request.
+    await expect
+      .poll(() => seen.failed)
+      .toContainEqual({
+        url: `${media.origin}/a.webm`,
+        failure: 'net::ERR_ABORTED',
+      })
     // Back: the source is restored.
     await page.keyboard.press('ArrowLeft')
     await expect(counter).toHaveText('1 / 3')
