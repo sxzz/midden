@@ -138,3 +138,13 @@ it('names the day an account was suspended or gone, and when it was back', () =>
     '11-20账号恢复',
   )
 })
+
+it('shows both verification types when the badge changes', () => {
+  expect(
+    changeLine({
+      field: 'verification',
+      before: 'government',
+      after: 'organization',
+    }),
+  ).toMatchObject({ before: '政府认证', after: '机构认证' })
+})

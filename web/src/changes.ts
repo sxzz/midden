@@ -42,6 +42,7 @@ export type ChangeLine = TextLine | ImageLine | FlagLine | PostsLine
 
 export interface ChangeEntry {
   id: string
+  initial?: boolean
   /** The capture's time, shown as its clock under the day's heading. */
   datetime: string
   lines: ChangeLine[]
@@ -52,7 +53,7 @@ export interface ChangeDay {
 }
 
 const labels: Record<
-  Exclude<ProfileFieldChange['field'], 'protected' | 'state'>,
+  Exclude<ProfileFieldChange['field'], 'protected' | 'state' | 'verification'>,
   string
 > = {
   name: '昵称',
@@ -89,6 +90,23 @@ export function changeLine(
   at = new Date(),
   now = new Date(),
 ): ChangeLine {
+  if (change.field === 'verification') {
+    const label = (value: typeof change.after) =>
+      value === false
+        ? '未认证'
+        : {
+            individual: '已认证',
+            organization: '机构认证',
+            government: '政府认证',
+          }[value]
+    return {
+      kind: 'text',
+      key: change.field,
+      label: '认证',
+      ...(change.before !== undefined && { before: label(change.before) }),
+      after: label(change.after),
+    }
+  }
   if (change.field === 'state')
     return {
       kind: 'flag',
@@ -100,7 +118,14 @@ export function changeLine(
     return {
       kind: 'flag',
       key: change.field,
-      label: change.after ? '设为受保护' : '取消受保护',
+      label:
+        change.before === undefined
+          ? change.after
+            ? '受保护'
+            : '公开'
+          : change.after
+            ? '设为受保护'
+            : '取消受保护',
       locked: change.after,
     }
   if (change.field === 'pinned')
@@ -171,6 +196,7 @@ export function changeDays(
     const label = shortDay(at, now)
     const entry: ChangeEntry = {
       id: item.id,
+      ...(item.initial && { initial: true }),
       datetime: item.observed_at,
       lines: item.fields.map((field) => changeLine(field, at, now)),
     }

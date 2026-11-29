@@ -315,6 +315,7 @@ describe('public shares', () => {
             },
           ],
         }),
+        expect.objectContaining({ initial: true }),
       ],
     })
   })

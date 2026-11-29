@@ -158,6 +158,18 @@ test('each shown field that changed, at the capture that first saw it', async ()
         ],
       },
       { ...at(renamed), fields: [{ field: 'name', before: 'A', after: 'B' }] },
+      {
+        ...at(first),
+        initial: true,
+        fields: [
+          { field: 'name', after: 'A' },
+          { field: 'username', after: 'a' },
+          { field: 'bio', after: 'bio' },
+          { field: 'protected', after: false },
+          { field: 'avatar', after: assets('avatar') },
+          { field: 'banner', after: assets('banner') },
+        ],
+      },
     ],
   })
   expect(changes.truncated).toBeUndefined()
@@ -178,6 +190,7 @@ test('each shown field that changed, at the capture that first saw it', async ()
   expect(recent.items.map((item) => item.capture_id)).toEqual([
     last.id,
     pictured.id,
+    first.id,
   ])
   expect(recent.truncated).toBe(true)
   expect(listProfileChanges(ctx, id, undefined, 5).truncated).toBeUndefined()
@@ -229,7 +242,9 @@ test('revisions that look the same on the page make no entry', async () => {
   )
   // Each was a revision of its own, and none is an entry.
   expect(revisions.size).toBe(7)
-  expect(listProfileChanges(ctx, id)).toEqual({ items: [] })
+  expect(listProfileChanges(ctx, id).items).toMatchObject([
+    { initial: true, capture_id: first.id },
+  ])
 })
 
 test('a bio without a description reads from the text, as the page does', async () => {
@@ -240,6 +255,7 @@ test('a bio without a description reads from the text, as the page does', async 
   await capture(ctx, { refreshId: first.collectionId })
   expect(listProfileChanges(ctx, first.collectionId).items).toMatchObject([
     { fields: [{ field: 'bio', before: 'old', after: 'new' }] },
+    { initial: true },
   ])
 })
 
@@ -305,7 +321,9 @@ test('pinned posts: set, changed, removed, and not known', async () => {
     text: 'post 1',
     lang: 'en',
   }
-  expect(listProfileChanges(ctx, id).items).toEqual([
+  expect(
+    listProfileChanges(ctx, id).items.filter((item) => !item.initial),
+  ).toEqual([
     {
       ...at(removed),
       observed_at: expect.any(String),
@@ -377,10 +395,9 @@ test('the account suspended and back, among the other changes', async () => {
   const renamed = await capture(ctx, { refreshId: id })
   vi.useRealTimers()
   expect(
-    listProfileChanges(ctx, id).items.map((item) => [
-      item.observed_at,
-      item.fields[0],
-    ]),
+    listProfileChanges(ctx, id)
+      .items.filter((item) => !item.initial)
+      .map((item) => [item.observed_at, item.fields[0]]),
   ).toEqual([
     [
       at(5000).toISOString(),
@@ -397,4 +414,27 @@ test('the account suspended and back, among the other changes', async () => {
   ])
   // Enough for the detail to offer the page, with nothing else changed.
   expect(listProfileChanges(ctx, id, 1).items).toHaveLength(1)
+})
+
+test('verification history distinguishes acquiring, changing and losing a badge', async () => {
+  const state: Profile = {
+    name: 'A',
+    username: 'a',
+    extra: { verified: false },
+  }
+  const ctx = setup(state)
+  const first = await capture(ctx, profile)
+  for (const type of ['individual', 'government', null]) {
+    state.extra = { verification: { verified: !!type, type } }
+    await capture(ctx, { refreshId: first.collectionId })
+  }
+  const items = listProfileChanges(ctx, first.collectionId).items
+  expect(
+    items.map((item) => item.fields.find((f) => f.field === 'verification')),
+  ).toEqual([
+    { field: 'verification', before: 'government', after: false },
+    { field: 'verification', before: 'individual', after: 'government' },
+    { field: 'verification', before: false, after: 'individual' },
+    { field: 'verification', after: false },
+  ])
 })

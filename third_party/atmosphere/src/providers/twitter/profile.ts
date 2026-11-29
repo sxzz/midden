@@ -209,19 +209,21 @@ export const convertToApiUser = (
   /* Fun fact: verification.verified always returns false in Twitter GraphQL even if the account is verified.
      They moved legacy.verified into verification.verified but didn't bother to reimplement it
      with Twitter Blue / X Premium verification */
+  const verifiedType =
+    user.verification?.verified_type ?? user.legacy?.verified_type;
   if (
     user.verification?.is_blue_verified ||
     user.is_blue_verified ||
-    user.verification?.verified_type
+    verifiedType
   ) {
     apiUser.verification = {
       verified: true,
       verified_at: null,
       type: "individual",
     };
-    if (user.verification?.verified_type === "Business") {
+    if (verifiedType === "Business") {
       apiUser.verification.type = "organization";
-    } else if (user.verification?.verified_type === "Government") {
+    } else if (verifiedType === "Government") {
       apiUser.verification.type = "government";
     }
     if (user.verification_info?.verified_since_msec) {
@@ -233,7 +235,10 @@ export const convertToApiUser = (
     if (user.verification_info?.is_identity_verified !== undefined) {
       // apiUser.verification.identity_verified = user.verification_info.is_identity_verified;
     }
-  } else {
+  } else if (
+    user.is_blue_verified === false ||
+    user.verification?.is_blue_verified === false
+  ) {
     apiUser.verification = {
       verified: false,
       verified_at: null,

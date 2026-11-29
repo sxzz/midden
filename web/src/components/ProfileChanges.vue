@@ -184,6 +184,7 @@ useRetry(() => !!error.value && !loading.value, load)
       <ol class="entries">
         <li v-for="entry in day.entries" :key="entry.id" class="entry">
           <span class="time"
+            ><template v-if="entry.initial">初始状态 · </template
             ><TimeText :at="entry.datetime" form="clock"
           /></span>
           <div class="card">
@@ -194,9 +195,20 @@ useRetry(() => !!error.value && !loading.value, load)
               <template v-else>
                 <p class="label">
                   {{ line.label
-                  }}<span v-if="lineNote(line)" class="note">{{
-                    lineNote(line)
-                  }}</span>
+                  }}<span
+                    v-if="!entry.initial && lineNote(line)"
+                    class="note"
+                    >{{ lineNote(line) }}</span
+                  >
+                </p>
+                <p
+                  v-if="
+                    entry.initial &&
+                    (line.kind === 'posts' ? !line.after.length : !line.after)
+                  "
+                  class="value"
+                >
+                  无
                 </p>
                 <template v-if="line.kind === 'text'">
                   <p v-if="line.before" class="value before">
@@ -204,7 +216,8 @@ useRetry(() => !!error.value && !loading.value, load)
                     ><del :lang="textLang(line)">{{ line.before }}</del>
                   </p>
                   <p v-if="line.after" class="value after">
-                    <span class="mark" aria-hidden="true">新</span
+                    <span v-if="!entry.initial" class="mark" aria-hidden="true"
+                      >新</span
                     ><ins :lang="textLang(line)">{{ line.after }}</ins>
                   </p>
                 </template>
@@ -217,9 +230,11 @@ useRetry(() => !!error.value && !loading.value, load)
                     class="value post"
                     :class="post.side === '原' ? 'before' : 'after'"
                   >
-                    <span class="mark" aria-hidden="true">{{
-                      post.side
-                    }}</span><AppLink
+                    <span
+                      v-if="!entry.initial"
+                      class="mark"
+                      aria-hidden="true"
+                      >{{ post.side }}</span><AppLink
                       v-if="post.post.collection_id"
                       :to="collectionRoute(post.post.collection_id)"
                       class="post-link"

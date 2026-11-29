@@ -118,7 +118,7 @@ function search(value: string) {
 }
 .title {
   margin: 0 0 8px;
-  padding: 0 calc(var(--gutter) + 4px);
+  padding: 0 var(--gutter);
   font-size: 17px;
 }
 .older {
@@ -126,7 +126,7 @@ function search(value: string) {
 }
 .storage {
   margin: 0 0 12px;
-  padding: 0 calc(var(--gutter) + 4px);
+  padding: 0 var(--gutter);
   font-size: 13px;
   color: var(--subtle);
 }

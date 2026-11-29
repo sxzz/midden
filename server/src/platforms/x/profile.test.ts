@@ -16,6 +16,7 @@ const user = {
   screen_name: 'fixture',
   protected: false,
   description: 'Bio',
+  verification: { verified: true, type: 'organization', verified_at: null },
   followers: 42,
   about_account: { username_changes: { count: 2 } },
   new_upstream_field: { anything: true },
@@ -68,6 +69,11 @@ test('profile captures exact API responses and the entire first page, never foll
     new AbortController().signal,
     'https://provider.test/profile',
     fetcher,
+  )
+  assert.deepEqual(
+    JSON.parse(Buffer.from(r.graph!.entities[0].dataJson).toString()).metadata
+      .verification,
+    user.verification,
   )
   assert.equal(urls.length, 2)
   assert.equal(r.relatedTargets.length, 27)

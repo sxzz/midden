@@ -1,3 +1,4 @@
+import { profileVerification, type Verification } from '@midden/shared'
 import { sql } from 'drizzle-orm'
 import { stateHistory, type SourceState } from '#capture/source-state.ts'
 import { shortcodeFromPk } from '#platforms/instagram/resolve.ts'
@@ -21,7 +22,7 @@ export interface TextChange {
 
 export interface ProtectedChange {
   field: 'protected'
-  before: boolean
+  before?: boolean
   after: boolean
 }
 
@@ -62,11 +63,24 @@ export interface StateChange {
   ended: boolean
 }
 
+interface VerificationChange {
+  field: 'verification'
+  before?: Verification
+  after: Verification
+}
+
 export type ProfileFieldChange =
-  TextChange | ProtectedChange | ImageChange | PinnedChange | StateChange
+  | VerificationChange
+  | TextChange
+  | ProtectedChange
+  | ImageChange
+  | PinnedChange
+  | StateChange
 
 /** A capture that first saw the profile look different from before. */
 export interface ProfileChange {
+  /** The earliest saved revision, including known empty values. */
+  initial?: true
   /** The revision's id, or the state's with how it changed. */
   id: string
   /** The revision first showing the change; a state has none. */
@@ -78,7 +92,7 @@ export interface ProfileChange {
    */
   observed_at: string
   /**
-   * Name, username, bio, protection, avatar, banner, pinned posts, as far as
+   * Name, username, bio, protection, verification, avatar, banner, pinned posts, as far as
    * each changed; or the account's state.
    */
   fields: ProfileFieldChange[]
@@ -107,6 +121,7 @@ interface Seen {
   name: string
   username: string
   bio: string
+  verification?: Verification
   protected?: boolean
   avatar?: Image | null
   banner?: Image | null
@@ -150,6 +165,7 @@ function seen(
   }
   const pinned = metadata.pinned_posts
   return {
+    verification: profileVerification(metadata),
     name: text(data.name),
     username,
     bio,
@@ -187,7 +203,7 @@ const BIO_TEXT = `CASE WHEN json_type(v.data, '$.metadata.description') = 'text'
 
 /**
  * The changes in what a saved profile shows: its name, username, bio,
- * protection, avatar, banner and pinned posts, never its counts or fields the
+ * protection, verification, avatar, banner and pinned posts, never its counts or fields the
  * page does not show, and when it was suspended or gone and back. Newest
  * first, up to `limit` of them; shown fields are compared among the newest
  * CHANGES_WINDOW revisions, states all kept. A collection about anything but
@@ -196,7 +212,7 @@ const BIO_TEXT = `CASE WHEN json_type(v.data, '$.metadata.description') = 'text'
 export function listProfileChanges(
   r: Reader,
   id: string,
-  limit = CHANGES_WINDOW,
+  limit = Infinity,
   /** Revisions compared; tests make it small. */
   span = CHANGES_WINDOW,
 ): ProfileChanges {
@@ -272,8 +288,12 @@ function fieldChanges(
     const before = window[i - 1]
     return !before || row.version !== before.version || row.text !== before.text
   })
-  if (moved.length < 2)
-    return { items: [], profile: true, ...(truncated && { truncated }) }
+  // revisions_head(collection_id, created_at, id) serves either direction.
+  const first = r.db.get<{ id: string }>(sql`
+    SELECT id FROM revisions WHERE collection_id = ${id}
+    ORDER BY created_at, id LIMIT 1`)!
+  const ids = moved.map((row) => row.id)
+  if (ids[0] !== first.id) ids.unshift(first.id)
   const rows = r.db.all<{
     id: string
     capture_id: string
@@ -293,7 +313,7 @@ function fieldChanges(
           AND a.purpose IN ('avatar', 'banner')
         LEFT JOIN blobs b ON b.id = a.blob_id
         WHERE ge.value ->> 'key' = re.entity_key) AS media
-    FROM json_each(${list(moved.map((row) => row.id))}) wanted
+    FROM json_each(${list(ids)}) wanted
     JOIN revisions rv ON rv.id = wanted.value
     JOIN revision_entities re ON re.revision_id = rv.id AND re.is_root = 1
     JOIN entity_versions v ON v.id = re.entity_version_id
@@ -309,10 +329,12 @@ function fieldChanges(
       row.text,
       parseJson<MediaRow[]>(row.media),
     )
-    if (last) {
-      const fields = compare(last, now)
-      if (fields.length)
+    const initial = row.id === first.id
+    if (initial || last) {
+      const fields = initial ? initialFields(now) : compare(last!, now)
+      if (initial || fields.length)
         changes.push({
+          ...(initial && { initial: true as const }),
           id: row.id,
           capture_id: row.capture_id,
           revision_id: row.id,
@@ -320,9 +342,12 @@ function fieldChanges(
           fields,
         })
     }
+    // A gap separates the initial snapshot from the comparison window.
+    if (initial && truncated) continue
     // What is not known now keeps what was seen before.
     last = {
       ...now,
+      verification: now.verification ?? last?.verification,
       protected: now.protected ?? last?.protected,
       avatar: now.avatar === undefined ? last?.avatar : now.avatar,
       banner: now.banner === undefined ? last?.banner : now.banner,
@@ -381,6 +406,7 @@ function fieldChanges(
 type RawFieldChange =
   | TextChange
   | ProtectedChange
+  | VerificationChange
   | {
       field: 'avatar' | 'banner'
       image: { before?: string; after?: string }
@@ -434,6 +460,23 @@ function pinnedPosts(
 const samePosts = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id))
 
+function initialFields(now: Seen): RawFieldChange[] {
+  const fields: RawFieldChange[] = Array.from(
+    ['name', 'username', 'bio'] as const,
+    (field) => ({ field, after: now[field] }),
+  )
+  if (now.protected !== undefined)
+    fields.push({ field: 'protected', after: now.protected })
+  if (now.verification !== undefined)
+    fields.push({ field: 'verification', after: now.verification })
+  for (const field of ['avatar', 'banner'] as const)
+    if (now[field] !== undefined)
+      fields.push({ field, image: { after: now[field]?.asset } })
+  if (now.pinned)
+    fields.push({ field: 'pinned', pinned: { before: [], after: now.pinned } })
+  return fields
+}
+
 function compare(before: Seen, after: Seen): RawFieldChange[] {
   const fields: RawFieldChange[] = []
   for (const field of ['name', 'username', 'bio'] as const)
@@ -443,6 +486,15 @@ function compare(before: Seen, after: Seen): RawFieldChange[] {
         ...(before[field] ? { before: before[field] } : {}),
         ...(after[field] ? { after: after[field] } : {}),
       })
+  if (
+    after.verification !== undefined &&
+    before.verification !== after.verification
+  )
+    fields.push({
+      field: 'verification',
+      before: before.verification,
+      after: after.verification,
+    })
   // Protection known on both sides; a capture that did not say is no change.
   if (
     before.protected !== undefined &&

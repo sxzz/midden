@@ -544,7 +544,9 @@ describe('抓关系网', () => {
         .where(eq(revisions.collectionId, real.id))
         .all(),
     ).toEqual([{ id: real.currentRevision }])
-    expect(listProfileChanges(ctx, real.id).items).toEqual([])
+    expect(listProfileChanges(ctx, real.id).items).toMatchObject([
+      { initial: true },
+    ])
     expect(openEdges(ctx)).toEqual(['100>200'])
   })
 
@@ -570,7 +572,9 @@ describe('抓关系网', () => {
         .all(),
     ).toHaveLength(2)
     // The list's images were never known, so they changed nothing.
-    expect(listProfileChanges(ctx, listed.id).items).toEqual([])
+    expect(listProfileChanges(ctx, listed.id).items).toMatchObject([
+      { initial: true },
+    ])
   })
 
   test('a listed account shows its avatar from the platform until one is saved', async () => {
@@ -617,7 +621,9 @@ describe('抓关系网', () => {
     expect(saved?.url).toBeDefined()
     expect(saved).not.toHaveProperty('remote_url')
     // The list's image was never known, so the saved one changed nothing.
-    expect(listProfileChanges(ctx, listed.id).items).toEqual([])
+    expect(listProfileChanges(ctx, listed.id).items).toMatchObject([
+      { initial: true },
+    ])
   })
 
   test('follow changes: news and ends after the first complete fetch, newest first', async () => {

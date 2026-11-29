@@ -319,7 +319,9 @@ const toolbar = computed(
     <ListSection
       v-for="group in groups"
       :key="group.label"
+      class="feed"
       :title="group.label"
+      plain
     >
       <CollectionRow
         v-for="a in group.items"
@@ -336,7 +338,9 @@ const toolbar = computed(
       />
     </ListSection>
     <p v-if="empty && filtered" class="empty">没有匹配的收藏</p>
-    <ListSection v-if="loading"><CollectionSkeleton /></ListSection>
+    <ListSection v-if="loading" class="feed" plain
+      ><CollectionSkeleton
+    /></ListSection>
   </template>
   <InfiniteLoader
     v-if="next"
@@ -375,6 +379,12 @@ const toolbar = computed(
 </template>
 
 <style scoped>
+.feed :deep(.section-body) {
+  margin-inline: 0;
+}
+.feed :deep(.section-title) {
+  padding-inline: var(--gutter);
+}
 .layout-bar {
   display: flex;
   align-items: center;

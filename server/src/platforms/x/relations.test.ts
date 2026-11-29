@@ -183,7 +183,13 @@ describe('X following and followers lists, with the account', () => {
       Response.json(
         page(
           [
-            user('7', { location: 'Tokyo' }),
+            {
+              ...user('7', { location: 'Tokyo' }),
+              verification: {
+                verified_type: 'Business',
+                is_blue_verified: true,
+              },
+            },
             // An entry X cannot show, and the account itself, are left out.
             { __typename: 'UserUnavailable', rest_id: '8' },
             user('100'),
@@ -214,6 +220,7 @@ describe('X following and followers lists, with the account', () => {
       name: 'User 7',
       metadata: {
         description: 'Bio 7',
+        verification: { verified: true, type: 'organization' },
         location: 'Tokyo',
         protected: false,
         followers: 10,
@@ -491,6 +498,7 @@ describe('public account lists, from FxTwitter', () => {
       name: 'User 7',
       metadata: {
         description: 'Bio 7',
+        verification: { verified: false, type: null },
         location: 'Tokyo',
         protected: false,
         followers: 10,

@@ -20,6 +20,7 @@ import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
+import VerifiedBadge from './ui/VerifiedBadge.vue'
 const props = defineProps<{
   enlargedMedia?: boolean
   collection: Collection
@@ -211,7 +212,11 @@ const storage = computed(() =>
       >
         <span class="identity"
           ><strong class="name" :lang="view.nameLang">{{ view.name }}</strong
-          ><LockIcon v-if="view.locked" class="lock"
+          ><VerifiedBadge
+            v-if="view.verification"
+            :kind="view.verification" /><LockIcon
+            v-if="view.locked"
+            class="lock"
         /></span>
         <span class="byline"
           ><span v-if="view.handle" class="handle">@{{ view.handle }}</span
@@ -240,7 +245,6 @@ const storage = computed(() =>
           <circle cx="18.5" cy="12" r="1.6" />
         </svg>
       </button>
-      <!-- The body runs under the avatar too, the whole width of the row. -->
       <span class="content">
         <span
           v-if="text"
@@ -280,6 +284,8 @@ const storage = computed(() =>
 
 <style scoped>
 .avatar-link {
+  grid-row: 1 / span 2;
+  align-self: start;
   display: block;
   width: 40px;
   height: 40px;
@@ -290,14 +296,14 @@ const storage = computed(() =>
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 11px var(--inset);
+  padding: 11px var(--gutter);
   background: none;
   cursor: pointer;
 }
 .row + .row::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto var(--inset);
+  inset: 0 0 auto;
   height: 1px;
   background: var(--separator);
 }
@@ -310,10 +316,6 @@ const storage = computed(() =>
 }
 .row.selectable {
   cursor: pointer;
-}
-/* Line the separator up with the avatar, past the check column. */
-.row.selectable + .row.selectable::before {
-  left: calc(var(--inset) + 34px);
 }
 .row.selectable:focus-visible {
   outline: 2px solid var(--link);
@@ -335,11 +337,11 @@ const storage = computed(() =>
   background: var(--link);
   box-shadow: none;
 }
-/* Avatar | name over handle · time · size | ⋯, as one header; the body
-   under it, from the avatar's edge across the row. */
+
 .post {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-rows: max-content auto;
   column-gap: 12px;
   align-items: center;
 }
@@ -365,11 +367,13 @@ const storage = computed(() =>
   color: var(--link);
 }
 .content {
-  grid-column: -4 / -1;
+  grid-column: -3 / -1;
+  grid-row: 2;
+  align-self: start;
   min-width: 0;
 }
 .content:not(:empty) {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .repost {
   display: flex;
@@ -396,9 +400,11 @@ const storage = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 名字 over @handle · 昨天 · 3.2 MB, each line cut short on its own. */
 .head {
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 6px;
   min-width: 0;
   color: inherit;
   text-decoration: none;
@@ -414,6 +420,8 @@ const storage = computed(() =>
   place-items: center;
   width: 32px;
   height: 32px;
+  /* Keep the full hit area without making a single line taller. */
+  margin-block: -6px;
   margin-right: -6px;
   padding: 0;
   border-radius: 50%;

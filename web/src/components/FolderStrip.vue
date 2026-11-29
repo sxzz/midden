@@ -40,7 +40,7 @@ defineProps<{ folders: LibraryFolder[] }>()
   display: flex;
   gap: 8px;
   margin: -2px 0 4px;
-  padding: 2px calc(var(--gutter) + 2px) 6px;
+  padding: 2px var(--gutter) 6px;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;

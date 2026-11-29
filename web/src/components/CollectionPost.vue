@@ -21,6 +21,7 @@ import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
+import VerifiedBadge from './ui/VerifiedBadge.vue'
 const props = defineProps<{
   collection: Collection
   /** When the viewer already knows it, so revisions never drop the date. */
@@ -208,14 +209,22 @@ const warnings = computed(() =>
       >
         <strong class="name" :lang="view.nameLang"
           ><span class="name-text">{{ view.name }}</span
-          ><LockIcon v-if="view.locked" class="lock"
+          ><VerifiedBadge
+            v-if="view.verification"
+            :kind="view.verification" /><LockIcon
+            v-if="view.locked"
+            class="lock"
         /></strong>
         <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
       </a>
       <div v-else class="identity">
         <strong class="name" :lang="view.nameLang"
           ><span class="name-text">{{ view.name }}</span
-          ><LockIcon v-if="view.locked" class="lock"
+          ><VerifiedBadge
+            v-if="view.verification"
+            :kind="view.verification" /><LockIcon
+            v-if="view.locked"
+            class="lock"
         /></strong>
         <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
       </div>

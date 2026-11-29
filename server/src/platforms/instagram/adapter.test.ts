@@ -7,7 +7,7 @@ import { traceUpstream } from '../upstream.ts'
 import { levels, recordingLogger } from '#testing/logs.ts'
 import { InstagramClient, type Node } from './client.ts'
 import { decodeCredential, prepareCredential } from './credential.ts'
-import { postResult } from './entities.ts'
+import { postResult, profileResult } from './entities.ts'
 import { ProviderError } from './errors.ts'
 import { resolveTarget, shortcodeFromPk } from './resolve.ts'
 import { CaptureStrategy } from './strategy.ts'
@@ -93,6 +93,24 @@ test('normalizes post variants and dotted profiles; rejects other endpoints', ()
     'https://instagram.com/p/C/c/123/',
   ])
     assert.throws(() => resolveTarget(url))
+})
+
+test('saves verification on the profile and the post author when supplied', () => {
+  const verified = { ...user, is_verified: true }
+  for (const result of [
+    profileResult(verified, user.pk, Visibility.VISIBILITY_PRIVATE),
+    postResult(
+      { ...photo(), user: verified },
+      '2',
+      Visibility.VISIBILITY_PRIVATE,
+    ),
+  ]) {
+    const author = result.graph!.entities.find((e) => e.key === 'author')!
+    assert.equal(
+      JSON.parse(Buffer.from(author.dataJson).toString()).metadata.verified,
+      true,
+    )
+  }
 })
 
 test('imports only the allowed browser cookies, including encoded session ids', () => {

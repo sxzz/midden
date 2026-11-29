@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc"
   },
   "dependencies": {
+    "@midden/shared": "workspace:*",
     "@sigma/node-image": "^4.0.2",
     "@simplewebauthn/browser": "^14.0.0",
     "@vueuse/core": "^15.1.0",

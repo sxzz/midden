@@ -322,7 +322,9 @@ How the profile changed, newest first, up to `limit` (1–1000, default 100):
 }
 ```
 
-Fields: `name`, `username`, `bio`, `protected`, `avatar`, `banner`, `pinned`, and `state` (`suspended` or `deleted` starting, or ending with `ended: true`). `truncated: true` when older revisions were not compared.
+The earliest saved profile has `initial: true` and gives the known field values at that observation. Verification values are `false`, `individual`, `organization` or `government`. Missing verification is unknown.
+
+Fields: `name`, `username`, `bio`, `protected`, `verification`, `avatar`, `banner`, `pinned`, and `state` (`suspended` or `deleted` starting, or ending with `ended: true`). `truncated: true` when older revisions were not compared.
 
 ### GET /agent/v1/accounts/{id}/relations
 

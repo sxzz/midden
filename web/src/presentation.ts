@@ -1,3 +1,4 @@
+import { profileVerification, type Verification } from '@midden/shared'
 import { searchesWords, wordsOf } from './query'
 import {
   avatarOf,
@@ -58,6 +59,7 @@ export interface Presentation {
   /** A profile's cover image; posts and Instagram profiles have none. */
   banner?: Asset
   /** Shown as a lock beside the name. */
+  verification?: Verification
   locked: boolean
   /**
    * An author shown with the post has a newer profile that looks different
@@ -211,6 +213,7 @@ const social: Presenter = (a, root, options = {}) => {
     nameLang: isProfile ? a.lang : profile?.saved_lang,
     profileChanged: collectionProfilesDiffer(a),
     // The lock follows the author's profile as last seen.
+    verification: profileVerification(metadata(profile)),
     locked: isProtected(profile) ?? false,
     profileCollectionId: isProfile ? undefined : profile?.saved_collection_id,
     profileHref: isProfile

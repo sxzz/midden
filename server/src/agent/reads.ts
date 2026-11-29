@@ -340,6 +340,7 @@ function history(
     account: a.ref,
     items: changes.items.map((change) => ({
       observed_at: change.observed_at,
+      ...(change.initial && { initial: true }),
       ...(change.capture_id ? { capture_id: change.capture_id } : {}),
       changes: change.fields.map((f) => fieldChange(input.origin, f)),
     })),

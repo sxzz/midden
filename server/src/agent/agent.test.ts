@@ -635,10 +635,13 @@ describe('around an account', () => {
 
   test('history lists what changed in the profile', async () => {
     const f = await setup()
+    const metadata = ACCOUNTS['7']!.metadata as Record<string, unknown>
+    metadata.verification = { verified: true, type: 'organization' }
     ACCOUNTS['7']!.name = 'Alice 🎨'
     try {
       await capture(f.ctx, profile('7'))
     } finally {
+      delete metadata.verification
       ACCOUNTS['7']!.name = 'Alice'
     }
     const { json } = await f.call(`/accounts/${f.ids['7']}/history`)
@@ -648,8 +651,15 @@ describe('around an account', () => {
         {
           observed_at: expect.any(String),
           capture_id: expect.any(String),
-          changes: [{ field: 'name', before: 'Alice', after: 'Alice 🎨' }],
+          changes: [
+            { field: 'name', before: 'Alice', after: 'Alice 🎨' },
+            { field: 'verification', after: 'organization' },
+          ],
         },
+        expect.objectContaining({
+          initial: true,
+          changes: expect.arrayContaining([{ field: 'name', after: 'Alice' }]),
+        }),
       ],
     })
     expect(

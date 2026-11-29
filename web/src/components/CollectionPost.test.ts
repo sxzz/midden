@@ -225,6 +225,20 @@ describe('Vapor collection rendering', () => {
     })
     expect(el.querySelector('.profile-version')).toBeNull()
     unmount()
+    el = post({
+      id: 'v2',
+      data: {
+        name: '旧名字',
+        metadata: { verification: { verified: true, type: 'government' } },
+      },
+    })
+    expect(
+      el.querySelector('.author .government[aria-label="已认证"]'),
+    ).not.toBeNull()
+    el.querySelector<HTMLButtonElement>('.profile-version')!.click()
+    await nextTick()
+    expect(el.querySelector('[aria-label="已认证"]')).toBeNull()
+    unmount()
     el = post({ id: 'v2', data: { name: '新名字' } })
     const toggle = el.querySelector<HTMLButtonElement>('.profile-version')!
     expect(toggle.textContent).toContain('抓取时资料')

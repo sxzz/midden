@@ -53,6 +53,14 @@ test('public fixture preserves text, alt text and highest quality media', () => 
     'fxtwitter',
     Visibility.VISIBILITY_PUBLIC,
   )
+  assert.deepEqual(
+    JSON.parse(
+      Buffer.from(
+        result.graph!.entities.find((e) => e.key === 'author')!.dataJson,
+      ).toString(),
+    ).metadata.verification,
+    post.author.verification,
+  )
   assert.ok(result.text.includes('合成测试'))
   assert.equal(
     result.summary,
@@ -427,6 +435,8 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
     },
   })
   const raw = tweet('900123', '42', 'quoting another post')
+  raw.core.user_results.result.is_blue_verified = true
+  raw.core.user_results.result.legacy.verified_type = 'Government'
   raw.legacy.quoted_status_id_str = '900124'
   raw.quoted_status_result = {
     result: tweet('900124', '43', 'quoted original'),
@@ -440,6 +450,14 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
     },
   }
   const result = await parseSessionResult('900123', structuredClone(raw), host)
+  assert.deepEqual(
+    JSON.parse(
+      Buffer.from(
+        result.graph!.entities.find((e) => e.key === 'author')!.dataJson,
+      ).toString(),
+    ).metadata.verification,
+    { verified: true, type: 'government', verified_at: null },
+  )
   const reference = result.graph!.entities.find(
     (e) => e.externalId === '900124',
   )!

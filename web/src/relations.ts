@@ -1,3 +1,4 @@
+import { profileVerification } from '@midden/shared'
 import { previewURL, type Asset, type Collection, type Entity } from './api'
 import { collectionHref } from './share'
 type Graph = NonNullable<Collection['graph']>
@@ -89,6 +90,7 @@ function seen(entity?: Entity) {
     asText(entity?.data.name),
     asText(entity?.data.username),
     isProtected(entity),
+    profileVerification(entity?.data.metadata) || undefined,
     avatar && (avatar.sha256 || avatar.url || avatar.remote_url),
   ])
 }

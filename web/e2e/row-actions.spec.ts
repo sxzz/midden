@@ -13,7 +13,11 @@ const author = {
   type: 'x.profile',
   external_id: '100',
   saved_collection_id: profileId,
-  data: { name: '山野记录', username: 'mountain_log' },
+  data: {
+    name: '山野记录',
+    username: 'mountain_log',
+    metadata: { verification: { verified: true, type: 'organization' } },
+  },
 }
 const svg = (w: number, h: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><path fill="#4a7" d="M0 0h${w}v${h}H0z"/></svg>`
@@ -133,9 +137,10 @@ async function mock(page: Page, session = ADMIN, shares: unknown[] = []) {
 const row = (page: Page, text: string) =>
   page.locator('.row', { hasText: text })
 
-test('the head reads 名字 over @handle · 时间 · 大小, ⋯ round beside both, the body under the avatar', async ({
+test('the header wraps within the row and the body aligns with the name', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
   await mock(page)
   await page.goto('/')
   const item = row(page, '四张照片')
@@ -168,11 +173,33 @@ test('the head reads 名字 over @handle · 时间 · 大小, ⋯ round beside b
     Math.abs(more.y + more.height / 2 - (lines.y + lines.height / 2)),
   ).toBeLessThan(2)
   expect(more.x).toBeGreaterThan(lines.x + lines.width)
-  // The text starts at the avatar's edge, not the name's.
+  await expect(head.getByRole('img', { name: '已认证' })).toBeVisible()
+  await expect(item.locator('..')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  )
+  await expect(item.locator('..')).toHaveCSS('border-radius', '0px')
+  await expect(item.locator('..')).toHaveCSS('margin-left', '0px')
   const avatar = await box(item.locator('.avatar-link'))
   const text = await box(item.locator('.preview'))
-  expect(text.x).toBe(avatar.x)
+  expect(text.x).toBe(name.x)
   expect(text.y).toBeGreaterThan(avatar.y + avatar.height)
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await expect
+    .poll(() =>
+      head.evaluate((el) => {
+        const name = el.querySelector('.identity')!.getBoundingClientRect()
+        const handle = el.querySelector('.handle')!.getBoundingClientRect()
+        return Math.abs(name.y - handle.y)
+      }),
+    )
+    .toBeLessThan(6)
+  const desktopHead = await box(head)
+  const desktopAvatar = await box(item.locator('.avatar-link'))
+  const desktopText = await box(item.locator('.preview'))
+  expect(desktopHead.y).toBeCloseTo(desktopAvatar.y, 0)
+  expect(desktopText.y - desktopHead.y - desktopHead.height).toBeCloseTo(4, 0)
+  expect(desktopText.y).toBeLessThan(desktopAvatar.y + desktopAvatar.height)
 })
 
 test('a row’s ⋯ offers its page’s actions, and a viewer only what they may', async ({

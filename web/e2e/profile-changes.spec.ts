@@ -73,6 +73,15 @@ const changes = {
         },
       ],
     },
+    {
+      id: 'revision-1',
+      initial: true,
+      observed_at: '2026-11-01T08:00:00Z',
+      fields: [
+        { field: 'name', after: '旧名字' },
+        { field: 'verification', after: false },
+      ],
+    },
   ],
 }
 /** Two versions of the profile, the older under its old name. */
@@ -164,7 +173,9 @@ test('lists a profile’s changes from its detail and returns to it', async ({
   await expect(versions.locator('.name')).toHaveText('合成账号')
 
   const entries = page.locator('.entry')
-  await expect(entries).toHaveCount(2)
+  await expect(entries).toHaveCount(3)
+  await expect(entries.last()).toContainText('初始状态')
+  await expect(entries.last()).toContainText('未认证')
   const latest = entries.first()
   await expect(latest.locator('.label, .flag')).toHaveText([
     '昵称',

@@ -1,3 +1,4 @@
+import { profileVerification } from '@midden/shared'
 // What the agent API says about a post or an account: the web's reads
 // (`CollectionView`), reduced to plain fields an agent can use. Compact is
 // for scanning many; full is for reading and citing a few.
@@ -298,7 +299,7 @@ export function shapeAccount(c: CollectionView, o: ShapeOptions) {
   const pinned = Array.isArray(metadata.pinned_posts)
     ? metadata.pinned_posts.filter((id): id is string => typeof id === 'string')
     : undefined
-  const verified = record(metadata.verification).verified
+  const verification = profileVerification(metadata)
   return {
     id: c.id,
     kind: 'account' as const,
@@ -331,7 +332,7 @@ export function shapeAccount(c: CollectionView, o: ShapeOptions) {
     ...(typeof metadata.protected === 'boolean'
       ? { protected: metadata.protected }
       : {}),
-    ...(typeof verified === 'boolean' ? { verified } : {}),
+    ...(verification === undefined ? {} : { verified: !!verification }),
     ...(full
       ? {
           ...(count(metadata.likes) === undefined
