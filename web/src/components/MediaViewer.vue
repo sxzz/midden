@@ -30,7 +30,12 @@ import {
 } from '../media-fit'
 import { mediaRemoved } from '../media-removals'
 import { navigatesHere } from '../navigation'
-import { imageSource, mediaKind, posterSource } from '../platform-media'
+import {
+  imageSource,
+  keptSource,
+  mediaKind,
+  posterSource,
+} from '../platform-media'
 import { isRemoved, isRestoring } from '../presentation'
 import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
@@ -74,6 +79,8 @@ function cannotLoad(asset: Asset) {
 // the parent may not yet know to have gone.
 const list = shallowRef<Asset[]>([...props.assets])
 const removedHere = new Set<string>()
+/** The collection of each item removed here, which a page may stop naming. */
+const removedFrom = shallowRef<Record<string, string>>({})
 const index = shallowRef(
   Math.max(
     0,
@@ -86,7 +93,9 @@ publishViewer(() => selected.value?.id)
 const selectedCollection = computed(
   () =>
     selected.value &&
-    (props.collectionIds?.[selected.value.id] || props.collectionId),
+    (props.collectionIds?.[selected.value.id] ||
+      removedFrom.value[selected.value.id] ||
+      props.collectionId),
 )
 const menuOpen = shallowRef(false)
 const removing = shallowRef(false)
@@ -131,10 +140,11 @@ function keepMedia() {
   removing.value = false
 }
 /**
- * The item is gone from here. Still on the platform, it stays where it is,
- * shown from there with the 已移除 badge; otherwise the viewer goes on to
- * the next one (the previous one after the last), and closes only when none
- * is left. Pages behind it show the item as removed without loading again.
+ * The item is gone from here, and stays where it is with the 已移除 badge:
+ * shown from the platform where it has it, else by the thumbnail its
+ * removal kept, else as an empty box; 恢复 is in the ⋯ menu. The viewer
+ * neither moves on nor closes. Pages behind it show the item as removed
+ * without loading again.
  */
 function removed(effect: RemovalEffect) {
   removing.value = false
@@ -142,35 +152,24 @@ function removed(effect: RemovalEffect) {
   const asset = selected.value
   const collection = selectedCollection.value
   const slot = index.value
-  if (asset && collection)
+  if (!asset) return
+  if (collection) {
     mediaRemoved.value = { collection, asset: asset.id, effect }
-  // Still on the platform: the item stays, shown from there.
-  if (asset?.platform && stage.value) {
-    const gone: Asset = {
-      ...asset,
-      state: 'removed',
-      size: 0,
-      url: undefined,
-      download_url: undefined,
-      recoverable: true,
-    }
-    list.value = list.value.map((item, at) => (at === slot ? gone : item))
-    rebuild(stage.value)
-    void nextTick(() => stage.value?.focus({ preventScroll: true }))
-    return
+    removedFrom.value = { ...removedFrom.value, [asset.id]: collection }
   }
-  if (asset) removedHere.add(asset.id)
-  const rest = list.value.filter((_, at) => at !== slot)
-  if (!rest.length || !stage.value) {
-    emit('close')
-    return
+  // A page behind that lists only what it can show may drop it: it stays.
+  removedHere.add(asset.id)
+  const gone: Asset = {
+    ...asset,
+    state: 'removed',
+    size: 0,
+    url: undefined,
+    download_url: undefined,
+    recoverable: true,
   }
-  list.value = rest
-  index.value = Math.min(slot, rest.length - 1)
-  // Captions were measured by position.
-  captionHeights.clear()
+  list.value = list.value.map((item, at) => (at === slot ? gone : item))
+  if (!stage.value) return
   rebuild(stage.value)
-  wantMore()
   // The confirmation, and the menu that opened it, are gone: focus would be
   // left on nothing, where keys do not reach the viewer.
   void nextTick(() => stage.value?.focus({ preventScroll: true }))
@@ -501,6 +500,18 @@ function slidesOf(el: HTMLElement) {
   const width = el.clientWidth || window.innerWidth
   const height = el.clientHeight || window.innerHeight
   const slides: Slide[] = list.value.map((image) => {
+    // Not saved here, and nothing on the platform to show it from: what its
+    // removal kept, or an empty box, the badge saying why.
+    if (notSaved(image) && !image.platform) {
+      const kept = keptSource(image).src
+      return {
+        src: kept,
+        type: kept ? 'image' : 'kept',
+        alt: image.alt_text || '已移除的媒体',
+        width,
+        height,
+      }
+    }
     const video = mediaKind(image) === 'video'
     // A video's sources are its VideoSource's; an image is our original,
     // the platform's in its place or when ours fails.
@@ -623,6 +634,16 @@ function build(el: HTMLElement, start: number, animate: boolean) {
   })
   pswp.on('contentLoad', (event) => {
     const { content } = event
+    if (content.data.type === 'kept') {
+      event.preventDefault()
+      const box = document.createElement('div')
+      box.className = 'kept-box'
+      box.setAttribute('role', 'img')
+      box.setAttribute('aria-label', content.data.alt ?? '')
+      content.element = box
+      content.state = 'loaded'
+      return
+    }
     if (content.data.type === 'more') {
       // The next page is on its way: the slide is a skeleton until it is in.
       event.preventDefault()
@@ -916,19 +937,26 @@ onBeforeUnmount(() => {
   document.body.style.overflow = previousOverflow
   if (opener?.isConnected) opener.focus({ preventScroll: true })
 })
-// More media than were given, or less by what this viewer removed, goes on;
-// other media close it.
+// More media than were given goes on, and so does what this viewer removed,
+// which a page behind may no longer list; other media close it. Items are
+// matched by id, their state taken as the page has it now.
 watch(
   () => [props.assets, props.more] as const,
   ([next]) => {
-    const kept = next.filter((asset) => !removedHere.has(asset.id))
+    const given = new Map(next.map((asset) => [asset.id, asset]))
+    const others = list.value.filter((asset) => !removedHere.has(asset.id))
+    const rest = next.filter((asset) => !removedHere.has(asset.id))
     if (
-      kept.length < list.value.length ||
-      !list.value.every((asset, at) => asset.id === kept[at]!.id)
+      rest.length < others.length ||
+      !others.every((asset, at) => asset.id === rest[at]!.id)
     ) {
       emit('close')
       return
     }
+    const kept = [
+      ...list.value.map((asset) => given.get(asset.id) ?? asset),
+      ...rest.slice(others.length),
+    ]
     // The same items, or more: their state may have changed (a restore,
     // its download done); a slide whose media did is built again.
     const changed = list.value.some(
@@ -1204,6 +1232,13 @@ watch(
 .stage :deep(.more-slide) {
   width: 100%;
   height: 100%;
+}
+/* Removed, with nothing kept to show: a quiet box where it was. */
+.stage :deep(.kept-box) {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.06);
 }
 .stage :deep(.video-slide video),
 .stage :deep(.video-slide .kept-still) {

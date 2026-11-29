@@ -83,7 +83,7 @@ async function remove(page: Page) {
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
 }
 
-test('deleting in the viewer keeps it open on the next item, and the list where it was', async ({
+test('deleting in the viewer keeps it open on the item, and the list where it was', async ({
   page,
 }) => {
   const seen = await setup(page, [range(1, 41)])
@@ -98,47 +98,55 @@ test('deleting in the viewer keeps it open on the next item, and the list where 
   await expect(thumb(page, 11)).toBeEnabled()
   const before = await page.evaluate(() => window.scrollY)
   await remove(page)
-  // The next item takes its place; the viewer is still open.
-  await expect(viewer(page).locator('.counter')).toHaveText('11 / 39')
-  expect(await current(page)).toContain('/img-12')
   await expect(page.getByText('已删除1个媒体')).toBeVisible()
+  // The same item, marked removed: nothing of it was kept to show, so an
+  // empty box stands in its place; 恢复 is in the ⋯ menu.
+  await expect(viewer(page).locator('.counter')).toHaveText('11 / 40')
+  await expect(viewer(page).locator('.middle .not-saved')).toHaveText('已移除')
+  await expect(viewer(page).locator('.stage .kept-box')).toBeVisible()
+  await viewer(page).getByRole('button', { name: '更多' }).click()
+  await expect(
+    viewer(page).getByRole('menuitem', { name: '恢复', exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
   expect(seen.removals).toEqual([{ collection: recordId(11), asset: 'img-11' }])
-  // The tile behind it is gone, with no list loaded again and no skeleton.
+  // The album shows what can be shown: its tile is gone, with no list
+  // loaded again and no skeleton.
   await expect(tiles(page)).toHaveCount(39)
   await expect(page.locator('.album > .skeleton')).toHaveCount(0)
   expect(seen.lists).toHaveLength(lists)
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
-  // The viewer goes on: the item after is the one that was twelfth.
+  // The viewer goes on to the one after.
   await page.keyboard.press('ArrowRight')
-  await expect(viewer(page).locator('.counter')).toHaveText('12 / 39')
-  expect(await current(page)).toContain('/img-13')
+  await expect(viewer(page).locator('.counter')).toHaveText('12 / 40')
+  expect(await current(page)).toContain('/img-12')
   await page.keyboard.press('Escape')
   await expect(viewer(page)).toHaveCount(0)
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
   expect(seen.lists).toHaveLength(lists)
 })
 
-test('deleting the last item moves back to the one before it, and the last one closes the viewer', async ({
+test('deleting the last item, and the only one, keeps the viewer on it', async ({
   page,
 }) => {
-  const seen = await setup(page, [range(1, 4)])
+  const seen = await setup(page, [range(1, 3)])
   await page.goto('/?layout=album')
-  await expect(tiles(page)).toHaveCount(3)
-  await tiles(page).nth(2).click()
-  await expect(viewer(page).locator('.counter')).toHaveText('3 / 3')
+  await expect(tiles(page)).toHaveCount(2)
+  await tiles(page).nth(1).click()
+  await expect(viewer(page).locator('.counter')).toHaveText('2 / 2')
   await expect(thumb(page, 1)).toBeEnabled()
   await remove(page)
   await expect(viewer(page).locator('.counter')).toHaveText('2 / 2')
-  expect(await current(page)).toContain('/img-2')
-  await expect(tiles(page)).toHaveCount(2)
-  await remove(page)
-  // One item left: no counter, still open.
-  await expect(viewer(page).locator('.counter')).toHaveCount(0)
-  await expect(viewer(page).locator('.stage img[src*="/img-1?"]')).toBeVisible()
+  await expect(viewer(page).locator('.middle .not-saved')).toHaveText('已移除')
   await expect(tiles(page)).toHaveCount(1)
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer(page).locator('.counter')).toHaveText('1 / 2')
   await remove(page)
-  await expect(viewer(page)).toHaveCount(0)
+  // Every item removed, the album empty behind it: still open, on it.
   await expect(tiles(page)).toHaveCount(0)
+  await expect(viewer(page).locator('.counter')).toHaveText('1 / 2')
+  await expect(viewer(page).locator('.middle .not-saved')).toHaveText('已移除')
+  await expect(viewer(page).locator('.stage .kept-box').first()).toBeVisible()
   expect(seen.lists).toHaveLength(1)
 })
 
@@ -240,11 +248,15 @@ test('deleting in the viewer from a post keeps it open, and the post shows the m
   await expect(viewer(page).locator('.counter')).toHaveText('2 / 3')
   await expect(thumb(page, 1)).toBeEnabled()
   await remove(page)
-  await expect(viewer(page).locator('.counter')).toHaveText('2 / 2')
-  expect(await current(page)).toContain('/three')
+  // On the same item, marked removed.
+  await expect(viewer(page).locator('.counter')).toHaveText('2 / 3')
+  await expect(viewer(page).locator('.middle .not-saved')).toHaveText('已移除')
+  await expect(viewer(page).locator('.stage .kept-box')).toBeVisible()
   // The post behind shows it as removed, without loading again.
   await expect(page.locator('.media .not-saved')).toHaveCount(1)
   expect(loads).toHaveLength(1)
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer(page).locator('.counter')).toHaveText('3 / 3')
   await page.keyboard.press('Escape')
   await expect(viewer(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '放大图片' })).toHaveCount(2)

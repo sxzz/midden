@@ -139,10 +139,11 @@ watch(
     preview.value = undefined
   },
 )
+// The viewer closes itself when its media go, but not for what it removed,
+// which the album no longer lists: even the last one stays open there.
 watch(entries, (items) => {
   const available = new Set(items.map((item) => item.key))
   revealed.value = revealed.value.filter((key) => available.has(key))
-  if (!items.length) preview.value = undefined
 })
 onDeactivated(() => {
   preview.value = undefined

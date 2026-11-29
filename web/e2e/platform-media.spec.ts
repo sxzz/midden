@@ -440,11 +440,87 @@ test('删除此媒体 keeps the viewer on the item, now from X with the badge', 
     .click()
   // The same item, shown from X now.
   await expect(dialog.locator('.counter')).toHaveText('1 / 2')
-  await expect(dialog.locator('img.pswp__img[src*="first"]')).toHaveAttribute(
-    'src',
-    `${PBS}/first.jpg?name=orig`,
-  )
+  await expect(
+    dialog.locator(`img.pswp__img[src="${PBS}/first.jpg?name=orig"]`),
+  ).toBeVisible()
   await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
+})
+
+test('删除此媒体 never moves or closes the viewer: a video goes on from X, media X has not by what was kept', async ({
+  page,
+}) => {
+  // Instagram's: no platform copy, a thumbnail of ours.
+  const kept = {
+    ...photo('gram'),
+    platform: undefined,
+    thumbnail: true,
+    thumbnail_url: '/v1/assets/gram-thumb?inline=1',
+  }
+  await mock(page, [clip, kept], new Set())
+  await page.route('**/v1/media-removals**', (r) =>
+    r.fulfill({ json: { media: 1, freed_bytes: 1000, shared: 0 } }),
+  )
+  const remove = async () => {
+    await dialog.getByRole('button', { name: '更多' }).click()
+    await dialog.getByRole('menuitem', { name: '删除此媒体' }).click()
+    await page
+      .getByRole('dialog', { name: '删除此媒体？' })
+      .getByRole('button', { name: '删除', exact: true })
+      .click()
+  }
+  const dialog = page.locator('dialog.viewer')
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '播放视频' }).click()
+  await expect(dialog.locator('.counter')).toHaveText('1 / 2')
+  await expect(video(page)).toHaveAttribute('src', '/v1/assets/clip?inline=1')
+  await remove()
+  // The video, from X now, with X's sizes.
+  await expect(dialog.locator('.counter')).toHaveText('1 / 2')
+  await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
+  await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
+  await expect(dialog.getByRole('button', { name: '画质' })).toHaveText('1080p')
+  // The next one, which X has not: its kept thumbnail, no 无法加载.
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.locator('.counter')).toHaveText('2 / 2')
+  await remove()
+  await expect(dialog.locator('.counter')).toHaveText('2 / 2')
+  // (The slide it replaced may linger a moment as the viewer is rebuilt.)
+  await expect(
+    dialog.locator('img.pswp__img[src="/v1/assets/gram-thumb?inline=1"]'),
+  ).toBeVisible()
+  await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
+  await dialog.getByRole('button', { name: '更多' }).click()
+  await expect(
+    dialog.getByRole('menuitem', { name: '恢复', exact: true }),
+  ).toBeVisible()
+})
+
+test('删除此媒体 on a post’s only media, which X has not, keeps the viewer on it', async ({
+  page,
+}) => {
+  await mock(page, [{ ...photo('only'), platform: undefined }], new Set())
+  await page.route('**/v1/media-removals**', (r) =>
+    r.fulfill({ json: { media: 1, freed_bytes: 1000, shared: 0 } }),
+  )
+  await page.goto(`/collection/${id}`)
+  await page.getByRole('button', { name: '放大图片', exact: true }).click()
+  const dialog = page.locator('dialog.viewer')
+  await dialog.getByRole('button', { name: '更多' }).click()
+  await dialog.getByRole('menuitem', { name: '删除此媒体' }).click()
+  await page
+    .getByRole('dialog', { name: '删除此媒体？' })
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  await expect(page.getByText('已删除1个媒体')).toBeVisible()
+  // Nothing kept to show: an empty box, the badge, 恢复.
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('.stage .kept-box')).toBeVisible()
+  await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
+  await expect(dialog.locator('.pswp__error-msg')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '更多' }).click()
+  await expect(
+    dialog.getByRole('menuitem', { name: '恢复', exact: true }),
+  ).toBeVisible()
 })
 
 test('a removed video plays X’s largest, with X’s sizes to pick', async ({
