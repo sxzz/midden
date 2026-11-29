@@ -49,8 +49,8 @@ test('filter changes apply immediately without collapsing controls', async ({
   )
   expect(tags[0]!.y).toBe(tags[1]!.y)
   expect(tags[1]!.x).toBeGreaterThan(tags[0]!.x)
-  // The other tab is its own list with its own filters; coming back finds
-  // this one as it was left, without asking the server again.
+  // The other tab shows the same filters; coming back to this one, still
+  // with them, finds it as it was left, without asking the server again.
   await page
     .getByRole('navigation', { name: '类型' })
     .getByRole('link', { name: '账号' })
@@ -58,8 +58,10 @@ test('filter changes apply immediately without collapsing controls', async ({
   await expect
     .poll(() => queries.at(-1)?.get('entity_type'))
     .toBe('x.profile,instagram.profile')
-  expect(queries.at(-1)?.getAll('author')).toEqual([])
-  await expect(panel).toHaveAttribute('aria-expanded', 'false')
+  expect(queries.at(-1)?.getAll('author')).toEqual([
+    'x/x.profile/1',
+    'x/x.profile/2',
+  ])
   const requests = queries.length
   await page
     .getByRole('navigation', { name: '类型' })

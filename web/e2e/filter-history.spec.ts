@@ -126,6 +126,74 @@ test('filtering the library adds no step to go back through', async ({
   await expect(page).toHaveURL('about:blank')
 })
 
+test('the library’s two tabs show one set of filters', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('一只猫')).toBeVisible()
+  await box(page).fill('cat has:image')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/q=cat/)
+  await page.getByRole('combobox', { name: '排序', exact: true }).selectOption({
+    label: '更新时间',
+  })
+  await expect(page).toHaveURL(/sort=updated/)
+  // Posts to accounts: the query, media and an order both have go along.
+  await kindTab(page, '账号').click()
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(
+    /entity_type=x\.profile(,|%2C)instagram\.profile/,
+  )
+  await expect(page).toHaveURL(/media_type=image/)
+  await expect(page).toHaveURL(/sort=updated/)
+  await expect(box(page)).toHaveValue('cat has:image')
+  // Accounts to posts, with what was changed there; their 粉丝数 is not
+  // the posts', which go back to their default order.
+  await box(page).fill('dog')
+  await box(page).press('Enter')
+  await expect(page).toHaveURL(/q=dog/)
+  await page.getByRole('combobox', { name: '排序', exact: true }).selectOption({
+    label: '粉丝数',
+  })
+  await page
+    .getByRole('combobox', { name: '排序方向', exact: true })
+    .selectOption({ label: '从少到多' })
+  await expect(page).toHaveURL(/sort=followers&order=asc/)
+  await kindTab(page, '帖子').click()
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/\/\?q=dog$/)
+  await expect(box(page)).toHaveValue('dog')
+  await expect(
+    page.getByRole('combobox', { name: '排序', exact: true }),
+  ).toHaveValue('relevance')
+  // A kind typed in the box switches as the tab does, filters and all.
+  await box(page).fill('type:profile dog')
+  await box(page).press('Enter')
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/q=dog/)
+  await expect(box(page)).toHaveValue('dog')
+  // The tabs replaced the address: Back leaves the list.
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
+test('tapping 探索 again clears the filters of both tabs', async ({ page }) => {
+  await page.goto('/?q=cat&entity_type=x.profile%2Cinstagram.profile')
+  await expect(box(page)).toHaveValue('cat')
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('link', { name: '探索', exact: true })
+    .click()
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(box(page)).toHaveValue('')
+  await expect(kindTab(page, '账号')).toHaveAttribute(
+    'href',
+    '/?entity_type=x.profile%2Cinstagram.profile',
+  )
+  await kindTab(page, '账号').click()
+  await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
+  await expect(box(page)).toHaveValue('')
+})
+
 test('filtering a folder adds no step: Back returns to where it was opened', async ({
   page,
 }) => {

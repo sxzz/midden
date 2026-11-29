@@ -5,6 +5,7 @@
 // list's own form of it (local dates, the tab's entity types left out).
 // These convert between the two.
 
+import { listSort, listsProfiles } from './presentation'
 import { hasDates, takeKind } from './query'
 import { defaultRelMin } from './relation-filter'
 
@@ -71,6 +72,35 @@ export function onKind(raw: string, kind: Kind) {
   return q.toString()
 }
 
+/** Orders one kind of list has and the other has not. */
+const KIND_SORTS: Record<Kind, string[]> = {
+  post: ['published'],
+  profile: ['followers', 'following'],
+}
+
+/**
+ * A home or share list's address on the other kind's tab, its filters kept:
+ * both tabs show one set of filters. The order stays when it was chosen and
+ * the other kind has it too; an order only this kind has (posts' 发帖时间,
+ * accounts' counts) or this kind's default goes to the other's default,
+ * direction and all.
+ */
+export function onTab(raw: string, kind: Kind) {
+  const q = new URLSearchParams(onKind(raw, kind))
+  const from: Kind = listsProfiles(raw) ? 'profile' : 'post'
+  if (from === kind) return q.toString()
+  const sort = listSort(raw)
+  const byDefault = new URLSearchParams(q)
+  byDefault.delete('sort')
+  if (!q.get('sort') || KIND_SORTS[from].includes(sort)) {
+    q.delete('sort')
+    q.delete('order')
+  } else if (sort === listSort(byDefault)) q.delete('sort')
+  // As the list read it: an order this kind has not read as its default.
+  else q.set('sort', sort)
+  return q.toString()
+}
+
 /**
  * An address whose `q` says posts or accounts (`type:profile`) on the tab
  * that says it instead, without those terms: a folder's `tab`, a home or
@@ -83,7 +113,7 @@ export function kindlessAddress(raw: string, folder: boolean) {
   if (taken.q) q.set('q', taken.q)
   else q.delete('q')
   if (!taken.kind) return q.toString()
-  if (!folder) return onKind(q.toString(), taken.kind)
+  if (!folder) return onTab(q.toString(), taken.kind)
   q.set('tab', taken.kind)
   return q.toString()
 }

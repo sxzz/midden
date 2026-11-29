@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCollection } from '../composables/useCollection'
-import { kindlessAddress, onKind } from '../folders'
+import { kindlessAddress, onKind, onTab } from '../folders'
 import { listsProfiles } from '../presentation'
 import CollectionDetail from './CollectionDetail.vue'
 import CollectionView from './CollectionView.vue'
@@ -81,24 +81,15 @@ function search(value: string) {
   const slug = String(route.params.slug)
   void router.replace(`/s/${slug}${value ? `?${value}` : ''}`)
 }
-/** An order only one kind has (posts' 发帖时间, accounts' counts). */
-const SORTS_OF: Record<Kind, string[]> = {
-  post: ['published'],
-  profile: ['followers', 'following'],
-}
 /**
  * The other tab keeps the filters, as on the home page and in a folder;
  * an order the other kind has not goes back to its default.
  */
 function tabLink(value: Kind) {
   if (value === kind.value) return route.fullPath
-  const q = new URLSearchParams(onKind(address.value, value))
-  if (SORTS_OF[kind.value].includes(q.get('sort') ?? '')) {
-    q.delete('sort')
-    q.delete('order')
-  }
+  const q = onTab(address.value, value)
   const slug = String(route.params.slug)
-  return `/s/${slug}${q.size ? `?${q}` : ''}`
+  return `/s/${slug}${q ? `?${q}` : ''}`
 }
 /** 帖子 and 账号 as X's tabs, as on the owner's library. */
 const pageTabs = computed(() =>

@@ -33,6 +33,7 @@ import {
   kindlessAddress,
   KINDS,
   listTab,
+  onTab,
   savedFilter,
   tabKind,
   type Kind,
@@ -99,8 +100,10 @@ function writeFlag(key: string, on: boolean) {
 }
 const route = useRoute()
 const router = useRouter()
-// Posts and accounts are separate lists: each tab keeps its own filters,
-// results and paging, so switching between them costs nothing.
+// Posts and accounts are one set of filters on two lists: a tab carries the
+// filters to the other (folders.ts onTab), and each list keeps its results
+// and paging, so going back to a tab whose filters did not change costs
+// nothing.
 const tabs = [
   { value: 'x.post', label: '帖子' },
   { value: 'x.profile', label: '账号' },
@@ -108,10 +111,8 @@ const tabs = [
 type Tab = ListTab
 const createList = (path: string) => ({
   collection: useCollection(),
-  /** Where the tab was left, filters included. */
+  /** Where the list was last shown, filters included. */
   path,
-  /** Its address with no filters, which resetting 探索 returns it to. */
-  start: path,
   query: shallowRef(''),
   loadedQuery: undefined as string | undefined,
 })
@@ -322,6 +323,8 @@ const savedAt = computed(() => {
   return undefined
 })
 let listRoute = '/'
+/** The library's filters as last shown, which both of its tabs show. */
+let homeQuery = ''
 // Both lists, each tab's root and the page it was left on, plus a few recent
 // details stay alive, so going back or switching tabs neither refetches nor
 // rebuilds their scroll, order and paging state. Bounded so a long chain of
@@ -439,11 +442,19 @@ function folderTabLink(kind: Kind) {
   q.set('tab', kind)
   return `/folder/${folderId.value}?${q}`
 }
-/** 帖子 and 账号 as X's tabs, each to its list as it was left. */
+/** The library's address on a tab with the filters of `query`, its own. */
+function homeLink(kind: Kind, query = homeQuery) {
+  const q = onTab(query, kind)
+  return `/${q ? `?${q}` : ''}`
+}
+/** 帖子 and 账号 as X's tabs, the other one with the filters shown. */
 const homeTabs = computed(() =>
   tabs.map((option) => ({
     label: option.label,
-    to: lists[option.value].path,
+    to:
+      tab.value === option.value
+        ? route.fullPath
+        : homeLink(tabKind(option.value), queryOf(route)),
     on: tab.value === option.value,
   })),
 )
@@ -478,13 +489,13 @@ watch(
     // refreshes them, filtering within it does not.
     const arrived = key !== shownKey
     shownKey = key
-    // 探索 tapped again: its lists forget their filters, and the page starts
-    // at the top rather than where the list was left.
+    // 探索 tapped again: the page starts at the top rather than where the
+    // list was left (its address has no filters, for both tabs).
     const reset = arrivedByReset()
-    if (reset) for (const list of Object.values(lists)) list.path = list.start
     const left = reset ? 0 : leftAt.get(key)
     leftAt.delete(key)
     if (home.value) {
+      homeQuery = queryOf(route)
       if (arrived) void loadFolders()
       await show(lists[tab.value], key)
     } else if (folderId.value) {
@@ -696,9 +707,7 @@ async function deleteFolder() {
     await removeFolder(current.id)
     sheet.value = ''
     toast('已删除收藏夹')
-    void router.push(
-      lists[folderKind.value === 'profile' ? 'x.profile' : 'x.post'].path,
-    )
+    void router.push(homeLink(folderKind.value))
   } catch (e) {
     toast(errorText(e))
   } finally {

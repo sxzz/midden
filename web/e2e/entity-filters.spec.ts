@@ -77,7 +77,7 @@ test('platform filter merges Instagram and X and preserves legacy X links', asyn
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
 })
 
-test('entity tabs keep their own filters and mobile statistic layout', async ({
+test('entity tabs share their filters and mobile statistic layout', async ({
   page,
 }) => {
   const queries: URLSearchParams[] = []
@@ -109,9 +109,13 @@ test('entity tabs keep their own filters and mobile statistic layout', async ({
   await accounts.click()
   await expect(accounts).toHaveAttribute('aria-current', 'page')
   await expect.poll(type).toBe('x.profile,instagram.profile')
-  // The posts tab's filter stays with the posts tab.
-  expect(queries.at(-1)?.get('visibility')).toBeNull()
-  await page.getByRole('button', { name: /^筛选/ }).click()
+  // The posts tab's filter comes along: both tabs show one set of filters.
+  expect(queries.at(-1)?.get('visibility')).toBe('public')
+  await expect(page).toHaveURL(/visibility=public/)
+  await expect(page.getByRole('button', { name: /^筛选/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
   // An account has no author, media or sensitivity to filter by.
   await expect(page.locator('summary[aria-label="作者"]')).toHaveCount(0)
   await expect(page.locator('[aria-label="媒体类型"]')).toHaveCount(0)
@@ -119,12 +123,15 @@ test('entity tabs keep their own filters and mobile statistic layout', async ({
   await page.getByLabel('可见性').selectOption('private')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('private')
   expect(type()).toBe('x.profile,instagram.profile')
-  const requests = queries.length
   await posts.click()
-  await expect(page.getByLabel('可见性')).toHaveValue('public')
+  await expect(page.getByLabel('可见性')).toHaveValue('private')
+  // Its list was left with other filters, so it reads again.
+  await expect.poll(type).toBe('x.post,instagram.post')
+  expect(queries.at(-1)?.get('visibility')).toBe('private')
+  const requests = queries.length
   await accounts.click()
   await expect(page.getByLabel('可见性')).toHaveValue('private')
-  // Both lists were cached, so neither switch reached the server.
+  // Its list was left with the same filters: kept, not asked for again.
   expect(queries.length).toBe(requests)
   await page.reload()
   await expect(accounts).toHaveAttribute('aria-current', 'page')
@@ -144,11 +151,23 @@ test('entity tabs keep their own filters and mobile statistic layout', async ({
   await expect(
     page.getByLabel('排序方向').locator('option:checked'),
   ).toHaveText('从多到少')
+  await sort.selectOption('updated')
+  await expect.poll(() => queries.at(-1)?.get('sort')).toBe('updated')
+  // An order posts have too comes along to them.
+  await posts.click()
+  await expect(sort).toHaveValue('updated')
+  await expect(page).toHaveURL(/sort=updated/)
+  await accounts.click()
+  await sort.selectOption('followers')
+  await expect.poll(() => queries.at(-1)?.get('sort')).toBe('followers')
+  // One they lack goes back to their default.
   await posts.click()
   await expect(sort.locator('option[value="followers"]')).toHaveCount(0)
   await expect(sort.locator('option[value="following"]')).toHaveCount(0)
+  await expect(sort).toHaveValue('published')
+  await expect(page).not.toHaveURL(/sort=/)
   await accounts.click()
-  await expect(sort).toHaveValue('followers')
+  await expect(sort).toHaveValue('saved')
   await page.locator('.head').filter({ hasText: '测试账号' }).click()
   for (const width of [320, 390, 560]) {
     await page.setViewportSize({ width, height: 844 })

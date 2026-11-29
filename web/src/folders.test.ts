@@ -11,10 +11,12 @@ import {
   listTab,
   localZone,
   onKind,
+  onTab,
   retagQuery,
   savedFilter,
 } from './folders'
 import { countsProfiles, listSort, listsProfiles } from './presentation'
+import { shareSlug } from './share'
 
 it('saves the API query of what the list shows, in the server’s form', () => {
   expect(
@@ -232,6 +234,10 @@ it('says posts or accounts typed in a query with the tab instead', () => {
   expect(kindlessAddress('q=cat&tab=post', true)).toBeUndefined()
   expect(kindlessAddress('q=types%3Apost', false)).toBeUndefined()
   expect(kindlessAddress('q=%28', false)).toBeUndefined()
+  // Switching the tab, a typed kind carries the order as a tab does.
+  expect(kindlessAddress('q=type%3Aprofile&sort=published', false)).toBe(
+    'entity_type=x.profile%2Cinstagram.profile',
+  )
   // Home's tabs as their entity types.
   expect(onKind('entity_type=instagram.post&tag=t', 'profile')).toBe(
     'entity_type=instagram.profile&tag=t',
@@ -240,4 +246,46 @@ it('says posts or accounts typed in a query with the tab instead', () => {
   expect(onKind('q=a', 'profile')).toBe(
     'q=a&entity_type=x.profile%2Cinstagram.profile',
   )
+})
+
+it('carries the filters to the other tab, with an order it has', () => {
+  const PROFILES = 'entity_type=x.profile%2Cinstagram.profile'
+  // Every other filter, the layout and a platform go along.
+  expect(onTab('q=cat&media_type=image&visibility=public', 'profile')).toBe(
+    `q=cat&media_type=image&visibility=public&${PROFILES}`,
+  )
+  expect(onTab('layout=album&entity_type=instagram.profile', 'post')).toBe(
+    'layout=album&entity_type=instagram.post',
+  )
+  // A chosen order both kinds have stays, with its direction.
+  expect(onTab('sort=updated&order=asc', 'profile')).toBe(
+    `sort=updated&order=asc&${PROFILES}`,
+  )
+  expect(onTab(`sort=storage&${PROFILES}`, 'post')).toBe('sort=storage')
+  // An order only one kind has goes to the other's default, direction too.
+  expect(onTab(`sort=followers&order=asc&q=a&${PROFILES}`, 'post')).toBe('q=a')
+  expect(onTab('q=cat&sort=published&order=asc', 'profile')).toBe(
+    `q=cat&${PROFILES}`,
+  )
+  // So does this kind's default: posts' is 发帖时间, accounts' 添加时间.
+  expect(onTab('order=asc&tag=t', 'profile')).toBe(`tag=t&${PROFILES}`)
+  expect(onTab(`order=asc&${PROFILES}`, 'post')).toBe('')
+  // The other's default order is left out of its address.
+  expect(onTab('sort=saved&order=asc', 'profile')).toBe(`order=asc&${PROFILES}`)
+  // An order the list read as another stays as it read.
+  expect(onTab('sort=followers', 'profile')).toBe(`sort=updated&${PROFILES}`)
+  // The same tab: only its entity types put right.
+  expect(onTab('sort=published&order=asc', 'post')).toBe(
+    'sort=published&order=asc',
+  )
+  // Behind a share accounts are in order of update by default.
+  shareSlug.value = 'slug'
+  try {
+    expect(onTab('sort=updated&order=asc', 'profile')).toBe(
+      `order=asc&${PROFILES}`,
+    )
+    expect(onTab('sort=saved', 'profile')).toBe(PROFILES)
+  } finally {
+    shareSlug.value = ''
+  }
 })

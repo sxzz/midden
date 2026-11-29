@@ -21,7 +21,14 @@ import {
 } from '../api'
 import { filterCardShown, filterSlot } from '../aside'
 import { FILTER_CARD } from '../filter-card'
-import { folderFilter, kindOf, KINDS, localDay, type Kind } from '../folders'
+import {
+  folderFilter,
+  kindOf,
+  KINDS,
+  localDay,
+  onTab,
+  type Kind,
+} from '../folders'
 import { SIDEBAR, useMedia } from '../layout'
 import { listSort, listsProfiles, searches } from '../presentation'
 import {
@@ -361,7 +368,11 @@ let settled = build()
 const searching = shallowRef(searches(settled))
 /** A range the user is still halfway through typing is not a filter yet. */
 const usable = () => !form.from || !form.to || !(form.from > form.to)
-function search() {
+/**
+ * Show what the form says; `to`, on the other tab of a home or share list,
+ * which carries it there as its tab does (`onTab`).
+ */
+function search(to?: Kind) {
   if (!usable()) return
   // Starting or ending a search moves a default order to the new default;
   // an order the user chose stays.
@@ -370,6 +381,12 @@ function search() {
   else if (form.sort === 'relevance' && !form.q.trim())
     form.sort = defaultSort(form)
   const query = build()
+  if (to) {
+    emit('search', onTab(query, to))
+    // This tab stays as it was until the address shows the other.
+    restore()
+    return
+  }
   searching.value = searches(query)
   recompose()
   if (query === settled) return
@@ -445,15 +462,14 @@ function submitQuery(text: string) {
     form.sort === defaultSort(form, new URLSearchParams(settled).get('q') || '')
   Object.assign(form, structuredClone(NO_CONTROLS), controls, { q })
   customRange.value = !form.within && !!(form.from || form.to)
+  // A home or share list's tab is its entity types, and its order follows
+  // as the tab carries it; a folder's tab is its own, the order the folder's.
+  if (switched && !props.folder) return search(kind)
   if (switched) {
-    if (props.folder) form.tab = kind
-    else form.kind = kind
+    form.tab = kind
     if (defaultOrder) form.sort = defaultSort(form)
   }
   search()
-  // A home tab is a list of its own: the other tab shows what was asked,
-  // and this one stays as it was.
-  if (switched && !props.folder) restore()
 }
 /** The form as the list shown has it. */
 function restore() {
@@ -781,7 +797,7 @@ provide(FILTER_CARD, {
 </script>
 
 <template>
-  <form class="filters" @submit.prevent="search">
+  <form class="filters" @submit.prevent="search()">
     <!-- Behind a share too, in a share's sight. -->
     <QueryBox
       ref="queryBox"
