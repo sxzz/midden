@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { pastCutoff, recordPinnedPosts } from '../listing.ts'
+import { rateLimitedKey } from '../platform.ts'
 import {
   FetchResponse,
   RelatedTarget,
@@ -340,7 +341,16 @@ export class CaptureStrategy {
             error.code === status.INVALID_ARGUMENT)
         )
           throw error
+        // A rate limit before any post was read: the job waits for its end
+        // and reads them whole (`capture/rate-limits.ts`).
+        if (
+          !members.size &&
+          error instanceof ProviderError &&
+          error.metadata.get(rateLimitedKey)[0] === '1'
+        )
+          throw error
         result.incomplete = true
+        result.interrupted = true
         result.warnings.push(
           error instanceof ProviderError || isSessionProxyError(error)
             ? error.message

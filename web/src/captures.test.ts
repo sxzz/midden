@@ -16,6 +16,7 @@ import {
   recordProgress,
   recordStatus,
   recordTitle,
+  retryParts,
   stateStatus,
 } from './captures'
 import type { CaptureRecord, UpdateInfo } from './api'
@@ -444,4 +445,21 @@ test('members and records name an account by its stored name and handle, not its
     ),
   ).toBe('Harel @Raffel12310')
   expect(accountTitle(byId, 'Raffel12310')).toBe('@Raffel12310')
+})
+
+test('a profile whose posts were cut short is read again whole, not as its profile alone', () => {
+  const part = {
+    collection_id: 'p',
+    url: 'https://x.com/cat',
+    handle: 'cat',
+    state: 'partial',
+    job_id: 'job',
+    retryable: true,
+  }
+  expect(retryParts({ ...part, interrupted: true })).toEqual([
+    { id: 'job', label: '资料与帖子', detail: '帖子获取中断' },
+  ])
+  expect(retryParts(part)).toEqual([
+    { id: 'job', label: '资料', detail: '不完整' },
+  ])
 })

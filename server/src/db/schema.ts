@@ -422,6 +422,10 @@ export const captures = sqliteTable(
     nextPageCursor: text().notNull().default(''),
     isCollection: bool().notNull().default(false),
     maxBatchSize: integer().notNull().default(0),
+    // A partial capture whose listing stopped on a failure (a timeout, the
+    // network, a rate limit after posts were read) rather than on what the
+    // source is: reading it again may get the rest. Set by finalize.
+    interrupted: bool().notNull().default(false),
   },
   (t) => [
     index('captures_collection').on(t.collectionId, t.createdAt),
@@ -1119,8 +1123,8 @@ export const updates = sqliteTable(
 
 /**
  * An update's members, kept as members come and go (`capture/progress.ts`):
- * one row per collection, of its newest capture, new if any listing of it
- * was. What the update's progress counts are made of; kept exact by the
+ * one row per collection, of its item's capture or else its newest, new if
+ * any listing of it was. What the update's progress counts are made of; kept exact by the
  * worker from `member_events`, which triggers fill.
  */
 export const updateMembers = sqliteTable(

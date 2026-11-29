@@ -43,6 +43,8 @@ export interface Payload {
   adapter_version: string
   text_source?: string
   incomplete?: boolean
+  /** Incomplete as `FetchResponse.interrupted` says: worth reading again. */
+  interrupted?: boolean
   // Observed counts by "<type>/<external id>", and where each type keeps
   // them in its data (also in older versions).
   metrics?: Metrics

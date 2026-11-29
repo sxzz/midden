@@ -791,7 +791,7 @@ describe('media restore', () => {
     const view = getCollection(c, id).assets[0]!
     expect(view).toMatchObject({
       state: 'removed',
-      restore_error: '媒体服务器拒绝了请求',
+      restore_error: '媒体服务器上没有这个文件（HTTP 404）',
     })
     expect(view.restoring).toBeUndefined()
     expect(view.thumbnail_url).toContain(THUMB_KEY)

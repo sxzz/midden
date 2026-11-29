@@ -19,6 +19,8 @@ import {
   resumeUpdate,
   startUpdate,
   stopUpdate,
+  updateDetail,
+  updateMembers,
   updateRecord,
   verifyProgress,
 } from './updates.ts'
@@ -80,6 +82,102 @@ describe('an update’s progress is kept exact', () => {
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({ total: 4, complete: 4 })
     exact(ctx)
+  })
+
+  test("an item is its own capture, whatever a page's capture of it says", async () => {
+    // Profile 300 is an item that fails, then 100's page names it and
+    // captures it again, newer, without its posts: the member is the item.
+    const { ctx, state } = setup({ timelines: { '100': ['300'] } })
+    const listed = await save(ctx, 'https://fake.test/u/300')
+    const profile = await save(ctx, 'https://fake.test/u/100')
+    state.brokenItems.add('300')
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [listed, profile] },
+      { options: resolveOptions({ count: 10 }) },
+    )
+    await ctx.queue.drain()
+    expect(members(ctx, update)).toMatchObject({
+      total: 2,
+      complete: 1,
+      failed: 1,
+    })
+    expect(updateRecord(ctx.db, update).retryable).toBe(1)
+    const problems = updateMembers(ctx.db, update, 'problem').items
+    expect(problems).toMatchObject([
+      { url: 'https://fake.test/u/300', state: 'failed', retryable: true },
+    ])
+    exact(ctx)
+    // Retried, the item's new capture is the member.
+    state.brokenItems.delete('300')
+    retryRecordFailed(ctx, update)
+    await ctx.queue.drain()
+    expect(members(ctx, update)).toMatchObject({ complete: 2, failed: 0 })
+    exact(ctx)
+  })
+
+  test('an item whose timeline was cut short is a problem, retried by reading it again', async () => {
+    const { ctx, state } = setup({ timelines: { '100': [1, 2], '200': [3] } })
+    const a = await save(ctx, 'https://fake.test/u/100')
+    const b = await save(ctx, 'https://fake.test/u/200')
+    state.interrupted.add('100')
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [a, b] },
+      { options: resolveOptions({ count: 10 }) },
+    )
+    await ctx.queue.drain()
+    expect(members(ctx, update)).toMatchObject({ partial: 1, failed: 0 })
+    const record = updateDetail(ctx.db, update)
+    expect(record.retryable).toBe(1)
+    expect(record.reasons).toEqual([
+      { reason: '帖子获取中断：请求超时。', count: 1 },
+    ])
+    expect(
+      record.profiles.find((p) => p.url === 'https://fake.test/u/100'),
+    ).toMatchObject({ state: 'partial', interrupted: true, retryable: true })
+    expect(updateMembers(ctx.db, update, 'problem').items).toMatchObject([
+      { url: 'https://fake.test/u/100', state: 'partial', retryable: true },
+    ])
+    exact(ctx)
+
+    // Retried, alone or with the rest, it is read again, posts and all.
+    state.interrupted.delete('100')
+    const asked = state.requests.length
+    expect(retryRecordFailed(ctx, update)).toBe(1)
+    await ctx.queue.drain()
+    expect(
+      state.requests
+        .slice(asked)
+        .some((r) => r.externalId === '100' && !r.automatic),
+    ).toBe(true)
+    expect(members(ctx, update)).toMatchObject({ partial: 0, failed: 0 })
+    const after = updateDetail(ctx.db, update)
+    expect(after.retryable).toBe(0)
+    expect(after.reasons).toEqual([])
+    expect(updateMembers(ctx.db, update, 'problem').items).toEqual([])
+    exact(ctx)
+  })
+
+  test('a profile incomplete for another reason is no retry', async () => {
+    const { ctx } = setup({ timelines: { '100': [1] } })
+    const a = await save(ctx, 'https://fake.test/u/100')
+    // Partial as the platform's limits leave it, not cut short.
+    ctx.db.run(
+      sql`UPDATE captures SET state = 'partial' WHERE collection_id = ${a}`,
+    )
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id: a },
+      { options: resolveOptions({ count: 10 }) },
+    )
+    await ctx.queue.drain()
+    ctx.db.run(
+      sql`UPDATE captures SET state = 'partial' WHERE id IN
+        (SELECT capture_id FROM submissions WHERE update_id = ${update})`,
+    )
+    expect(updateRecord(ctx.db, update).retryable).toBe(0)
+    expect(retryRecordFailed(ctx, update)).toBe(0)
   })
 
   test('new if any listing was new; updated otherwise', async () => {
@@ -326,6 +424,35 @@ describe('how it is kept', () => {
     readOnlyProgress(false)
     expect(members(ctx, update)).toMatchObject({ complete: 3, failed: 1 })
     exact(ctx)
+  })
+
+  test('a retry settles at once: a read thread after it finds the update running', async () => {
+    const { ctx, state } = setup(
+      { timelines: { '100': [1, 2, 3] } },
+      { run: false },
+    )
+    ctx.queue.start()
+    const profile = await save(ctx, 'https://fake.test/p/7')
+    state.broken.add('7')
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id: profile },
+      { options: resolveOptions({ count: 10 }) },
+    )
+    await ctx.queue.drain()
+    await ctx.queue.stop()
+    expect(updateRecord(ctx.db, update)).toMatchObject({
+      done: true,
+      members: { failed: 1 },
+    })
+    state.broken.delete('7')
+    expect(retryRecordFailed(ctx, update)).toBe(1)
+    // What a read thread reads next, without settling: the retried item.
+    readOnlyProgress()
+    expect(updateRecord(ctx.db, update)).toMatchObject({
+      done: false,
+      members: { failed: 0, pending: 1 },
+    })
   })
 
   test('updates from before it was kept are taken up, running ones first', async () => {

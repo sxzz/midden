@@ -61,7 +61,14 @@ export async function fetchMedia(
   }
   if (response.status !== 200 || !response.body) {
     await response.body?.cancel()
-    throw new PermanentError('媒体服务器拒绝了请求')
+    // The status says which: a file the server no longer has (X's CDN
+    // answers 404 for media taken down) or a request it will not serve.
+    const code = `HTTP ${response.status}`
+    throw new PermanentError(
+      response.status === 404 || response.status === 410
+        ? `媒体服务器上没有这个文件（${code}）`
+        : `媒体服务器拒绝了请求（${code}）`,
+    )
   }
   try {
     return await ctx.blobs.receive(Readable.fromWeb(response.body), { signal })

@@ -809,3 +809,333 @@ test("an update's failed parts are retried one at a time or all at once", async 
   await expect(skippedRow.getByRole('button')).toHaveCount(0)
   await expect(skippedRow.getByRole('link')).toHaveCount(0)
 })
+
+test("a retried part's result shows without reloading, its reason and count gone", async ({
+  page,
+}) => {
+  const reason = '媒体服务器上没有这个文件（HTTP 404）'
+  // The record still reads as done right after the retry: the retried
+  // media finished before anything saw it running.
+  let retried = false
+  let reads = 0
+  const update = () => {
+    const fixed = retried && reads > 1
+    return detail({
+      id: post,
+      job_id: '',
+      collection_id: '',
+      saved: false,
+      url: '',
+      kind: '',
+      state: fixed ? 'complete' : 'partial',
+      done: true,
+      retryable: fixed ? 0 : 1,
+      reasons: fixed ? [] : [{ reason, count: 1 }],
+      members: {
+        total: 2,
+        complete: fixed ? 2 : 1,
+        partial: fixed ? 0 : 1,
+        failed: 0,
+        pending: 0,
+        done: true,
+        added: 0,
+        updated: 2,
+      },
+      update: {
+        target: 'many',
+        posts: 2,
+        profiles: 0,
+        older: false,
+        queued: 0,
+        skipped: 0,
+      },
+    })
+  }
+  const partial = {
+    job_id: 'post-job',
+    collection_id: collection,
+    library_id: collection,
+    saved: true,
+    url: 'https://x.com/fixture/status/9',
+    state: 'partial',
+    error: '',
+    reasons: [reason],
+    retryable: true,
+    created_at: '2026-10-14T08:00:01Z',
+  }
+  const complete = {
+    ...partial,
+    state: 'complete',
+    reasons: [],
+    retryable: false,
+  }
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (path === '/v1/session') return r.fulfill({ json: {} })
+    if (path === `/v1/captures/${post}/retry-failed`) {
+      retried = true
+      return r.fulfill({ json: { count: 1 } })
+    }
+    if (path === `/v1/captures/${post}/members`) {
+      const state = url.searchParams.get('state')
+      const fixed = retried && reads > 1
+      const other = {
+        ...complete,
+        job_id: 'other',
+        url: 'https://x.com/fixture/status/8',
+      }
+      return r.fulfill({
+        json: {
+          items:
+            state === 'problem'
+              ? fixed
+                ? []
+                : [partial]
+              : [other, ...(fixed ? [complete] : [])],
+        },
+      })
+    }
+    if (path === `/v1/captures/${post}`) {
+      if (retried) reads++
+      return r.fulfill({ json: update() })
+    }
+    return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+  })
+  await page.goto(`/captures/${post}`)
+  const status = page.locator('p[role=status]')
+  await expect(status).toContainText('部分缺失 · 更新2 · 异常1')
+  await expect(page.getByText('失败原因')).toBeVisible()
+  await page.getByRole('tab', { name: '异常记录 1' }).click()
+  await page
+    .getByRole('button', { name: '重试 x.com/fixture/status/9' })
+    .click()
+  await expect(page.getByText('正在重试1项。')).toBeVisible()
+  // Read again until the result is in: the reason, 异常 and its tab go.
+  await expect(status).toContainText('已完成 · 更新2', { timeout: 10_000 })
+  await expect(status).not.toContainText('异常')
+  await expect(page.getByText('失败原因')).toHaveCount(0)
+  await expect(page.getByText(reason)).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /^异常记录/ })).toHaveCount(0)
+  await expect(page.getByText('x.com/fixture/status/9')).toBeVisible()
+})
+
+test("a member's text selects like a post's; a click opens it", async ({
+  page,
+}) => {
+  const reason = '媒体服务器上没有这个文件（HTTP 404）'
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const url = new URL(r.request().url())
+    const path = url.pathname
+    if (path === '/v1/session') return r.fulfill({ json: {} })
+    if (path === `/v1/collections/${collection}`)
+      return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+    if (path === `/v1/captures/${profile}/members`)
+      return r.fulfill({
+        json: {
+          items: [
+            {
+              job_id: 'post-job',
+              collection_id: collection,
+              library_id: collection,
+              saved: true,
+              url: 'https://x.com/i/web/status/9',
+              state: 'partial',
+              error: '',
+              reasons: [reason],
+              retryable: true,
+              created_at: '2026-10-14T08:00:01Z',
+            },
+          ],
+        },
+      })
+    if (path === `/v1/captures/${profile}`)
+      return r.fulfill({
+        json: detail({
+          id: profile,
+          kind: 'profile',
+          url: 'https://x.com/fixture',
+          state: 'partial',
+          done: true,
+          members: {
+            total: 1,
+            complete: 0,
+            partial: 1,
+            failed: 0,
+            pending: 0,
+            done: true,
+            added: 0,
+            updated: 1,
+          },
+        }),
+      })
+    return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+  })
+  await page.goto(`/captures/${profile}`)
+  const row = page.locator('.member', { hasText: 'x.com/i/web/status/9' })
+  // The link is named by the title; the title, the reason and the state
+  // read apart, as
+  // text copied from the row does (laid out, which `textContent` is not).
+  await expect(
+    row.getByRole('link', { name: 'x.com/i/web/status/9', exact: true }),
+  ).toBeVisible()
+  // eslint-disable-next-line unicorn/prefer-dom-node-text-content
+  expect(await row.locator('.member-main').evaluate((el) => el.innerText)).toBe(
+    `x.com/i/web/status/9\n${reason}\n部分缺失`,
+  )
+
+  // Dragging over the reason selects it and opens nothing.
+  const text = row.getByText(reason)
+  const box = (await text.boundingBox())!
+  await page.mouse.move(box.x + 1, box.y + 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height - 2, {
+    steps: 8,
+  })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe(reason)
+  await expect(page).toHaveURL(`/captures/${profile}`)
+  // A click in the selection only clears it.
+  await page.mouse.click(box.x + 4, box.y + 4)
+  await expect(page).toHaveURL(`/captures/${profile}`)
+
+  // The title selects the same way: dragging over it opens nothing.
+  const title = row.locator('.row-title')
+  const head = (await title.boundingBox())!
+  await page.mouse.move(head.x + 1, head.y + head.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(head.x + head.width - 1, head.y + head.height / 2, {
+    steps: 8,
+  })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain(
+    'status/9',
+  )
+  await expect(page).toHaveURL(`/captures/${profile}`)
+  // A click in that selection clears it; a plain click on the title or
+  // anywhere on the row then opens the post.
+  await page.mouse.click(head.x + 4, head.y + head.height / 2)
+  await expect(page).toHaveURL(`/captures/${profile}`)
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  await page.mouse.click(head.x + 4, head.y + head.height / 2)
+  await expect(page).toHaveURL(`/collection/${collection}`)
+  await page.goBack()
+  await expect(page).toHaveURL(`/captures/${profile}`)
+  const again = (await row.getByText(reason).boundingBox())!
+  await page.mouse.click(again.x + 4, again.y + 4)
+  await expect(page).toHaveURL(`/collection/${collection}`)
+})
+
+test("an update's profile whose posts were cut short is retried from the record", async ({
+  page,
+}) => {
+  const reason = '帖子获取中断：请求超时。'
+  let retried = false
+  const sent: unknown[] = []
+  const update = () =>
+    detail({
+      id: post,
+      job_id: '',
+      collection_id: '',
+      saved: false,
+      url: '',
+      kind: '',
+      state: retried ? 'queued' : 'partial',
+      done: !retried,
+      retryable: retried ? 0 : 1,
+      reasons: retried ? [] : [{ reason, count: 1 }],
+      members: {
+        total: 1,
+        complete: 0,
+        partial: retried ? 0 : 1,
+        failed: 0,
+        pending: retried ? 1 : 0,
+        done: !retried,
+        added: 0,
+        updated: retried ? 0 : 1,
+      },
+      update: {
+        target: 'many',
+        posts: 0,
+        profiles: 1,
+        older: false,
+        queued: 0,
+        skipped: 0,
+      },
+      profiles: [
+        {
+          collection_id: profile,
+          url: 'https://x.com/cat',
+          handle: 'cat',
+          state: retried ? 'queued' : 'partial',
+          job_id: 'profile-job',
+          ...(retried ? {} : { retryable: true, interrupted: true }),
+          posts: {
+            total: 0,
+            finished: 0,
+            pending: 0,
+            done: true,
+            capped: false,
+            retryable: 0,
+            retry_id: `posts:${profile}`,
+            pages: [],
+          },
+        },
+      ],
+    })
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (path === '/v1/session') return r.fulfill({ json: {} })
+    if (path === `/v1/captures/${post}/retry-failed`) {
+      sent.push(request.postDataJSON())
+      retried = true
+      return r.fulfill({ json: { count: 1 } })
+    }
+    if (path === `/v1/captures/${post}/members`)
+      return r.fulfill({
+        json: {
+          items: [
+            {
+              job_id: 'profile-job',
+              collection_id: profile,
+              library_id: profile,
+              saved: true,
+              kind: 'profile',
+              url: 'https://x.com/cat',
+              handle: 'cat',
+              state: retried ? 'queued' : 'partial',
+              error: '',
+              reasons: retried ? [] : [reason],
+              ...(retried ? {} : { retryable: true }),
+              created_at: '2026-10-14T08:00:01Z',
+            },
+          ],
+        },
+      })
+    if (path === `/v1/captures/${post}`) return r.fulfill({ json: update() })
+    return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+  })
+  await page.goto(`/captures/${post}`)
+  // Under 账号, its posts and profile are read again as one part.
+  await page.getByRole('tab', { name: '账号 1' }).click()
+  await expect(
+    page.getByRole('button', { name: '重试 @cat 资料与帖子', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText('帖子获取中断', { exact: true })).toBeVisible()
+  // Under 异常记录, with its reason and its own retry.
+  await page.getByRole('tab', { name: '异常记录 1' }).click()
+  const row = page.locator('.member', { hasText: '@cat' })
+  await expect(row).toContainText(reason)
+  await expect(row).toContainText('部分缺失')
+  await row.getByRole('button', { name: '重试 @cat' }).click()
+  await expect(page.getByText('正在重试1项。')).toBeVisible()
+  expect(sent).toEqual([{ id: 'profile-job' }])
+  await expect(page.locator('p[role=status]')).toContainText('正在更新')
+  await expect(page.getByText(reason)).toHaveCount(0)
+})

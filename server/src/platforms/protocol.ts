@@ -196,6 +196,12 @@ export interface FetchResponse {
   adapterVersion: string
   textSource: string
   incomplete: boolean
+  /**
+   * Incomplete because its listing stopped on a failure (a timeout, the
+   * network, a rate limit after some of it was read), not on what the
+   * source is: reading it again may get the rest.
+   */
+  interrupted: boolean
   visibility: Visibility
   graph: EntityGraph | undefined
   sourceResponses: SourceResponse[]
@@ -557,6 +563,7 @@ function createBaseFetchResponse(): FetchResponse {
     adapterVersion: '',
     textSource: '',
     incomplete: false,
+    interrupted: false,
     visibility: 0,
     graph: undefined,
     sourceResponses: [],
@@ -586,6 +593,7 @@ export const FetchResponse = {
     message.adapterVersion = object.adapterVersion ?? ''
     message.textSource = object.textSource ?? ''
     message.incomplete = object.incomplete ?? false
+    message.interrupted = object.interrupted ?? false
     message.visibility = object.visibility ?? 0
     message.graph =
       object.graph !== undefined && object.graph !== null

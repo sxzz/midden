@@ -2,9 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createVaporApp } from 'vue'
 import { mockApi } from '../testing/api'
 import CaptureRecordDetail from './CaptureRecordDetail.vue'
+const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('vue-router', async () => {
   const { resolve } = await import('../testing/router')
-  return { useRouter: () => ({ push: vi.fn(), resolve }) }
+  return { useRouter: () => ({ push: router.push, resolve }) }
 })
 
 let unmount = () => {}
@@ -812,4 +813,136 @@ it('retries everything from the record, and a post its missing media', async () 
   await vi.waitFor(() => expect(sent).toEqual([{ id: 'job' }]))
   await press('全部重试')
   await vi.waitFor(() => expect(sent).toEqual([{ id: 'job' }, {}]))
+})
+
+it('follows a retry until its result shows, even when the record still reads as done', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  // The retried post finishes before the record is read again: it never
+  // reads as running, only its result comes later.
+  const before = detail({
+    complete: 2,
+    partial: 0,
+    failed: 1,
+    added: 0,
+    updated: 2,
+  })
+  const record = {
+    current: {
+      ...before,
+      state: 'partial',
+      retryable: 1,
+      reasons: [{ reason: '帖子暂不可见', count: 1 }],
+    },
+  }
+  const lists: Record<string, object[]> = {
+    updated: [member('1'), member('2')],
+    problem: [
+      { ...member('3', 'failed'), error: '帖子暂不可见', retryable: true },
+    ],
+  }
+  const reads: string[] = []
+  mockApi((path) => {
+    const url = new URL(path, 'http://localhost')
+    if (url.pathname === '/captures/record') {
+      reads.push('record')
+      return record.current
+    }
+    if (url.pathname === '/captures/record/members')
+      return { items: lists[url.searchParams.get('state') ?? ''] ?? [] }
+    if (url.pathname === '/captures/record/retry-failed') return { count: 1 }
+    throw new Error(`unexpected ${path}`)
+  })
+  const el = document.createElement('div')
+  document.body.append(el)
+  const app = createVaporApp(CaptureRecordDetail, { id: 'record' })
+  app.mount(el)
+  unmount = () => app.unmount()
+  await vi.waitFor(() => expect(el.textContent).toContain('失败原因'))
+  ;[...el.querySelectorAll<HTMLElement>('[role=tab]')]
+    .find((tab) => tab.textContent!.startsWith('异常记录'))!
+    .click()
+  const retry = await vi.waitFor(() => {
+    const button = el.querySelector<HTMLButtonElement>('.member-retry')
+    expect(button?.disabled).toBe(false)
+    return button!
+  })
+  retry.click()
+  await vi.waitFor(() => expect(reads).toHaveLength(2))
+  // Done meanwhile: the counts, the reasons and the lists say so.
+  record.current = {
+    ...detail({ complete: 3, partial: 0, failed: 0, added: 0, updated: 3 }),
+    retryable: 0,
+  }
+  lists.updated = [member('1'), member('2'), member('3')]
+  lists.problem = []
+  await vi.advanceTimersByTimeAsync(2500)
+  await vi.waitFor(() => expect(el.textContent).not.toContain('失败原因'))
+  // 更新记录 is all that is left, as the list's heading.
+  await vi.waitFor(() =>
+    expect(el.querySelectorAll('[role=tab]')).toHaveLength(0),
+  )
+  expect(el.textContent).not.toContain('异常记录')
+  await vi.waitFor(() => expect(el.textContent).toContain('status/3'))
+  // Followed for a while only: then a done record is no longer read.
+  await vi.advanceTimersByTimeAsync(20_000)
+  const settled = reads.length
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(reads).toHaveLength(settled)
+  vi.useRealTimers()
+})
+
+it('opens a row from anywhere on it, but not after its text was selected', async () => {
+  const { push } = router
+  const { el } = mount(
+    () => detail({ complete: 1, partial: 1, failed: 0, added: 0, updated: 1 }),
+    {
+      updated: [
+        {
+          ...member('1', 'partial'),
+          reasons: ['媒体服务器上没有这个文件（HTTP 404）'],
+        },
+      ],
+    },
+  )
+  const row = await vi.waitFor(() => {
+    const found = el.querySelector<HTMLElement>('.member.opens')
+    expect(found).not.toBeNull()
+    return found!
+  })
+  // The title is text, selectable like the reason and the state beside it;
+  // the link named by it lies over it, for the keyboard and screen readers.
+  const link = row.querySelector('a')!
+  expect(link.getAttribute('aria-label')).toBe('x.com/fixture/status/1')
+  expect(link.textContent).toBe('')
+  expect(row.querySelector('.row-title')!.textContent).toBe(
+    'x.com/fixture/status/1',
+  )
+  expect(link.getAttribute('href')).toBe('/collection/1')
+  expect(
+    [...row.querySelectorAll('.hint, .line-trailing')].map(
+      (n) => n.textContent,
+    ),
+  ).toEqual(['媒体服务器上没有这个文件（HTTP 404）', '部分缺失'])
+  const reason = row.querySelector<HTMLElement>('.hint')!
+  const at = { clientX: 10, clientY: 10, bubbles: true }
+  // Text selected by the press: nothing opens.
+  reason.dispatchEvent(new PointerEvent('pointerdown', at))
+  const range = document.createRange()
+  range.selectNodeContents(reason)
+  getSelection()!.removeAllRanges()
+  getSelection()!.addRange(range)
+  reason.dispatchEvent(new MouseEvent('click', at))
+  expect(push).not.toHaveBeenCalled()
+  // A press that moved: nothing opens either.
+  getSelection()!.removeAllRanges()
+  reason.dispatchEvent(new PointerEvent('pointerdown', at))
+  reason.dispatchEvent(
+    new MouseEvent('click', { ...at, clientX: 40, clientY: 10 }),
+  )
+  expect(push).not.toHaveBeenCalled()
+  // A plain click on the reason opens the post, as its link would.
+  reason.dispatchEvent(new PointerEvent('pointerdown', at))
+  reason.dispatchEvent(new MouseEvent('click', at))
+  expect(push).toHaveBeenCalledTimes(1)
+  expect(push).toHaveBeenCalledWith({ name: 'collection', params: { id: '1' } })
 })

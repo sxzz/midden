@@ -26,17 +26,27 @@ export async function stopWorld() {
 
 /** What the fake source says now. */
 export interface World {
-  /** Post ids on each profile's timeline, newest first. */
-  timelines: Record<string, number[]>
+  /**
+   * Post ids on each profile's timeline, newest first; a string is a
+   * profile it names, by its id.
+   */
+  timelines: Record<string, (number | string)[]>
   pageSize: number
   counts: Record<string, { following: number; followers: number }>
   lists: Record<string, { following?: string[]; followers?: string[] }>
   broken: Set<string>
+  /** Ids that fail only when asked for themselves, not when listed. */
+  brokenItems: Set<string>
+  /** Profiles whose timeline is cut short before any post: interrupted. */
+  interrupted: Set<string>
   requests: FetchRequest[]
 }
 
-export const target = (id: number) => ({
-  url: `https://fake.test/p/${id}`,
+export const target = (id: number | string) => ({
+  url:
+    typeof id === 'string'
+      ? `https://fake.test/u/${id}`
+      : `https://fake.test/p/${id}`,
   refreshAfterSeconds: 0,
   updatedAt: '',
   publishedAt: '',
@@ -57,6 +67,8 @@ export function setup(
     counts: {},
     lists: {},
     broken: new Set(),
+    brokenItems: new Set(),
+    interrupted: new Set(),
     requests: [],
     ...world,
   }
@@ -72,11 +84,22 @@ export function setup(
         {
           current: (req) => {
             state.requests.push(req)
-            if (state.broken.has(req.externalId))
+            if (
+              state.broken.has(req.externalId) ||
+              (!req.automatic && state.brokenItems.has(req.externalId))
+            )
               throw new FakeFailure(status.PERMISSION_DENIED, 'no access')
             if (req.kind === 'post')
               return { text: 'post', graph: postGraph(req.externalId, {}) }
             const id = req.externalId
+            if (state.interrupted.has(id) && !req.automatic)
+              return {
+                ...fakeProfile(id, { username: `u${id}` }),
+                providerId: req.providerId,
+                incomplete: true,
+                interrupted: true,
+                warnings: ['帖子获取中断：请求超时。'],
+              }
             const posts = state.timelines[id] ?? []
             const start = Number(req.pageCursor || 0)
             const next = start + state.pageSize

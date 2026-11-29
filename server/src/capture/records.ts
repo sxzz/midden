@@ -56,6 +56,7 @@ import {
   missingMedia,
   missingMediaSQL,
   pagesMissingMedia,
+  readsAgain,
   type FailedPage,
 } from './retry-units.ts'
 import {
@@ -238,7 +239,13 @@ export interface Listing {
 
 export type MemberCapture = Pick<
   Capture,
-  'id' | 'state' | 'createdAt' | 'finishedAt' | 'collectionId' | 'error'
+  | 'id'
+  | 'state'
+  | 'createdAt'
+  | 'finishedAt'
+  | 'collectionId'
+  | 'error'
+  | 'interrupted'
 >
 
 export function memberSubmissions(db: Executor, pageIds: string[]): Listing[] {
@@ -258,6 +265,7 @@ export function memberSubmissions(db: Executor, pageIds: string[]): Listing[] {
         finishedAt: captures.finishedAt,
         collectionId: captures.collectionId,
         error: captures.error,
+        interrupted: captures.interrupted,
       },
     })
     .from(submissions)
@@ -1089,8 +1097,7 @@ export function memberPage(
     const added = submission.libraryAdded
     if (!seen) listed.set(capture.id, { capture, added })
     else if (added !== null && seen.added !== true) seen.added = added
-    if (capture.state === 'failed' && resubmits(listing))
-      resubmitted.add(capture.id)
+    if (readsAgain(capture) && resubmits(listing)) resubmitted.add(capture.id)
   }
   type Entry = {
     id: string

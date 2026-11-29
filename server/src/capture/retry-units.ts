@@ -9,6 +9,9 @@ import type { Page } from './records.ts'
  *
  * - a failed capture, captured again: an update's item, or a member of a
  *   timeline page, submitted again by its page;
+ * - an update's item whose listing was interrupted (`captures.interrupted`:
+ *   a profile whose posts a timeout, the network or a rate limit cut
+ *   short), captured again in its place, its timeline read anew;
  * - a capture missing media (`partial` with failed assets): only those
  *   media, downloaded again into the same capture;
  * - a timeline page whose listing was not submitted (`related` failed): its
@@ -25,6 +28,15 @@ import type { Page } from './records.ts'
 const finished = (state: string) => state === 'complete' || state === 'partial'
 
 /**
+ * Whether an update's item is captured again by a retry: it failed, or its
+ * listing was interrupted. A capture partial for anything else (media, the
+ * platform's own limits) is not read again.
+ */
+export const readsAgain = (capture: { state: string; interrupted: boolean }) =>
+  capture.state === 'failed' ||
+  (capture.state === 'partial' && capture.interrupted)
+
+/**
  * A failed capture that saw what its collection is known to be, deleted or
  * suspended: it says so again, which is no anomaly and needs no retry.
  * `c` is the capture's table alias, `a` its collection's.
@@ -32,6 +44,9 @@ const finished = (state: string) => state === 'complete' || state === 'partial'
 export const knownGoneSQL = (c: string, a: string) =>
   `(${c}.state = 'failed' AND ${a}.source_state IS NOT NULL
     AND coalesce(${c}.finished_at, ${c}.created_at) >= ${a}.source_state_at)`
+
+/** SQL: `readsAgain` of capture `c` beyond failing: its listing was cut short. */
+export const interruptedSQL = sql`(c.state = 'partial' AND c.interrupted)`
 
 /** SQL: whether capture `c` is missing media a retry would download. */
 export const missingMediaSQL = sql`(c.state = 'partial' AND EXISTS (

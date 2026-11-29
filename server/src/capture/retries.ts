@@ -12,6 +12,7 @@ import { AppError, isAppError } from '#errors.ts'
 import { withOrigin } from '#jobs/queue.ts'
 import { loadCapture } from './lifecycle.ts'
 import { storedOptions } from './options.ts'
+import { settleProgress } from './progress.ts'
 import { dropSummaries } from './record-summaries.ts'
 import {
   memberSubmissions,
@@ -25,6 +26,7 @@ import {
   isRetryableList,
   isRetryablePage,
   missingMedia,
+  readsAgain,
 } from './retry-units.ts'
 import { submit } from './submit.ts'
 import {
@@ -44,7 +46,7 @@ type Listing = { submission: Submission; capture: Capture }
 
 /** One part of a record a retry fetches again (see `retry-units.ts`). */
 type Unit =
-  /** An update's failed item, captured again in its place. */
+  /** An update's failed or interrupted item, captured again in its place. */
   | { kind: 'item'; capture: string; item: Submission }
   /** A failed member, submitted again by its page. */
   | { kind: 'member'; capture: string; listing: string; page: string }
@@ -100,13 +102,23 @@ function recordUnits(db: Executor, id: string): Placed[] {
     (capture) => ({ kind: 'media', capture }),
   )
 
-  const failedItems = items.filter((i) => i.capture.state === 'failed')
+  const failedItems = items.filter((i) => readsAgain(i.capture))
   const itemIds = failedItems.map((i) => i.capture.collectionId)
   const saved = savedIds(db, itemIds)
   const gone = goneIds(db, itemIds)
   for (const i of failedItems)
     if (saved.has(i.capture.collectionId) && !gone.has(i.capture.collectionId))
       units.push({ kind: 'item', capture: i.capture.id, item: i.submission })
+  // An item captured again downloads its media anew too.
+  const recaptured = new Set(
+    units.flatMap((u) => (u.kind === 'item' ? [u.capture] : [])),
+  )
+  if (recaptured.size)
+    units.splice(
+      0,
+      units.length,
+      ...units.filter((u) => u.kind !== 'media' || !recaptured.has(u.capture)),
+    )
 
   const roots = own
     .filter(
@@ -223,8 +235,9 @@ export function retryRecordFailed(
   plan?: RetryPlan,
 ): number {
   // An update's retried work is the update's: its rank, and paused with it.
+  const update = isUpdate(ctx.db, id)
   try {
-    return withOrigin({ updateId: isUpdate(ctx.db, id) ? id : null }, () =>
+    return withOrigin({ updateId: update ? id : null }, () =>
       retryUnits(
         ctx,
         id,
@@ -237,6 +250,10 @@ export function retryRecordFailed(
   } finally {
     // After the work, so a summary written meanwhile does not outlive it.
     dropSummaries(ctx.db, [id])
+    // The update's counts take the retried parts in now, not at the
+    // worker's next settling: a read that follows still finding the update
+    // done would leave the web app's page no reason to follow it.
+    if (update) settleProgress(ctx.db)
   }
 }
 
@@ -275,7 +292,8 @@ function current(db: Executor, unit: Placed): Placed | undefined {
       return unit
     case 'item': {
       const now = listing(unit.item.id)
-      return now?.capture.state === 'failed' &&
+      return now &&
+        readsAgain(now.capture) &&
         now.submission.idemKey === unit.item.idemKey
         ? { ...unit, item: now.submission }
         : undefined

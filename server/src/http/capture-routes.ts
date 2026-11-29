@@ -119,6 +119,7 @@ function profilePartJson(p: ProfilePart) {
     state: p.state,
     ...(p.error ? { error: p.error } : {}),
     ...(p.sourceState ? { source_state: p.sourceState } : {}),
+    ...(p.interrupted ? { interrupted: true } : {}),
     ...(p.jobId ? { job_id: p.jobId } : {}),
     ...(p.retryable ? { retryable: true } : {}),
     ...(p.posts

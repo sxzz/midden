@@ -35,6 +35,7 @@ import {
   titleLang,
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
+import { useRowOpen } from '../composables/useRowOpen'
 import { toast } from '../composables/useToast'
 import { relationsText } from '../follows'
 import AppLink from './ui/AppLink.vue'
@@ -175,6 +176,14 @@ const media = computed(() =>
 let visible = true
 /** A running record's last read failed, so it is not followed meanwhile. */
 let stalled = false
+/**
+ * Until when a retry's parts are followed, even while the record reads as
+ * done: a part can finish before the record is read again, so nothing is
+ * seen running, and only the next reads show its result.
+ */
+let followUntil = 0
+/** How long a retry is followed when the record never reads as running. */
+const FOLLOW_MS = 10_000
 let timer: ReturnType<typeof setTimeout> | undefined
 // Leaving, switching record or reloading retires the previous poll chain.
 let run = 0
@@ -196,6 +205,9 @@ async function load() {
     const settled = !!before && !before.done && result.done
     const progressed =
       !!before?.members && before.members.pending !== result.members?.pending
+    // A retry is followed until the record has run and finished again.
+    if (settled) followUntil = 0
+    const following = Date.now() < followUntil
     if (settled) emit('saved')
     const options = filters.value
     // Open on the first tab; keep the one chosen while it still has posts.
@@ -212,12 +224,15 @@ async function load() {
       }
     }
     // Members settle while the record runs; keep the list in step with them.
-    if (result.members && (!before || !kept || settled || progressed)) {
+    if (
+      result.members &&
+      (!before || !kept || settled || progressed || following)
+    ) {
       cache.clear()
       void loadMembers()
     }
     stalled = false
-    if (!result.done && visible) timer = setTimeout(load, 2500)
+    if ((!result.done || following) && visible) timer = setTimeout(load, 2500)
   } catch (e) {
     if (current !== run) return
     // A running record stops being followed until read again.
@@ -286,6 +301,7 @@ watch(
     error.value = ''
     showAllMedia.value = false
     filter.value = undefined
+    followUntil = 0
     cache.clear()
     membersError.value = ''
     ++membersRun
@@ -370,6 +386,7 @@ async function retryFailed(id?: string) {
       }),
     )
     toast(count ? `正在重试${count}项。` : '没有可重试的项目。')
+    if (count) followUntil = Date.now() + FOLLOW_MS
     cache.clear()
     await Promise.all([load(), loadMembers()])
   } catch (e) {
@@ -465,6 +482,9 @@ function memberLink(m: CaptureMember) {
   if (m.kind === 'profile' && m.url) return { href: m.url }
   return undefined
 }
+// A row with a page opens it from anywhere on it, yet its text (its title,
+// a reason) selects, as in the list of posts.
+const { press, open } = useRowOpen('a.row-link')
 // Not read, or no longer followed: read again when it may work now.
 useRetry(() => !!error.value || stalled, load)
 </script>
@@ -651,16 +671,26 @@ useRetry(() => !!error.value || stalled, load)
         "
       >
         <template v-for="p in record.profiles" :key="p.collection_id">
-          <AppLink class="line profile" :to="collectionPage(p.collection_id)">
+          <div
+            class="line profile opens"
+            @pointerdown="press"
+            @click="open"
+            @auxclick="open"
+          >
             <span class="line-text"
-              ><span :lang="p.name ? p.lang : undefined">{{
-                accountTitle(p.url, p.handle, p.name)
-              }}</span
+              ><span class="row-title"
+                ><span :lang="p.name ? p.lang : undefined" aria-hidden="true">{{
+                  accountTitle(p.url, p.handle, p.name)
+                }}</span
+                ><AppLink
+                  class="row-link"
+                  :to="collectionPage(p.collection_id)"
+                  :aria-label="accountTitle(p.url, p.handle, p.name)" /></span
               ><small class="hint">{{ profilePartText(p) }}</small
               ><small v-if="p.error" class="hint">{{ p.error }}</small></span
             >
             <span class="chevron" aria-hidden="true">›</span>
-          </AppLink>
+          </div>
           <div v-for="part in retryParts(p)" :key="part.id" class="member part">
             <span class="member-main"
               ><span class="line-text"
@@ -688,14 +718,27 @@ useRetry(() => !!error.value || stalled, load)
       </ListSection>
       <template v-else>
         <ListSection :title="heading">
-          <div v-for="m in members" :key="m.job_id" class="member">
-            <component
-              :is="memberLink(m) ? AppLink : 'span'"
-              class="member-main"
-              v-bind="memberLink(m)"
-            >
+          <div
+            v-for="m in members"
+            :key="m.job_id"
+            class="member"
+            :class="{ opens: !!memberLink(m) }"
+            @pointerdown="press"
+            @click="open"
+            @auxclick="open"
+          >
+            <span class="member-main">
               <span class="line-text"
-                ><span :lang="titleLang(m)">{{ memberTitle(m) }}</span
+                ><span class="row-title"
+                  ><span
+                    :lang="titleLang(m)"
+                    :aria-hidden="memberLink(m) ? 'true' : undefined"
+                    >{{ memberTitle(m) }}</span
+                  ><AppLink
+                    v-if="memberLink(m)"
+                    class="row-link"
+                    v-bind="memberLink(m)"
+                    :aria-label="memberTitle(m)" /></span
                 ><small
                   v-for="reason in m.source_state
                     ? []
@@ -714,7 +757,7 @@ useRetry(() => !!error.value || stalled, load)
                   stateStatus(m.state, m.waiting, m.source_state).label
                 }}</span
               >
-            </component>
+            </span>
             <button
               v-if="m.retryable"
               type="button"
@@ -854,15 +897,29 @@ useRetry(() => !!error.value || stalled, load)
   height: 1px;
   background: var(--separator);
 }
-.profile {
-  width: 100%;
-  text-align: left;
+.opens {
+  cursor: pointer;
 }
-a.profile,
-a.member-main {
-  color: inherit;
+/* The title is text, selectable as the rest of the line. Its link lies
+   over it for the keyboard and screen readers only: Chrome starts no text
+   selection on a link, so the pointer goes through to the text, and the
+   row opens the link (useRowOpen). */
+.row-title {
+  position: relative;
+  display: block;
 }
-.profile:active {
+.row-link {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.row-link:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+/* Pressed where a click opens the row: anywhere but its retry. */
+.opens:active:not(:has(button:active)) {
   background: var(--fill);
 }
 .chevron {
@@ -916,7 +973,6 @@ a.member-main {
 .member-retry:disabled {
   color: var(--subtle);
 }
-a.member-main:active,
 .member-retry:active:not(:disabled) {
   background: var(--fill);
 }

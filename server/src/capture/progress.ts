@@ -6,12 +6,14 @@
 //
 // What is kept:
 //
-//   update_members   one row per collection of the update: its newest
+//   update_members   one row per collection of the update: its member
 //                    capture, that capture's state, and whether any listing
 //                    of the collection saved it as new. The same collection
 //                    submitted several times (as an item, on several pages,
-//                    again after a retry) is one member; the newest capture
-//                    wins; it is new if any listing was.
+//                    again after a retry) is one member: the item's capture
+//                    wins (a page lists a profile it names without its
+//                    posts, which says nothing of the item's), else the
+//                    newest; it is new if any listing was.
 //   update_pages     the pages of the timelines of the update's profiles,
 //                    each profile's chain, whose listings are members.
 //   update_progress  those members counted by state; one row.
@@ -36,7 +38,7 @@
 // partial only, which are few. `verifyMembers` and `countMembersFull` count
 // from scratch to compare, in tests and in the worker's maintenance.
 import { sql } from 'drizzle-orm'
-import { knownGoneSQL, missingMediaSQL } from './retry-units.ts'
+import { interruptedSQL, knownGoneSQL, missingMediaSQL } from './retry-units.ts'
 import type { Executor } from '#db/client.ts'
 
 const MAX_DEPTH = 1000
@@ -81,7 +83,8 @@ function chainPages(db: Executor, id: string): string[] {
 
 /**
  * What the update's members are, as the sources say: one row per
- * collection, of its newest capture, new if any listing of it was. Over all
+ * collection, of its item's capture or else its newest, new if any listing
+ * of it was. Over all
  * of the update, or only the collections named.
  */
 function population(
@@ -91,32 +94,34 @@ function population(
 ): Row[] {
   const sources = collections
     ? sql`
-      SELECT s.capture_id, s.library_added AS added
+      SELECT s.capture_id, s.library_added AS added,
+        coalesce(s.update_id = ${id}, 0) AS item
       FROM captures c JOIN submissions s ON s.capture_id = c.id
       WHERE c.collection_id IN (SELECT value FROM json_each(${JSON.stringify(collections)}))
         AND (s.update_id = ${id} OR (s.idem_key LIKE 'related:%'
           AND s.parent_submission IN
             (SELECT page_id FROM update_pages WHERE update_id = ${id})))`
     : sql`
-      SELECT s.capture_id, s.library_added AS added
+      SELECT s.capture_id, s.library_added AS added, 1 AS item
       FROM submissions s WHERE s.update_id = ${id}
       UNION ALL
-      SELECT s.capture_id, s.library_added
+      SELECT s.capture_id, s.library_added, 0
       FROM update_pages p JOIN submissions s ON s.parent_submission = p.page_id
       WHERE p.update_id = ${id} AND s.idem_key LIKE 'related:%'`
   return db.all<Row>(sql`
-    WITH src(capture_id, added) AS (${sources}),
+    WITH src(capture_id, added, item) AS (${sources}),
     captured AS (
       SELECT c.id AS id, c.collection_id AS collection, c.state AS state,
-        c.created_at AS created, max(src.added) AS added
+        c.created_at AS created, max(src.added) AS added, max(src.item) AS item
       FROM src JOIN captures c ON c.id = src.capture_id
       JOIN collections a ON a.id = c.collection_id
       GROUP BY c.id
     ),
+    -- The item's own capture, else the newest (see the top of the file).
     ranked AS (
       SELECT *,
-        row_number() OVER (PARTITION BY collection ORDER BY created DESC, id DESC)
-          AS n,
+        row_number() OVER (PARTITION BY collection
+          ORDER BY item DESC, created DESC, id DESC) AS n,
         max(added) OVER (PARTITION BY collection) AS any_added
       FROM captured
     )
@@ -443,7 +448,8 @@ export function keptCounts(
                 JOIN library l ON l.collection_id = i.collection_id
                 WHERE i.id = s.capture_id)
               ELSE p.retry END
-            AND c.state = 'failed' AND a.source_state IS NULL)
+            AND ((c.state = 'failed' AND a.source_state IS NULL)
+              OR (s.update_id = ${id} AND ${interruptedSQL})))
           OR ${missingMediaSQL}) AS retryable
       FROM update_members m
       JOIN captures c ON c.id = m.capture_id

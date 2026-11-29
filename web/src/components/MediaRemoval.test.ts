@@ -171,14 +171,18 @@ describe('removed media', () => {
       { ...removedVideo, recoverable: true as const },
       { ...removedVideo, id: 'w' },
       { ...removedVideo, id: 'x', download_again: true as const },
-      { ...removedVideo, id: 'y', restore_error: '媒体服务器拒绝了请求' },
+      {
+        ...removedVideo,
+        id: 'y',
+        restore_error: '媒体服务器上没有这个文件（HTTP 404）',
+      },
     ]) {
       await openRemoved([item])
       labels.push(menuItems())
       if (item.id === 'y')
         expect(
           document.querySelector('.removed-actions .note')?.textContent,
-        ).toContain('无法重新下载：媒体服务器拒绝了请求')
+        ).toContain('无法重新下载：媒体服务器上没有这个文件（HTTP 404）')
       unmount()
       document.body.replaceChildren()
     }

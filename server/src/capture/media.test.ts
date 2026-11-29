@@ -247,7 +247,7 @@ describe('media', () => {
         .all(),
     ).toEqual([
       { state: 'failed', error: '不支持的媒体格式' },
-      { state: 'failed', error: '媒体服务器拒绝了请求' },
+      { state: 'failed', error: '媒体服务器上没有这个文件（HTTP 404）' },
       { state: 'ready', error: '' },
     ])
   })
@@ -363,14 +363,14 @@ describe('thumbnails from the platform', () => {
   test('a refused thumbnail fails only itself, at once', async () => {
     const { ctx, requests } = setup(() => [image], {
       ...files,
-      'https://m.test/a-small.jpg': 404,
+      'https://m.test/a-small.jpg': 403,
     })
     const done = await capture(ctx, '1')
     expect(done.state).toBe('complete')
     expect(ctx.db.select().from(assets).get()!.state).toBe('ready')
     expect(requests.filter((r) => r.endsWith('small.jpg'))).toHaveLength(1)
     expect(thumbnails(ctx)).toMatchObject([
-      { state: 'failed', error: '媒体服务器拒绝了请求' },
+      { state: 'failed', error: '媒体服务器拒绝了请求（HTTP 403）' },
     ])
     // Not asked again by the next capture.
     await capture(ctx, '2')

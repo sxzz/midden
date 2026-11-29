@@ -347,12 +347,18 @@ export interface RetryPart {
  */
 export function retryParts(p: ProfilePart): RetryPart[] {
   const parts: RetryPart[] = []
+  // Captured again whole: its profile, and its posts read anew when they
+  // were cut short.
   if (p.retryable && p.job_id)
-    parts.push({
-      id: p.job_id,
-      label: '资料',
-      detail: p.state === 'failed' ? '失败' : '不完整',
-    })
+    parts.push(
+      p.interrupted
+        ? { id: p.job_id, label: '资料与帖子', detail: '帖子获取中断' }
+        : {
+            id: p.job_id,
+            label: '资料',
+            detail: p.state === 'failed' ? '失败' : '不完整',
+          },
+    )
   const pages = p.posts?.pages ?? []
   for (const page of pages)
     parts.push({

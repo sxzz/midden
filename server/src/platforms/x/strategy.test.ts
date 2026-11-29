@@ -987,6 +987,7 @@ test('a protected account whose posts X withholds from the account: complete, wi
     )
   })
   assert.equal(r.incomplete, false)
+  assert.equal(r.interrupted, false)
   assert.deepEqual(r.warnings, [protectedPostsNote])
   assert.deepEqual(r.resources.map((x) => x.purpose).toSorted(), [
     'avatar',
@@ -1020,6 +1021,8 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
     ),
   )
   assert.equal(open.incomplete, true)
+  // Cut short by a failure: a retry reads it again.
+  assert.equal(open.interrupted, true)
   assert.deepEqual(open.warnings, ['帖子获取中断：平台返回的时间线无效。'])
   assert.deepEqual(logged[0]!.errorDetails, { typename: 'UserUnavailable' })
 
@@ -1076,13 +1079,70 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
   assert.equal(read.incomplete, true)
   assert.deepEqual(read.warnings, ['帖子获取中断：平台返回的时间线无效。'])
 
-  // The account's own error is the cause, not the empty answer.
+  // A rate limit after posts were read keeps them and says why.
+  const limitedLater = normalizeProfile(
+    { ...user, protected: true },
+    '123',
+    'fxtwitter',
+  )
+  let later = 0
+  await fetchSessionTimeline(
+    limitedLater,
+    credential,
+    AbortSignal.timeout(2000),
+    async () =>
+      later++
+        ? Response.json(
+            { errors: [{ code: 88, message: 'Rate limit exceeded' }] },
+            { status: 429, headers: { 'retry-after': '60' } },
+          )
+        : Response.json({
+            data: {
+              user: {
+                result: {
+                  timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          type: 'TimelineAddEntries',
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  __typename: 'TimelineTweet',
+                                  tweet_results: { result: rawTweet('41') },
+                                },
+                              },
+                            },
+                            {
+                              content: {
+                                __typename: 'TimelineTimelineCursor',
+                                cursorType: 'Bottom',
+                                value: 'next',
+                              },
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          }),
+  )
+  assert.equal(limitedLater.incomplete, true)
+  assert.deepEqual(limitedLater.warnings, ['帖子获取中断：来源平台限流。'])
+})
+test('a rate limit before any post was read fails the call, for its job to wait', async () => {
+  // Nothing is lost by waiting for the limit's end, after which the posts
+  // are read whole: the call fails as rate-limited (`capture/rate-limits.ts`).
   const limited = normalizeProfile(
     { ...user, protected: true },
     '123',
     'fxtwitter',
   )
-  const limits = await traced(() =>
+  await assert.rejects(
     fetchSessionTimeline(
       limited,
       credential,
@@ -1093,11 +1153,21 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
           { status: 429, headers: { 'retry-after': '60' } },
         ),
     ),
+    (error: any) =>
+      error.rateLimited === true &&
+      error.metadata.get('rate-limited')[0] === '1',
   )
-  assert.equal(limited.incomplete, true)
-  assert.deepEqual(limited.warnings, ['帖子获取中断：来源平台限流。'])
-  assert.equal(limits[0]!.errorCode, 'UNAVAILABLE')
-  assert.equal(limits[0]!.upstream.status, 429)
+  assert.equal(limited.incomplete, false)
+  assert.deepEqual(limited.warnings, [])
+
+  const open = normalizeProfile(user, '123', 'fxtwitter')
+  await assert.rejects(
+    fetchPublicTimeline(open, AbortSignal.timeout(2000), async () =>
+      Response.json({ code: 429, message: 'slow down' }, { status: 429 }),
+    ),
+    (error: any) => error.rateLimited === true,
+  )
+  assert.deepEqual(open.warnings, [])
 })
 test("the public timeline's interruption says and logs why", async () => {
   const r = normalizeProfile(user, '123', 'fxtwitter')

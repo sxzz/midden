@@ -348,7 +348,18 @@ export async function collectTimeline(
  * why in a few words; the logs get the rest (`recovered`).
  */
 function interrupted(result: FetchResponse, error: unknown): void {
+  // A rate limit met before any post was read: waiting loses nothing, so the
+  // call fails and its job waits for the limit's end, then reads the posts
+  // whole (`capture/rate-limits.ts`), rather than keeping the profile
+  // without them.
+  if (
+    error instanceof ProviderError &&
+    error.rateLimited &&
+    result.relatedTargets.every((t) => !t.url.includes('/status/'))
+  )
+    throw error
   result.incomplete = true
+  result.interrupted = true
   const why =
     error instanceof ProviderError || isSessionProxyError(error)
       ? error.message.replace(/。$/, '')

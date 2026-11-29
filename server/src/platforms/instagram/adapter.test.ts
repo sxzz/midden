@@ -477,6 +477,8 @@ test('private profiles use their selected account for timelines and retain parti
   assert.equal(result.visibility, Visibility.VISIBILITY_PRIVATE)
   assert.equal(result.relatedTargets.length, 1)
   assert.equal(result.incomplete, true)
+  // Cut short by a failure: a retry reads it again.
+  assert.equal(result.interrupted, true)
   assert.equal(JSON.parse(result.nextPageCursor).cursor, 'second')
   assert.match(result.warnings[0]!, /登录已失效/)
   const logged = entries.find(
@@ -485,6 +487,24 @@ test('private profiles use their selected account for timelines and retain parti
   assert.equal(logged?.level, levels.warn)
   assert.equal(logged?.errorCode, 'UNAUTHENTICATED')
   assert.match(logged?.errorMessage, /登录已失效/)
+})
+
+test('a timeline rate-limited before any post fails the call, for its job to wait', async () => {
+  const strategy = new CaptureStrategy(
+    sessionFixture(async (_input, init) => {
+      if (
+        new URLSearchParams(init?.body as string).get(
+          'fb_api_req_friendly_name',
+        ) === 'PolarisProfilePageContentQuery'
+      )
+        return json({ user: { ...user, is_private: true } })
+      return json({ status: 'fail', message: 'Please wait a few minutes' }, 429)
+    }),
+  )
+  await assert.rejects(
+    strategy.fetch(request('profile'), signal(), session),
+    (error: ProviderError) => error.metadata.get('rate-limited')[0] === '1',
+  )
 })
 
 test('classifies expired sessions, verification, limits, redirects and identity mismatch without anonymous retries', async () => {

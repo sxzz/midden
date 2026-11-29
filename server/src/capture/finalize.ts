@@ -496,6 +496,7 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
         finishedAt: now,
         revisionId,
         ...noted(payload, partial),
+        ...(payload.interrupted ? { interrupted: true } : {}),
       })
       .where(eq(captures.id, capture.id))
       .run()

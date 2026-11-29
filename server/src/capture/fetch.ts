@@ -312,6 +312,7 @@ export function stage(
     adapter_version: response.adapterVersion,
     ...(response.textSource ? { text_source: response.textSource } : {}),
     ...(response.incomplete ? { incomplete: true } : {}),
+    ...(response.interrupted ? { interrupted: true } : {}),
     ...(graph && Object.keys(graph.metrics).length
       ? { metrics: graph.metrics }
       : {}),

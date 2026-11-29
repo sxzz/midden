@@ -62,11 +62,13 @@ import {
 } from './relations.ts'
 import {
   failedPages,
+  interruptedSQL,
   isRetryableList,
   isRetryablePage,
   missingMedia,
   missingMediaSQL,
   pagesMissingMedia,
+  readsAgain,
 } from './retry-units.ts'
 import { knownGoneSQL, type SourceState } from './source-state.ts'
 import { submit, type Job } from './submit.ts'
@@ -525,6 +527,8 @@ export interface ProfilePart {
   error: string
   /** Its failed capture only said again what its source is known to be. */
   sourceState?: SourceState
+  /** Its capture read its posts only in part, cut short by a failure. */
+  interrupted?: boolean
   /** That capture, '' when there is none. */
   jobId: string
   /** Whether a retry would fetch it again, or its missing media. */
@@ -688,15 +692,15 @@ function countMembersFull(db: Executor, g: Gathered) {
     updated: number
     finished: number | null
   }>(sql`
-    WITH src(capture_id, added, retry) AS (
+    WITH src(capture_id, added, retry, item) AS (
       -- An item is captured again while it is still saved.
       SELECT s.capture_id, s.library_added, EXISTS (
           SELECT 1 FROM captures i JOIN library l ON l.collection_id = i.collection_id
-          WHERE i.id = s.capture_id)
+          WHERE i.id = s.capture_id), 1
       FROM submissions s
       WHERE s.update_id = ${g.update.id}
       UNION ALL
-      SELECT s.capture_id, s.library_added, p.value ->> '$.retry'
+      SELECT s.capture_id, s.library_added, p.value ->> '$.retry', 0
       FROM json_each(${JSON.stringify(pages)}) p
       JOIN submissions s ON s.parent_submission = p.value ->> '$.id'
       WHERE s.idem_key LIKE 'related:%'
@@ -706,20 +710,22 @@ function countMembersFull(db: Executor, g: Gathered) {
         CASE WHEN ${sql.raw(knownGoneSQL('c', 'a'))} THEN 'known'
           ELSE c.state END AS state,
         c.created_at AS created, c.finished_at AS finished,
-        max(src.added) AS added,
+        max(src.added) AS added, max(src.item) AS item,
         max((src.retry AND c.state = 'failed' AND a.source_state IS NULL)
+          OR (src.item AND src.retry AND ${interruptedSQL})
           OR ${missingMediaSQL}) AS retryable
       FROM src
       JOIN captures c ON c.id = src.capture_id
       JOIN collections a ON a.id = c.collection_id
       GROUP BY c.id
     ),
-    -- A collection both updated and on a profile's page is one member: its
-    -- newest capture, new if any of its listings was.
+    -- A collection both updated and on a profile's page is one member: the
+    -- item's capture (a page's is another capture of it, such as a profile
+    -- without its posts), else its newest; new if any of its listings was.
     ranked AS (
       SELECT *,
-        row_number() OVER (PARTITION BY collection ORDER BY created DESC, id DESC)
-          AS n,
+        row_number() OVER (PARTITION BY collection
+          ORDER BY item DESC, created DESC, id DESC) AS n,
         max(added) OVER (PARTITION BY collection) AS any_added
       FROM captured
     ),
@@ -1052,7 +1058,7 @@ function profileParts(db: Executor, g: Gathered): ProfilePart[] {
   const skips = new Map(
     skipRows(db, update.id).map((skip) => [skip.position, skip]),
   )
-  const failed = g.items.filter((i) => i.capture.state === 'failed')
+  const failed = g.items.filter((i) => readsAgain(i.capture))
   const saved = savedIds(
     db,
     failed.map((i) => i.capture.collectionId),
@@ -1097,9 +1103,12 @@ function profileParts(db: Executor, g: Gathered): ProfilePart[] {
       error: sourceState ? '' : item.capture.error,
       ...(sourceState ? { sourceState } : {}),
       jobId: item.capture.id,
+      ...(item.capture.state === 'partial' && item.capture.interrupted
+        ? { interrupted: true }
+        : {}),
       retryable:
         missing.has(item.capture.id) ||
-        (item.capture.state === 'failed' &&
+        (readsAgain(item.capture) &&
           saved.has(collection) &&
           !gone.has(collection)),
       ...(update.options.posts !== 'none' && progress
@@ -1247,21 +1256,26 @@ export function countUpdateDetail(
 }
 
 /**
- * One listing per collection, of its newest capture, new if any listing of
- * the collection was (as `memberCounts` counts them).
+ * One listing per collection: the update's item, else the one of its newest
+ * capture; new if any listing of the collection was (as `memberCounts`
+ * counts them).
  */
-function newestPerCollection(listings: Listing[]) {
+function memberPerCollection(id: string, listings: Listing[]) {
   const newest = new Map<string, Listing>()
   const added = new Map<string, boolean | null>()
+  const item = (listing: Listing) => listing.submission.updateId === id
   for (const listing of listings) {
     const key = listing.capture.collectionId
     const seen = newest.get(key)
     const later =
       !seen ||
-      listing.capture.createdAt.getTime() > seen.capture.createdAt.getTime() ||
-      (listing.capture.createdAt.getTime() ===
-        seen.capture.createdAt.getTime() &&
-        listing.capture.id > seen.capture.id)
+      (item(listing) && !item(seen)) ||
+      (item(listing) === item(seen) &&
+        (listing.capture.createdAt.getTime() >
+          seen.capture.createdAt.getTime() ||
+          (listing.capture.createdAt.getTime() ===
+            seen.capture.createdAt.getTime() &&
+            listing.capture.id > seen.capture.id)))
     if (later) newest.set(key, listing)
     const value = listing.submission.libraryAdded
     const before = added.get(key) ?? null
@@ -1379,7 +1393,7 @@ export function updateMembers(
     `update:${id}`,
     state,
     cursor,
-    newestPerCollection([...g!.items, ...memberSubmissions(db, pages)]),
+    memberPerCollection(id, [...g!.items, ...memberSubmissions(db, pages)]),
     [...lists, ...skips],
     ({ capture, submission }) =>
       submission.updateId === id
