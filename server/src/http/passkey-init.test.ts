@@ -152,7 +152,7 @@ describe('the init link', () => {
   test('ends once the admin has a passkey made another way, before any restart', async () => {
     const { db, start, post, registerWith, tokenOf } = setup()
     const token = tokenOf(start())
-    const [link] = createPasskeyTokens(db, [MAIN])
+    const [link] = createPasskeyTokens(db, adminId(db), [MAIN])
     expect((await registerWith(link!.token)).response.status).toBe(200)
     expect(
       await (await post('/auth/passkey/register/options', { token })).json(),
@@ -208,7 +208,7 @@ describe('the init link', () => {
     const options = (await (
       await post('/auth/passkey/register/options', { token })
     ).json()) as PublicKeyCredentialCreationOptionsJSON
-    const [link] = createPasskeyTokens(db, [MAIN])
+    const [link] = createPasskeyTokens(db, adminId(db), [MAIN])
     const crossed = await post('/auth/passkey/register', {
       token: link!.token,
       name: 'x',

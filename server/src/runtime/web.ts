@@ -127,12 +127,22 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
     queue: { worker: options.worker, web: () => load.report() },
     challengeKey: deriveKey(config.secretKey, 'passkey-challenge'),
     inviteKey: deriveKey(config.secretKey, 'invite-links'),
+    bindKey: deriveKey(config.secretKey, 'telegram-bind-links'),
     passkeyInitKey,
     notify,
     tokenUsage,
     reads: pooledWebReads(pool),
     onWrite: forget,
-    ...(config.telegram ? { botState: () => bot?.state() ?? 'starting' } : {}),
+    ...(config.telegram
+      ? {
+          botState: () => bot?.state() ?? 'starting',
+          bot: {
+            username: () => bot?.username(),
+            accountChanged: (telegramId: string) =>
+              bot?.accountChanged(telegramId),
+          },
+        }
+      : {}),
   })
   const agent = createAgentApi({
     ctx,

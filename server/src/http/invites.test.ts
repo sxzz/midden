@@ -160,6 +160,8 @@ describe('invites', () => {
         created_at: expect.any(String),
         expires_at: new Date(s.clock.now() + INVITE_TTL).toISOString(),
         url: `${MAIN}/invite#${token}`,
+        // No bot running: no Telegram version.
+        mini_app_url: null,
       },
     ])
     const { response, creation, authenticator } = await s.accept(token)
@@ -326,6 +328,7 @@ describe('invites', () => {
         messageId: 1,
         updateId: 1,
         links: [],
+        sender: { role: 'admin', userId: s.admin },
       },
     )
     const link = (reply.keyboard ?? [])
@@ -392,6 +395,7 @@ describe('invites', () => {
         messageId: 1,
         updateId: 1,
         links: [],
+        sender: { role: 'admin', userId: s.admin },
       },
     )
     const link = (reply.keyboard ?? [])

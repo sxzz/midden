@@ -8,6 +8,9 @@ import { newId } from '#db/id.ts'
 import {
   apiTokens,
   passkeys,
+  passkeyTokens,
+  telegramBindings,
+  telegramBindTokens,
   users,
   webSessions,
   type UserRole,
@@ -19,8 +22,8 @@ export const NAME_MAX = 32
 
 /**
  * The admin's id. The `users` migration made them from the owner, and
- * `users_admin` keeps them the only one. The bot's /passkey links, the
- * Mini App and the CLI's tokens are theirs.
+ * `users_admin` keeps them the only one. OWNER_TELEGRAM_ID is theirs, and
+ * the CLI's tokens.
  */
 export function adminId(db: Executor): string {
   const row = db
@@ -191,7 +194,8 @@ export function setNickname(db: Executor, id: string, name: string): UserView {
 
 /**
  * Revoke a user: their passkeys, sessions and tokens (and the tokens'
- * usage) go at once, in one transaction; the row stays, marked revoked. A
+ * usage), /passkey links and bound Telegram account go at once, in one
+ * transaction; the row stays, marked revoked. A
  * revoked user can still be deleted, never restored: they are invited anew.
  */
 export function revokeUser(
@@ -204,6 +208,9 @@ export function revokeUser(
     tx.delete(passkeys).where(eq(passkeys.userId, id)).run()
     tx.delete(webSessions).where(eq(webSessions.userId, id)).run()
     tx.delete(apiTokens).where(eq(apiTokens.userId, id)).run()
+    tx.delete(passkeyTokens).where(eq(passkeyTokens.userId, id)).run()
+    tx.delete(telegramBindings).where(eq(telegramBindings.userId, id)).run()
+    tx.delete(telegramBindTokens).where(eq(telegramBindTokens.userId, id)).run()
     if (!row.revokedAt)
       tx.update(users)
         .set({ revokedAt: new Date(now) })
@@ -214,8 +221,9 @@ export function revokeUser(
 }
 
 /**
- * Delete a user: their sessions, passkeys and tokens go with the row
- * (foreign keys), and the invite they used forgets them. In A a viewer has
+ * Delete a user: their sessions, passkeys, tokens and bound Telegram
+ * account go with the row (foreign keys), and the invite they used forgets
+ * them. In A a viewer has
  * nothing else.
  */
 export function deleteUser(db: Database, id: string): void {

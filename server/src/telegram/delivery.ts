@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, lte } from 'drizzle-orm'
+import { and, asc, eq, lte } from 'drizzle-orm'
 import { GrammyError, type Api } from 'grammy'
 import { loadRequest } from '#capture/identity.ts'
 import {
@@ -7,26 +7,23 @@ import {
   collectionReasons,
   rateLimitedMembers,
 } from '#capture/records.ts'
-import { updateRecord } from '#capture/updates.ts'
 import { newId } from '#db/id.ts'
 import {
   captures,
   collections,
   submissions,
   telegramDeliveries,
-  updates,
 } from '#db/schema.ts'
 import { readJobControl } from '#jobs/control.ts'
-import { getCaptureCollection, getCollection } from '#library/read.ts'
+import { getCaptureCollection } from '#library/read.ts'
+import { startParam } from './links.ts'
 import { deliveryParts, type Part } from './parts.ts'
 import {
   collectionMessage,
-  groupKeyboard,
   messageAssets,
+  miniAppButton,
   progressMessage,
   waitLabel,
-  webRoute,
-  type Keyboard,
   type Rendered,
 } from './presentation.ts'
 import { validEntities } from './text.ts'
@@ -44,15 +41,15 @@ export interface Deliverer {
   ctx: CaptureContext
   api: Api
   media: Media
-  webAppUrl?: string
+  /** The bot's username while the Mini App can sign in; its buttons need it. */
+  miniApp?: string
   now?: () => number
 }
 
-/** Queue a message to the owner; one per submission or collection. */
+/** Queue a submission's message to the admin; one per chat. */
 export function enqueueDelivery(
   ctx: CaptureContext,
   input: {
-    kind: Delivery['kind']
     ref: string
     chatId: string
     group?: boolean
@@ -64,13 +61,12 @@ export function enqueueDelivery(
     .from(telegramDeliveries)
     .where(
       and(
-        eq(telegramDeliveries.kind, input.kind),
         eq(telegramDeliveries.ref, input.ref),
         eq(telegramDeliveries.chatId, input.chatId),
       ),
     )
     .get()
-  if (existing && input.kind !== 'show') {
+  if (existing) {
     // Reopen it, e.g. a stopped collection.
     ctx.db
       .update(telegramDeliveries)
@@ -83,7 +79,6 @@ export function enqueueDelivery(
     .insert(telegramDeliveries)
     .values({
       id: newId(),
-      kind: input.kind,
       ref: input.ref,
       chatId: input.chatId,
       group: input.group ?? false,
@@ -91,24 +86,6 @@ export function enqueueDelivery(
       nextAt: new Date(ctx.now?.() ?? Date.now()),
     })
     .run()
-}
-
-/** Message ids the bot keeps editing; replies never overwrite them. */
-export function isDeliveryMessage(
-  ctx: CaptureContext,
-  chatId: string,
-  messageId: number,
-): boolean {
-  return !!ctx.db
-    .select({ id: telegramDeliveries.id })
-    .from(telegramDeliveries)
-    .where(
-      and(
-        eq(telegramDeliveries.chatId, chatId),
-        eq(telegramDeliveries.messageId, messageId),
-      ),
-    )
-    .get()
 }
 
 const description = (error: unknown) =>
@@ -123,7 +100,7 @@ export async function sendText(
   const message = await api.sendMessage(target.chatId, rendered.text, {
     entities: validEntities(rendered.text, rendered.entities),
     link_preview_options: { is_disabled: true },
-    reply_markup: rendered.keyboard
+    reply_markup: rendered.keyboard?.length
       ? { inline_keyboard: rendered.keyboard }
       : undefined,
     ...(target.replyTo
@@ -289,74 +266,20 @@ export class DeliveryWorker {
     return { chatId: delivery.chatId, replyTo: delivery.replyTo ?? undefined }
   }
 
-  #keyboard(delivery: Delivery, keyboard: Keyboard | undefined) {
-    return delivery.group ? groupKeyboard(keyboard) : keyboard
-  }
-
   /** Show or update a single message; returns its id. */
   async #status(delivery: Delivery, rendered: Rendered): Promise<void> {
-    const shown = {
-      ...rendered,
-      keyboard: this.#keyboard(delivery, rendered.keyboard),
-    }
     const target = this.#target(delivery)
     const id = delivery.messageId
-      ? await editText(this.#d.api, target, delivery.messageId, shown)
-      : await sendText(this.#d.api, target, shown)
+      ? await editText(this.#d.api, target, delivery.messageId, rendered)
+      : await sendText(this.#d.api, target, rendered)
     if (id !== delivery.messageId) this.#update(delivery.id, { messageId: id })
   }
 
-  /** Returns whether to come back later. */
+  /** A submission's message. Returns whether to come back later. */
   async #deliver(delivery: Delivery): Promise<boolean> {
-    if (delivery.kind === 'show') {
-      const collection = getCollection(this.#d.ctx, delivery.ref)
-      await this.#final(delivery, collection, 'complete')
-      return false
-    }
-    if (delivery.kind === 'update') return this.#deliverUpdate(delivery)
-    return this.#deliverSubmission(delivery, delivery.ref, delivery.ref)
-  }
-
-  /**
-   * An update started from the bot covers one collection: its message is
-   * that capture's, linking to the update's record. Returns whether to come
-   * back later.
-   */
-  async #deliverUpdate(delivery: Delivery): Promise<boolean> {
     const { db } = this.#d.ctx
-    const update = db
-      .select()
-      .from(updates)
-      .where(eq(updates.id, delivery.ref))
-      .get()
-    if (!update) return false
-    const item = db
-      .select({ id: submissions.id })
-      .from(submissions)
-      .where(eq(submissions.updateId, update.id))
-      .orderBy(asc(submissions.createdAt))
-      .limit(1)
-      .get()
-    if (!item) {
-      const running = update.state === 'running'
-      await this.#status(delivery, {
-        text: running ? '排队中…' : '无法更新：内容不存在或已删除',
-        entities: [],
-      })
-      return running
-    }
-    const more = await this.#deliverSubmission(delivery, item.id, update.id)
-    // The lists (抓关系网) run after the profile; the record shows them.
-    return more || !updateRecord(db, update.id).done
-  }
-
-  /** A request's message; `recordId` is the record its links open. */
-  async #deliverSubmission(
-    delivery: Delivery,
-    submissionId: string,
-    recordId: string,
-  ): Promise<boolean> {
-    const { db } = this.#d.ctx
+    const { miniApp } = this.#d
+    const submissionId = delivery.ref
     const row = db
       .select({
         submission: submissions,
@@ -395,7 +318,6 @@ export class DeliveryWorker {
         progressMessage(
           {
             submissionId: submission.id,
-            recordId,
             collectionId: first.collectionId,
             url: row.url,
             input: submission.input,
@@ -410,56 +332,37 @@ export class DeliveryWorker {
             updated: progress.updated,
             done: progress.done,
             stopped: progress.stopped,
-            paused: pausedRecord(db, recordId),
+            paused: readJobControl(db).paused,
             limited: rateLimitedMembers(
               db,
               progress.pages.map((page) => page.submission.id),
             ),
-            next: progress.next,
-            maxBatch: progress.maxBatch,
             pageError: progress.error === 'partial_pages',
             reasons: collectionReasons(db, progress.pages),
           },
-          { webAppUrl: this.#d.webAppUrl, group: delivery.group },
+          { miniApp },
         ),
       )
       return !progress.done
     }
+    const record = startParam.record(submission.id)
     if (capture.state === 'queued' || capture.state === 'downloading') {
       const heading =
         capture.state === 'queued'
           ? `${waitLabel(captureWaits(db, [capture.id]).get(capture.id))}…`
           : '正在保存媒体…'
-      const keyboard: Keyboard = [
-        [{ text: '查看状态', callback_data: `/status ${capture.id}` }],
-      ]
-      const progress = webRoute(
-        this.#d.webAppUrl,
-        '在小程序查看进度',
-        `/captures/${recordId}`,
-      )
-      if (progress) keyboard[0]!.push(progress)
       await this.#status(delivery, {
         text: submission.input ? `${heading}\n${submission.input}` : heading,
         entities: [],
-        keyboard,
+        keyboard: miniAppButton(miniApp, '在小程序查看进度', record),
       })
       return true
     }
     if (capture.state === 'failed') {
-      const keyboard: Keyboard = [
-        [{ text: '重试', callback_data: `/retry ${capture.collectionId}` }],
-      ]
-      const details = webRoute(
-        this.#d.webAppUrl,
-        '在小程序查看详情',
-        `/captures/${recordId}`,
-      )
-      if (details) keyboard[0]!.push(details)
       await this.#status(delivery, {
         text: `收藏失败\n输入：${submission.input}\n${capture.error}`,
         entities: [],
-        keyboard,
+        keyboard: miniAppButton(miniApp, '在小程序查看详情', record),
       })
       return false
     }
@@ -478,9 +381,9 @@ export class DeliveryWorker {
     state: string,
   ): Promise<void> {
     const message = collectionMessage(collection, state, {
-      webAppUrl: this.#d.webAppUrl,
+      miniApp: this.#d.miniApp,
     })
-    const keyboard = this.#keyboard(delivery, message.keyboard)
+    const { keyboard } = message
     const parts: Part[] = deliveryParts(
       message.text,
       message.entities as MessageEntity[],
@@ -518,7 +421,7 @@ export class DeliveryWorker {
         if (header)
           try {
             await api.editMessageReplyMarkup(delivery.chatId, header, {
-              reply_markup: { inline_keyboard: keyboard ?? [] },
+              reply_markup: { inline_keyboard: keyboard },
             })
           } catch (error) {
             if (!description(error).includes('message is not modified'))
@@ -540,14 +443,4 @@ export class DeliveryWorker {
       this.#update(delivery.id, { progress, messageId: header })
     }
   }
-}
-
-/** An update record that is paused, or any record while all work is. */
-function pausedRecord(db: CaptureContext['db'], recordId: string): boolean {
-  if (readJobControl(db).paused) return true
-  return !!db
-    .select({ id: updates.id })
-    .from(updates)
-    .where(and(eq(updates.id, recordId), isNotNull(updates.pausedAt)))
-    .get()
 }

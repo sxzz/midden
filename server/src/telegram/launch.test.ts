@@ -51,11 +51,13 @@ describe('launching the bot', () => {
     expect(
       entries.find((entry) => entry.msg === 'telegram bot started'),
     ).toMatchObject({ attempt: 2 })
-    expect(telegram.methods().slice(0, 6)).toEqual([
+    expect(telegram.methods().slice(0, 8)).toEqual([
       'getMe',
       'getMe',
       'setMyCommands',
-      'setMyCommands',
+      'deleteMyCommands',
+      'deleteMyCommands',
+      'deleteMyCommands',
       'setChatMenuButton',
       'setChatMenuButton',
     ])

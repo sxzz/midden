@@ -1,3 +1,4 @@
+import { miniAppLink, startParam } from './links.ts'
 import type { CollectionView, EntityView } from '#library/views.ts'
 import type { InlineKeyboardButton, MessageEntity } from 'grammy/types'
 
@@ -11,96 +12,54 @@ export interface Rendered {
 
 // --- Commands --------------------------------------------------------------
 
+/**
+ * Whom the bot answers: the admin (OWNER_TELEGRAM_ID), and in private a
+ * viewer whose Telegram account is bound. Viewing and managing the library
+ * is the web app's; the bot captures, helps sign in and notifies.
+ */
+export type BotRole = 'admin' | 'viewer'
+
 export interface CommandInfo {
   name: string
   description: string
-  privateOnly: boolean
+  /** A viewer may use it too; otherwise the admin alone. */
+  viewers: boolean
+  /** In groups too, where only the admin is answered. */
+  groups: boolean
 }
 
 export const COMMANDS: CommandInfo[] = [
-  { name: 'start', description: '开始使用', privateOnly: true },
-  { name: 'save', description: '保存帖子', privateOnly: false },
-  { name: 'list', description: '查看收藏列表', privateOnly: true },
-  { name: 'show', description: '查看指定收藏', privateOnly: false },
-  { name: 'status', description: '查看采集状态', privateOnly: false },
-  { name: 'retry', description: '使用当前账号重试', privateOnly: false },
-  { name: 'refresh', description: '更新收藏', privateOnly: false },
-  { name: 'delete', description: '删除', privateOnly: false },
-  { name: 'account_delete', description: '删除采集账号', privateOnly: true },
-  { name: 'account', description: '选择采集账号', privateOnly: false },
-  { name: 'usage', description: '查看存储用量', privateOnly: false },
-  { name: 'passkey', description: '添加网页登录的通行密钥', privateOnly: true },
-  { name: 'help', description: '查看使用帮助', privateOnly: false },
+  { name: 'start', description: '开始使用', viewers: true, groups: false },
+  { name: 'save', description: '保存帖子', viewers: false, groups: true },
+  {
+    name: 'usage',
+    description: '查看收藏库统计',
+    viewers: false,
+    groups: false,
+  },
+  {
+    name: 'passkey',
+    description: '添加网页登录的通行密钥',
+    viewers: true,
+    groups: false,
+  },
+  { name: 'help', description: '查看使用帮助', viewers: true, groups: true },
 ]
 
-export const MENU_BUTTONS: Keyboard = [
-  [
-    { text: '收藏列表', callback_data: '/list' },
-    { text: '存储用量', callback_data: '/usage' },
-  ],
-]
-
-export function helpText(group: boolean): string {
-  let text = '发送支持的平台链接保存内容（每次最多 200 个）。'
-  for (const command of COMMANDS)
-    if (!group || !command.privateOnly)
-      text += `\n/${command.name} — ${command.description}`
-  return text
-}
-
-const PRIVATE_DATA = /^\/(?:start|list|account_delete|passkey)(?:\s|$)/
-
-/** Telegram allows no web_app buttons in groups; private commands go too. */
-export function groupKeyboard(
-  keyboard: Keyboard | undefined,
-): Keyboard | undefined {
-  if (!keyboard) return keyboard
-  return keyboard
-    .map((row) =>
-      row.filter(
-        (button) =>
-          !('web_app' in button) &&
-          (!('callback_data' in button) ||
-            !PRIVATE_DATA.test(button.callback_data ?? '')),
-      ),
-    )
-    .filter((row) => row.length > 0)
-}
-
-const LEADING_SLASH = /^\//
-
-/** A web_app button to a route of the Mini App, if it is served over HTTPS. */
-export function webRoute(
-  webAppUrl: string | undefined,
-  text: string,
-  route: string,
-): InlineKeyboardButton | undefined {
-  if (!webAppUrl) return undefined
-  let url: URL
-  try {
-    url = appURL(webAppUrl, route)
-  } catch {
-    return undefined
-  }
-  if (url.protocol !== 'https:' || !url.host) return undefined
-  return { text, web_app: { url: url.href } }
-}
-
-/**
- * The address of a route of the web app (`/captures?dialog=accounts`): a
- * path under the app's own (`WEB_APP_URL`), which keeps that address's
- * query, such as a cache-buster for the Mini App.
- */
-export function appURL(webAppUrl: string, route: string): URL {
-  const app = new URL(webAppUrl)
-  const base = new URL(
-    app.pathname.endsWith('/') ? app.pathname : `${app.pathname}/`,
-    app,
+/** The commands `role` may use in a private chat or a group. */
+export function commandsFor(role: BotRole, group: boolean): CommandInfo[] {
+  if (group && role !== 'admin') return []
+  return COMMANDS.filter(
+    (c) => (role === 'admin' || c.viewers) && (!group || c.groups),
   )
-  const url = new URL(route.replace(LEADING_SLASH, ''), base)
-  for (const [key, value] of app.searchParams)
-    if (!url.searchParams.has(key)) url.searchParams.append(key, value)
-  return url
+}
+
+export function helpText(role: BotRole, group: boolean): string {
+  const lines =
+    role === 'admin' ? ['发送支持的平台链接保存内容（每次最多 200 个）。'] : []
+  for (const command of commandsFor(role, group))
+    lines.push(`/${command.name} — ${command.description}`)
+  return lines.join('\n')
 }
 
 // --- Texts -----------------------------------------------------------------
@@ -111,23 +70,6 @@ export function waitLabel(waiting: string | undefined): string {
   if (waiting === 'paused') return '已暂停'
   if (waiting === 'rate_limit') return '限流中'
   return waiting ? '排队中' : '正在采集'
-}
-
-export function jobState(state: string, waiting?: string): string {
-  switch (state) {
-    case 'queued':
-      return waitLabel(waiting)
-    case 'downloading':
-      return '正在保存媒体'
-    case 'complete':
-      return '收藏完成'
-    case 'partial':
-      return '已收藏，部分资源缺失'
-    case 'failed':
-      return '收藏失败'
-    default:
-      return state
-  }
 }
 
 // --- Collections -----------------------------------------------------------
@@ -208,11 +150,23 @@ export interface CollectionMessage extends Rendered {
   keyboard: Keyboard
 }
 
+/**
+ * A button to the Mini App opening what `param` names; none without one
+ * (`miniApp` is the bot's username while the web app is set up).
+ */
+export function miniAppButton(
+  miniApp: string | undefined,
+  text: string,
+  param: string,
+): InlineKeyboardButton[][] {
+  return miniApp ? [[{ text, url: miniAppLink(miniApp, param) }]] : []
+}
+
 /** The final message for a saved collection, before splitting. */
 export function collectionMessage(
   collection: CollectionView,
   state: string,
-  options: { webAppUrl?: string; reasons?: string[] } = {},
+  options: { miniApp?: string; reasons?: string[] } = {},
 ): CollectionMessage {
   const blocks: string[] = []
   let entities: MessageEntity[] = []
@@ -259,25 +213,15 @@ export function collectionMessage(
     reasons.add(reason)
   for (const reason of reasons) blocks.push(`未完整保存原因：${reason}`)
 
-  const source = isProfile(collection)
-    ? collection.url.includes('instagram.com')
-      ? '在 Instagram 查看主页'
-      : '在 X 查看主页'
-    : '原帖'
+  const source = isProfile(collection) ? hostLabel(collection.url) : '原帖'
   const keyboard: Keyboard = [
-    [
-      { text: source, url: collection.url },
-      { text: '更新', callback_data: `/refresh ${collection.id}` },
-    ],
-    [{ text: '删除', callback_data: `/delete ${collection.id}` }],
-    [{ text: '收藏列表', callback_data: '/list' }],
+    [{ text: source, url: collection.url }],
+    ...miniAppButton(
+      options.miniApp,
+      '在小程序中打开',
+      startParam.collection(collection.id),
+    ),
   ]
-  const open = webRoute(
-    options.webAppUrl,
-    '在小程序中打开',
-    `/collection/${collection.id}`,
-  )
-  if (open) keyboard.push([open])
   return { text: blocks.join('\n\n'), entities, keyboard }
 }
 
@@ -313,8 +257,6 @@ export interface ProgressInput {
   paused?: boolean
   /** Unfinished members waiting for the end of a rate limit. */
   limited?: number
-  next: string
-  maxBatch: number
   pageError: boolean
   /** The record that shows the progress: the update's when it is in one. */
   recordId?: string
@@ -337,14 +279,14 @@ export function hostLabel(url: string): string {
   return ['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(
     host,
   )
-    ? '在 Instagram 查看主页'
-    : '在 X 查看主页'
+    ? '在 Instagram 查看'
+    : '在 X 查看'
 }
 
 /** The message tracking a profile (timeline) capture and its members. */
 export function progressMessage(
   p: ProgressInput,
-  options: { webAppUrl?: string; group: boolean },
+  options: { miniApp?: string } = {},
 ): Rendered {
   let body: string
   if (p.rootState === 'failed') {
@@ -378,47 +320,23 @@ export function progressMessage(
       body += `\n另有 ${p.reasons.length - MAX_REASONS} 类原因。`
   }
   const keyboard: Keyboard = [[{ text: hostLabel(p.url), url: p.url }]]
-  const finished = p.done && !p.stopped
-  if (finished && p.next) {
-    keyboard.push([
-      { text: '抓取更多', callback_data: `/more ${p.submissionId}` },
-    ])
-    if (p.maxBatch >= 1000)
-      keyboard.push([
-        { text: '抓取 1000 条', callback_data: `/more1000 ${p.submissionId}` },
-      ])
-  }
-  if (
-    finished &&
-    (p.pageError ||
-      p.rootState === 'failed' ||
-      p.rootState === 'partial' ||
-      !!p.rootError)
-  )
-    keyboard.push([
-      { text: '重试本页', callback_data: `/page_retry ${p.submissionId}` },
-    ])
   if (!p.done && !p.stopped)
-    keyboard.push([
-      { text: '中止', callback_data: `/collection_stop ${p.submissionId}` },
-    ])
+    keyboard.push([{ text: '中止', callback_data: stopData(p.submissionId) }])
   keyboard.push(
-    [{ text: '查看已保存资料', callback_data: `/show ${p.collectionId}` }],
-    [{ text: '收藏列表', callback_data: '/list' }],
-  )
-  if (!options.group) {
-    const progress = webRoute(
-      options.webAppUrl,
+    ...miniAppButton(
+      options.miniApp,
       '在小程序查看进度',
-      `/captures/${p.recordId ?? p.submissionId}`,
-    )
-    const open = webRoute(
-      options.webAppUrl,
+      startParam.record(p.recordId ?? p.submissionId),
+    ),
+    ...miniAppButton(
+      options.miniApp,
       '在小程序中打开',
-      `/collection/${p.collectionId}`,
-    )
-    if (progress) keyboard.push([progress])
-    if (open) keyboard.push([open])
-  }
+      startParam.collection(p.collectionId),
+    ),
+  )
   return { text: body, entities: [], keyboard }
 }
+
+/** 中止 a running profile capture: the bot's one button that acts. */
+export const stopData = (submissionId: string) =>
+  `/collection_stop ${submissionId}`

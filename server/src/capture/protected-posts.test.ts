@@ -216,25 +216,21 @@ describe('a protected account whose posts the capture account may not see', () =
     ).toEqual([])
     expect(recordMembers(ctx.db, job.submissionId, 'problem').items).toEqual([])
 
-    // The bot's progress says the same, and offers 重试本页.
+    // The bot's progress says the same.
     const progress = collectionProgress(ctx.db, job.submissionId)
-    const message = progressMessage(
-      {
-        submissionId: job.submissionId,
-        collectionId: job.collectionId,
-        url: URL_,
-        input: URL_,
-        rootState: capture.state,
-        rootError: capture.error,
-        ...progress,
-        pageError: progress.error === 'partial_pages',
-        reasons: [],
-      },
-      { group: true },
-    )
+    const message = progressMessage({
+      submissionId: job.submissionId,
+      collectionId: job.collectionId,
+      url: URL_,
+      input: URL_,
+      rootState: capture.state,
+      rootError: capture.error,
+      ...progress,
+      pageError: progress.error === 'partial_pages',
+      reasons: [],
+    })
     expect(message.text).toContain(protectedPostsNote)
     expect(message.text).not.toContain('未完整保存原因')
-    expect(message.keyboard!.flat().map((b) => b.text)).toContain('重试本页')
 
     // Logged with the capture, the platform, the capture account and what
     // X answered; no secrets.

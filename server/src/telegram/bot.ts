@@ -1,16 +1,12 @@
 import { Bot, type ApiClientOptions, type Context } from 'grammy'
-import { handle, type Reply, type Request } from './commands.ts'
-import {
-  DeliveryWorker,
-  editText,
-  isDeliveryMessage,
-  sendText,
-} from './delivery.ts'
+import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
+import { handle, type Reply, type Request, type Sender } from './commands.ts'
+import { DeliveryWorker, sendText } from './delivery.ts'
 import { Media } from './media.ts'
-import { COMMANDS, groupKeyboard } from './presentation.ts'
+import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
 import { addressedText, chunks, clipEntities, threadLinks } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
-import type { Message } from 'grammy/types'
+import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
 
 export interface BotOptions {
   ctx: AccountsContext
@@ -29,20 +25,40 @@ type ApiSignal = Parameters<Bot['api']['getMe']>[0]
 
 const TEXT_LIMIT = 3500
 const FIELDS = /\s+/
-const PLATFORM_PREFIX = /^@\S+\s*/
+/** The one button that acts (中止); the rest are links. */
+const STOP = '/collection_stop'
 
-/** Whether Telegram says this update comes from the owner, in a usable chat. */
-export function fromOwner(
+/**
+ * The kind of chat an update comes from when the bot may answer it: a
+ * person's private chat with the bot, or a group; none for channels,
+ * anonymous admins and bots.
+ */
+export function usableChat(
   message: Message | undefined,
   from: { id: number; is_bot: boolean } | undefined,
-  owner: string,
-): boolean {
-  if (!message || !from || from.is_bot || from.id <= 0) return false
-  if (String(from.id) !== owner) return false
-  if (message.sender_chat) return false
+): 'private' | 'group' | undefined {
+  if (!message || !from || from.is_bot || from.id <= 0) return undefined
+  if (message.sender_chat) return undefined
   const { chat } = message
-  if (chat.type === 'private') return chat.id === from.id
+  if (chat.type === 'private')
+    return chat.id === from.id ? 'private' : undefined
   return (chat.type === 'group' || chat.type === 'supergroup') && chat.id < 0
+    ? 'group'
+    : undefined
+}
+
+/** Who a Telegram account is to the bot: the admin, a bound viewer, nobody. */
+function senderOf(
+  ctx: AccountsContext,
+  telegramId: number,
+  owner: string,
+): Sender | undefined {
+  const principal = telegramPrincipal(ctx.db, String(telegramId), owner)
+  if (!principal) return undefined
+  return {
+    role: principal.role === 'admin' ? 'admin' : 'viewer',
+    userId: principal.userId,
+  }
 }
 
 function validLink(value: string): boolean {
@@ -56,10 +72,20 @@ function validLink(value: string): boolean {
   }
 }
 
+const botCommands = (role: BotRole, group: boolean): BotCommand[] =>
+  commandsFor(role, group).map((c) => ({
+    command: c.name,
+    description: c.description,
+  }))
+
 export interface RunningBot {
   stop: () => Promise<void>
   /** A short message to the owner; failures are only logged. */
   notify: (text: string) => void
+  /** The bot's @username. */
+  username: string
+  /** A Telegram account was bound or unbound: its commands follow it. */
+  accountChanged: (telegramId: string) => void
 }
 
 /**
@@ -74,6 +100,7 @@ export async function startBot(
   timeoutMs: number,
 ): Promise<RunningBot> {
   const { ctx, owner } = options
+  const { logger } = ctx
   const bot = new Bot(options.token, { client: options.client })
   bot.use(async (_update, next) => {
     try {
@@ -101,36 +128,35 @@ export async function startBot(
   // Not bot.init(): that retries by itself, with no timeout of its own.
   bot.botInfo = await request('getMe', (s) => bot.api.getMe(s))
   const username = bot.botInfo.username ?? ''
+  // Its buttons open the Main Mini App, which signs in only with the web
+  // app set up.
+  const miniApp = options.webAppUrl && username ? username : undefined
   const media = new Media({
     api: bot.api,
     db: ctx.db,
     blobs: ctx.blobs,
     botId: String(bot.botInfo.id),
   })
-  const worker = new DeliveryWorker({
-    ctx,
-    api: bot.api,
-    media,
-    webAppUrl: options.webAppUrl,
-  })
+  const worker = new DeliveryWorker({ ctx, api: bot.api, media, miniApp })
 
+  // Each person sees the commands they may use (commandsFor): the admin in
+  // their chat and, once they write there, in each group; a bound viewer in
+  // theirs; nobody else any. So the wider scopes have none.
   await request('setMyCommands', (s) =>
     bot.api.setMyCommands(
-      COMMANDS.map((c) => ({ command: c.name, description: c.description })),
-      undefined,
+      botCommands('admin', false),
+      { scope: { type: 'chat', chat_id: Number(owner) } },
       s,
     ),
   )
-  await request('setMyCommands', (s) =>
-    bot.api.setMyCommands(
-      COMMANDS.filter((c) => !c.privateOnly).map((c) => ({
-        command: c.name,
-        description: c.description,
-      })),
-      { scope: { type: 'all_group_chats' } },
-      s,
-    ),
-  )
+  for (const type of [
+    'default',
+    'all_private_chats',
+    'all_group_chats',
+  ] as const)
+    await request('deleteMyCommands', (s) =>
+      bot.api.deleteMyCommands({ scope: { type } }, s),
+    )
   const menuButton = options.webAppUrl
     ? ({
         type: 'web_app',
@@ -150,9 +176,44 @@ export async function startBot(
     ),
   )
 
+  // Scopes whose commands this process has set: a person's chat, or the
+  // admin in a group. Telegram keeps them; setting them again on each
+  // message would only cost requests.
+  const scoped = new Set<string>()
+  /**
+   * Best effort: a chat the person never opened with the bot has no scope
+   * yet (`chat not found`), so it is set again once they write.
+   */
+  function scope(
+    key: string,
+    target: BotCommandScope,
+    commands: BotCommand[] | undefined,
+  ) {
+    scoped.add(key)
+    const done = commands
+      ? bot.api.setMyCommands(commands, { scope: target })
+      : bot.api.deleteMyCommands({ scope: target })
+    done.catch((error: unknown) => {
+      scoped.delete(key)
+      logger.debug({ err: error, scope: key }, 'telegram commands not set')
+    })
+  }
+  const chatScope = (id: string) =>
+    ({ type: 'chat', chat_id: Number(id) }) as const
+  function accountChanged(telegramId: string) {
+    if (telegramId === owner) return
+    const sender = senderOf(ctx, Number(telegramId), owner)
+    scope(
+      `chat:${telegramId}`,
+      chatScope(telegramId),
+      sender ? botCommands(sender.role, false) : undefined,
+    )
+  }
+
   const commandContext = {
     ctx,
     webAppUrl: options.webAppUrl,
+    miniApp,
     version: options.version,
   }
 
@@ -160,30 +221,44 @@ export async function startBot(
     chatId: string,
     group: boolean,
     trigger: number,
-    editable: number | undefined,
     result: Reply,
   ) {
     if (!result.text) return
-    const keyboard = group ? groupKeyboard(result.keyboard) : result.keyboard
     const target = { chatId, replyTo: group ? trigger : undefined }
     let offset = 0
     for (const [index, part] of chunks(result.text, TEXT_LIMIT).entries()) {
-      const rendered = {
+      await sendText(bot.api, target, {
         text: part,
         entities: clipEntities(result.entities ?? [], offset, part.length),
-        keyboard: index === 0 ? keyboard : undefined,
-      }
+        keyboard: index === 0 ? result.keyboard : undefined,
+      })
       offset += part.length
-      if (index === 0 && editable !== undefined)
-        await editText(bot.api, target, editable, rendered)
-      else await sendText(bot.api, target, rendered)
     }
   }
 
   bot.on('message', async (update: Context) => {
     const message = update.message!
-    if (!fromOwner(message, update.from, owner)) return
-    const group = message.chat.type !== 'private'
+    const chat = usableChat(message, update.from)
+    if (!chat) return
+    const sender = senderOf(ctx, update.from!.id, owner)
+    const group = chat === 'group'
+    // In groups the bot answers the admin alone, and only when addressed.
+    if (group && sender?.role !== 'admin') return
+    if (group && !scoped.has(`member:${message.chat.id}`))
+      scope(
+        `member:${message.chat.id}`,
+        {
+          type: 'chat_member',
+          chat_id: message.chat.id,
+          user_id: Number(owner),
+        },
+        botCommands('admin', true),
+      )
+    else if (
+      sender?.role === 'viewer' &&
+      !scoped.has(`chat:${update.from!.id}`)
+    )
+      accountChanged(String(update.from!.id))
     let text = message.text ?? ''
     if (group) {
       const addressed = addressedText(message, username)
@@ -214,15 +289,6 @@ export async function startBot(
       COMMANDS.every((c) => c.name !== command)
     )
       return
-    if (command === 'account_add') {
-      // A pasted credential never stays in the chat or reaches anything else.
-      const credential = arg.replace(PLATFORM_PREFIX, '')
-      arg = credential ? 'pasted' : ''
-      if (credential)
-        await bot.api
-          .deleteMessage(message.chat.id, message.message_id)
-          .catch(() => {})
-    }
     const request: Request = {
       command,
       arg,
@@ -231,12 +297,12 @@ export async function startBot(
       messageId: message.message_id,
       updateId: update.update.update_id,
       links: command === 'save' ? links : [],
+      sender,
     }
     await reply(
       request.chatId,
       group,
       message.message_id,
-      undefined,
       handle(commandContext, request),
     )
   })
@@ -244,51 +310,47 @@ export async function startBot(
   bot.on('callback_query:data', async (update) => {
     const query = update.callbackQuery
     const message = query.message as Message | undefined
-    if (!fromOwner(message, query.from, owner)) {
+    const chat = usableChat(message, query.from)
+    const [first = '', ...rest] = query.data.trim().split(FIELDS)
+    // Only 中止 acts, and only for the admin; buttons of earlier versions
+    // (收藏列表, 更新, 删除…) do nothing now.
+    if (
+      !chat ||
+      String(query.from.id) !== owner ||
+      first !== STOP ||
+      query.data.length > 64
+    ) {
       await update.answerCallbackQuery().catch(() => {})
       return
     }
-    const group = message!.chat.type !== 'private'
-    const [first = '', ...rest] = query.data.trim().split(FIELDS)
+    const group = chat === 'group'
     const request: Request = {
-      command: first.startsWith('/') ? first.slice(1) : 'help',
+      command: STOP.slice(1),
       arg: rest.join(' ').trim(),
       group,
       chatId: String(message!.chat.id),
       messageId: message!.message_id,
       updateId: update.update.update_id,
       links: [],
+      sender: senderOf(ctx, query.from.id, owner),
     }
-    if (request.command === 'start' || query.data.length > 64) {
-      request.command = 'help'
-      request.arg = ''
-    }
-    let result: Reply = {}
+    let result: Reply
     try {
       result = handle(commandContext, request)
     } finally {
-      await update
-        .answerCallbackQuery(result.toast ? { text: result.toast } : {})
-        .catch(() => {})
+      await update.answerCallbackQuery().catch(() => {})
     }
-    const editable =
-      !group &&
-      !result.newMessage &&
-      !isDeliveryMessage(ctx, request.chatId, message!.message_id)
-        ? message!.message_id
-        : undefined
-    await reply(request.chatId, group, message!.message_id, editable, result)
+    await reply(request.chatId, group, message!.message_id, result)
   })
 
   bot.catch((error) =>
-    ctx.logger.error({ err: error.error }, 'telegram update failed'),
+    logger.error({ err: error.error }, 'telegram update failed'),
   )
   bot
     .start({ allowed_updates: ['message', 'callback_query'] })
-    .catch((error) =>
-      ctx.logger.error({ err: error }, 'telegram polling stopped'),
-    )
+    .catch((error) => logger.error({ err: error }, 'telegram polling stopped'))
   worker.start()
+  for (const account of boundAccounts(ctx.db)) accountChanged(account)
   return {
     stop: async () => {
       worker.stop()
@@ -298,8 +360,10 @@ export async function startBot(
       bot.api
         .sendMessage(Number(owner), text)
         .catch((error) =>
-          ctx.logger.error({ err: error }, 'telegram notice failed'),
+          logger.error({ err: error }, 'telegram notice failed'),
         )
     },
+    username,
+    accountChanged,
   }
 }

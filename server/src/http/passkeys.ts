@@ -76,21 +76,23 @@ const transportsOf = (row: Row): string[] => {
 // --- /passkey links ----------------------------------------------------------
 
 /**
- * One fresh link token per origin; links handed out before stop working.
- * Only the tokens' digests are kept.
+ * One fresh link token per origin for `user` (who sent /passkey); their
+ * links handed out before stop working. Only the tokens' digests are kept.
  */
 export function createPasskeyTokens(
   db: Database,
+  user: string,
   origins: string[],
   now = Date.now(),
 ): { origin: string; token: string }[] {
   return db.transaction((tx) => {
-    tx.delete(passkeyTokens).run()
+    tx.delete(passkeyTokens).where(eq(passkeyTokens.userId, user)).run()
     return origins.map((origin) => {
       const token = randomBytes(32).toString('base64url')
       tx.insert(passkeyTokens)
         .values({
           digest: digest(token),
+          userId: user,
           origin,
           expiresAt: new Date(now + TOKEN_TTL),
         })
@@ -100,13 +102,13 @@ export function createPasskeyTokens(
   })
 }
 
-/** The digest of a link token still good on this origin. */
-function tokenDigest(
-  db: Database,
+/** A link token still good on this origin: its digest and whose it is. */
+function linkToken(
+  db: Executor,
   token: string,
   origin: string,
   now: number,
-): string {
+): { digest: string; user: string } {
   const key = digest(token)
   const row = db
     .select()
@@ -115,22 +117,24 @@ function tokenDigest(
     .get()
   if (!row || row.origin !== origin || row.expiresAt.getTime() <= now)
     throw fail(403, LINK_GONE)
-  return key
+  return { digest: key, user: row.userId }
 }
 
 /**
- * What a registration with a link's token is bound to: the init link, or
- * a /passkey link still good on this origin. Neither one's challenge
- * answers for the other.
+ * What a registration with a link's token is bound to, and for whom: the
+ * init link (the admin's), or a /passkey link still good on this origin
+ * (whoever sent /passkey). Neither one's challenge answers for the other.
  */
 function linkBinding(
   { db, init }: PasskeyStore,
   token: string,
   origin: string,
   now: number,
-): string {
-  if (isInitToken(db, init, token, origin)) return `init:${digest(token)}`
-  return `link:${tokenDigest(db, token, origin, now)}`
+): { binding: string; user: string } {
+  if (isInitToken(db, init, token, origin))
+    return { binding: `init:${digest(token)}`, user: adminId(db) }
+  const link = linkToken(db, token, origin, now)
+  return { binding: `link:${link.digest}`, user: link.user }
 }
 
 // --- Registration --------------------------------------------------------------
@@ -202,9 +206,9 @@ export function creationOptions(
 }
 
 /**
- * Options to create a passkey on this origin: with a /passkey link's or
- * the init link's token (one of the admin's), or signed in as `caller`,
- * for `user`. The challenge is bound to either.
+ * Options to create a passkey on this origin: with a /passkey link's token
+ * (for whoever sent /passkey) or the init link's (the admin's), or signed
+ * in as `caller`, for `user`. The challenge is bound to either.
  */
 export function registrationOptions(
   store: PasskeyStore,
@@ -213,12 +217,11 @@ export function registrationOptions(
   now = Date.now(),
 ) {
   const { db } = store
-  const binding =
+  const { binding, user } =
     'token' in by
       ? linkBinding(store, by.token, origin, now)
-      : `caller:${by.caller}`
-  const user = passkeyUser(db, 'token' in by ? adminId(db) : by.user)
-  return creationOptions(store, origin, user, binding, now)
+      : { binding: `caller:${by.caller}`, user: by.user }
+  return creationOptions(store, origin, passkeyUser(db, user), binding, now)
 }
 
 /** A new passkey the authenticator made, checked against its challenge. */
@@ -300,9 +303,10 @@ export function keepPasskey(
 }
 
 /**
- * Check a new passkey against its challenge and keep it. The challenge must
- * have come from the same link or caller; a link (a /passkey link or the
- * init link) is then used up, and adds one of the admin's.
+ * Check a new passkey against its challenge and keep it; it and whose it
+ * is. The challenge must have come from the same link or caller; a link is
+ * then used up: the init link adds one of the admin's, a /passkey link one
+ * of whoever sent /passkey.
  */
 export async function register(
   store: PasskeyStore,
@@ -312,7 +316,7 @@ export async function register(
     name: string
   } & ({ token: string } | { caller: string; user: string }),
   now = Date.now(),
-): Promise<PasskeyView> {
+): Promise<{ passkey: PasskeyView; user: string }> {
   const token = 'token' in input ? input.token : undefined
   const linked = token === undefined ? undefined : digest(token)
   const init =
@@ -329,6 +333,7 @@ export async function register(
     now,
   )
   return store.db.transaction((tx) => {
+    let user = 'token' in input ? adminId(tx) : input.user
     if (init) {
       // Still good: no passkey of the admin's came meanwhile. Keeping this
       // one ends it.
@@ -347,17 +352,14 @@ export async function register(
         .returning()
         .get()
       if (!used || used.expiresAt.getTime() <= now) throw fail(403, LINK_GONE)
+      user = used.userId
     }
-    return keepPasskey(
+    const passkey = keepPasskey(
       tx,
-      {
-        user: 'token' in input ? adminId(tx) : input.user,
-        origin,
-        name: input.name,
-        credential,
-      },
+      { user, origin, name: input.name, credential },
       now,
     )
+    return { passkey, user }
   })
 }
 

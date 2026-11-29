@@ -2,17 +2,21 @@ import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
 import { submit } from '#capture/submit.ts'
-import { listRecords } from '#capture/updates.ts'
-import { telegramDeliveries } from '#db/schema.ts'
+import { passkeyTokens, telegramDeliveries } from '#db/schema.ts'
+import { addOrigin } from '#http/origins.ts'
+import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
-import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
-import { handle, type Request } from './commands.ts'
+import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
+import { addViewer } from '#testing/users.ts'
+import { adminId } from '#users/users.ts'
+import { handle, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, enqueueDelivery } from './delivery.ts'
 import { Media } from './media.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Api } from 'grammy'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
+const WEB = 'https://midden.test/'
 let ctx: AccountsContext | undefined
 afterEach(async () => {
   await ctx?.queue.stop()
@@ -48,25 +52,29 @@ function fakeApi() {
   return { api: api as unknown as Api, calls }
 }
 
-function setup(images: number) {
+function setup(images: number, options: { fail?: boolean } = {}) {
   ctx = testContext({
     platforms: [
       fakePlatform({
-        current: (req) => ({
-          text: 'hello',
-          authorName: 'Author',
-          resources: Array.from({ length: images }, (_, i) => ({
-            url: `https://m.test/${i}.jpg`,
-            kind: 'image',
-            immutableKey: '',
-            altText: '',
-            sensitive: false,
-            purpose: '',
-          })),
-          graph: postGraph(req.externalId, {}, undefined, {
-            resourceIndices: Array.from({ length: images }, (_, i) => i),
-          }),
-        }),
+        current: (req) => {
+          if (options.fail)
+            throw new FakeFailure(status.PERMISSION_DENIED, 'no access')
+          return {
+            text: 'hello',
+            authorName: 'Author',
+            resources: Array.from({ length: images }, (_, i) => ({
+              url: `https://m.test/${i}.jpg`,
+              kind: 'image',
+              immutableKey: '',
+              altText: '',
+              sensitive: false,
+              purpose: '',
+            })),
+            graph: postGraph(req.externalId, {}, undefined, {
+              resourceIndices: Array.from({ length: images }, (_, i) => i),
+            }),
+          }
+        },
       }),
     ],
     handlers: captureHandlers,
@@ -84,27 +92,38 @@ function setup(images: number) {
       blobs: ctx.blobs,
       botId: '1',
     }),
+    miniApp: 'MiddenBot',
   })
-  return { ctx, worker, calls }
+  const admin: Sender = { role: 'admin', userId: adminId(ctx.db) }
+  return { ctx, worker, calls, admin }
 }
 
-const request = (patch: Partial<Request>): Request => ({
-  command: 'save',
-  arg: '',
-  group: false,
-  chatId: '42',
-  messageId: 1,
-  updateId: 7,
-  links: [],
-  ...patch,
-})
+const request = (sender: Sender | undefined, patch: Partial<Request>) =>
+  ({
+    command: 'save',
+    arg: '',
+    group: false,
+    chatId: '42',
+    messageId: 1,
+    updateId: 7,
+    links: [],
+    sender,
+    ...patch,
+  }) satisfies Request
+
+/** The buttons of a call: their labels, and where they go. */
+const buttons = (call: { args: unknown[] }) =>
+  (
+    (call.args.at(-1) as { reply_markup?: { inline_keyboard: unknown[][] } })
+      .reply_markup?.inline_keyboard ?? []
+  ).flat()
 
 describe('telegram delivery', () => {
   test('a text post: status message, then edited into the result', async () => {
-    const { ctx, worker, calls } = setup(0)
+    const { ctx, worker, calls, admin } = setup(0)
     const reply = handle(
       { ctx, version: 'dev' },
-      request({ links: ['https://fake.test/p/1'] }),
+      request(admin, { links: ['https://fake.test/p/1'] }),
     )
     expect(reply).toEqual({})
     // The queue claims the capture job once the submitting task yields.
@@ -112,6 +131,14 @@ describe('telegram delivery', () => {
     await worker.runDue()
     expect(calls.map((c) => c.method)).toEqual(['sendMessage'])
     expect(calls[0]!.args[1]).toBe('正在采集…\nhttps://fake.test/p/1')
+    const submission = ctx.db.select().from(telegramDeliveries).get()!.ref
+    // Its progress is in the Mini App, and nothing else to press.
+    expect(buttons(calls[0]!)).toEqual([
+      {
+        text: '在小程序查看进度',
+        url: `https://t.me/MiddenBot?startapp=r_${submission}`,
+      },
+    ])
     await ctx.queue.drain()
     ctx.db
       .update(telegramDeliveries)
@@ -121,7 +148,26 @@ describe('telegram delivery', () => {
     const edit = calls.at(-1)!
     expect(edit.method).toBe('editMessageText')
     expect(edit.args[2]).toContain('Author：\nhello')
+    expect(buttons(edit).map((b) => (b as { text: string }).text)).toEqual([
+      '原帖',
+      '在小程序中打开',
+    ])
     expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
+  })
+
+  test('a failed capture links to its details alone', async () => {
+    const { ctx, worker, calls } = setup(0, { fail: true })
+    const job = submit(ctx, { url: 'https://fake.test/p/1' })
+    await ctx.queue.drain()
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
+    await worker.runDue()
+    expect(calls.at(-1)!.args[1]).toMatch(/^收藏失败\n/)
+    expect(buttons(calls.at(-1)!)).toEqual([
+      {
+        text: '在小程序查看详情',
+        url: `https://t.me/MiddenBot?startapp=r_${job.submissionId}`,
+      },
+    ])
   })
 
   test('one photo replaces the status message, then gets the buttons', async () => {
@@ -129,11 +175,7 @@ describe('telegram delivery', () => {
     submit(ctx, { url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
     const job = submit(ctx, { url: 'https://fake.test/p/1' })
-    enqueueDelivery(ctx, {
-      kind: 'submission',
-      ref: job.submissionId,
-      chatId: '42',
-    })
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
     expect(calls.map((c) => c.method)).toEqual([
       'sendPhoto',
@@ -148,11 +190,7 @@ describe('telegram delivery', () => {
     const { ctx, worker, calls } = setup(3)
     const job = submit(ctx, { url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
-    enqueueDelivery(ctx, {
-      kind: 'submission',
-      ref: job.submissionId,
-      chatId: '42',
-    })
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
     expect(calls.map((c) => c.method)).toEqual([
       'sendMediaGroup',
@@ -162,81 +200,119 @@ describe('telegram delivery', () => {
       reply_markup: { inline_keyboard: expect.any(Array) },
     })
   })
-
-  test('/refresh is an update: one record, one message', async () => {
-    const { ctx, worker, calls } = setup(0)
-    const job = submit(ctx, { url: 'https://fake.test/p/1' })
-    await ctx.queue.drain()
-    const before = listRecords(ctx.db).items.length
-    const refresh = request({ command: 'refresh', arg: job.collectionId })
-    expect(handle({ ctx, version: 'dev' }, refresh)).toEqual({})
-    // The same Telegram update again starts nothing new.
-    handle({ ctx, version: 'dev' }, refresh)
-    await ctx.queue.drain()
-    const records = listRecords(ctx.db).items
-    expect(records).toHaveLength(before + 1)
-    expect(records[0]).toMatchObject({
-      update: { target: 'collection', posts: 1 },
-      done: true,
-      members: { total: 1, complete: 1 },
-    })
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual(['sendMessage'])
-    expect(calls[0]!.args[1]).toContain('Author：\nhello')
-    expect(ctx.db.select().from(telegramDeliveries).get()).toMatchObject({
-      kind: 'update',
-      ref: records[0]!.id,
-      state: 'done',
-    })
-  })
 })
 
 describe('telegram commands', () => {
-  test('help, usage, list and errors', async () => {
-    const { ctx } = setup(0)
-    const c = { ctx, version: 'abc' }
-    const start = handle(c, request({ command: 'start' }))
-    expect(start.text).toContain('版本：abc')
-    expect(start.entities).toEqual([
-      { type: 'code', offset: start.text!.length - 3, length: 3 },
-    ])
-    const sha = '0123456789abcdef0123456789abcdef01234567'
+  const START_REVISION = '0123456789abcdef0123456789abcdef01234567'
+
+  test('/start and /help list what the sender may use, with 打开 alone', () => {
+    const { ctx, admin } = setup(0)
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const c = { ctx, version: 'abc', miniApp: 'MiddenBot' }
+    const open = [[{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }]]
+    const start = handle(c, request(admin, { command: 'start' }))
+    expect(start).toEqual({
+      text: [
+        '发送支持的平台链接保存内容（每次最多 200 个）。',
+        '/start — 开始使用',
+        '/save — 保存帖子',
+        '/usage — 查看收藏库统计',
+        '/passkey — 添加网页登录的通行密钥',
+        '/help — 查看使用帮助',
+        '',
+        '版本：abc',
+      ].join('\n'),
+      entities: [{ type: 'code', offset: start.text!.length - 3, length: 3 }],
+      keyboard: open,
+    })
+    expect(handle(c, request(viewer, { command: 'help' }))).toEqual({
+      text: '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/help — 查看使用帮助',
+      entities: [],
+      keyboard: open,
+    })
+    // In a group, the admin's: what works there.
+    expect(
+      handle(c, request(admin, { command: 'help', group: true })).text,
+    ).toBe(
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',
+    )
+    // Without the Mini App, no button.
+    expect(
+      handle({ ctx, version: 'abc' }, request(admin, { command: 'help' }))
+        .keyboard,
+    ).toEqual([])
     for (const [version, label] of [
-      [sha, '0123456'],
-      [`${sha}-dirty`, '0123456-dirty'],
+      [START_REVISION, '0123456'],
+      [`${START_REVISION}-dirty`, '0123456-dirty'],
     ]) {
-      const reply = handle({ ctx, version }, request({ command: 'start' }))
+      const reply = handle(
+        { ctx, version },
+        request(admin, { command: 'start' }),
+      )
       expect(reply.text).toContain(`\n\n版本：${label}`)
       expect(reply.entities).toEqual([
         {
           type: 'text_link',
           offset: reply.text!.length - label.length,
           length: label.length,
-          url: `https://github.com/sxzz/midden/commit/${sha}`,
+          url: `https://github.com/sxzz/midden/commit/${START_REVISION}`,
         },
       ])
     }
-    expect(handle(c, request({ command: 'list' }))).toEqual({
-      text: '收藏列表是空的。',
-      keyboard: [],
-    })
+  })
+
+  test('/usage: the library’s totals, nothing by time; the admin’s, in private', async () => {
+    const { ctx, admin } = setup(0)
+    const c = { ctx, version: 'dev' }
     submit(ctx, { url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
-    const list = handle(c, request({ command: 'list' }))
-    expect(list.text).toBe('1. hello')
-    expect(handle(c, request({ command: 'usage' })).text).toMatch(
-      /^已用 \d+\.\d MiB$/,
+    const usage = handle(c, request(admin, { command: 'usage' }))
+    expect(usage.text).toMatch(
+      /^帖子：1\n账号：\d+\n含图片的帖子：0\n含视频的帖子：0\n已用空间：\d+\.\d MiB$/,
     )
-    expect(handle(c, request({ command: 'show', arg: 'nope' })).text).toBe(
+    expect(
+      handle(c, request(admin, { command: 'usage', group: true })).text,
+    ).toBe('请在私聊中使用此命令。')
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    expect(handle(c, request(viewer, { command: 'usage' })).text).toBe(
       '操作失败，使用 /help 查看用法。',
     )
-    expect(handle(c, request({ command: 'list', group: true })).text).toBe(
-      '请在私聊中使用此命令。',
-    )
+  })
+
+  test('the commands that viewed or managed the library are gone', () => {
+    const { ctx, admin } = setup(0)
+    const c = { ctx, version: 'dev' }
+    for (const command of [
+      'list',
+      'show',
+      'status',
+      'retry',
+      'refresh',
+      'delete',
+      'account',
+      'account_delete',
+      'account_add',
+      'more',
+      'more1000',
+      'page_retry',
+    ])
+      expect(handle(c, request(admin, { command })).text).toBe(
+        '操作失败，使用 /help 查看用法。',
+      )
+  })
+
+  test('saving is the admin’s; a viewer is told so', () => {
+    const { ctx, admin } = setup(0)
+    const c = { ctx, version: 'dev' }
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    expect(
+      handle(c, request(viewer, { links: ['https://fake.test/p/1'] })).text,
+    ).toBe('只有管理员可以保存。')
+    expect(ctx.db.select().from(telegramDeliveries).all()).toEqual([])
     expect(
       handle(
         c,
-        request({
+        request(admin, {
           links: Array.from(
             { length: 201 },
             (_, i) => `https://fake.test/p/${i}`,
@@ -244,40 +320,60 @@ describe('telegram commands', () => {
         }),
       ).text,
     ).toBe('每次最多 200 个链接。')
-    expect(handle(c, request({})).text).toBe('请发送支持的链接，或使用 /help。')
+    expect(handle(c, request(admin, {})).text).toBe(
+      '请发送支持的链接，或使用 /help。',
+    )
   })
 
-  test('accounts: list, confirm and delete', async () => {
-    const { ctx } = setup(0)
-    const { addAccount } = await import('#accounts/accounts.ts')
-    const { id } = await addAccount(ctx, 'fake', {
-      credential: Buffer.from('alice'),
-      name: 'Main',
-    })
-    const c = { ctx, version: 'dev' }
-    const list = handle(c, request({ command: 'account' }))
-    expect(list.keyboard!.flat().map((b) => b.text)).toEqual([
-      'Fake · 公共来源',
-      '✓ @fake · Main',
-      '删除',
+  test('/passkey makes links for whoever sent it', () => {
+    const { ctx, admin } = setup(0)
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const c = { ctx, version: 'dev', webAppUrl: WEB }
+    addOrigin(ctx.db, WEB, 'https://other.test')
+    const mine = handle(c, request(viewer, { command: 'passkey' }))
+    expect(mine.text).toBe('添加通行密钥，10 分钟内有效。')
+    expect(mine.keyboard!.flat().map((b) => b.text)).toEqual([
+      'midden.test',
+      'other.test',
     ])
-    expect(
-      handle(c, request({ command: 'account_delete', arg: id })).text,
-    ).toBe('删除采集账号 Main？')
-    expect(
-      handle(c, request({ command: 'account_delete', arg: `confirm:${id}` }))
-        .text,
-    ).toBe('账号已删除。')
-    // Accounts are added on the web, in 采集 → 采集账号.
-    const add = handle(
-      { ...c, webAppUrl: 'https://midden.test/' },
-      request({ command: 'account_add' }),
+    handle(c, request(admin, { command: 'passkey' }))
+    const owners = ctx.db
+      .select({ user: passkeyTokens.userId })
+      .from(passkeyTokens)
+      .all()
+      .map((row) => row.user)
+      .toSorted()
+    // The admin's links did not end the viewer's.
+    expect(owners).toEqual(
+      [admin.userId, admin.userId, viewer.userId, viewer.userId].toSorted(),
     )
-    expect(add.keyboard![0]).toEqual([
-      {
-        text: '添加账号',
-        web_app: { url: 'https://midden.test/captures?dialog=accounts' },
-      },
-    ])
+  })
+
+  test('anyone else is pointed to 设置 to bind Telegram', () => {
+    const { ctx } = setup(0)
+    for (const command of ['start', 'save', 'help', 'usage'])
+      expect(
+        handle(
+          { ctx, version: 'dev', webAppUrl: `${WEB}?v=2` },
+          request(undefined, { command }),
+        ),
+      ).toEqual({
+        text: '先在网页的「设置 → 账号」中绑定 Telegram。',
+        keyboard: [
+          [
+            {
+              text: '打开设置',
+              url: 'https://midden.test/settings/account?v=2',
+            },
+          ],
+        ],
+      })
+    // A local web app is no address for a button.
+    expect(
+      handle(
+        { ctx, version: 'dev', webAppUrl: 'http://localhost:5173/' },
+        request(undefined, {}),
+      ).keyboard,
+    ).toEqual([])
   })
 })

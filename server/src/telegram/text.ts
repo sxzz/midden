@@ -56,8 +56,6 @@ export function validEntities(
 
 const TRIM = /^[<>[\]()，。！,!]+|[<>[\]()，。！,!]+$/g
 const WHITESPACE = /\s+/
-const SPACES = /\s+/g
-const MEDIA_MARKERS = /(?:\[图片\]|\[视频\])+$/
 
 interface Message {
   text?: string
@@ -145,18 +143,6 @@ export function addressedText(
     }
   }
   return { addressed, text: text.trim() }
-}
-
-/** Collapse whitespace, then cut to `max` code points keeping media markers. */
-export function summaryLine(value: string, max = 100): string {
-  const text = value.replaceAll(SPACES, ' ').trim()
-  const chars = [...text]
-  if (chars.length <= max) return text
-  const markers = MEDIA_MARKERS.exec(text)?.[0] ?? ''
-  const markerLength = [...markers].length
-  if (markers && markerLength < max - 1)
-    return `${chars.slice(0, max - markerLength - 1).join('')}…${markers}`
-  return `${chars.slice(0, max - 1).join('')}…`
 }
 
 export function formatBytes(bytes: number): string {

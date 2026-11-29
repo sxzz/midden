@@ -69,8 +69,9 @@ const ADMIN_SESSION: [string, string, unknown?][] = [
 ]
 
 /**
- * Every route that makes or changes a way in (tokens, sessions, passkeys):
- * a session alone, each user's for their own (`sessionOnly`).
+ * Every route that makes or changes a way in (tokens, sessions, passkeys,
+ * a bound Telegram account): a session alone, each user's for their own
+ * (`sessionOnly`).
  */
 const SESSION_ONLY: [string, string, unknown?][] = [
   ['GET', '/tokens'],
@@ -89,17 +90,22 @@ const SESSION_ONLY: [string, string, unknown?][] = [
   ['POST', '/passkeys', { name: 'x', response: { id: 'x', response: {} } }],
   ['PATCH', `/passkeys/${ID}`, { name: 'x' }],
   ['DELETE', `/passkeys/${ID}`],
+  // A bound Telegram account signs in to the Mini App.
+  ['GET', '/telegram'],
+  ['POST', '/telegram/bind'],
+  ['DELETE', '/telegram'],
 ]
 
 /** No token gets past either. */
 const SESSION_ALONE = [...ADMIN_SESSION, ...SESSION_ONLY]
 
 /**
- * Where tokens, sessions, passkeys, domains, users and invites are
- * managed. A new route here must join `ADMIN_SESSION` or `SESSION_ONLY`.
+ * Where tokens, sessions, passkeys, Telegram accounts, domains, users and
+ * invites are managed. A new route here must join `ADMIN_SESSION` or
+ * `SESSION_ONLY`.
  */
 const CREDENTIALS =
-  /^\/(?:tokens|sessions|passkeys|origins|users|invites)(?:\/|$)/
+  /^\/(?:tokens|sessions|passkeys|origins|users|invites|telegram)(?:\/|$)/
 /** The one such route a token may call: it changes nothing, shows no secret. */
 const TOKEN_ALLOWED = new Set(['GET /origins'])
 

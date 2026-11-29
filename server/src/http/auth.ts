@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { matchedRoutes } from 'hono/route'
 import { routeHas } from './markers.ts'
 import type { Principal } from '#users/principal.ts'
+import type { TelegramUser } from '#users/telegram.ts'
 import type { Env } from './validate.ts'
 import type { Context, MiddlewareHandler } from 'hono'
 
@@ -25,12 +26,12 @@ function fresh(authDate: string | undefined, maxAge: number, now: number) {
   )
 }
 
-/** The user id in Mini App initData, if Telegram signed it recently. */
+/** The user in Mini App initData, if Telegram signed it recently. */
 export function initDataUser(
   raw: string,
   token: string,
   now = Date.now(),
-): string | undefined {
+): TelegramUser | undefined {
   const params = new URLSearchParams(raw)
   const keys = [...new Set(params.keys())]
   if (keys.some((key) => params.getAll(key).length !== 1)) return undefined
@@ -45,13 +46,29 @@ export function initDataUser(
     return undefined
   if (!fresh(params.get('auth_date') ?? undefined, INIT_DATA_MAX_AGE, now))
     return undefined
+  let user: Record<string, unknown> | null
   try {
-    const id = JSON.parse(params.get('user') ?? '')?.id
-    return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
+    user = JSON.parse(params.get('user') ?? '')
   } catch {
     return undefined
   }
+  const id = user?.id
+  if (!user || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
+    return undefined
+  const text = (value: unknown) =>
+    typeof value === 'string' ? value.trim().slice(0, NAME_MAX) : ''
+  const username = text(user.username)
+  return {
+    id: String(id),
+    name: [text(user.first_name), text(user.last_name)]
+      .filter(Boolean)
+      .join(' '),
+    ...(username ? { username } : {}),
+  }
 }
+
+/** Telegram's names are at most 64 characters each. */
+const NAME_MAX = 64
 
 const SIGNED_IN = '只能在网页中登录后进行此操作'
 

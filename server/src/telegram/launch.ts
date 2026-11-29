@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { GrammyError } from 'grammy'
 import { startBot, type BotOptions, type RunningBot } from './bot.ts'
+import type { BotLink } from './links.ts'
 
 export type BotState = 'starting' | 'running' | 'failed' | 'stopped'
 
-export interface BotHandle {
+export interface BotHandle extends BotLink {
   state: () => BotState
   /**
    * A short message to the owner. Until the bot runs the latest few are
@@ -100,6 +101,12 @@ export function launchBot(options: LaunchOptions): BotHandle {
 
   return {
     state: () => state,
+    username: () => (state === 'running' ? running!.username : undefined),
+    // Before it runs there is nothing to do: starting sets every bound
+    // account's commands.
+    accountChanged: (telegramId) => {
+      if (state === 'running') running!.accountChanged(telegramId)
+    },
     notify: (text) => {
       if (state === 'running') running!.notify(text)
       else if (state !== 'starting') dropped(text, `bot ${state}`)

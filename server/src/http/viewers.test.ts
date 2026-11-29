@@ -63,6 +63,10 @@ const V1_FOR_VIEWERS = [
   'POST /tokens/:id/roll',
   'GET /tokens/:id/usage',
   'DELETE /tokens/:id',
+  // Their own Telegram account: bound, a bind link, unbinding.
+  'GET /telegram',
+  'POST /telegram/bind',
+  'DELETE /telegram',
 ]
 
 /** Agent API routes a viewer's token may call: reads, filtered alike. */

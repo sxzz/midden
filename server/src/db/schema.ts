@@ -1631,29 +1631,67 @@ export interface BucketDay {
 
 /**
  * Links from the bot's /passkey that register a passkey without signing in,
- * by the SHA-256 of their token. One per origin; gone once used.
+ * by the SHA-256 of their token: one per origin for whoever sent it (the
+ * admin, or a viewer whose Telegram is bound); gone once used.
  */
 export const passkeyTokens = sqliteTable(
   'passkey_tokens',
   {
     digest: text().primaryKey(),
+    userId: userId(),
     origin: text().notNull(),
     expiresAt: timestamp().notNull(),
   },
-  (t) => [index('passkey_tokens_expires').on(t.expiresAt)],
+  (t) => [
+    index('passkey_tokens_expires').on(t.expiresAt),
+    index('passkey_tokens_user').on(t.userId),
+  ],
 )
 
 /**
- * Messages the bot owes the owner: a capture's status and result, or a shown
- * collection. Progress is checkpointed per sent part, so a
- * restart resumes without resending.
+ * A viewer's Telegram account (设置 → 账号): the Mini App signs them in by
+ * it, and the bot answers them. One per user and one user per Telegram
+ * account. The admin has none: OWNER_TELEGRAM_ID is theirs.
+ */
+export const telegramBindings = sqliteTable('telegram_bindings', {
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  telegramId: text().notNull().unique(),
+  /** Their name and @username as Telegram last gave them, for 设置. */
+  name: text().notNull(),
+  username: text(),
+  createdAt: createdAt(),
+})
+
+/**
+ * A viewer's one-time link that binds the Telegram account opening it
+ * (`t.me/<bot>?startapp=b_<token>`), by the SHA-256 of its token, good for
+ * 10 minutes. The token is kept sealed as invites' are, so 设置 shows the
+ * link again; one per user, a new one replaces it, using it deletes it.
+ */
+export const telegramBindTokens = sqliteTable(
+  'telegram_bind_tokens',
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    digest: text().notNull().unique(),
+    sealedToken: blob({ mode: 'buffer' }).$type<Buffer>().notNull(),
+    expiresAt: timestamp().notNull(),
+  },
+  (t) => [index('telegram_bind_tokens_expires').on(t.expiresAt)],
+)
+
+/**
+ * Messages the bot owes the admin: a capture's status and result. Progress
+ * is checkpointed per sent part, so a restart resumes without resending.
  */
 export const telegramDeliveries = sqliteTable(
   'telegram_deliveries',
   {
     id: text().primaryKey(),
-    kind: text({ enum: ['submission', 'update', 'show'] }).notNull(),
-    // Submission or collection id.
+    // The submission's id.
     ref: text().notNull(),
     chatId: text().notNull(),
     group: bool().notNull().default(false),
@@ -1672,8 +1710,6 @@ export const telegramDeliveries = sqliteTable(
   (t) => [
     index('telegram_deliveries_due').on(t.state, t.nextAt),
     index('telegram_deliveries_ref').on(t.ref),
-    // Whether a pressed button sits on a delivery message.
-    index('telegram_deliveries_message').on(t.chatId, t.messageId),
   ],
 )
 

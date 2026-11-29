@@ -1,12 +1,13 @@
 import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { passkeys, passkeyTokens } from '#db/schema.ts'
-import { fromOwner } from '#telegram/bot.ts'
+import { usableChat } from '#telegram/bot.ts'
 import { handle, type Request } from '#telegram/commands.ts'
 import { COMMANDS } from '#telegram/presentation.ts'
 import { softAuthenticator } from '#testing/authenticator.ts'
 import { testContext } from '#testing/context.ts'
 import { tokenSecret } from '#testing/tokens.ts'
+import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { addOrigin } from './origins.ts'
 import { TOKEN_TTL } from './passkeys.ts'
@@ -77,6 +78,7 @@ function setup() {
         messageId: 1,
         updateId: 1,
         links: [],
+        sender: { role: 'admin', userId: adminId(ctx!.db) },
       },
     )
     const urls = (reply.keyboard ?? [])
@@ -156,33 +158,37 @@ describe('/passkey links', () => {
       ).not.toContain(token)
     }
     expect(COMMANDS.find((c) => c.name === 'passkey')).toMatchObject({
-      privateOnly: true,
+      viewers: true,
+      groups: false,
     })
   })
 
-  test('is for the owner in a private chat only', () => {
-    const message = (from: number, chat: Message['chat']) =>
+  test('is sent in a private chat only', () => {
+    const message = (chat: Message['chat']) =>
       ({ chat, message_id: 1, date: 0 }) as Message
-    const owner = { id: 42, is_bot: false }
+    const from = { id: 42, is_bot: false }
     expect(
-      fromOwner(
-        message(42, { id: 42, type: 'private', first_name: 'a' }),
-        owner,
-        '42',
-      ),
-    ).toBe(true)
+      usableChat(message({ id: 42, type: 'private', first_name: 'a' }), from),
+    ).toBe('private')
+    // Someone else's private chat, a channel, a bot: none the bot answers.
     expect(
-      fromOwner(
-        message(7, { id: 7, type: 'private', first_name: 'b' }),
-        { id: 7, is_bot: false },
-        '42',
-      ),
-    ).toBe(false)
+      usableChat(message({ id: 7, type: 'private', first_name: 'b' }), from),
+    ).toBeUndefined()
+    expect(
+      usableChat(message({ id: -5, type: 'channel', title: 'c' }), from),
+    ).toBeUndefined()
+    expect(
+      usableChat(message({ id: 42, type: 'private', first_name: 'a' }), {
+        id: 42,
+        is_bot: true,
+      }),
+    ).toBeUndefined()
     const { ctx } = setup()
     expect(
       handle({ ctx, webAppUrl: `${MAIN}/`, version: 'dev' }, {
         command: 'passkey',
         group: true,
+        sender: { role: 'admin', userId: adminId(ctx.db) },
       } as Request).text,
     ).toBe('请在私聊中使用此命令。')
     expect(ctx.db.select().from(passkeyTokens).all()).toHaveLength(0)

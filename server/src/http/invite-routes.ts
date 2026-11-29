@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import * as v from 'valibot'
 import { openInvite, useInvite } from '#users/invites.ts'
+import { bindAccount } from '#users/telegram.ts'
 import { createViewer, NAME_MAX, userView } from '#users/users.ts'
 import { NAME as PasskeyName, Registration, TOKEN } from './passkey-routes.ts'
 import {
@@ -12,7 +13,9 @@ import {
   type PasskeyStore,
 } from './passkeys.ts'
 import { createSession, setSessionCookie } from './sessions.ts'
+import { InitData, launchAccount } from './telegram-routes.ts'
 import { json, type Env } from './validate.ts'
+import type { BotLink } from '#telegram/links.ts'
 
 const GONE = '邀请链接已失效'
 
@@ -41,6 +44,9 @@ const bindingOf = (digest: string) => `invite:${digest}`
 export function inviteAuthRoutes(o: {
   store: PasskeyStore
   webAppUrl?: string
+  /** The bot's token and the admin's account, for accepting in Telegram. */
+  telegram?: { token: string; owner: string }
+  bot?: BotLink
   now: () => number
 }) {
   const { store, now } = o
@@ -144,6 +150,63 @@ export function inviteAuthRoutes(o: {
               ),
             }
           })
+          setSessionCookie(c, cookie)
+          return c.json({ user })
+        },
+      )
+      // Accepted in the Mini App (`i_<token>`): the nickname alone. The
+      // account opening it is bound to the new viewer, who is signed in by
+      // it; a passkey they may add later. An account already someone's,
+      // or the admin's, leaves the invite as it was.
+      .post(
+        '/telegram',
+        json(
+          v.strictObject({
+            token: TOKEN,
+            name: Username,
+            init_data: InitData,
+          }),
+        ),
+        (c) => {
+          const input = c.req.valid('json')
+          let origin = ''
+          const { account, owner } = launchAccount(
+            o,
+            input.init_data,
+            () => (origin = originOf(c)),
+          )
+          const digest = digestOf(input.token)
+          const at = now()
+          const { user, cookie } = db.transaction((tx) => {
+            const invite = openInvite(tx, input.token, at)
+            if (!invite) throw new HTTPException(403, { message: GONE })
+            const id = createViewer(
+              tx,
+              {
+                name: input.name,
+                note: invite.label,
+                webauthnId: invite.webauthnId,
+              },
+              at,
+            )
+            if (!useInvite(tx, digest, id, at))
+              throw new HTTPException(403, { message: GONE })
+            bindAccount(tx, id, account, owner, at)
+            return {
+              user: userView(tx, id),
+              cookie: createSession(
+                tx,
+                id,
+                {
+                  method: 'telegram',
+                  origin,
+                  userAgent: c.req.header('User-Agent'),
+                },
+                at,
+              ),
+            }
+          })
+          o.bot?.accountChanged(account.id)
           setSessionCookie(c, cookie)
           return c.json({ user })
         },

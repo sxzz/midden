@@ -129,21 +129,17 @@ export function passkeyAuthRoutes(o: PasskeyOptions) {
       ),
       async (c) => {
         const origin = originOf(c, o.origins())
-        const passkey = await register(
+        const { passkey, user } = await register(
           store,
           origin,
           c.req.valid('json'),
           o.now(),
         )
-        o.notify?.(`已添加通行密钥：${describe(passkey)}`)
-        // A link adds a passkey of the admin's, who is now signed in.
-        startSession(
-          c,
-          ctx.db,
-          adminId(ctx.db),
-          passkeySession(c, origin),
-          o.now(),
-        )
+        // The bot tells the admin of their own passkeys only.
+        if (user === adminId(ctx.db))
+          o.notify?.(`已添加通行密钥：${describe(passkey)}`)
+        // Whose the link was is now signed in.
+        startSession(c, ctx.db, user, passkeySession(c, origin), o.now())
         return c.json(passkey)
       },
     )
@@ -179,7 +175,7 @@ export function passkeyRoutes(o: PasskeyOptions) {
         json(v.strictObject({ name: NAME, response: Registration })),
         async (c) => {
           const principal = c.get('principal')
-          const passkey = await register(
+          const { passkey } = await register(
             store,
             originOf(c, o.origins()),
             {

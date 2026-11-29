@@ -1,21 +1,15 @@
 import { describe, expect, test } from 'vitest'
+import { appURL, miniAppLink, startParam } from './links.ts'
 import { videoSize } from './media.ts'
 import { deliveryParts } from './parts.ts'
 import {
-  appURL,
   collectionMessage,
-  groupKeyboard,
-  jobState,
+  commandsFor,
+  helpText,
   progressMessage,
-  webRoute,
+  waitLabel,
 } from './presentation.ts'
-import {
-  addressedText,
-  chunks,
-  messageLinks,
-  summaryLine,
-  threadLinks,
-} from './text.ts'
+import { addressedText, chunks, messageLinks, threadLinks } from './text.ts'
 import type { AssetView, CollectionView } from '#library/views.ts'
 
 const asset = (id: string, extra: Partial<AssetView> = {}): AssetView => ({
@@ -131,19 +125,36 @@ describe('text', () => {
     expect(at('/usage', 0, 6, 'bot_command').addressed).toBe(false)
     expect(at('😀 @OurBot x', 3, 7).addressed).toBe(true)
   })
+})
 
-  test('list lines are cut by code point, keeping media markers', () => {
-    expect(summaryLine(`${'字'.repeat(120)}[图片][视频]`)).toBe(
-      `${'字'.repeat(91)}…[图片][视频]`,
+describe('commands', () => {
+  test('each person gets only what they may use', () => {
+    const names = (role: 'admin' | 'viewer', group: boolean) =>
+      commandsFor(role, group).map((c) => c.name)
+    expect(names('admin', false)).toEqual([
+      'start',
+      'save',
+      'usage',
+      'passkey',
+      'help',
+    ])
+    expect(names('admin', true)).toEqual(['save', 'help'])
+    expect(names('viewer', false)).toEqual(['start', 'passkey', 'help'])
+    // In groups the bot answers the admin alone.
+    expect(names('viewer', true)).toEqual([])
+    expect(helpText('viewer', false)).toBe(
+      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/help — 查看使用帮助',
     )
-    expect(summaryLine('  ')).toBe('')
+    expect(helpText('admin', true)).toBe(
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',
+    )
   })
 })
 
 describe('presentation', () => {
   test('a post message: id in code, author linked, body quoted', () => {
     const message = collectionMessage(collection(), 'complete', {
-      webAppUrl: 'https://midden.test/?v=1#old',
+      miniApp: 'MiddenBot',
     })
     const id = collection().id
     expect(message.text).toBe(`${id}\n\nAuthor：\nhello`)
@@ -157,11 +168,53 @@ describe('presentation', () => {
       },
       { type: 'blockquote', offset: id.length + 10, length: 5 },
     ])
-    expect(message.keyboard.at(-1)).toEqual([
-      {
-        text: '在小程序中打开',
-        web_app: { url: `https://midden.test/collection/${id}?v=1` },
+    // The source and the Mini App: links, so groups show them too.
+    expect(message.keyboard).toEqual([
+      [{ text: '原帖', url: 'https://x.com/a/status/1' }],
+      [
+        {
+          text: '在小程序中打开',
+          url: `https://t.me/MiddenBot?startapp=c_${id}`,
+        },
+      ],
+    ])
+    // Without the Mini App, the source alone.
+    expect(collectionMessage(collection(), 'complete').keyboard).toEqual([
+      [{ text: '原帖', url: 'https://x.com/a/status/1' }],
+    ])
+  })
+
+  test('a profile message links the profile on its platform', () => {
+    const profile = collection({
+      url: 'https://www.instagram.com/someone/',
+      graph: {
+        root: 'p',
+        entities: [
+          {
+            key: 'p',
+            type: 'instagram.profile',
+            external_id: '9',
+            data: { username: 'someone', name: 'Some One' },
+          },
+        ],
+        relations: [],
       },
+    })
+    expect(
+      collectionMessage(profile, 'complete', { miniApp: 'MiddenBot' }).keyboard,
+    ).toEqual([
+      [
+        {
+          text: '在 Instagram 查看',
+          url: 'https://www.instagram.com/someone/',
+        },
+      ],
+      [
+        {
+          text: '在小程序中打开',
+          url: `https://t.me/MiddenBot?startapp=c_${profile.id}`,
+        },
+      ],
     ])
   })
 
@@ -179,23 +232,33 @@ describe('presentation', () => {
     )
   })
 
-  test('mini app buttons need https and never appear in groups', () => {
-    expect(webRoute('http://x.test/', 'a', '/b')).toBeUndefined()
+  test('Mini App links open the Main Mini App with what they name', () => {
+    expect(miniAppLink('MiddenBot')).toBe('https://t.me/MiddenBot?startapp')
+    const id = '01a20000-0000-7000-8000-000000000001'
+    const token = 'A'.repeat(43)
     expect(
-      groupKeyboard([
-        [{ text: 'list', callback_data: '/list' }],
-        [{ text: 'app', web_app: { url: 'https://x' } }],
-        [{ text: 'show', callback_data: '/show x' }],
-      ]),
-    ).toEqual([[{ text: 'show', callback_data: '/show x' }]])
+      [
+        startParam.collection(id),
+        startParam.record(id),
+        startParam.invite(token),
+        startParam.bind(token),
+      ].map((param) => miniAppLink('MiddenBot', param)),
+    ).toEqual([
+      `https://t.me/MiddenBot?startapp=c_${id}`,
+      `https://t.me/MiddenBot?startapp=r_${id}`,
+      `https://t.me/MiddenBot?startapp=i_${token}`,
+      `https://t.me/MiddenBot?startapp=b_${token}`,
+    ])
+    // startapp takes letters, digits, _ and - only, up to 512.
+    expect(() => miniAppLink('MiddenBot', 'a b')).toThrow()
+    expect(() => miniAppLink('MiddenBot', 'a'.repeat(513))).toThrow()
   })
 
   test('a queued capture is being fetched unless its job waits', () => {
-    expect(jobState('queued')).toBe('正在采集')
-    expect(jobState('queued', 'queue')).toBe('排队中')
-    expect(jobState('queued', 'retry')).toBe('等待重试')
-    expect(jobState('queued', 'rate_limit')).toBe('限流中')
-    expect(jobState('downloading', 'queue')).toBe('正在保存媒体')
+    expect(waitLabel(undefined)).toBe('正在采集')
+    expect(waitLabel('queue')).toBe('排队中')
+    expect(waitLabel('retry')).toBe('等待重试')
+    expect(waitLabel('rate_limit')).toBe('限流中')
   })
 
   test('progress controls follow the collection state', () => {
@@ -213,43 +276,45 @@ describe('presentation', () => {
       known: 0,
       done: false,
       stopped: false,
-      next: 'n',
-      maxBatch: 1000,
       pageError: false,
       reasons: [{ reason: '存储空间不足', count: 2 }],
     }
-    const labels = (p: typeof base) =>
-      progressMessage(p, { group: true })
-        .keyboard!.flat()
-        .map((b) => b.text)
-    expect(labels(base)).toEqual([
-      '在 X 查看主页',
-      '中止',
-      '查看已保存资料',
-      '收藏列表',
+    const keyboard = (p: typeof base, miniApp?: string) =>
+      progressMessage(p, { miniApp }).keyboard!
+    expect(keyboard(base, 'MiddenBot')).toEqual([
+      [{ text: '在 X 查看', url: 'https://x.com/a' }],
+      [{ text: '中止', callback_data: '/collection_stop s' }],
+      [
+        {
+          text: '在小程序查看进度',
+          url: 'https://t.me/MiddenBot?startapp=r_s',
+        },
+      ],
+      [{ text: '在小程序中打开', url: 'https://t.me/MiddenBot?startapp=c_c' }],
     ])
-    expect(labels({ ...base, done: true })).toEqual([
-      '在 X 查看主页',
-      '抓取更多',
-      '抓取 1000 条',
-      '查看已保存资料',
-      '收藏列表',
+    // Done or stopped: nothing to stop, nothing more to fetch from here.
+    expect(keyboard({ ...base, done: true }).map((r) => r[0]!.text)).toEqual([
+      '在 X 查看',
     ])
-    expect(progressMessage(base, { group: true }).text).toContain(
+    expect(keyboard({ ...base, stopped: true }).map((r) => r[0]!.text)).toEqual(
+      ['在 X 查看'],
+    )
+    expect(
+      keyboard({ ...base, url: 'https://www.instagram.com/a/' })[0],
+    ).toEqual([
+      { text: '在 Instagram 查看', url: 'https://www.instagram.com/a/' },
+    ])
+    expect(progressMessage(base).text).toContain(
       '内容不完整 2 · 失败 1 · 进行中 0',
     )
-    expect(progressMessage(base, { group: true }).text).toContain(
-      '存储空间不足（2 条）',
+    expect(progressMessage(base).text).toContain('存储空间不足（2 条）')
+    expect(progressMessage(base).text).not.toContain('新增')
+    expect(progressMessage({ ...base, added: 3, updated: 4 }).text).toContain(
+      '其中新增 3 · 更新 4',
     )
-    expect(progressMessage(base, { group: true }).text).not.toContain('新增')
-    expect(
-      progressMessage({ ...base, added: 3, updated: 4 }, { group: true }).text,
-    ).toContain('其中新增 3 · 更新 4')
     // Of those in progress, the ones waiting for a rate limit.
     const limited = { ...base, complete: 0, limited: 2 }
-    expect(progressMessage(limited, { group: true }).text).toContain(
-      '进行中 2（限流中 2）',
-    )
+    expect(progressMessage(limited).text).toContain('进行中 2（限流中 2）')
   })
 })
 
@@ -323,11 +388,5 @@ describe('the web app’s addresses', () => {
     expect(
       appURL('https://midden.test/?v=2', '/captures?dialog=accounts').href,
     ).toBe('https://midden.test/captures?dialog=accounts&v=2')
-    expect(
-      webRoute('https://midden.test/', '添加账号', '/captures?dialog=accounts'),
-    ).toEqual({
-      text: '添加账号',
-      web_app: { url: 'https://midden.test/captures?dialog=accounts' },
-    })
   })
 })

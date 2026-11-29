@@ -1,14 +1,17 @@
 import { Hono } from 'hono'
 import * as v from 'valibot'
+import { miniAppLink, startParam, type BotLink } from '#telegram/links.ts'
 import {
   createInvite,
   listInvites,
   regenerateInvite,
   revokeInvite,
 } from '#users/invites.ts'
+import { bindingOf } from '#users/telegram.ts'
 import { deleteUser, listUsers, revokeUser, setNote } from '#users/users.ts'
 import { adminSession } from './auth.ts'
 import { inline } from './offload.ts'
+import { miniAppBot } from './telegram-routes.ts'
 import { json, type Env } from './validate.ts'
 import type { Database } from '#db/client.ts'
 
@@ -35,12 +38,27 @@ export function userRoutes(o: {
   webAppUrl?: string
   /** Seals invite tokens; derived from SECRET_KEY. */
   inviteKey: Uint8Array
+  /** Present with a bot: invites get a Mini App link too. */
+  telegram?: unknown
+  bot?: BotLink
   now: () => number
 }) {
   const { db, now, inviteKey } = o
   const Text = v.pipe(v.string(), v.maxLength(256))
   const link = (token: string | null) =>
     token && o.webAppUrl ? inviteLink(o.webAppUrl, token) : null
+  /** The same invite accepted in Telegram, while the bot runs. */
+  const miniAppUrl = (token: string | null) => {
+    const bot = miniAppBot(o)
+    return token && bot ? miniAppLink(bot, startParam.invite(token)) : null
+  }
+  /** Revoking or deleting a user unbinds their account: its commands go. */
+  const unbinding = <T>(id: string, change: () => T): T => {
+    const account = bindingOf(db, id)?.telegramId
+    const result = change()
+    if (account) o.bot?.accountChanged(account)
+    return result
+  }
   const users = new Hono<Env>()
     .use(adminSession)
     // Small reads, here, so the guard refuses before any thread is taken.
@@ -49,23 +67,29 @@ export function userRoutes(o: {
     .patch('/:id', json(v.strictObject({ note: Text })), (c) =>
       c.json(setNote(db, c.req.param('id'), c.req.valid('json').note, now())),
     )
-    // Their passkeys, sessions and tokens go; they stay listed, revoked.
-    .post('/:id/revoke', (c) =>
-      c.json(revokeUser(db, c.req.param('id'), now())),
-    )
+    // Their passkeys, sessions, tokens and Telegram go; they stay listed,
+    // revoked.
+    .post('/:id/revoke', (c) => {
+      const id = c.req.param('id')
+      return c.json(unbinding(id, () => revokeUser(db, id, now())))
+    })
     .delete('/:id', (c) => {
-      deleteUser(db, c.req.param('id'))
+      const id = c.req.param('id')
+      unbinding(id, () => deleteUser(db, id))
       return c.body(null, 204)
     })
   const invites = new Hono<Env>()
     .use(adminSession)
     // Here too: only this process has the key. `url` is null for an
     // invite whose token was not kept; making it again gives one.
+    // `mini_app_url` is the same invite opened in Telegram, null without
+    // a running bot.
     .get('/', inline, (c) =>
       c.json(
         listInvites(db, inviteKey, now()).map(({ token, ...invite }) => ({
           ...invite,
           url: link(token),
+          mini_app_url: miniAppUrl(token),
         })),
       ),
     )
@@ -78,7 +102,11 @@ export function userRoutes(o: {
         c.req.valid('json').label,
         now(),
       )
-      return c.json({ invite, url: inviteLink(o.webAppUrl, token) })
+      return c.json({
+        invite,
+        url: inviteLink(o.webAppUrl, token),
+        mini_app_url: miniAppUrl(token),
+      })
     })
     // A new link for the same invite, good for 7 days from now; the old
     // one stops working at once.
@@ -90,6 +118,7 @@ export function userRoutes(o: {
       return c.json({
         invite: made.invite,
         url: inviteLink(o.webAppUrl, made.token),
+        mini_app_url: miniAppUrl(made.token),
       })
     })
     .delete('/:id', (c) => {

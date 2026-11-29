@@ -8,11 +8,10 @@ import { HEARTBEAT_TIMEOUT, setHeartbeatTimeoutMinutes } from '#settings.ts'
 import { authenticate, bearer } from '#tokens/tokens.ts'
 import { TokenUsage } from '#tokens/usage.ts'
 import { abilities } from '#users/principal.ts'
-import { adminId, setNickname, userView } from '#users/users.ts'
+import { setNickname, userView } from '#users/users.ts'
 import { accountRoutes } from './account-routes.ts'
 import {
   endpointOf,
-  initDataUser,
   NOT_FOR_VIEWERS,
   openToViewers,
   sessionOnly,
@@ -42,13 +41,12 @@ import { sessionRoutes } from './session-routes.ts'
 import {
   checkSession,
   deleteSession,
-  replaceMiniAppSession,
   SESSION_COOKIE,
   setSessionCookie,
-  type SessionStart,
 } from './sessions.ts'
 import { shareRoutes } from './share-routes.ts'
 import { storageRoutes } from './storage-routes.ts'
+import { telegramAuthRoutes, telegramRoutes } from './telegram-routes.ts'
 import { tokenRoutes } from './token-routes.ts'
 import { userRoutes } from './user-routes.ts'
 import { json, type Env } from './validate.ts'
@@ -56,6 +54,7 @@ import { watchRoutes } from './watch-routes.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { LitestreamWatch } from '#litestream.ts'
 import type { BotState } from '#telegram/launch.ts'
+import type { BotLink } from '#telegram/links.ts'
 import type { StorageUsage } from '#usage/storage.ts'
 import type { Buffer } from 'node:buffer'
 
@@ -73,6 +72,10 @@ export interface HttpOptions {
   challengeKey?: Buffer
   /** Seals invite tokens at rest; derived from SECRET_KEY. */
   inviteKey?: Buffer
+  /** Seals Telegram bind links' tokens at rest; derived from SECRET_KEY. */
+  bindKey?: Buffer
+  /** The running bot: its username for Mini App links, accounts' commands. */
+  bot?: BotLink
   /**
    * Makes the init link's token (`passkey-init.ts`); derived from
    * SECRET_KEY. Without it the link is good nowhere.
@@ -160,8 +163,19 @@ export function createApi(options: HttpOptions) {
     webAppUrl,
     // Without one (tests), links made by this process show only in it.
     inviteKey: options.inviteKey ?? randomBytes(32),
+    telegram: options.telegram,
+    bot: options.bot,
     now,
   })
+  const telegram = {
+    db: ctx.db,
+    telegram: options.telegram,
+    webAppUrl,
+    bindKey: options.bindKey ?? randomBytes(32),
+    bot: options.bot,
+    fromWeb,
+    now,
+  }
 
   // The web app calls from its own origins, with the session cookie. A
   // preflight is answered here, before any login check, and cached.
@@ -193,54 +207,21 @@ export function createApi(options: HttpOptions) {
         }
         c.header('Cache-Control', 'no-store')
       })
-      // The Mini App signs in with the launch data Telegram signed.
-      .post(
-        '/auth/telegram',
-        json(
-          v.strictObject({
-            init_data: v.pipe(v.string(), v.maxLength(16_384)),
-          }),
-        ),
-        (c) => {
-          const telegram = options.telegram
-          if (!telegram || !webAppUrl)
-            return c.json({ error: '服务器未配置 Telegram 登录' }, 404)
-          if (!fromWeb(c.req.header('Origin')))
-            return c.json({ error: '请求来源无效' }, 403)
-          const user = initDataUser(
-            c.req.valid('json').init_data,
-            telegram.token,
-            now(),
-          )
-          if (!user)
-            return c.json({ error: '会话已失效，请从 Telegram 重新打开' }, 401)
-          if (user !== telegram.owner)
-            return c.json({ error: '只有所有者可以登录' }, 403)
-          const start: SessionStart = {
-            method: 'telegram',
-            origin: c.req.header('Origin')!,
-            userAgent: c.req.header('User-Agent'),
-          }
-          // The Mini App is the admin's alone. One Mini App session per
-          // domain and device, however often it signs in again.
-          setSessionCookie(
-            c,
-            replaceMiniAppSession(
-              ctx.db,
-              adminId(ctx.db),
-              start,
-              getCookie(c, SESSION_COOKIE),
-              now(),
-            ),
-          )
-          return c.json({})
-        },
-      )
+      // The Mini App signs in with the launch data Telegram signed, and
+      // binds a viewer's account.
+      .route('/auth/telegram', telegramAuthRoutes(telegram))
       .route('/auth/passkey', passkeyAuthRoutes(passkeys))
-      // A friend's invite registers them as a viewer.
+      // A friend's invite registers them as a viewer, on the web or in
+      // Telegram.
       .route(
         '/auth/invite',
-        inviteAuthRoutes({ store: passkeys.store, webAppUrl, now }),
+        inviteAuthRoutes({
+          store: passkeys.store,
+          webAppUrl,
+          telegram: options.telegram,
+          bot: options.bot,
+          now,
+        }),
       )
       // Public links need no login; they read only what was shared.
       .use('/public/*', toThreads)
@@ -415,6 +396,7 @@ export function createApi(options: HttpOptions) {
       .route('/sessions', sessionRoutes(ctx.db, now))
       .route('/users', admin.users)
       .route('/invites', admin.invites)
+      .route('/telegram', telegramRoutes(telegram))
       .route(
         '/origins',
         originRoutes({ ctx, webAppUrl, notify: options.notify, now }),
