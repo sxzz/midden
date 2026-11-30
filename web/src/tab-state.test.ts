@@ -15,6 +15,7 @@ import {
   readStates,
   resetTab,
   startsAtTop,
+  swipesBack,
   switchTab,
   tabStates,
   trackTabs,
@@ -255,5 +256,28 @@ describe('following the router', () => {
     // Gone forward to, the post had none.
     await step(1, '/collection/a')
     expect(viewerToReopen.value).toBeUndefined()
+  })
+})
+
+describe('swipesBack', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const agent = (userAgent: string, maxTouchPoints = 0) =>
+    vi.stubGlobal('navigator', { userAgent, maxTouchPoints })
+  it("is Safari's on an iPhone or iPad, not elsewhere nor in Telegram", () => {
+    agent(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148',
+    )
+    expect(swipesBack()).toBe(true)
+    agent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5)
+    expect(swipesBack()).toBe(true)
+    agent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15')
+    expect(swipesBack()).toBe(false)
+    agent('Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile')
+    expect(swipesBack()).toBe(false)
+    agent(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148',
+    )
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'test' } })
+    expect(swipesBack()).toBe(false)
   })
 })

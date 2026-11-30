@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { host } from './host'
 import { isTabRoot, tabOf, tabs, type Tab } from './tabbar'
 import { viewerShown, viewerToReopen } from './viewer-restore'
 import type {
@@ -380,16 +381,35 @@ export function resetTab(router: Router, tab: Tab) {
 /** Whether the open tab shows its first entry. */
 export const atTabStart = () => depth === 0
 
+const IOS = /iP(?:hone|ad|od)/
+// An iPad asks for desktop sites as a Mac, one with a touch screen.
+const MAC = /Macintosh/
+/**
+ * Whether the browser has its own swipe back with a picture of the page
+ * gone back to: Safari and the home screen app on an iPhone or iPad, not
+ * Telegram's web view. With manual scroll restoration WebKit shows that
+ * picture only when the page swiped from is scrolled exactly as the one
+ * gone back to was (ViewGestureControllerIOS), so after any scrolling the
+ * swipe showed the bare background until it ended. Restoring scroll itself
+ * there, the browser shows it; the views then put back the same position.
+ */
+export function swipesBack() {
+  if (host()?.initData) return false
+  const agent = navigator.userAgent
+  return IOS.test(agent) || (MAC.test(agent) && navigator.maxTouchPoints > 1)
+}
+
 /**
  * Follow the owner's navigation into the tab states, from the first page
- * on. Call once, before the router's first navigation.
+ * on. Call once, after `loadHost`, before the router's first navigation.
  */
 export function trackTabs(router: Router) {
   const history = router.options.history
   // The views put back their own scroll when shown (CollectionLibrary,
   // PublicShare). The browser's own would also move the page left as a
   // switch goes back through history, and that mode is each entry's.
-  globalThis.history.scrollRestoration = 'manual'
+  // Except where the browser swipes back itself (`swipesBack`).
+  globalThis.history.scrollRestoration = swipesBack() ? 'auto' : 'manual'
   let popped = false
   history.listen(() => {
     popped = true
