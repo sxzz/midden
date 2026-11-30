@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { photoTagsSchema } from '../photo-tags.ts'
 export const entitySchemas = {
   'x.post': {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -8,6 +9,7 @@ export const entitySchemas = {
       text: {
         type: 'string',
       },
+      photo_tags: photoTagsSchema,
       replies: { type: 'integer', minimum: 0 },
       reposts: { type: 'integer', minimum: 0 },
       likes: { type: 'integer', minimum: 0 },

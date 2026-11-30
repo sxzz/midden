@@ -18,3 +18,8 @@ export function profileVerification(
     return metadata.verified ? 'individual' : false
   return undefined
 }
+
+export interface PhotoTags {
+  position: number
+  users: { username: string; id?: string; name?: string }[]
+}

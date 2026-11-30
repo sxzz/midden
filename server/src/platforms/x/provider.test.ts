@@ -24,6 +24,9 @@ const fixture = JSON.parse(
 const credential = { authToken: 'a'.repeat(40), csrfToken: 'b'.repeat(64) }
 test('public fixture preserves text, alt text and highest quality media', () => {
   const post = structuredClone(fixture.status)
+  post.media.all[0].tagged_users = [
+    { id: '37', screen_name: 'tag_fixture', name: 'Fixture' },
+  ]
   post.media.all.push({
     id: 'video-1',
     type: 'video',
@@ -60,6 +63,16 @@ test('public fixture preserves text, alt text and highest quality media', () => 
       ).toString(),
     ).metadata.verification,
     post.author.verification,
+  )
+  assert.deepEqual(
+    JSON.parse(Buffer.from(result.graph!.entities[0].dataJson).toString())
+      .photo_tags,
+    [
+      {
+        position: 0,
+        users: [{ id: '37', username: 'tag_fixture', name: 'Fixture' }],
+      },
+    ],
   )
   assert.ok(result.text.includes('合成测试'))
   assert.equal(
@@ -437,6 +450,18 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
   const raw = tweet('900123', '42', 'quoting another post')
   raw.core.user_results.result.is_blue_verified = true
   raw.core.user_results.result.legacy.verified_type = 'Government'
+  raw.legacy.extended_entities.media.push({
+    id_str: '51',
+    type: 'photo',
+    media_url_https: 'https://media.test/tag.jpg',
+    original_info: { width: 200, height: 150 },
+    indices: [0, 0],
+    features: {
+      all: {
+        tags: [{ user_id: '37', screen_name: 'tag_fixture', name: 'Fixture' }],
+      },
+    },
+  })
   raw.legacy.quoted_status_id_str = '900124'
   raw.quoted_status_result = {
     result: tweet('900124', '43', 'quoted original'),
@@ -450,6 +475,16 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
     },
   }
   const result = await parseSessionResult('900123', structuredClone(raw), host)
+  assert.deepEqual(
+    JSON.parse(Buffer.from(result.graph!.entities[0].dataJson).toString())
+      .photo_tags,
+    [
+      {
+        position: 0,
+        users: [{ id: '37', username: 'tag_fixture', name: 'Fixture' }],
+      },
+    ],
+  )
   assert.deepEqual(
     JSON.parse(
       Buffer.from(

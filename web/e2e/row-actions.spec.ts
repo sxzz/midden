@@ -72,6 +72,9 @@ const grid = post('1', '1', '四张照片，和@mountain_log一起拍的', [
   'd',
 ])
 grid.id = gridId
+Object.assign(grid.graph.entities[0]!.data, {
+  photo_tags: [{ position: 1, users: [{ username: 'tag_fixture', id: '37' }] }],
+})
 const single = post('2', '2', '一张照片', ['s'])
 single.id = singleId
 
@@ -136,6 +139,22 @@ async function mock(page: Page, session = ADMIN, shares: unknown[] = []) {
 
 const row = (page: Page, text: string) =>
   page.locator('.row', { hasText: text })
+
+test('shows the tagged account under the photos in the list and on the post', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto('/')
+  const tags = row(page, '四张照片').locator('.photo-tags')
+  await expect(tags).toContainText('第2项圈人')
+  await expect(
+    tags.getByRole('link', { name: '@tag_fixture' }),
+  ).toHaveAttribute('href', 'https://x.com/tag_fixture')
+  await row(page, '四张照片').locator('.head').click()
+  await expect(page.locator('article.post .photo-tags')).toContainText(
+    '@tag_fixture',
+  )
+})
 
 test('the header wraps within the row and the body aligns with the name', async ({
   page,

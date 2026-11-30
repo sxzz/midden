@@ -14,6 +14,7 @@ import {
 import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
 import MediaThumbs from './MediaThumbs.vue'
+import PhotoTags from './PhotoTags.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
@@ -272,6 +273,7 @@ const storage = computed(() =>
           :assets="collection.assets || []"
           :show-sensitive="showSensitive"
         />
+        <PhotoTags :collection="collection" />
         <PostRelations
           :collection="collection"
           :show-sensitive="showSensitive"

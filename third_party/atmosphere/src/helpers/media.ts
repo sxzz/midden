@@ -88,6 +88,11 @@ export const processMedia = (
       width: media.original_info?.width,
       height: media.original_info?.height,
       altText: media.ext_alt_text,
+      ...(Array.isArray(media.features?.all?.tags) && media.features.all.tags.length
+        ? { tagged_users: media.features.all.tags.map(tag => ({
+            id: tag.user_id, name: tag.name, screen_name: tag.screen_name,
+          })) }
+        : {}),
     };
   } else if (media.type === "video" || media.type === "animated_gif") {
     const formats: APIVideoFormat[] =

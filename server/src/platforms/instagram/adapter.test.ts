@@ -113,6 +113,41 @@ test('saves verification on the profile and the post author when supplied', () =
   }
 })
 
+test('keeps photo tags with their carousel item and drops unrelated user fields', () => {
+  const tagged = {
+    pk: '38',
+    username: 'tag.fixture',
+    full_name: 'Fixture',
+    following: true,
+  }
+  const post = postResult(
+    {
+      ...photo(),
+      carousel_media: [
+        photo('3'),
+        {
+          ...photo('4'),
+          usertags: { in: [{ user: tagged }, { user: tagged }] },
+        },
+        {
+          ...photo('5'),
+          edge_media_to_tagged_user: { edges: [{ node: { user: tagged } }] },
+        },
+      ],
+    },
+    '2',
+    Visibility.VISIBILITY_PRIVATE,
+  )
+  const data = JSON.parse(
+    Buffer.from(post.graph!.entities[0]!.dataJson).toString(),
+  )
+  const users = [{ id: '38', username: 'tag.fixture', name: 'Fixture' }]
+  assert.deepEqual(data.photo_tags, [
+    { position: 1, users },
+    { position: 2, users },
+  ])
+})
+
 test('imports only the allowed browser cookies, including encoded session ids', () => {
   const credential = prepareCredential(
     Buffer.from(

@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { taggedUsers } from '../photo-tags.ts'
 import { rateLimitedKey } from '../platform.ts'
 import {
   FetchResponse,
@@ -12,6 +13,7 @@ import { upstream } from '../upstream.ts'
 import { attachEntities } from './entities.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
+import type { PhotoTags } from '@midden/shared'
 
 export class ProviderError extends Error {
   metadata = new Metadata()
@@ -228,6 +230,7 @@ export function normalize(
     result.incomplete = true
     result.warnings.push(text)
   }
+  const tags: PhotoTags[] = []
   if (post.media) {
     const seen = new Set<string>()
     let unsupported = false
@@ -281,6 +284,9 @@ export function normalize(
           : typeof item.thumbnail_url === 'string' && item.thumbnail_url
             ? mediaThumbnail(item.thumbnail_url, size, true)
             : undefined
+      const users =
+        item.type === 'photo' ? taggedUsers(item.tagged_users, 'x') : []
+      if (users.length) tags.push({ position: result.resources.length, users })
       result.resources.push({
         url,
         kind,
@@ -311,7 +317,7 @@ export function normalize(
   const markers = result.resources
     .map((r) => (r.kind === 'image' ? '[图片]' : '[视频]'))
     .join('')
-  attachEntities(result, post, raw)
+  attachEntities(result, post, raw, tags)
   // Only what the post has: no stand-in author.
   result.summary = [result.authorName, `${result.text}${markers}`]
     .filter(Boolean)

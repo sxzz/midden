@@ -3,6 +3,7 @@ import {
   captionFromMedia,
   instagramNodeToStatus,
 } from '@fxembed/atmosphere/providers/instagram/processor'
+import { photoTagsSchema, taggedUsers } from '../photo-tags.ts'
 import {
   Entity,
   FetchResponse,
@@ -16,6 +17,7 @@ import { mediaId, type Node } from './client.ts'
 import { ProviderError } from './errors.ts'
 import { handlePattern, shortcodeFromPk } from './resolve.ts'
 import { avatarThumbnail, mediaThumbnail } from './thumbnails.ts'
+import type { PhotoTags } from '@midden/shared'
 
 export const version = '0.1.0'
 const nonnegative = { type: 'integer', minimum: 0 }
@@ -25,6 +27,7 @@ export const entityTypes = Object.entries({
     required: ['text', 'shortcode'],
     properties: {
       text: { type: 'string' },
+      photo_tags: photoTagsSchema,
       shortcode: { type: 'string' },
       likes: nonnegative,
       replies: nonnegative,
@@ -262,11 +265,11 @@ export function postResult(
           key: 'post',
           type: 'instagram.post',
           externalId: requested,
-          dataJson: Buffer.from(JSON.stringify(data)),
         },
       ],
     },
   })
+  const tags: PhotoTags[] = []
   const slides = children(node)
   for (const [index, slide] of slides.entries()) {
     if (!slide || typeof slide !== 'object') continue
@@ -280,6 +283,14 @@ export function postResult(
     if (!media?.url) continue
     const id = mediaId(slide)
     const kind = media.type === 'video' ? 'video' : 'image'
+    const entries = slide.usertags?.in ?? slide.edge_media_to_tagged_user?.edges
+    if (kind === 'image' && Array.isArray(entries)) {
+      const users = taggedUsers(
+        entries.map((entry) => entry?.user ?? entry?.node?.user),
+        'instagram',
+      )
+      if (users.length) tags.push({ position: result.resources.length, users })
+    }
     const dimensions = selected.dimensions ?? media
     const width = Number(dimensions.width) || 0
     const height = Number(dimensions.height) || 0
@@ -311,6 +322,8 @@ export function postResult(
     result.incomplete = true
     result.warnings.push('部分 Instagram 图片或视频未提供可下载地址。')
   }
+  if (tags.length) data.photo_tags = tags
+  result.graph!.entities[0]!.dataJson = Buffer.from(JSON.stringify(data))
   const author = attachProfile(result, user)
   if (author) {
     result.graph!.relations.push({
