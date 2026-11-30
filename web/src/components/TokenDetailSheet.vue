@@ -49,7 +49,6 @@ watch(
     :open="open && !!token"
     :error="error"
     :title="token?.label ?? ''"
-    cancel-label="关闭"
     @cancel="emit('close')"
   >
     <template v-if="token">

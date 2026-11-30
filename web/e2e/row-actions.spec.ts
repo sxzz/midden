@@ -247,7 +247,7 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await expect(sheet).toBeVisible()
   await expect(sheet.locator('textarea')).toBeVisible()
   await expect(page).toHaveURL('/')
-  await sheet.getByRole('button', { name: '完成' }).click()
+  await sheet.getByRole('button', { name: '关闭' }).click()
   await expect(sheet).toBeHidden()
 
   await page.context().clearCookies()

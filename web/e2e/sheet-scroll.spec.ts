@@ -1,14 +1,16 @@
 import process from 'node:process'
 import { devices } from '@playwright/test'
-import { mockDesktop } from './desktop-mock'
-import { expect, test } from './test'
+import { folders, mockDesktop } from './desktop-mock'
+import { expect, test, type Locator, type Page } from './test'
+import { touchDrag } from './touch'
 
-// A sheet with a text field opens at the top of a phone's screen, where the
-// keyboard never covers the field, and the page behind stays where it was
-// through focusing the field and closing (SheetDialog). Without a field a
-// sheet stays at the bottom. On a touch phone in Chromium; with E2E_WEBKIT=1
-// in an iPhone's WebKit, which needs the system libraries Playwright's
-// WebKit asks for.
+// On a phone a sheet is one of two (SheetDialog): a card with content to
+// work with, rising from the bottom edge, with a ✕ and swiped down to
+// close; or an action sheet for a plain confirmation, a little above the
+// bottom with 取消 under it. The page behind stays where it was scrolled.
+// On a touch phone in Chromium; with E2E_WEBKIT=1 in an iPhone's WebKit,
+// which needs the system libraries Playwright's WebKit asks for (and has no
+// CDP for the swipes).
 const { defaultBrowserType: _, ...iPhone } = devices['iPhone 13']
 test.use(
   process.env.E2E_WEBKIT
@@ -16,9 +18,7 @@ test.use(
     : { viewport: iPhone.viewport, hasTouch: true, isMobile: true },
 )
 
-test('editing a tag opens at the top and leaves the list where it was scrolled', async ({
-  page,
-}) => {
+async function openTagEdit(page: Page) {
   await mockDesktop(page)
   await page.route('**/v1/tags', (r) =>
     r.fulfill({
@@ -38,26 +38,186 @@ test('editing a tag opens at the top and leaves the list where it was scrolled',
   await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y - 120)
   const scrolled = await page.evaluate(() => scrollY)
   expect(scrolled).toBeGreaterThan(0)
-  await chip.tap()
-  const sheet = page.getByRole('dialog', { name: '编辑标签' })
-  const field = sheet.getByRole('textbox')
+  return {
+    chip,
+    scrolled,
+    sheet: page.getByRole('dialog', { name: '编辑标签' }),
+  }
+}
+
+/** The card: the screen's width, down to its bottom edge, still. */
+async function expectCard(page: Page, sheet: Locator) {
   await expect(sheet).toBeVisible()
+  await expect(sheet).toHaveClass(/sheet-card/)
+  await expect
+    .poll(() => sheet.evaluate((el) => el.getAnimations().length))
+    .toBe(0)
   const viewport = page.viewportSize()!
-  // In the upper part of the screen, clear of a keyboard from the bottom.
-  expect((await field.boundingBox())!.y).toBeLessThan(viewport.height / 3)
+  const box = (await sheet.boundingBox())!
+  expect(Math.round(box.x)).toBe(0)
+  expect(Math.round(box.width)).toBe(viewport.width)
+  expect(Math.round(box.y + box.height)).toBe(viewport.height)
+  await expect(sheet.getByRole('button', { name: '关闭' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: '取消' })).toHaveCount(0)
+  await expect(sheet.locator('.sheet-grabber').first()).toBeVisible()
+}
+
+/** One finger down from the sheet's title. */
+async function swipeDown(page: Page, sheet: Locator, distance: number) {
+  const title = (await sheet.locator('.sheet-title').first().boundingBox())!
+  const from = { x: title.x + title.width / 2, y: title.y + title.height / 2 }
+  await touchDrag(page, from, { x: from.x, y: from.y + distance })
+}
+
+test('editing a tag is a card from the bottom, closed by ✕, and the list stays where it was scrolled', async ({
+  page,
+}) => {
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  await chip.tap()
+  await expectCard(page, sheet)
+  const field = sheet.getByRole('textbox')
   await field.tap()
   await expect(field).toBeFocused()
   await field.fill('小猫')
   expect(await page.evaluate(() => scrollY)).toBe(scrolled)
-  await sheet.getByRole('button', { name: '取消' }).tap()
+  await sheet.getByRole('button', { name: '关闭' }).tap()
   await expect(sheet).toBeHidden()
   expect(await page.evaluate(() => scrollY)).toBe(scrolled)
-  // Deleting asks in a sheet without a field: that one is at the bottom.
+})
+
+test('a card follows a swipe down, springs back from a short one and closes from a long one', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  await chip.tap()
+  await expectCard(page, sheet)
+  const top = (await sheet.boundingBox())!.y
+  await swipeDown(page, sheet, 30)
+  await expect(sheet).toBeVisible()
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(top)
+  await swipeDown(page, sheet, 300)
+  await expect(sheet).toBeHidden()
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+  // With an unsaved edit it resists and stays.
+  await chip.tap()
+  await expectCard(page, sheet)
+  await sheet.getByRole('textbox').fill('小猫')
+  await swipeDown(page, sheet, 300)
+  await expect(sheet).toBeVisible()
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(top)
+})
+
+test('a plain confirmation is an action sheet above the bottom, with 取消 and no ✕', async ({
+  page,
+}) => {
+  const { chip, sheet } = await openTagEdit(page)
   await chip.tap()
   await sheet.getByRole('button', { name: '删除标签' }).tap()
   const confirm = page.getByRole('dialog', { name: /删除标签「猫」/ })
-  const box = (await confirm
-    .getByRole('button', { name: '取消' })
-    .boundingBox())!
+  await expect(confirm).toBeVisible()
+  await expect(confirm).toHaveClass(/sheet-action/)
+  const viewport = page.viewportSize()!
+  const cancel = confirm.getByRole('button', { name: '取消' })
+  const box = (await cancel.boundingBox())!
   expect(box.y + box.height).toBeGreaterThan(viewport.height * 0.8)
+  // Clear of the home indicator and the screen's round corners.
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 34)
+  await expect(confirm.getByRole('button', { name: '关闭' })).toBeHidden()
+  await expect(confirm.locator('.sheet-grabber')).toHaveCount(0)
+  // Not swiped away.
+  if (!process.env.E2E_WEBKIT) {
+    await swipeDown(page, confirm, 300)
+    await expect(confirm).toBeVisible()
+  }
+  await cancel.tap()
+  await expect(confirm).toBeHidden()
+})
+
+test('采集账号 is a card on the page’s grey, closed by a swipe down', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+  await mockDesktop(page)
+  await page.goto('/captures?dialog=accounts')
+  const dialog = page.getByRole('dialog', { name: '采集账号' })
+  await expect(dialog).toContainText('X 采集来源')
+  await expectCard(page, dialog)
+  // Light, where a sheet's grey is the page's own.
+  const grey = await page.evaluate(
+    () => getComputedStyle(document.body).backgroundColor,
+  )
+  await expect(dialog).toHaveCSS('background-color', grey)
+  await swipeDown(page, dialog, 300)
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/\/captures$/)
+})
+
+test('updating, whose options come after loading, is a card too', async ({
+  page,
+}) => {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/v1/session') return r.fulfill({ json: {} })
+    if (path === '/v1/collections')
+      return r.fulfill({
+        json: {
+          items: [1, 2].map((n) => ({
+            id: `11111111-1111-4111-8111-11111111111${n}`,
+            url: `https://example.test/post/${n}`,
+            text: `第 ${n} 条收藏`,
+            author_name: `作者${n}`,
+            saved_at: '2026-09-29T10:00:00Z',
+            observed_at: '2026-09-29T10:00:00Z',
+            revision_id: `r${n}`,
+            assets: [],
+          })),
+        },
+      })
+    if (path === '/v1/updates/preview')
+      return r.fulfill({ json: { posts: 2, profiles: 0, listable: 0 } })
+    return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '多选' }).tap()
+  await page.getByRole('checkbox', { name: /作者1/ }).tap()
+  await page.getByRole('checkbox', { name: /作者2/ }).tap()
+  await page.getByRole('button', { name: '更新', exact: true }).tap()
+  const sheet = page.getByRole('dialog', { name: '更新2条帖子' })
+  await expect(sheet.getByLabel('采集引用、转发的原帖')).toBeVisible()
+  await expectCard(page, sheet)
+  await sheet.getByRole('button', { name: '关闭' }).tap()
+  await expect(sheet).toBeHidden()
+})
+
+test.describe('from 700px', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('a card and an action sheet are both a dialog in the middle', async ({
+    page,
+  }) => {
+    const folder = folders[0]!
+    await mockDesktop(page)
+    await page.goto(`/folder/${folder.id}`)
+    await page.getByRole('button', { name: '管理收藏夹' }).click()
+    await page.getByRole('menuitem', { name: '删除收藏夹' }).click()
+    const confirm = page.getByRole('dialog', {
+      name: `删除收藏夹「${folder.name}」`,
+    })
+    const centered = async (dialog: Locator) => {
+      await expect(dialog).toBeVisible()
+      const box = (await dialog.boundingBox())!
+      expect(Math.abs(box.x + box.width / 2 - 640)).toBeLessThan(2)
+      expect(Math.abs(box.y + box.height / 2 - 400)).toBeLessThan(2)
+      await expect(dialog.getByRole('button', { name: '关闭' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: '取消' })).toBeHidden()
+      await expect(dialog.locator('.sheet-grabber').first()).toBeHidden()
+    }
+    await centered(confirm)
+    await confirm.getByRole('button', { name: '关闭' }).click()
+    await expect(confirm).toBeHidden()
+    await page.goto('/captures?dialog=accounts')
+    await centered(page.getByRole('dialog', { name: '采集账号' }))
+  })
 })

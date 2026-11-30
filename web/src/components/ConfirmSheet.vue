@@ -1,5 +1,5 @@
 <script setup vapor lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useSlots, watch } from 'vue'
 import SheetDialog from './ui/SheetDialog.vue'
 const props = defineProps<{
   open: boolean
@@ -11,6 +11,14 @@ const props = defineProps<{
   phrase?: string
 }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
+/**
+ * Nothing to fill in, no phrase nor options (the default slot): on a phone
+ * an action sheet. Either one makes it a card, whether or not the options
+ * show yet (DeleteSheet's appears once the counts are in), so it does not
+ * change shape while open.
+ */
+const slots = useSlots()
+const plain = computed(() => !props.phrase && !slots.default)
 watch(
   () => props.open,
   () => (typed.value = ''),
@@ -27,6 +35,7 @@ const ready = computed(
     :title="title"
     :description="description"
     :dirty="!!typed"
+    :action-sheet="plain"
     @cancel="emit('cancel')"
   >
     <!-- Options of the action, between its description and the button. -->

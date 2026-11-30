@@ -34,7 +34,6 @@ async function copy(url: string, field: HTMLInputElement | null) {
     :open="open"
     :title="title"
     description="7天内有效，只能用一次。"
-    cancel-label="完成"
     @cancel="emit('done')"
   >
     <label v-if="url" class="field">

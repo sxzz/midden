@@ -142,7 +142,7 @@ test('lists tokens with their expiry and use, and makes one shown once', async (
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(handoff)
-  await sheet(page).getByRole('button', { name: '完成' }).click()
+  await sheet(page).getByRole('button', { name: '关闭' }).click()
   await expect(sheet(page)).toHaveCount(0)
 
   const made = sent.find((s) => s.method === 'POST')!
@@ -190,7 +190,7 @@ test('edits, rolls and revokes a token', async ({ page }) => {
   await sheet(page).getByLabel('过期时间').fill('2020-01-01T00:00')
   await sheet(page).getByRole('button', { name: '保存' }).click()
   await expect(sheet(page)).toContainText('过期时间必须晚于现在')
-  await sheet(page).getByRole('button', { name: '取消' }).click()
+  await sheet(page).getByRole('button', { name: '关闭' }).click()
 
   await row(page, '研究 2').click()
   await sheet(page).getByRole('button', { name: '轮换令牌' }).click()
@@ -200,7 +200,7 @@ test('edits, rolls and revokes a token', async ({ page }) => {
   await expect(sheet(page).getByRole('textbox', { name: '令牌' })).toHaveValue(
     'mdn_ro_rolled-secret',
   )
-  await sheet(page).getByRole('button', { name: '完成' }).click()
+  await sheet(page).getByRole('button', { name: '关闭' }).click()
 
   await row(page, '研究 2').click()
   await sheet(page).getByRole('button', { name: '撤销令牌' }).click()

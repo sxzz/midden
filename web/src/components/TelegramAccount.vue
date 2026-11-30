@@ -127,7 +127,6 @@ async function unbind() {
     :open="linkOpen && !!link"
     title="绑定Telegram"
     :description="link ? `${inviteLeft(link)}，只能用一次。` : undefined"
-    cancel-label="完成"
     @cancel="closeLink"
   >
     <label v-if="link" class="field">

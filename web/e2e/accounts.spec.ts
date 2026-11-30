@@ -250,7 +250,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   // Opening it again starts from an empty form.
   await page.getByRole('button', { name: '添加账号' }).click()
   await expect(credential).toHaveValue('')
-  await sheet.getByRole('button', { name: '取消' }).click()
+  await sheet.getByRole('button', { name: '关闭' }).click()
   expect(posted.at(-1)).toEqual({
     platform: 'x',
     credential: 'opaque-cookie',
@@ -336,8 +336,8 @@ test('deleting everything shows what goes and needs the phrase typed', async ({
   await expect(confirm).toBeDisabled()
   await sheet.getByLabel('输入「删除全部」以确认').fill('删除')
   await expect(confirm).toBeDisabled()
-  // Cancelling forgets what was typed.
-  await sheet.getByRole('button', { name: '取消' }).click()
+  // Closing forgets what was typed.
+  await sheet.getByRole('button', { name: '关闭' }).click()
   await page
     .getByRole('button', { name: '删除全部收藏和采集记录', exact: true })
     .click()

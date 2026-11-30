@@ -350,7 +350,7 @@ test.describe('on a phone that can vibrate', () => {
     }
     await open()
     await expect(sheet.getByRole('alert')).toBeVisible()
-    await sheet.getByRole('button', { name: '取消' }).click()
+    await sheet.getByRole('button', { name: '关闭' }).click()
     await expect(sheet).toBeHidden()
     expect(await html.getAttribute('data-pulses')).toBeNull()
     readFails = false

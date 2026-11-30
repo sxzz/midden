@@ -1,86 +1,107 @@
 <script setup vapor lang="ts">
-import { onUnmounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { onUnmounted, useId, useTemplateRef, watch } from 'vue'
 import { haptic } from '../../haptics'
-import { isTextField, showSheet } from '../../sheet-focus'
+import {
+  dismisses,
+  dragDecision,
+  OWN_GESTURES,
+  resisted,
+  scrolledWithin,
+} from '../../sheet-drag'
+import { showSheet } from '../../sheet-focus'
 /**
  * The frame every sheet and dialog shares (not the viewer, nor the action
- * menu). Below 700px a sheet rising from the bottom: the title over the
- * content, the actions as full-width rows, and 取消 in a group of its own.
- * From 700px (layout.ts) a dialog in the middle of the window, as a desktop
- * app has it: a raised surface over the dimmed page, the title on
- * the left with a ✕ on the right in 取消's place, and the actions as
- * buttons at the bottom right.
+ * menu). Below 700px one of two sheets from the bottom of the screen:
+ *
+ * - A card (the default), as iOS presents a form: the width of the screen,
+ *   round only at the top, sliding up from the bottom edge. A grabber and
+ *   the title on top with a ✕ on the right, the content scrolling under
+ *   them, the actions as full-width buttons at the bottom. It closes with
+ *   the ✕, Esc, a click outside, or swiped down from its top, or from its
+ *   content while that is scrolled to the top. With the keyboard up it sits
+ *   on the keyboard, within what it leaves (`visualViewport`).
+ * - An action sheet (`actionSheet`), for a question with nothing to fill in
+ *   (ConfirmSheet): the title over the actions as full-width rows, and 取消
+ *   in a group of its own, a little above the bottom edge.
+ *
+ * From 700px (layout.ts) either is a dialog in the middle of the window, as
+ * a desktop app has it: a raised surface over the dimmed page, the title on
+ * the left with a ✕ on the right, and the actions as buttons at the bottom
+ * right.
  *
  * The `actions` slot holds the buttons, each with the class `action`, and
- * `primary` for the one the dialog is for (filled from 700px; with
- * `destructive` red-filled) or `destructive` alone for a red secondary one,
- * which goes to the left. Opened through `showSheet`, so focus starts where
+ * `primary` for the one the dialog is for (filled; with `destructive`
+ * red-filled) or `destructive` alone for a red secondary one, which goes to
+ * the left from 700px. Opened through `showSheet`, so focus starts where
  * the last input wants it; the ✕ comes last in the document, so it is
  * never the first control.
- *
- * A sheet with a text field in it opens at the top of a phone's screen
- * instead (`sheet-top`): the keyboard comes up from the bottom, so it never
- * covers the field, and iOS has no reason to scroll the page behind to show
- * it. It stays within what the keyboard leaves (`visualViewport`).
  */
-const props = withDefaults(
-  defineProps<{
-    open: boolean
-    title: string
-    description?: string
-    /** While it works: neither Esc nor ✕ nor 取消 closes it. */
-    busy?: boolean
-    /**
-     * Unsaved edits, or something not to lose: a click outside does not
-     * close it (Esc, ✕ and 取消 still do).
-     */
-    dirty?: boolean
-    /** A form: the panel is the `<form>`, and `submit` its submission. */
-    form?: boolean
-    /** Wider from 700px (560px rather than 480px), for forms with rows. */
-    wide?: boolean
-    /** 取消's words in the sheet: 关闭, 完成. */
-    cancelLabel?: string
-    /**
-     * A panel with a header of its own on every width (采集账号): the ✕
-     * shows on phones too, with no 取消 under it.
-     */
-    page?: boolean
-    /**
-     * The error the sheet shows. After the reader's own action it gives the
-     * failure's feedback (haptics.ts); from loading, none.
-     */
-    error?: string
-  }>(),
-  { cancelLabel: '取消' },
-)
+const props = defineProps<{
+  open: boolean
+  title: string
+  description?: string
+  /** While it works: neither Esc nor ✕ nor 取消 nor a swipe closes it. */
+  busy?: boolean
+  /**
+   * Unsaved edits, or something not to lose: neither a click outside nor a
+   * swipe down closes it (Esc, ✕ and 取消 still do).
+   */
+  dirty?: boolean
+  /** A form: the panel is the `<form>`, and `submit` its submission. */
+  form?: boolean
+  /** Wider from 700px (560px rather than 480px), for forms with rows. */
+  wide?: boolean
+  /** On a phone an action sheet rather than a card (see above). */
+  actionSheet?: boolean
+  /**
+   * A page in a panel (采集账号): on the page's grey, for the grouped
+   * cards in it, and wider from 700px.
+   */
+  page?: boolean
+  /**
+   * The error the sheet shows. After the reader's own action it gives the
+   * failure's feedback (haptics.ts); from loading, none.
+   */
+  error?: string
+}>()
 const emit = defineEmits<{ cancel: []; submit: [] }>()
 const titleId = useId()
 const dialog = useTemplateRef<HTMLDialogElement>('sheet')
-/** Whether it holds a text field, and so opens at the top on a phone. */
-const top = shallowRef(false)
-// Its own fields, not those of a sheet it holds (采集账号's 添加账号).
-const hasTextField = (el: HTMLElement) =>
-  [...el.querySelectorAll('input, textarea')].some(
-    (field) => field.closest('dialog') === el && isTextField(field),
-  )
 let stopViewport: (() => void) | undefined
-/** What the keyboard leaves of the window, as the sheet's room. */
+/**
+ * The on-screen keyboard, on the sheet while it is open: how much of the
+ * window's bottom it covers (`--keyboard-inset`) and the height it leaves
+ * (`--visible-height`), so a card sits on it and fits above it. The page
+ * behind is left where it is.
+ */
 function followViewport(el: HTMLElement) {
   const viewport = globalThis.visualViewport
   if (!viewport) return
-  const fit = () =>
-    el.style.setProperty(
-      '--visible-height',
-      `${Math.round(viewport.offsetTop + viewport.height)}px`,
-    )
+  const fit = () => {
+    const covered = innerHeight - viewport.height - viewport.offsetTop
+    // A keyboard is far taller; less is a web view's own rounding or bars.
+    if (covered > 100) {
+      el.style.setProperty('--keyboard-inset', `${Math.round(covered)}px`)
+      el.style.setProperty(
+        '--visible-height',
+        `${Math.round(viewport.height)}px`,
+      )
+      el.dataset.keyboard = ''
+    } else {
+      el.style.removeProperty('--keyboard-inset')
+      el.style.removeProperty('--visible-height')
+      delete el.dataset.keyboard
+    }
+  }
   fit()
   viewport.addEventListener('resize', fit)
   viewport.addEventListener('scroll', fit)
   stopViewport = () => {
     viewport.removeEventListener('resize', fit)
     viewport.removeEventListener('scroll', fit)
+    el.style.removeProperty('--keyboard-inset')
     el.style.removeProperty('--visible-height')
+    delete el.dataset.keyboard
   }
 }
 watch(
@@ -88,18 +109,22 @@ watch(
   ([open, el]) => {
     if (!el) return
     if (open && !el.open) {
-      top.value = hasTextField(el)
-      if (top.value) followViewport(el)
+      endDrag()
+      followViewport(el)
       showSheet(el)
     } else if (!open && el.open) {
       el.close()
+      endDrag()
       stopViewport?.()
       stopViewport = undefined
     }
   },
   { immediate: true },
 )
-onUnmounted(() => stopViewport?.())
+onUnmounted(() => {
+  stopViewport?.()
+  endDrag()
+})
 function cancel() {
   acting = undefined
   if (!props.busy) emit('cancel')
@@ -143,19 +168,201 @@ watch(
 let pressedOutside = false
 function pressed(event: PointerEvent) {
   pressedOutside = event.target === dialog.value
+  if (event.pointerType !== 'touch') pointerDown(event)
 }
 function clicked(event: MouseEvent) {
   const outside = event.target === dialog.value && pressedOutside
   pressedOutside = false
   if (outside && !props.dirty) cancel()
 }
+
+// Swiping a card down (sheet-drag.ts). A finger is followed through touch
+// events, whose moves can be kept from scrolling the content once the drag
+// is decided; a mouse or a pen through pointer events, from the title only,
+// so dragging over the content still selects its text. The sheet follows
+// the finger; letting go far or fast enough closes it, and otherwise it
+// springs back. Not while busy, nor on a phone's action sheet or from
+// 700px, and only the sheet's own content, not a sheet it holds (采集账号's
+// 添加账号). Closing so gives no haptic, as no cancelling does.
+const phone = globalThis.matchMedia?.('(max-width: 699.98px)')
+/** The drag under way: where it set off, and whether it is decided. */
+let drag:
+  | {
+      x: number
+      y: number
+      decided?: boolean
+      lastY: number
+      lastTime: number
+      speed: number
+      distance: number
+    }
+  | undefined
+/** A click right after a drag is its lift, no tap on what it ended over. */
+let draggedAt = 0
+let closing: ReturnType<typeof setTimeout> | undefined
+function canDrag(target: EventTarget | null) {
+  const el = dialog.value
+  if (!el?.open || props.busy || props.actionSheet || !phone?.matches)
+    return false
+  if (!(target instanceof Element) || target.closest('dialog') !== el)
+    return false
+  if (target.closest(OWN_GESTURES)) return false
+  // Selecting text keeps the finger.
+  if (getSelection()?.isCollapsed === false) return false
+  if (target.closest('.sheet-head')) return true
+  const body = target.closest('.sheet-body')
+  return !!body && !scrolledWithin(target, el)
+}
+function startDrag(x: number, y: number, time: number) {
+  const el = dialog.value!
+  el.style.removeProperty('transition')
+  drag = { x, y, lastY: y, lastTime: time, speed: 0, distance: 0 }
+}
+/** Follows a move; whether it is the sheet's, to keep it from scrolling. */
+function moveDrag(x: number, y: number, time: number) {
+  const el = dialog.value
+  if (!drag || !el) return false
+  if (drag.decided === undefined) {
+    drag.decided = dragDecision(x - drag.x, y - drag.y)
+    if (drag.decided === false) {
+      drag = undefined
+      return false
+    }
+    if (drag.decided === undefined) return false
+  }
+  const elapsed = time - drag.lastTime
+  if (elapsed > 0)
+    drag.speed = 0.6 * ((y - drag.lastY) / elapsed) + 0.4 * drag.speed
+  drag.lastY = y
+  drag.lastTime = time
+  drag.distance = Math.max(0, y - drag.y)
+  const shown = props.dirty ? resisted(drag.distance) : drag.distance
+  el.style.translate = `0 ${shown}px`
+  return true
+}
+function releaseDrag(cancelled: boolean, time: number) {
+  const el = dialog.value
+  const done = drag
+  drag = undefined
+  if (!done?.decided || !el) return
+  draggedAt = time
+  const close =
+    !cancelled &&
+    !props.dirty &&
+    !props.busy &&
+    dismisses(done.distance, done.speed, el.offsetHeight)
+  if (!close) return springBack(el)
+  // Slides the rest of the way out, then closes; at once with less motion.
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    return cancel()
+  el.style.transition = 'translate 200ms ease-out'
+  el.style.translate = '0 100%'
+  closing = setTimeout(() => {
+    closing = undefined
+    cancel()
+    // Back in place should it stay open after all.
+    requestAnimationFrame(() => el.open && springBack(el))
+  }, 200)
+}
+function springBack(el: HTMLElement) {
+  el.style.transition = 'translate 250ms cubic-bezier(0.32, 0.72, 0, 1)'
+  el.style.removeProperty('translate')
+}
+/** Puts the sheet back where it belongs, with no drag under way. */
+function endDrag() {
+  drag = undefined
+  clearTimeout(closing)
+  closing = undefined
+  const el = dialog.value
+  el?.style.removeProperty('translate')
+  el?.style.removeProperty('transition')
+}
+function touchStart(event: TouchEvent) {
+  const touch = event.touches[0]
+  if (event.touches.length !== 1 || !touch || !canDrag(event.target)) {
+    drag = undefined
+    return
+  }
+  startDrag(touch.clientX, touch.clientY, event.timeStamp)
+}
+function touchMove(event: TouchEvent) {
+  const touch = event.touches[0]
+  if (!drag || !touch) return
+  if (
+    moveDrag(touch.clientX, touch.clientY, event.timeStamp) &&
+    event.cancelable
+  )
+    event.preventDefault()
+}
+function touchEnd(event: TouchEvent) {
+  if (drag) releaseDrag(event.type === 'touchcancel', event.timeStamp)
+}
+function pointerDown(event: PointerEvent) {
+  if (
+    !event.isPrimary ||
+    event.button !== 0 ||
+    !(event.target instanceof Element) ||
+    !event.target.closest('.sheet-head') ||
+    !canDrag(event.target)
+  )
+    return
+  startDrag(event.clientX, event.clientY, event.timeStamp)
+  const move = (e: PointerEvent) => {
+    if (e.pointerId === event.pointerId)
+      moveDrag(e.clientX, e.clientY, e.timeStamp)
+  }
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return
+    removeEventListener('pointermove', move)
+    removeEventListener('pointerup', up)
+    removeEventListener('pointercancel', up)
+    releaseDrag(e.type === 'pointercancel', e.timeStamp)
+  }
+  addEventListener('pointermove', move)
+  addEventListener('pointerup', up)
+  addEventListener('pointercancel', up)
+}
+function clickedAfterDrag(event: MouseEvent) {
+  if (draggedAt && event.timeStamp - draggedAt < 400) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  draggedAt = 0
+}
+// On the dialog itself rather than through the template: a move has to be
+// cancellable (not passive) to keep the content from scrolling, and the
+// lift's click caught before anything inside sees it.
+watch(
+  dialog,
+  (el, _, onCleanup) => {
+    if (!el) return
+    el.addEventListener('touchstart', touchStart, { passive: true })
+    el.addEventListener('touchmove', touchMove, { passive: false })
+    el.addEventListener('touchend', touchEnd, { passive: true })
+    el.addEventListener('touchcancel', touchEnd, { passive: true })
+    el.addEventListener('click', clickedAfterDrag, true)
+    onCleanup(() => {
+      el.removeEventListener('touchstart', touchStart)
+      el.removeEventListener('touchmove', touchMove)
+      el.removeEventListener('touchend', touchEnd)
+      el.removeEventListener('touchcancel', touchEnd)
+      el.removeEventListener('click', clickedAfterDrag, true)
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
   <dialog
     ref="sheet"
     class="sheet sheet-dialog"
-    :class="{ 'sheet-wide': wide, 'sheet-page': page, 'sheet-top': top }"
+    :class="{
+      'sheet-wide': wide,
+      'sheet-page': page,
+      'sheet-card': !actionSheet,
+      'sheet-action': actionSheet,
+    }"
     :aria-labelledby="titleId"
     @pointerdown="pressed"
     @click="clicked"
@@ -167,6 +374,7 @@ function clicked(event: MouseEvent) {
       @submit.prevent="submit"
     >
       <header class="sheet-head">
+        <span v-if="!actionSheet" class="sheet-grabber" aria-hidden="true" />
         <p :id="titleId" class="sheet-title">{{ title }}</p>
         <p v-if="description" class="sheet-description">{{ description }}</p>
       </header>
@@ -197,13 +405,13 @@ function clicked(event: MouseEvent) {
       </button>
     </component>
     <button
-      v-if="!page"
+      v-if="actionSheet"
       type="button"
       class="sheet-group sheet-cancel"
       :disabled="busy"
       @click="cancel"
     >
-      {{ cancelLabel }}
+      取消
     </button>
   </dialog>
 </template>
@@ -212,8 +420,10 @@ function clicked(event: MouseEvent) {
 /* Shared by every sheet (see the script); not scoped, so the content each
    one slots in (`.action`, `.primary`, `.destructive`) is styled here. */
 
-/* Phones: a sheet from the bottom edge, as iOS's action sheets, never up
-   into the status bar or Telegram's controls (style.css's insets). */
+/* Phones: a sheet at the bottom of the screen, never up into the status
+   bar or Telegram's controls (style.css's insets). As it stands here an
+   action sheet, as iOS's: groups a little above the bottom edge (`--sheet-
+   bottom`); a card is set apart below. */
 dialog.sheet-dialog {
   inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
   width: calc(100% - var(--app-inset-left) - var(--app-inset-right));
@@ -231,29 +441,6 @@ dialog.sheet-dialog:not([open]) {
 }
 dialog.sheet-dialog::backdrop {
   background: var(--backdrop);
-}
-/* A sheet with a text field on a phone: at the top, under the status bar
-   or Telegram's controls, within what the keyboard leaves; it fades in,
-   growing a little from its top edge. */
-@media (max-width: 699px) {
-  dialog.sheet-dialog.sheet-top {
-    max-height: calc(
-      var(--visible-height, 100dvh) - var(--app-inset-top) - 16px
-    );
-    margin: 0 auto auto;
-    padding: 0 8px 8px;
-  }
-  dialog.sheet-top[open] {
-    transform-origin: top center;
-    animation: sheet-drop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-}
-/* Grows from its top edge, which stays under the insets all along. */
-@keyframes sheet-drop {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
 }
 /* Raised over the page in the dark (style.css's --sheet-*). */
 @media (max-width: 699px) {
@@ -332,34 +519,156 @@ dialog.sheet-dialog::backdrop {
 .sheet-close {
   display: none;
 }
-/* 采集账号: a page in a panel, its header kept in view as it scrolls. */
-dialog.sheet-page {
-  max-width: 560px;
+.sheet-grabber {
+  display: none;
 }
-.sheet-page .sheet-panel {
-  position: relative;
-  padding: 0 0 8px;
-  background: var(--page);
-  overflow: visible;
+
+/* Phones: a card, as iOS presents a form (see the script). The width of the
+   screen between its side insets, round at the top only, from the bottom
+   edge or the keyboard's top (`--keyboard-inset`) up to what is left under
+   the insets (`--visible-height`); it slides up as it opens. The grabber
+   and the title stay on top with the ✕, the content scrolls under them,
+   and the actions are filled buttons under the content, the safe area or a
+   little room under the keyboard below them. */
+@media (max-width: 699.98px) {
+  dialog.sheet-card {
+    inset: var(--app-inset-top) var(--app-inset-right)
+      var(--keyboard-inset, 0px) var(--app-inset-left);
+    max-width: none;
+    max-height: calc(
+      var(--visible-height, 100dvh) - var(--app-inset-top) - 16px
+    );
+    padding: 0;
+    border-radius: 14px 14px 0 0;
+    background: var(--card);
+    box-shadow: inset 0 0.5px 0 var(--sheet-edge);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.sheet-card[open] {
+    display: flex;
+    flex-direction: column;
+    animation: sheet-rise 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* 采集账号: on the page's grey, under its grouped cards. */
+  dialog.sheet-card.sheet-page {
+    background: var(--page);
+  }
+  .sheet-card .sheet-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+    padding-bottom: var(--sheet-bottom);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  dialog.sheet-card[data-keyboard] .sheet-panel {
+    padding-bottom: 8px;
+  }
+  /* What a swipe down starts from, the content aside: the finger's, not
+     a scroll's or a selection's. */
+  .sheet-card .sheet-head {
+    position: relative;
+    flex: none;
+    padding: 22px 56px 8px;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .sheet-card .sheet-title {
+    font-size: 17px;
+  }
+  .sheet-card .sheet-grabber {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    display: block;
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--subtle) 40%, transparent);
+    translate: -50% 0;
+  }
+  /* As from 700px (below): rings at its ends keep their room. */
+  .sheet-card .sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-block: calc(-1 * var(--ring-room));
+    padding-block: var(--ring-room);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sheet-card .sheet-actions {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 16px 0;
+  }
+  .sheet-card .sheet-actions > .action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background: var(--fill);
+    color: var(--link);
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .sheet-card .sheet-actions > .primary {
+    background: var(--primary-fill);
+    color: #fff;
+  }
+  .sheet-card .sheet-actions > .destructive {
+    color: var(--destructive);
+  }
+  .sheet-card .sheet-actions > .destructive.primary {
+    background: var(--destructive-fill);
+    color: #fff;
+  }
+  .sheet-card .sheet-actions > .action:disabled {
+    opacity: 0.45;
+  }
+  .sheet-card .sheet-actions > .action:focus-visible {
+    outline-offset: 2px;
+    border-radius: 12px;
+  }
+  /* A 40px target, drawn as a smaller grey disc. */
+  .sheet-card .sheet-close {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--subtle);
+  }
+  .sheet-card .sheet-close::before {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    background: var(--fill);
+  }
+  .sheet-card .sheet-close svg {
+    position: relative;
+    width: 16px;
+    height: 16px;
+  }
 }
-.sheet-page .sheet-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 18px 56px 18px calc(var(--gutter) + 4px);
-  border-radius: 14px 14px 0 0;
-  background: var(--page);
-  text-align: left;
-}
-.sheet-page .sheet-title {
-  font-size: 17px;
-  font-weight: 700;
-}
-.sheet-page .sheet-close {
-  position: absolute;
-  top: 10px;
-  right: 8px;
-  z-index: 2;
+@keyframes sheet-rise {
+  from {
+    translate: 0 100%;
+  }
 }
 
 /* From the rail's width up: a dialog in the middle of the window, over the
@@ -492,8 +801,7 @@ dialog.sheet-page {
   .sheet-cancel {
     display: none;
   }
-  .sheet-close,
-  .sheet-page .sheet-close {
+  .sheet-close {
     position: absolute;
     top: 12px;
     right: 12px;
@@ -508,15 +816,8 @@ dialog.sheet-page {
     background: var(--raised-fill);
     color: var(--text);
   }
-  .sheet-page .sheet-panel {
-    overflow: hidden;
-    padding: 0;
-    background: var(--page);
-  }
-  .sheet-page .sheet-head {
-    position: static;
-    padding: 18px 60px 8px 16px;
-    border-radius: 0;
+  .sheet-page .sheet-title {
+    font-size: 17px;
   }
   .sheet-page .sheet-body {
     padding-bottom: 8px;
@@ -525,19 +826,12 @@ dialog.sheet-page {
     background: var(--page);
   }
 }
-@media (max-width: 699.98px) {
-  .sheet-page .sheet-close {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    color: var(--subtle);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .sheet-actions > .action {
     transition: none;
+  }
+  dialog.sheet-card[open] {
+    animation: none;
   }
 }
 </style>

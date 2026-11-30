@@ -144,7 +144,6 @@ const dirty = computed(
     description="任何拿到链接的人都能查看，无需登录。"
     :busy="busy"
     :dirty="dirty"
-    cancel-label="完成"
     wide
     @cancel="emit('cancel')"
   >

@@ -37,7 +37,6 @@ async function copy(
     :open="open"
     :title="title"
     description="令牌只显示这一次。"
-    cancel-label="完成"
     dirty
     @cancel="emit('done')"
   >

@@ -183,7 +183,6 @@ function copy() {
       v-if="annotatable"
       :open="sheet === 'annotations'"
       title="我的整理"
-      cancel-label="完成"
       @cancel="done"
     >
       <CollectionAnnotations

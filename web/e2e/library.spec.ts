@@ -509,7 +509,7 @@ test('a failed update says why every time it is tried', async ({ page }) => {
     await expect.poll(() => attempts).toBe(i)
     await expect(sheet.getByRole('alert')).toHaveText('采集服务暂时不可用')
   }
-  await sheet.getByRole('button', { name: '取消' }).click()
+  await sheet.getByRole('button', { name: '关闭' }).click()
   // The collection stays on screen instead of giving way to an error banner.
   await expect(page.getByText(collection.text)).toBeVisible()
   await expect(page.locator('.banner')).toHaveCount(0)

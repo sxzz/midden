@@ -262,7 +262,7 @@ it('shows a pending invite’s link again, and makes it again once confirmed', a
   // No bot running: the web link alone.
   expect(openSheet().querySelectorAll('input')).toHaveLength(1)
   expect(button(openSheet(), '复制Telegram链接')).toBeUndefined()
-  button(openSheet(), '完成').click()
+  openSheet().querySelector<HTMLButtonElement>('[aria-label="关闭"]')!.click()
   await settle()
   // One whose token was not kept: no link, nothing said of it.
   open(1)

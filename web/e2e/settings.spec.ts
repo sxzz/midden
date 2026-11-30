@@ -239,8 +239,8 @@ test.describe('on a phone that can vibrate', () => {
     const html = page.locator('html')
     const sheet = page.getByRole('dialog', { name: '昵称' })
     await page.getByRole('button', { name: /^昵称/ }).click()
-    // Cancelling gives nothing.
-    await sheet.getByRole('button', { name: '取消' }).click()
+    // Closing gives nothing.
+    await sheet.getByRole('button', { name: '关闭' }).click()
     await expect(sheet).toBeHidden()
     await page.getByRole('button', { name: /^昵称/ }).click()
     await sheet.getByRole('textbox').fill('新的名字')
