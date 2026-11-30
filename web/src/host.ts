@@ -23,6 +23,8 @@ interface Telegram {
   themeParams: Record<string, string | undefined>
   ready: () => void
   expand: () => void
+  /** Bot API 8.0: open fullscreen (mobile Telegram apps). */
+  requestFullscreen?: () => void
   disableVerticalSwipes?: () => void
   /** Bot API 8.0: the page fills the screen, under Telegram's controls. */
   isFullscreen?: boolean
@@ -318,9 +320,19 @@ export function setupHost(back: () => void = () => history.back()) {
   theme()
   insets()
   tg.ready()
-  // Fullsize when opened compact; fullscreen is the bot's launch mode
-  // (BotFather), not asked for here.
   tg.expand()
+  // Menu button and inline web_app launches cannot declare fullscreen in the
+  // URL; request it on mobile Telegram clients (Bot API 8.0+) while leaving
+  // desktop Telegram in its own window.
+  if (
+    !tg.isFullscreen &&
+    tg.isVersionAtLeast?.('8.0') &&
+    (tg.platform === 'ios' || tg.platform === 'android')
+  ) {
+    try {
+      tg.requestFullscreen?.()
+    } catch {}
+  }
   tg.disableVerticalSwipes?.()
   tg.onEvent('themeChanged', theme)
   for (const name of INSET_EVENTS) tg.onEvent(name, insets)

@@ -97,6 +97,7 @@ function fakeMiniApp(state: Record<string, unknown> = {}) {
     isVersionAtLeast: () => true,
     ready: noop,
     expand: () => calls.push('expand'),
+    requestFullscreen: () => calls.push('requestFullscreen'),
     disableVerticalSwipes: noop,
     setHeaderColor: (color: string) => calls.push(`header ${color}`),
     setBackgroundColor: (color: string) => calls.push(`background ${color}`),
@@ -222,4 +223,27 @@ it('leaves the header alone on a client that takes only theme keys', async () =>
   setupHost()()
   expect(calls.filter((c) => c.startsWith('header'))).toEqual([])
   expect(calls).toContain('background #efeff4')
+})
+
+it('requests fullscreen on mobile Telegram (Bot API 8.0+) when not already fullscreen', async () => {
+  const { setupHost } = await import('./host')
+  for (const platform of ['ios', 'android']) {
+    const { calls } = fakeMiniApp({ platform, isFullscreen: false })
+    setupHost()()
+    expect(calls).toContain('requestFullscreen')
+  }
+  for (const state of [
+    { platform: 'ios', isFullscreen: true },
+    { platform: 'macos', isFullscreen: false },
+    { platform: 'tdesktop', isFullscreen: false },
+    {
+      platform: 'ios',
+      isFullscreen: false,
+      isVersionAtLeast: (v: string) => v < '8.0',
+    },
+  ]) {
+    const { calls } = fakeMiniApp(state)
+    setupHost()()
+    expect(calls).not.toContain('requestFullscreen')
+  }
 })
