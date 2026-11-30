@@ -56,6 +56,8 @@ flowchart LR
 | `server/drizzle/`       | 由 drizzle-kit 生成的数据库迁移，启动时自动应用                                                            |
 | `web/`                  | Vue 网页：生产环境在 Cloudflare 静态托管（网页的域名，API 在另一个域名），server 也能在 `/` 提供构建       |
 
+服务端由 Node 直接运行 TypeScript。部署时工作区依赖会复制到 `node_modules`，Node 无法在那里擦除类型，因此服务端只通过 `import type` 引用 `@midden/shared`。认证状态解析放在 `server/src/library/verification.ts`，服务端直接导入，网页通过 `@midden/server/verification` 将同一份实现打包。
+
 ## 数据
 
 - 一个平台对象（帖子、Profile）对应一条 `collections`；`library` 表示它在收藏库中。每次非刷新的提交都会保存目标，包括 Profile 时间线中的成员和被引用的帖子、账号。

@@ -1,8 +1,8 @@
-import { profileVerification, type Verification } from '@midden/shared'
 import { sql } from 'drizzle-orm'
 import { stateHistory, type SourceState } from '#capture/source-state.ts'
 import { shortcodeFromPk } from '#platforms/instagram/resolve.ts'
 import { assertSaved } from './read.ts'
+import { profileVerification } from './verification.ts'
 import {
   assetsById,
   head,
@@ -12,6 +12,7 @@ import {
   type AssetView,
   type Reader,
 } from './views.ts'
+import type { Verification } from '@midden/shared'
 
 /** A text field of a profile's header: before or after is absent when empty. */
 export interface TextChange {

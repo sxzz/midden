@@ -1,4 +1,4 @@
-import { profileVerification, type Verification } from '@midden/shared'
+import { profileVerification } from '@midden/server/verification'
 import { searchesWords, wordsOf } from './query'
 import {
   avatarOf,
@@ -12,6 +12,7 @@ import {
 import { collectionHref, shareSlug } from './share'
 import { longTime, shortTime } from './time'
 import type { Asset, Collection, Entity } from './api'
+import type { Verification } from '@midden/shared'
 
 const LINE_BREAK = /\r?\n/
 const NUMERIC_ID = /^\d+$/

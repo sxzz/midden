@@ -1,9 +1,9 @@
-import { profileVerification } from '@midden/shared'
 // What the agent API says about a post or an account: the web's reads
 // (`CollectionView`), reduced to plain fields an agent can use. Compact is
 // for scanning many; full is for reading and citing a few.
 import { sql } from 'drizzle-orm'
 import { authorKey } from '#library/list.ts'
+import { profileVerification } from '#library/verification.ts'
 import {
   list,
   type AssetView,

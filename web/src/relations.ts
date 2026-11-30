@@ -1,4 +1,4 @@
-import { profileVerification } from '@midden/shared'
+import { profileVerification } from '@midden/server/verification'
 import { previewURL, type Asset, type Collection, type Entity } from './api'
 import { collectionHref } from './share'
 type Graph = NonNullable<Collection['graph']>

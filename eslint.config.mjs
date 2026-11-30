@@ -52,6 +52,24 @@ export default sxzz(
       rules: { 'baseline-js/use-baseline': 'off' },
     },
     {
+      files: ['server/**/*.ts'],
+      rules: {
+        '@typescript-eslint/no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: '@midden/shared',
+                allowTypeImports: true,
+                message:
+                  'Node cannot strip TypeScript from deployed dependencies. Use import type.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       // Carried over from the gRPC adapters; these rules only restyle it.
       files: ['server/src/platforms/**'],
       rules: {
