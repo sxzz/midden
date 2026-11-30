@@ -139,6 +139,7 @@ const dirty = computed(
 <template>
   <SheetDialog
     :open="open"
+    :error="error"
     :title="title"
     description="任何拿到链接的人都能查看，无需登录。"
     :busy="busy"

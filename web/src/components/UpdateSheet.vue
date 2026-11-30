@@ -121,6 +121,7 @@ const dirty = computed(
 <template>
   <SheetDialog
     :open="open"
+    :error="error"
     :title="title"
     :dirty="dirty"
     wide

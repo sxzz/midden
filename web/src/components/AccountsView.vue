@@ -8,7 +8,7 @@ import {
   type AccountPlatform,
   type Accounts,
 } from '../api'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import AddAccountSheet from './AddAccountSheet.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import ListButton from './ui/ListButton.vue'
@@ -69,7 +69,7 @@ async function select(platform: string, account = '') {
       }),
     )
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -102,7 +102,7 @@ async function remove() {
     await load()
   } catch (e) {
     removing.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

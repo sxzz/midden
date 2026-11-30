@@ -12,6 +12,7 @@ import TelegramBind from './components/TelegramBind.vue'
 import AppToast from './components/ui/AppToast.vue'
 import CollectionSkeleton from './components/ui/CollectionSkeleton.vue'
 import { useRetry } from './composables/useRetry'
+import { choiceFeedback } from './haptics'
 import { host, loadHost, setupHost } from './host'
 import { followInternalLink, goBack } from './navigation'
 import { loadSession } from './user'
@@ -35,10 +36,12 @@ onMounted(() => {
   const follow = (event: MouseEvent) => followInternalLink(router, event)
   document.addEventListener('click', follow)
   document.addEventListener('auxclick', follow)
+  document.addEventListener('change', choiceFeedback)
   cleanup = () => {
     stopHost()
     document.removeEventListener('click', follow)
     document.removeEventListener('auxclick', follow)
+    document.removeEventListener('change', choiceFeedback)
   }
   let started = false
   watch(

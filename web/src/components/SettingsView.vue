@@ -1,9 +1,10 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
-import { call, client, errorText } from '../api'
+import { call, client } from '../api'
 import { PROFILE_PATH, useInstall } from '../composables/useInstall'
-import { toast } from '../composables/useToast'
+import { toastFailure } from '../composables/useToast'
+import { hapticsAvailable, hapticsEnabled } from '../haptics'
 import { host } from '../host'
 import { RAIL, SIDEBAR, useMedia } from '../layout'
 import { showSensitive } from '../sensitive'
@@ -17,6 +18,7 @@ import NicknameSheet from './NicknameSheet.vue'
 import PasskeyList from './PasskeyList.vue'
 import SessionList from './SessionList.vue'
 import TelegramAccount from './TelegramAccount.vue'
+import TextSizeSlider from './TextSizeSlider.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
@@ -45,7 +47,8 @@ function setSensitive(event: Event) {
   showSensitive.value = (event.target as HTMLInputElement).checked
 }
 /** This user's sections: a viewer has none of the admin's (user.ts). */
-const sections = shownSections(can.admin)
+const haptics = hapticsAvailable()
+const sections = shownSections(can.admin, haptics)
 const section = computed(() => {
   const value = String(
     route.params.section || (split.value ? sections[0]!.value : ''),
@@ -87,7 +90,7 @@ async function logout() {
     await call(client.session.$delete())
     location.reload()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
     busy.value = false
   }
 }
@@ -362,6 +365,22 @@ async function logout() {
           v-else-if="section.value === 'admin'"
           @cleared="emit('cleared')"
         />
+        <template v-else-if="section.value === 'interface'">
+          <ListSection title="字号">
+            <TextSizeSlider />
+          </ListSection>
+          <ListSection v-if="haptics">
+            <label class="fact switch-fact">
+              <span class="name">触感反馈</span>
+              <input
+                v-model="hapticsEnabled"
+                type="checkbox"
+                role="switch"
+                class="switch"
+              />
+            </label>
+          </ListSection>
+        </template>
         <ListSection v-else-if="section.value === 'about'">
           <AppLink class="fact" :href="about.url">
             <span class="name">版本</span>
@@ -629,6 +648,9 @@ a.value,
 button.fact {
   width: 100%;
   text-align: left;
+}
+.switch-fact {
+  cursor: pointer;
 }
 a.fact:active,
 button.fact:active {

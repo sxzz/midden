@@ -1,9 +1,9 @@
 <script setup vapor lang="ts">
 import { useClipboard } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, useTemplateRef } from 'vue'
-import { call, client, errorText, type TelegramState } from '../api'
+import { call, client, type TelegramState } from '../api'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { inviteLeft } from '../users'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
@@ -64,7 +64,7 @@ async function bind() {
       const made = await call(client.telegram.bind.$post())
       state.value = { ...state.value!, pending: made }
     } catch (e) {
-      toast(errorText(e))
+      toastFailure(e)
       return
     } finally {
       busy.value = false
@@ -98,7 +98,7 @@ async function unbind() {
     await load()
   } catch (e) {
     unbinding.value = false
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

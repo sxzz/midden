@@ -10,6 +10,7 @@ import {
   watch,
 } from 'vue'
 import { useRetry } from '../composables/useRetry'
+import { haptic } from '../haptics'
 import {
   countsProfiles,
   groupCollections,
@@ -125,7 +126,9 @@ const selectedProfiles = computed(() => {
       : []
   })
 })
+// 多选 beginning ticks once; choosing items in it does not.
 function startSelecting() {
+  haptic('selection')
   selected.value = []
   selecting.value = true
   batch.value++
@@ -386,8 +389,10 @@ const toolbar = computed(
 .feed :deep(.section-title) {
   padding-inline: var(--gutter);
 }
+/* At a large 字号 the buttons go on to a second line rather than wrap. */
 .layout-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -396,6 +401,7 @@ const toolbar = computed(
 /* The count leads; the buttons keep to the trailing edge. */
 .total {
   margin-right: auto;
+  white-space: nowrap;
   font-size: 13px;
   color: var(--subtle);
   font-variant-numeric: tabular-nums;
@@ -408,6 +414,7 @@ const toolbar = computed(
   font-size: 14px;
   color: var(--link);
   background: var(--fill);
+  white-space: nowrap;
 }
 .layout-bar :slotted(button:disabled) {
   color: var(--subtle);

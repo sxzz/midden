@@ -34,12 +34,21 @@ async function fullscreen(page: Page, insets: Insets) {
     const app = {
       initData: 'signed',
       initDataUnsafe: {},
+      platform: 'ios',
       themeParams: { bg_color: '#ffffff', secondary_bg_color: '#efeff4' },
       colorScheme: 'light',
       isVersionAtLeast: () => true,
       isFullscreen: true,
       safeAreaInset: given.safe,
       contentSafeAreaInset: given.content,
+      HapticFeedback: {
+        selectionChanged: () => {
+          const root = document.documentElement
+          root.dataset.selections = String(
+            Number(root.dataset.selections || 0) + 1,
+          )
+        },
+      },
       headerColor: '',
       ready: noop,
       expand: noop,
@@ -108,6 +117,36 @@ async function expectInRow(locator: ReturnType<Page['locator']>) {
 
 test.describe('fullscreen on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('the page does not zoom, its text size still changes', async ({
+    page,
+  }) => {
+    await fullscreen(page, PORTRAIT)
+    await page.goto('/settings/interface')
+    await expect(page.locator('meta[name=viewport]')).toHaveAttribute(
+      'content',
+      /maximum-scale=1, user-scalable=no$/,
+    )
+    await expect(page.locator('html')).toHaveCSS('touch-action', 'pan-x pan-y')
+    const slider = page.getByRole('slider', { name: '字号' })
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('html')).toHaveCSS('font-size', '17px')
+    await expect(page.locator('html')).toHaveAttribute('data-selections', '1')
+  })
+
+  test('tapping another chip segment gives one selection pulse', async ({
+    page,
+  }) => {
+    await fullscreen(page, PORTRAIT)
+    await page.goto('/captures')
+    const tabs = page.getByRole('navigation', { name: '采集', exact: true })
+    const watches = tabs.getByRole('link', { name: '定期更新' })
+    await watches.tap()
+    await expect(watches).toHaveAttribute('aria-current', 'page')
+    await watches.tap()
+    await expect(page.locator('html')).toHaveAttribute('data-selections', '1')
+  })
 
   test('the tabs are a chip in the row of Telegram’s controls, the content right under it', async ({
     page,

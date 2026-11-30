@@ -1,3 +1,4 @@
+import { mockDesktop } from './desktop-mock'
 import { expect, test } from './test'
 
 const items = Array.from({ length: 30 }, (_, index) => ({
@@ -77,54 +78,126 @@ for (const back of ['button', 'history'] as const) {
   })
 }
 
-test('Telegram back from a directly opened collection returns home', async ({
+for (const gesture of [false, true])
+  test(`Telegram ${gesture ? 'edge swipe' : 'back button'} from a directly opened collection returns home`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const noop = () => {}
+      Object.assign(globalThis, {
+        Telegram: {
+          WebApp: {
+            initData: 'test',
+            platform: 'ios',
+            isVersionAtLeast: () => true,
+            HapticFeedback: {
+              impactOccurred: (style: string) => {
+                const root = document.documentElement
+                root.dataset.impacts = `${root.dataset.impacts ?? ''}${style};`
+              },
+            },
+            themeParams: {},
+            colorScheme: 'light',
+            ready: noop,
+            expand: noop,
+            onEvent: noop,
+            offEvent: noop,
+            BackButton: {
+              show: noop,
+              hide: noop,
+              offClick: noop,
+              onClick: (back: () => void) => {
+                Object.assign(globalThis, { telegramBack: back })
+              },
+            },
+          },
+        },
+      })
+    })
+    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname
+      return r.fulfill({
+        json:
+          path === '/v1/collections' || path.endsWith('/history')
+            ? { items: [] }
+            : path === `/v1/collections/${items[0]!.id}`
+              ? items[0]
+              : path === '/v1/tags'
+                ? []
+                : path.endsWith('/annotation')
+                  ? { note: '', tags: [] }
+                  : {},
+      })
+    })
+    await page.goto(`/collection/${items[0]!.id}`)
+    await expect(page.locator('h1')).toHaveText('帖子')
+    if (gesture) {
+      const touch = await page.context().newCDPSession(page)
+      async function swipe(to: number) {
+        for (const [type, x] of [
+          ['touchStart', 6],
+          ['touchMove', (6 + to) / 2],
+          ['touchMove', to],
+          ['touchEnd', 0],
+        ] as const)
+          await touch.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: x ? [{ x, y: 240 }] : [],
+          })
+      }
+      // Short of the arrow's reach: it slides back, the page stays.
+      await swipe(30)
+      await expect(page.locator('h1')).toHaveText('帖子')
+      await expect(page.locator('main')).toHaveCSS('translate', 'none')
+      await expect(page.locator('html')).not.toHaveAttribute('data-impacts')
+      await swipe(145)
+      // Reaching the point where letting go goes back taps once.
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-impacts',
+        'medium;',
+      )
+    } else
+      await page.evaluate(() =>
+        (globalThis as unknown as { telegramBack: () => void }).telegramBack(),
+      )
+    await expect(page.locator('h1')).toHaveText('收藏库')
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+test('in Telegram on an iPhone, a tap at the left edge reaches what is under it', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     const noop = () => {}
+    const button = { show: noop, hide: noop, onClick: noop, offClick: noop }
     Object.assign(globalThis, {
       Telegram: {
         WebApp: {
           initData: 'test',
+          platform: 'ios',
           themeParams: {},
           colorScheme: 'light',
           ready: noop,
           expand: noop,
           onEvent: noop,
           offEvent: noop,
-          BackButton: {
-            show: noop,
-            hide: noop,
-            offClick: noop,
-            onClick: (back: () => void) => {
-              Object.assign(globalThis, { telegramBack: back })
-            },
-          },
+          BackButton: button,
         },
       },
     })
   })
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
-  await page.route('**/v1/**', (r) => {
-    const path = new URL(r.request().url()).pathname
-    return r.fulfill({
-      json:
-        path === '/v1/collections' || path.endsWith('/history')
-          ? { items: [] }
-          : path === `/v1/collections/${items[0]!.id}`
-            ? items[0]
-            : path === '/v1/tags'
-              ? []
-              : path.endsWith('/annotation')
-                ? { note: '', tags: [] }
-                : {},
+  await mockDesktop(page)
+  await page.goto('/settings/admin')
+  const row = page.getByRole('link', { name: /^域名/ })
+  const box = (await row.boundingBox())!
+  const touch = await page.context().newCDPSession(page)
+  for (const type of ['touchStart', 'touchEnd'] as const)
+    await touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        type === 'touchStart' ? [{ x: 6, y: box.y + box.height / 2 }] : [],
     })
-  })
-  await page.goto(`/collection/${items[0]!.id}`)
-  await expect(page.locator('h1')).toHaveText('帖子')
-  await page.evaluate(() =>
-    (globalThis as unknown as { telegramBack: () => void }).telegramBack(),
-  )
-  await expect(page.locator('h1')).toHaveText('收藏库')
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/settings\/admin\/origins$/)
 })

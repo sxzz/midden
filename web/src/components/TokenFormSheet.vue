@@ -74,6 +74,7 @@ function submit() {
 <template>
   <SheetDialog
     :open="open"
+    :error="error"
     :title="token ? '编辑令牌' : '创建令牌'"
     :busy="busy"
     :dirty="dirty"

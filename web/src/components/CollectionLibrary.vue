@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  watch,
+} from 'vue'
 import {
   RouterView,
   useRoute,
@@ -20,7 +27,7 @@ import {
 import { pageAside } from '../aside'
 import { useCollection } from '../composables/useCollection'
 import { useFolders } from '../composables/useFolders'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { useWatch } from '../composables/useWatch'
 import {
   apiQuery,
@@ -40,13 +47,14 @@ import {
   type ListTab,
 } from '../folders'
 import { headerRefresh } from '../header-actions'
-import { backButton, host } from '../host'
+import { backButton, host, miniApp } from '../host'
 import { RAIL, SIDEBAR, useMedia } from '../layout'
 import {
   mediaRemovals,
   mediaRemoved,
   withRemovedMedia,
 } from '../media-removals'
+import { goBack } from '../navigation'
 import { countsProfiles, present } from '../presentation'
 import { listQuery } from '../reads'
 import { isProfileEntity } from '../relations'
@@ -57,6 +65,7 @@ import {
   forgetPages,
   lastPage,
   leftScroll,
+  resetTab,
   startsAtTop,
   tabStates,
 } from '../tab-state'
@@ -75,12 +84,26 @@ import SideRail from './SideRail.vue'
 import TabBar from './TabBar.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
+import EdgeBack from './ui/EdgeBack.vue'
 import PageTabs from './ui/PageTabs.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import UpdateSheet from './UpdateSheet.vue'
 import WatchSheet from './WatchSheet.vue'
 const route = useRoute()
 const router = useRouter()
+// 设置 in the Mini App's menu opens the 设置 tab at its start.
+const settingsButton = miniApp('7.0')?.SettingsButton
+const openSettings = () => {
+  void resetTab(router, 'settings')
+}
+onMounted(() => {
+  settingsButton?.onClick(openSettings)
+  settingsButton?.show()
+})
+onUnmounted(() => {
+  settingsButton?.offClick(openSettings)
+  settingsButton?.hide()
+})
 // Posts and accounts are one set of filters on two lists: a tab carries the
 // filters to the other (folders.ts onTab), and each list keeps its results
 // and paging, so going back to a tab whose filters did not change costs
@@ -288,6 +311,8 @@ const subtitle = computed(() => {
 })
 // Telegram draws its own back button; only stand in for it elsewhere.
 const standalone = !host()?.initData
+/** Telegram on an iPhone has no back gesture of its own (EdgeBack). */
+const edgeBack = !standalone && host()?.platform === 'ios'
 const savedAt = computed(() => {
   for (const { collection } of all) {
     const found = collection.items.value.find((a) => a.id === id.value)
@@ -655,7 +680,7 @@ async function updateFilter() {
     })
     toast('已保存条件')
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -684,7 +709,7 @@ async function deleteFolder() {
     toast('已删除收藏夹')
     void router.push(homeLink(folderKind.value))
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -786,6 +811,11 @@ const viewProps = computed(() => {
 <template>
   <SideRail v-if="wide" />
   <main class="page" :class="{ roomy, untitled }">
+    <EdgeBack
+      v-if="edgeBack && nested && !wide"
+      :key="route.fullPath"
+      @back="goBack(router)"
+    />
     <h1 v-if="untitled" class="visually-hidden">{{ title }}</h1>
     <header
       v-else-if="!settingsSplit"

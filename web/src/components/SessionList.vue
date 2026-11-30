@@ -1,10 +1,10 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
-import { call, client, errorText, type WebSession } from '../api'
+import { call, client, type WebSession } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { deviceName, sessionDetails, sessionParts } from '../sessions'
 import ConfirmSheet from './ConfirmSheet.vue'
 import ListButton from './ui/ListButton.vue'
@@ -36,7 +36,7 @@ async function act(request: () => Promise<unknown>, done: string) {
     toast(done)
     await load()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     removing.value = undefined
     removingOthers.value = false

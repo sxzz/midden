@@ -20,6 +20,7 @@ import {
   titleLang,
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
+import { haptic } from '../haptics'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
@@ -139,6 +140,7 @@ onDeactivated(() => {
   clearTimeout(timer)
 })
 onUnmounted(() => {
+  visible = false
   ++run
   clearTimeout(timer)
 })
@@ -172,6 +174,7 @@ async function submit() {
         failed: true,
       }
     : { text: `已提交${sent}条。` }
+  if (visible) haptic(failed.length ? 'error' : 'success')
   submitting.value = false
   await refresh()
 }

@@ -22,6 +22,7 @@ test.describe('on a wide window', () => {
       /通行密钥/,
       /API令牌/,
       /管理员面板/,
+      /界面/,
       /关于/,
     ])
     await expect(
@@ -92,7 +93,7 @@ test.describe('on a wide window', () => {
     await search.fill('没有这一项')
     await expect(list(page)).toContainText('没有找到「没有这一项」')
     await search.fill('')
-    await expect(list(page).getByRole('link')).toHaveCount(5)
+    await expect(list(page).getByRole('link')).toHaveCount(6)
   })
 
   test('reads 后台任务 only while it is shown', async ({ page }) => {
@@ -137,4 +138,118 @@ test('on a phone, each level is a page of its own', async ({ page }) => {
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('设置')
   await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+})
+
+test.describe('字号 on a wide window', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('sizes the text alone and is remembered', async ({ page }) => {
+    await mockDesktop(page)
+    await page.goto('/settings/interface')
+    // A computer has no motor: no 触感反馈, and the line under 界面 says so.
+    await expect(page.getByRole('switch', { name: '触感反馈' })).toHaveCount(0)
+    await expect(pane(page, '界面')).toContainText('字号。')
+    const label = page.getByRole('heading', { name: '字号' })
+    const row = list(page).getByRole('link', { name: /关于/ })
+    const before = await row.boundingBox()
+    await page.getByRole('slider', { name: '字号' }).focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('html')).toHaveCSS('font-size', '18px')
+    await expect(label).toHaveCSS('font-size', `${(15 * 18) / 16}px`)
+    // Spacing stays: a row is as tall as before, only its text is larger.
+    expect((await row.boundingBox())!.height).toBe(before!.height)
+    await page.reload()
+    await expect(page.getByRole('slider', { name: '字号' })).toHaveValue('8')
+    await expect(page.locator('html')).toHaveCSS('font-size', '18px')
+  })
+
+  test('is applied before the app runs', async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem('midden.textSize', '12'),
+    )
+    // Only index.html's own script: the app (and style.css) never loads.
+    await page.route('**/src/main.ts', (route) => route.abort())
+    await page.goto('/settings/interface')
+    expect(
+      await page.evaluate(() =>
+        document.documentElement.style.getPropertyValue('--text-scale'),
+      ),
+    ).toBe('75%')
+  })
+})
+
+test.describe('on a phone that can vibrate', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('a switch ticks until 触感反馈 is turned off', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'vibrate', {
+        value: () => {
+          const root = document.documentElement
+          root.dataset.pulses = String(Number(root.dataset.pulses || 0) + 1)
+          return true
+        },
+      })
+    })
+    await mockDesktop(page)
+    await page.goto('/settings')
+    const html = page.locator('html')
+    await page.getByRole('switch', { name: '显示敏感内容' }).click()
+    await expect(html).toHaveAttribute('data-pulses', '1')
+    await page.goto('/settings/interface')
+    const haptics = page.getByRole('switch', { name: '触感反馈' })
+    await haptics.click()
+    await expect(haptics).not.toBeChecked()
+    await page.goto('/settings')
+    await page.getByRole('switch', { name: '显示敏感内容' }).click()
+    await expect(
+      page.getByRole('switch', { name: '显示敏感内容' }),
+    ).not.toBeChecked()
+    await expect(html).not.toHaveAttribute('data-pulses', /.+/)
+    await page.goto('/settings/interface')
+    await expect(haptics).not.toBeChecked()
+    await haptics.click()
+    // Turned on, it ticks itself.
+    await expect(html).toHaveAttribute('data-pulses', '1')
+  })
+
+  test("a sheet's submission gives feedback on its outcome, not on the press", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'vibrate', {
+        value: (pattern: number | number[]) => {
+          const root = document.documentElement
+          root.dataset.pulses = `${root.dataset.pulses ?? ''}${JSON.stringify(pattern)};`
+          return true
+        },
+      })
+    })
+    await mockDesktop(page)
+    let fail = true
+    await page.route('**/v1/session', (route) =>
+      route.request().method() === 'PATCH'
+        ? fail
+          ? route.fulfill({ status: 500, json: { error: '保存失败' } })
+          : route.fulfill({ json: {} })
+        : route.fallback(),
+    )
+    await page.goto('/settings/account')
+    const html = page.locator('html')
+    const sheet = page.getByRole('dialog', { name: '昵称' })
+    await page.getByRole('button', { name: /^昵称/ }).click()
+    // Cancelling gives nothing.
+    await sheet.getByRole('button', { name: '取消' }).click()
+    await expect(sheet).toBeHidden()
+    await page.getByRole('button', { name: /^昵称/ }).click()
+    await sheet.getByRole('textbox').fill('新的名字')
+    await sheet.getByRole('button', { name: '保存' }).click()
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await expect(html).toHaveAttribute('data-pulses', '[20,45,20];')
+    fail = false
+    await sheet.getByRole('button', { name: '保存' }).click()
+    await expect(sheet).toBeHidden()
+    await expect(html).toHaveAttribute('data-pulses', '[20,45,20];14;')
+  })
 })

@@ -37,7 +37,9 @@
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
     'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
-  font-size: 16px;
+  /* 字号 (text-size.ts): a percentage of the browser's default, which
+     the components' rem sizes follow. */
+  font-size: var(--text-scale, 100%);
   line-height: 1.45;
   color: var(--text);
   background: var(--page);
@@ -181,8 +183,7 @@ body {
   html.host-control-row main:not(:has(.page-tabs)) [data-row-title] {
     position: fixed;
     top: calc(
-      var(--app-row-top) +
-        (var(--app-row-height) - var(--row-chip-height)) / 2
+      var(--app-row-top) + (var(--app-row-height) - var(--row-chip-height)) / 2
     );
     left: 50%;
     z-index: 25;
@@ -240,14 +241,17 @@ textarea {
     font-size: max(16px, 1em) !important;
   }
 }
-/* A double tap is a tap, not a zoom. Pinching the page still works, and the
-   media viewer does its own double-tap and pinch zoom. The copy puts no
-   space between Chinese and Latin letters or digits (copy-spacing.test.ts):
-   the browser adds the gap itself (Chrome 140+, Safari 18.4+; elsewhere the
-   text is simply tight). */
+/* A double tap is a tap, not a zoom. Pinching the page still works in a
+   browser, not in Telegram (host.ts), and the media viewer does its own
+   double-tap and pinch zoom. The copy puts no space between Chinese and
+   Latin letters or digits (copy-spacing.test.ts): the browser adds the gap
+   itself (Chrome 140+, Safari 18.4+; elsewhere the text is simply tight). */
 html {
   touch-action: manipulation;
   text-autospace: normal;
+}
+html.no-zoom {
+  touch-action: pan-x pan-y;
 }
 /* A hashtag or a mention is one word: no gap after its # or @ (TightText).
    Dates keep theirs. */

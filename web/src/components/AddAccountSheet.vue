@@ -33,6 +33,7 @@ function submit() {
 <template>
   <SheetDialog
     :open="open"
+    :error="error"
     :title="`添加 ${name} 账号`"
     :description="help"
     :busy="busy"

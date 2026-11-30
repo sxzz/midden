@@ -2,7 +2,7 @@
 import { onActivated, shallowRef } from 'vue'
 import { call, client, errorText, type Watch } from '../api'
 import { useRetry } from '../composables/useRetry'
-import { toast } from '../composables/useToast'
+import { toastFailure } from '../composables/useToast'
 import { lastRunStatus, watchSummary, watchTitle } from '../watches'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
@@ -52,7 +52,7 @@ async function setEnabled(w: Watch, enabled: boolean) {
       ),
     )
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
     // The switch shows what the server has.
     items.value = [...(items.value ?? [])]
   } finally {
@@ -69,7 +69,7 @@ async function remove() {
     removing.value = undefined
   } catch (e) {
     removing.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

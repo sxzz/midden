@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
-import { call, client, errorText } from '../api'
-import { toast } from '../composables/useToast'
+import { call, client } from '../api'
+import { toastFailure } from '../composables/useToast'
 import { host } from '../host'
 import { can, type PlatformUser } from '../user'
 import NicknameSheet from './NicknameSheet.vue'
@@ -26,7 +26,7 @@ async function logout() {
     await call(client.session.$delete())
     location.reload()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
     busy.value = false
   }
 }

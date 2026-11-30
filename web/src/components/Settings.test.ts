@@ -77,6 +77,7 @@ describe('设置', () => {
       '通行密钥›': '/settings/passkeys',
       'API令牌›': '/settings/tokens',
       '管理员面板›': '/settings/admin',
+      '界面›': '/settings/interface',
       '关于›': '/settings/about',
     })
     // 采集账号 and 定期更新 are 采集's now.

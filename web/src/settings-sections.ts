@@ -76,6 +76,7 @@ export const settingsSections: readonly SettingsSection[] = [
       },
     ],
   },
+  { value: 'interface', label: '界面', hint: '字号与触感反馈。' },
   { value: 'about', label: '关于', hint: '这个Midden的版本与源代码。' },
 ]
 
@@ -90,13 +91,21 @@ export function findEntry(section: string, value: string) {
 /**
  * The sections a user has: a viewer (`admin` false) has none of the
  * admin's, and their tokens, which only read, say nothing of reading and
- * writing.
+ * writing. 界面 names 触感反馈 only on a device that has it (`haptics`).
  */
-export function shownSections(admin: boolean): readonly SettingsSection[] {
-  if (admin) return settingsSections
+export function shownSections(
+  admin: boolean,
+  haptics = true,
+): readonly SettingsSection[] {
   return settingsSections
-    .filter((s) => !s.admin)
-    .map((s) => (s.value === 'tokens' ? { ...s, hint: '' } : s))
+    .filter((s) => admin || !s.admin)
+    .map((s) =>
+      s.value === 'tokens' && !admin
+        ? { ...s, hint: '' }
+        : s.value === 'interface' && !haptics
+          ? { ...s, hint: '字号。' }
+          : s,
+    )
 }
 
 /**

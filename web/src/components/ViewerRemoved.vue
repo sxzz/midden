@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 import { onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
-import { call, client, errorText, type Asset } from '../api'
-import { toast } from '../composables/useToast'
+import { call, client, type Asset } from '../api'
+import { toastFailure } from '../composables/useToast'
 import { mediaRemovals } from '../media-removals'
 import { isRemoved, restoreLabel } from '../presentation'
 import { shareSlug } from '../share'
@@ -48,7 +48,7 @@ async function restore() {
     )
     mediaRemovals.value++
   } catch (error) {
-    toast(errorText(error))
+    toastFailure(error)
   } finally {
     restoring.value = false
   }

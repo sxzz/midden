@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type Passkey } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import {
   createPasskey,
   defaultPasskeyName,
@@ -96,7 +96,7 @@ async function remove() {
     await load()
   } catch (e) {
     removing.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

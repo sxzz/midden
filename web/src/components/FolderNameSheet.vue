@@ -39,6 +39,7 @@ function submit() {
 <template>
   <SheetDialog
     :open="open"
+    :error="error"
     :title="title"
     :busy="busy"
     :dirty="value.trim() !== (name ?? '').trim()"

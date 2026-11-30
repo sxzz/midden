@@ -34,6 +34,18 @@ interface Telegram {
   setBackgroundColor?: (color: string) => void
   onEvent: (name: string, fn: () => void) => void
   offEvent: (name: string, fn: () => void) => void
+  /** The Telegram app: `ios`, `android`, `macos`, `tdesktop`, `weba`… */
+  platform?: string
+  /** Bot API 7.0: 设置 in the menu of the Mini App. */
+  SettingsButton?: Telegram['BackButton']
+  /** Bot API 6.1; only a phone's app has a motor to give them. */
+  HapticFeedback?: {
+    impactOccurred: (
+      style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft',
+    ) => void
+    notificationOccurred: (type: 'error' | 'success' | 'warning') => void
+    selectionChanged: () => void
+  }
   BackButton: {
     show: () => void
     hide: () => void
@@ -266,6 +278,8 @@ export function darkHostChrome() {
   }
 }
 
+/** On <html> in Telegram, where the page does not zoom (style.css). */
+const NO_ZOOM = 'no-zoom'
 const INSET_EVENTS = [
   'safeAreaChanged',
   'contentSafeAreaChanged',
@@ -282,6 +296,20 @@ export function setupHost(back: () => void = () => history.back()) {
     if (forced !== 'dark' && forced !== 'light') startTheme()
     return () => {}
   }
+  // The page does not zoom in Telegram, as Telegram's own screens do not;
+  // 字号 in 设置 makes the text larger instead, and the media viewer zooms
+  // its own. The viewport stops a pinch in Telegram's web views, the class
+  // (style.css) a browser's that ignores it, `gesturestart` the trackpad's
+  // on a Mac.
+  const root = document.documentElement
+  const viewport = document.querySelector<HTMLMetaElement>(
+    'meta[name="viewport"]',
+  )
+  const pinchable = viewport?.content
+  if (viewport) viewport.content += ', maximum-scale=1, user-scalable=no'
+  root.classList.add(NO_ZOOM)
+  const stopZoom = (event: Event) => event.preventDefault()
+  document.addEventListener('gesturestart', stopZoom)
   const theme = () => {
     applyTheme(tg.themeParams, tg.colorScheme)
     paintChrome(tg)
@@ -298,6 +326,9 @@ export function setupHost(back: () => void = () => history.back()) {
   for (const name of INSET_EVENTS) tg.onEvent(name, insets)
   tg.BackButton.onClick(back)
   return () => {
+    document.removeEventListener('gesturestart', stopZoom)
+    root.classList.remove(NO_ZOOM)
+    if (viewport && pinchable !== undefined) viewport.content = pinchable
     tg.offEvent('themeChanged', theme)
     for (const name of INSET_EVENTS) tg.offEvent(name, insets)
     clearInsets()
@@ -310,4 +341,10 @@ export function backButton(show: boolean) {
     if (show) tg.BackButton.show()
     else tg.BackButton.hide()
   }
+}
+
+/** The Mini App, if it is one and Telegram has Bot API `version`. */
+export function miniApp(version: string) {
+  const tg = host()
+  return tg?.initData && tg.isVersionAtLeast?.(version) ? tg : undefined
 }

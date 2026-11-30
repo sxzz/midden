@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type WebOrigin } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
@@ -71,7 +71,7 @@ async function remove() {
     emit('removed')
   } catch (e) {
     removing.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

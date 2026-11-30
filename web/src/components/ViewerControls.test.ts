@@ -108,6 +108,7 @@ describe('the session', () => {
       '账号',
       '通行密钥',
       'API令牌',
+      '界面',
       '关于',
     ])
     // A viewer's tokens only read: no line about reading and writing.

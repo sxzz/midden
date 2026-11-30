@@ -9,7 +9,7 @@ import {
 } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toastFailure } from '../composables/useToast'
 import { storageSize } from '../presentation'
 import {
   gbMonths,
@@ -83,7 +83,7 @@ async function recompute() {
     report.value = { ...report.value, composition_job }
     watchJob()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     requesting.value = false
   }

@@ -4,7 +4,7 @@ import { call, client, errorText, type ApiToken } from '../api'
 import { useNow } from '../composables/useNow'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { expiryAfter, permissionLabels, type TokenForm } from '../tokens'
 import ConfirmSheet from './ConfirmSheet.vue'
 import TokenDetailSheet from './TokenDetailSheet.vue'
@@ -106,7 +106,7 @@ async function confirm() {
     await load()
   } catch (e) {
     confirming.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

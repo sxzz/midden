@@ -36,7 +36,7 @@ import {
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
 import { useRowOpen } from '../composables/useRowOpen'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { relationsText } from '../follows'
 import AppLink from './ui/AppLink.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
@@ -345,7 +345,7 @@ async function retry() {
     toast(record.value?.update ? '已开始更新' : '已重新提交。')
     await router.replace({ name: 'capture', params: { id } })
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -366,7 +366,7 @@ async function page(op: 'more' | 'more1000' | 'page_retry') {
     )
     await follow(job)
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -390,7 +390,7 @@ async function retryFailed(id?: string) {
     cache.clear()
     await Promise.all([load(), loadMembers()])
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -430,7 +430,7 @@ async function continueTimeline(collectionId?: string) {
       )
     await load()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -444,7 +444,7 @@ async function pause(paused: boolean) {
     await call(route.$post({ param: { id: props.id } }))
     await load()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -457,7 +457,7 @@ async function stop() {
     toast('已中止。')
     await load()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

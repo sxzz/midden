@@ -108,6 +108,7 @@ async function remove() {
 <template>
   <SheetDialog
     :open="step === 'edit'"
+    :error="error"
     title="编辑标签"
     :busy="busy"
     :dirty="name.trim() !== (tag?.name ?? '')"

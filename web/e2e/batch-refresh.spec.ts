@@ -206,3 +206,44 @@ test.describe('by touch', () => {
     await expect(bar).toHaveCount(0)
   })
 })
+
+test.describe('on a phone that can vibrate', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('多选 ticks once as it begins, not for each item; the update succeeding ticks', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'vibrate', {
+        value: (pattern: number | number[]) => {
+          const root = document.documentElement
+          root.dataset.pulses = `${root.dataset.pulses ?? ''}${JSON.stringify(pattern)};`
+          return true
+        },
+      })
+    })
+    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname
+      if (path === '/v1/session') return r.fulfill({ json: {} })
+      if (path === '/v1/collections') return r.fulfill({ json: { items } })
+      if (path === '/v1/updates/preview')
+        return r.fulfill({ json: { posts: 2, profiles: 0, listable: 0 } })
+      if (path === '/v1/updates') return r.fulfill({ json: { id: 'record' } })
+      return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+    })
+    await page.goto('/')
+    const html = page.locator('html')
+    await page.getByRole('button', { name: '多选' }).click()
+    await expect(html).toHaveAttribute('data-pulses', '8;')
+    await page.getByRole('checkbox', { name: /作者1/ }).click()
+    await page.getByRole('checkbox', { name: /作者3/ }).click()
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2)
+    await expect(html).toHaveAttribute('data-pulses', '8;')
+    await page.getByRole('button', { name: '更新', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: '更新2条帖子' })
+    await sheet.getByRole('button', { name: '开始更新' }).click()
+    await expect(sheet).toBeHidden()
+    await expect(html).toHaveAttribute('data-pulses', '8;14;')
+  })
+})

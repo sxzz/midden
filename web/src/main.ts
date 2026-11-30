@@ -6,6 +6,7 @@ import { followStartParam, loadHost } from './host'
 import { followShare } from './share'
 import { trackInput } from './sheet-focus'
 import { trackTabs } from './tab-state'
+import { applyTextSize } from './text-size'
 import './style.css'
 // An old address (`/#/captures`, from a bookmark, an old share link or
 // an old bot message) becomes the address it means now, before anything
@@ -16,6 +17,8 @@ if (legacy !== undefined) history.replaceState(history.state, '', legacy)
 trackInput()
 // Chrome's install prompt may come before the app has mounted.
 watchInstall()
+// 字号 as it changes; index.html applies the stored one before the first paint.
+applyTextSize()
 // Telegram's script reads the Mini App's launch data from the address
 // (`#tgWebAppData=…`), so the router loads only after the script.
 void loadHost()

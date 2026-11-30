@@ -1139,3 +1139,56 @@ test("an update's profile whose posts were cut short is retried from the record"
   await expect(page.locator('p[role=status]')).toContainText('正在更新')
   await expect(page.getByText(reason)).toHaveCount(0)
 })
+
+test('Mini App submits from the form, gives feedback and opens settings', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const noop = () => {}
+    const events = new EventTarget()
+    function button(name: string) {
+      return {
+        show: noop,
+        hide: () => {
+          document.documentElement.removeAttribute(`data-${name}`)
+        },
+        onClick: (fn: () => void) => events.addEventListener(name, fn),
+        offClick: (fn: () => void) => events.removeEventListener(name, fn),
+      }
+    }
+    Object.assign(globalThis, {
+      Telegram: {
+        WebApp: {
+          initData: 'test',
+          platform: 'ios',
+          themeParams: {},
+          colorScheme: 'light',
+          isVersionAtLeast: () => true,
+          ready: noop,
+          expand: noop,
+          onEvent: noop,
+          offEvent: noop,
+          BackButton: button('back'),
+          SettingsButton: button('settings'),
+          HapticFeedback: {
+            notificationOccurred: (type: string) => {
+              document.documentElement.dataset.feedback = type
+            },
+          },
+        },
+      },
+    })
+    document.addEventListener('test-settings', () =>
+      events.dispatchEvent(new Event('settings')),
+    )
+  })
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [] } }))
+  await page.goto('/captures')
+  await page.getByLabel('链接').fill('https://x.com/fixture/status/1')
+  await page.getByRole('button', { name: '采集', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-feedback', 'success')
+  await page.getByLabel('链接').fill('https://x.com/fixture/status/2')
+  await page.evaluate(() => document.dispatchEvent(new Event('test-settings')))
+  await expect(page).toHaveURL(/\/settings$/)
+})

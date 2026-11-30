@@ -4,7 +4,7 @@ import { menuOpener, type MenuOpener } from '../action-menu'
 import { call, client, errorText, type AppUser, type Invite } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import {
   deleteEffect,
   inviteLeft,
@@ -75,7 +75,7 @@ async function act(request: () => Promise<unknown>, done: string) {
     if (step.value?.step === 'note') stepError.value = errorText(e)
     else {
       step.value = undefined
-      toast(errorText(e))
+      toastFailure(e)
     }
   } finally {
     busy.value = false
@@ -167,7 +167,7 @@ async function regenerate() {
     await load()
   } catch (e) {
     regenerating.value = undefined
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -182,7 +182,7 @@ async function revokeInvite() {
     toast('已撤销邀请')
     await load()
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     revokingInvite.value = undefined
     busy.value = false

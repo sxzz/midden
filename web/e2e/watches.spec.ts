@@ -294,3 +294,69 @@ test('watch a folder from its menu', async ({ page }) => {
     page.getByRole('menuitem', { name: '定期更新 · 每周' }),
   ).toBeVisible()
 })
+
+test.describe('on a phone that can vibrate', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('a sheet failing to load gives no feedback, its save failing gives one', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'vibrate', {
+        value: (pattern: number | number[]) => {
+          const root = document.documentElement
+          root.dataset.pulses = `${root.dataset.pulses ?? ''}${JSON.stringify(pattern)};`
+          return true
+        },
+      })
+    })
+    const folderId = '00000000-0000-7000-8000-0000000000c2'
+    const folder = {
+      id: folderId,
+      name: '狗',
+      filter: 'q=dog',
+      count: 1,
+      types: { 'x.profile': 1 },
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    }
+    let readFails = true
+    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+    await page.route('**/v1/**', (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/v1/folders') return route.fulfill({ json: [folder] })
+      if (path === '/v1/collections/count')
+        return route.fulfill({ json: { count: 1, types: { 'x.profile': 1 } } })
+      if (path === '/v1/updates/preview')
+        return route.fulfill({
+          json: { posts: 0, profiles: 1, listable: 1, name: '狗' },
+        })
+      if (path === '/v1/tags') return route.fulfill({ json: [] })
+      if (path === '/v1/watches')
+        return request.method() === 'PUT' || readFails
+          ? route.fulfill({ status: 500, json: { error: '服务器出错' } })
+          : route.fulfill({ json: { items: [] } })
+      return route.fulfill({ json: { items: [] } })
+    })
+    await page.goto(`/folder/${folderId}`)
+    const html = page.locator('html')
+    const sheet = page.getByRole('dialog', { name: '定期更新 收藏夹「狗」' })
+    const open = async () => {
+      await page.getByRole('button', { name: '管理收藏夹' }).click()
+      await page
+        .getByRole('menuitem', { name: '定期更新', exact: true })
+        .click()
+    }
+    await open()
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await sheet.getByRole('button', { name: '取消' }).click()
+    await expect(sheet).toBeHidden()
+    expect(await html.getAttribute('data-pulses')).toBeNull()
+    readFails = false
+    await open()
+    await sheet.getByRole('button', { name: '开启定期更新' }).click()
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await expect(html).toHaveAttribute('data-pulses', '[20,45,20];')
+  })
+})

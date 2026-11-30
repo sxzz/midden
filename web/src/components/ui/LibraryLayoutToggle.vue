@@ -1,7 +1,13 @@
 <script setup vapor lang="ts">
+import { haptic } from '../../haptics'
 type Layout = 'feed' | 'album'
-defineProps<{ modelValue: Layout }>()
+const props = defineProps<{ modelValue: Layout }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Layout] }>()
+// A segmented control: choosing the other one ticks.
+function choose(value: Layout) {
+  if (value !== props.modelValue) haptic('selection')
+  emit('update:modelValue', value)
+}
 const options: { value: Layout; label: string }[] = [
   { value: 'feed', label: '信息流' },
   { value: 'album', label: '相册' },
@@ -19,7 +25,7 @@ const options: { value: Layout; label: string }[] = [
       :aria-pressed="modelValue === option.value"
       :aria-label="option.label"
       :title="option.label"
-      @click="emit('update:modelValue', option.value)"
+      @click="choose(option.value)"
     >
       <svg
         class="icon"

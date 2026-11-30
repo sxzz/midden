@@ -1,4 +1,5 @@
 <script setup vapor lang="ts">
+import { haptic } from '../../haptics'
 import AppLink from './AppLink.vue'
 import type { RouteLocationRaw } from 'vue-router'
 // A page's tabs, as X's home has them: the labels share the width, the open
@@ -13,6 +14,10 @@ defineProps<{
   /** Switching tabs replaces the address rather than adding to history. */
   replace?: boolean
 }>()
+// Another tab chosen ticks, as a segmented control does.
+function tabFeedback(selected: boolean) {
+  if (!selected) haptic('selection')
+}
 </script>
 
 <template>
@@ -25,6 +30,7 @@ defineProps<{
       :to="tab.to"
       :replace="replace"
       :aria-current="tab.on ? 'page' : undefined"
+      @navigate="tabFeedback(tab.on)"
     >
       <span class="text">{{ tab.label }}</span>
     </AppLink>

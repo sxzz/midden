@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { useId, useTemplateRef, watch } from 'vue'
+import { haptic } from '../../haptics'
 import { showSheet } from '../../sheet-focus'
 /**
  * The frame every sheet and dialog shares (not the viewer, nor the action
@@ -40,6 +41,11 @@ const props = withDefaults(
      * shows on phones too, with no 取消 under it.
      */
     page?: boolean
+    /**
+     * The error the sheet shows. After the reader's own action it gives the
+     * failure's feedback (haptics.ts); from loading, none.
+     */
+    error?: string
   }>(),
   { cancelLabel: '取消' },
 )
@@ -56,8 +62,41 @@ watch(
   { immediate: true },
 )
 function cancel() {
+  acting = undefined
   if (!props.busy) emit('cancel')
 }
+// The reader's own action gives feedback on its outcome, not on the press:
+// the form's submission or the primary action (`save`), or a deletion
+// (`delete`, red). An error shown after it is failure; closing after a save
+// is success, after a deletion nothing. An error from loading what the
+// sheet shows, with no action taken, gives none.
+let acting: 'save' | 'delete' | undefined
+function submit() {
+  acting = 'save'
+  emit('submit')
+}
+function acted(event: MouseEvent) {
+  const button =
+    event.target instanceof Element &&
+    event.target.closest('button.primary, button.destructive')
+  if (!(button instanceof HTMLButtonElement) || button.type === 'submit') return
+  acting = button.classList.contains('destructive') ? 'delete' : 'save'
+}
+watch(
+  () => props.error,
+  (error) => {
+    if (!error || !props.open || !acting) return
+    haptic('error')
+    acting = undefined
+  },
+)
+watch(
+  () => props.open,
+  (open) => {
+    if (!open && acting === 'save' && !props.error) haptic('success')
+    acting = undefined
+  },
+)
 /**
  * A press that starts and ends outside the panel. One that starts inside
  * (selecting text in a field and letting go outside) is not a click outside.
@@ -86,14 +125,14 @@ function clicked(event: MouseEvent) {
     <component
       :is="form ? 'form' : 'div'"
       class="sheet-group sheet-panel"
-      @submit.prevent="emit('submit')"
+      @submit.prevent="submit"
     >
       <header class="sheet-head">
         <p :id="titleId" class="sheet-title">{{ title }}</p>
         <p v-if="description" class="sheet-description">{{ description }}</p>
       </header>
       <div class="sheet-body"><slot /></div>
-      <div v-if="$slots.actions" class="sheet-actions">
+      <div v-if="$slots.actions" class="sheet-actions" @click.capture="acted">
         <slot name="actions" />
       </div>
       <button

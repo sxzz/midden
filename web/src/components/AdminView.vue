@@ -1,14 +1,8 @@
 <script setup vapor lang="ts">
 import { computed, defineAsyncComponent, shallowRef } from 'vue'
-import {
-  call,
-  client,
-  errorText,
-  type LibrarySize,
-  type LitestreamStatus,
-} from '../api'
+import { call, client, type LibrarySize, type LitestreamStatus } from '../api'
 import { onShown } from '../composables/useShown'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import BackupSection from './BackupSection.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import OriginList from './OriginList.vue'
@@ -61,7 +55,7 @@ async function askClear() {
     library.value = await call(client.library.$get())
     clearing.value = true
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -77,7 +71,7 @@ async function clearAll() {
     toast(`已删除${v.collections}条收藏和${v.records}条采集记录。`)
     emit('cleared')
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

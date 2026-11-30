@@ -1,11 +1,11 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
-import { call, client, errorText } from '../api'
+import { call, client } from '../api'
 import { useNow } from '../composables/useNow'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { useStale } from '../composables/useStale'
-import { toast } from '../composables/useToast'
+import { toastFailure } from '../composables/useToast'
 import {
   jobTypeLabel,
   queueStatus,
@@ -67,7 +67,7 @@ async function save(json: { paused?: boolean; types?: string[] }) {
       }),
     )
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }
@@ -82,7 +82,7 @@ async function clearLimit(scope: string) {
       client.queue['rate-limits'].clear.$post({ json: { scope } }),
     )
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
   } finally {
     busy.value = false
   }

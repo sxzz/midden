@@ -47,6 +47,7 @@ watch(
 <template>
   <SheetDialog
     :open="open && !!token"
+    :error="error"
     :title="token?.label ?? ''"
     cancel-label="关闭"
     @cancel="emit('close')"

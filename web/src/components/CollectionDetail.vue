@@ -4,7 +4,6 @@ import { menuOpener, type MenuOpener } from '../action-menu'
 import {
   call,
   client,
-  errorText,
   safeURL,
   type Asset,
   type Collection,
@@ -18,7 +17,7 @@ import { useAside } from '../aside'
 import { profileHandle } from '../captures'
 import { useCollectionDetail } from '../composables/useCollectionDetail'
 import { useCopyLink } from '../composables/useCopyLink'
-import { toast } from '../composables/useToast'
+import { toast, toastFailure } from '../composables/useToast'
 import { useVideoRemoval } from '../composables/useVideoRemoval'
 import { useWatch } from '../composables/useWatch'
 import { SIDEBAR, useMedia } from '../layout'
@@ -377,7 +376,7 @@ async function restore(asset: Asset) {
       }),
     )
   } catch (e) {
-    toast(errorText(e))
+    toastFailure(e)
     return
   }
   void reload()
