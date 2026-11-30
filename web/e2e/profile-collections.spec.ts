@@ -209,6 +209,10 @@ test('profile shows related collection rows and total storage, with internal bio
   await page.goto(`/collection/${profileId}`)
   const related = page.getByRole('region', { name: '关联的收藏' })
   await expect(related.getByText('帖子占用总量2.0 MB')).toBeVisible()
+  await expect(related.locator('.feed .section-body')).toHaveCSS(
+    'border-top-width',
+    '1px',
+  )
   await expect(related.locator('.row')).toHaveCount(1)
   await expect(related.locator('.total')).toHaveText('1条')
   await expect(related.locator('.row .repost')).toContainText('主账号 已转发')

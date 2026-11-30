@@ -381,6 +381,7 @@ const toolbar = computed(
 <style scoped>
 .feed :deep(.section-body) {
   margin-inline: 0;
+  border-top: 1px solid var(--separator);
 }
 .feed :deep(.section-title) {
   padding-inline: var(--gutter);

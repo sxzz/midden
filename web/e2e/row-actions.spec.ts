@@ -197,6 +197,8 @@ test('the header wraps within the row and the body aligns with the name', async 
     'background-color',
     'rgba(0, 0, 0, 0)',
   )
+  await expect(item.locator('..')).toHaveCSS('border-top-width', '1px')
+  await expect(item.locator('..')).toHaveCSS('border-top-style', 'solid')
   await expect(item.locator('..')).toHaveCSS('border-radius', '0px')
   await expect(item.locator('..')).toHaveCSS('margin-left', '0px')
   const avatar = await box(item.locator('.avatar-link'))
