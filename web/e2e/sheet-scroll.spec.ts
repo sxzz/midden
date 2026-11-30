@@ -171,6 +171,144 @@ test('a card follows a swipe down, springs back from a short one and closes from
   await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(top)
 })
 
+test('a card pulled up stretches less and less with its colour under it, and springs back without closing', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  await chip.tap()
+  await expectCard(page, sheet)
+  const top = (await sheet.boundingBox())!.y
+  // The card's colour runs on below its bottom edge.
+  const skirt = await sheet.evaluate((el) => {
+    const after = getComputedStyle(el, '::after')
+    const px = (value: string) => Number(value.replace('px', ''))
+    return {
+      top: px(after.top),
+      height: px(after.height),
+      colour: after.backgroundColor,
+      card: getComputedStyle(el).backgroundColor,
+      bottom: el.getBoundingClientRect().height,
+    }
+  })
+  expect(skirt.top).toBeCloseTo(skirt.bottom, 1)
+  expect(skirt.height).toBeGreaterThan(400)
+  expect(skirt.colour).toBe(skirt.card)
+  const title = (await sheet.locator('.sheet-title').boundingBox())!
+  const from = { x: title.x + title.width / 2, y: title.y + title.height / 2 }
+  for (const distance of [200, 400]) {
+    let stretched = 0
+    await touchDrag(
+      page,
+      from,
+      { x: from.x, y: from.y - distance },
+      8,
+      async () => {
+        stretched = top - (await sheet.boundingBox())!.y
+      },
+    )
+    // Up, by much less than the finger went.
+    expect(stretched).toBeGreaterThan(20)
+    expect(stretched).toBeLessThan(distance * 0.55)
+    await expect(sheet).toBeVisible()
+    await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(top)
+  }
+  // Down still closes it.
+  await swipeDown(page, sheet, 300)
+  await expect(sheet).toBeHidden()
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+})
+
+test('a finger up or down a single-line field moves neither the card nor the page behind', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  await chip.tap()
+  await expectCard(page, sheet)
+  const top = (await sheet.boundingBox())!.y
+  // Whether each move over the sheet was held from the page.
+  await page.evaluate(() => {
+    const held: boolean[] = []
+    Object.assign(globalThis, { held })
+    document.addEventListener(
+      'touchmove',
+      (event) => held.push(event.defaultPrevented),
+      { passive: true },
+    )
+  })
+  const box = (await sheet.getByRole('textbox').boundingBox())!
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  for (const dy of [120, -120]) {
+    await touchDrag(page, at, { x: at.x, y: at.y + dy }, 8, async () => {
+      expect((await sheet.boundingBox())!.y).toBe(top)
+    })
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+  }
+  const held = await page.evaluate(
+    () => (globalThis as unknown as { held: boolean[] }).held,
+  )
+  expect(held.length).toBeGreaterThan(0)
+  expect(held.every(Boolean)).toBe(true)
+  await expect(sheet).toBeVisible()
+})
+
+test('a card rises onto the keyboard and fits above it, and the page behind goes back should it have moved', async ({
+  page,
+}) => {
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  await chip.tap()
+  await expectCard(page, sheet)
+  const viewport = page.viewportSize()!
+  // The keyboard as iOS reports it: a visual viewport shorter by its height.
+  const keyboard = (height: number) =>
+    page.evaluate((height) => {
+      const view = visualViewport!
+      if (height)
+        Object.defineProperty(view, 'height', {
+          configurable: true,
+          get: () => innerHeight - height,
+        })
+      else Reflect.deleteProperty(view, 'height')
+      view.dispatchEvent(new Event('resize'))
+    }, height)
+  await keyboard(336)
+  await expect(sheet).toHaveAttribute('data-keyboard', '')
+  await expect
+    .poll(async () => {
+      const box = (await sheet.boundingBox())!
+      return Math.round(box.y + box.height)
+    })
+    .toBe(viewport.height - 336)
+  // Its colour fills the keyboard's place below it, with nothing laid out
+  // again: the dialog still stands on the window's bottom edge.
+  await expect(sheet).toHaveCSS('bottom', '0px')
+  expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(16)
+  // Moved behind all the same (as iOS does to show a field): back as the
+  // keyboard goes down.
+  await page.evaluate(
+    (top) => scrollTo({ top, behavior: 'instant' }),
+    scrolled + 80,
+  )
+  await keyboard(0)
+  await expect(sheet).not.toHaveAttribute('data-keyboard')
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+  await expect
+    .poll(async () => {
+      const box = (await sheet.boundingBox())!
+      return Math.round(box.y + box.height)
+    })
+    .toBe(viewport.height)
+  // And as the sheet closes.
+  await page.evaluate(
+    (top) => scrollTo({ top, behavior: 'instant' }),
+    scrolled + 80,
+  )
+  await sheet.getByRole('button', { name: '关闭' }).tap()
+  await expect(sheet).toBeHidden()
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+})
+
 test('a plain confirmation is an action sheet above the bottom, with 取消 and no ✕', async ({
   page,
 }) => {

@@ -7,9 +7,12 @@ import {
   holdTouches,
   OWN_GESTURES,
   resisted,
+  rubberBand,
   scrolledWithin,
+  scrollsFurther,
+  type DragWays,
 } from '../../sheet-drag'
-import { showSheet } from '../../sheet-focus'
+import { guardFocus, isIOS, keyboard, showSheet } from '../../sheet-focus'
 /**
  * The frame every sheet and dialog shares (not the viewer, nor the action
  * menu). Below 700px one of two sheets from the bottom of the screen:
@@ -19,8 +22,10 @@ import { showSheet } from '../../sheet-focus'
  *   the title on top with a ✕ on the right, the content scrolling under
  *   them, the actions as full-width buttons at the bottom. It closes with
  *   the ✕, Esc, a click outside, or swiped down from its top, or from its
- *   content while that is scrolled to the top. With the keyboard up it sits
- *   on the keyboard, within what it leaves (`visualViewport`).
+ *   content while that is scrolled to the top. Pulled up, from its top or
+ *   from content with no further to scroll, it stretches as iOS's rubber
+ *   band does and goes back. With the keyboard up it rises onto the
+ *   keyboard, within what it leaves (`visualViewport`).
  * - An action sheet (`actionSheet`), for a question with nothing to fill in
  *   (ConfirmSheet): the title over the actions as full-width rows, and 取消
  *   in a group of its own, a little above the bottom edge.
@@ -70,19 +75,26 @@ const titleId = useId()
 const dialog = useTemplateRef<HTMLDialogElement>('sheet')
 let stopViewport: (() => void) | undefined
 /**
- * The on-screen keyboard, on the sheet while it is open: how much of the
- * window's bottom it covers (`--keyboard-inset`) and the height it leaves
- * (`--visible-height`), so a card sits on it and fits above it. The page
- * behind is left where it is.
+ * The on-screen keyboard, on the sheet while it is open: how far a card
+ * rises to sit on it (`--keyboard-inset`, sheet-focus.ts's `keyboard`) and
+ * the height it leaves (`--visible-height`), so the card fits above it.
+ * The page behind is left where it was when the sheet opened: should iOS
+ * have scrolled it all the same, it goes back as the keyboard goes down
+ * and as the sheet closes.
  */
 function followViewport(el: HTMLElement) {
   const viewport = globalThis.visualViewport
-  if (!viewport) return
+  const left = scrollX
+  const top = scrollY
+  const restore = () => {
+    if (scrollX !== left || scrollY !== top)
+      scrollTo({ left, top, behavior: 'instant' })
+  }
+  let up = false
   const fit = () => {
-    const covered = innerHeight - viewport.height - viewport.offsetTop
-    // A keyboard is far taller; less is a web view's own rounding or bars.
-    if (covered > 100) {
-      el.style.setProperty('--keyboard-inset', `${Math.round(covered)}px`)
+    const shown = keyboard(viewport ?? null)
+    if (shown.up && viewport) {
+      el.style.setProperty('--keyboard-inset', `${shown.lift}px`)
       el.style.setProperty(
         '--visible-height',
         `${Math.round(viewport.height)}px`,
@@ -92,17 +104,20 @@ function followViewport(el: HTMLElement) {
       el.style.removeProperty('--keyboard-inset')
       el.style.removeProperty('--visible-height')
       delete el.dataset.keyboard
+      if (up) restore()
     }
+    up = shown.up
   }
   fit()
-  viewport.addEventListener('resize', fit)
-  viewport.addEventListener('scroll', fit)
+  viewport?.addEventListener('resize', fit)
+  viewport?.addEventListener('scroll', fit)
   stopViewport = () => {
-    viewport.removeEventListener('resize', fit)
-    viewport.removeEventListener('scroll', fit)
+    viewport?.removeEventListener('resize', fit)
+    viewport?.removeEventListener('scroll', fit)
     el.style.removeProperty('--keyboard-inset')
     el.style.removeProperty('--visible-height')
     delete el.dataset.keyboard
+    restore()
   }
 }
 watch(
@@ -177,21 +192,27 @@ function clicked(event: MouseEvent) {
   if (outside && !props.dirty) cancel()
 }
 
-// Swiping a card down (sheet-drag.ts). A finger is followed through touch
-// events, whose moves can be kept from scrolling the content once the drag
-// is decided; a mouse or a pen through pointer events, from the title only,
-// so dragging over the content still selects its text. The sheet follows
-// the finger; letting go far or fast enough closes it, and otherwise it
-// springs back. Not while busy, nor on a phone's action sheet or from
-// 700px, and only the sheet's own content, not a sheet it holds (采集账号's
-// 添加账号). Closing so gives no haptic, as no cancelling does.
+// Swiping a card down, or pulling it up (sheet-drag.ts). A finger is
+// followed through touch events, whose moves can be kept from scrolling the
+// content once the drag is decided; a mouse or a pen through pointer
+// events, from the title only, so dragging over the content still selects
+// its text. The sheet follows the finger down (`--drag`, under the
+// keyboard's rise); letting go far or fast enough closes it, and otherwise
+// it springs back. Up it follows less and less, iOS's rubber band, and
+// always springs back; the colour under it (style below) leaves no gap.
+// From the title either way; from the content down while that is scrolled
+// to the top, up while it has no further to scroll. Not while busy, nor on
+// a phone's action sheet or from 700px, and only the sheet's own content,
+// not a sheet it holds (采集账号's 添加账号). Closing so gives no haptic,
+// as no cancelling does.
 const phone = globalThis.matchMedia?.('(max-width: 699.98px)')
 /** The drag under way: where it set off, and whether it is decided. */
 let drag:
   | {
       x: number
       y: number
-      decided?: boolean
+      ways: DragWays
+      decided?: 'down' | 'up'
       lastY: number
       lastTime: number
       speed: number
@@ -201,44 +222,56 @@ let drag:
 /** A click right after a drag is its lift, no tap on what it ended over. */
 let draggedAt = 0
 let closing: ReturnType<typeof setTimeout> | undefined
-function canDrag(target: EventTarget | null) {
+/** Which ways a drag from `target` may move the sheet, if any. */
+function dragWays(target: EventTarget | null): DragWays | undefined {
   const el = dialog.value
   if (!el?.open || props.busy || props.actionSheet || !phone?.matches)
-    return false
+    return undefined
   if (!(target instanceof Element) || target.closest('dialog') !== el)
-    return false
-  if (target.closest(OWN_GESTURES)) return false
+    return undefined
+  if (target.closest(OWN_GESTURES)) return undefined
   // Selecting text keeps the finger.
-  if (getSelection()?.isCollapsed === false) return false
-  if (target.closest('.sheet-head')) return true
-  const body = target.closest('.sheet-body')
-  return !!body && !scrolledWithin(target, el)
+  if (getSelection()?.isCollapsed === false) return undefined
+  if (target.closest('.sheet-head')) return { down: true, up: true }
+  if (!target.closest('.sheet-body')) return undefined
+  const ways = {
+    down: !scrolledWithin(target, el),
+    up: !scrollsFurther(target, el),
+  }
+  return ways.down || ways.up ? ways : undefined
 }
-function startDrag(x: number, y: number, time: number) {
+function startDrag(x: number, y: number, time: number, ways: DragWays) {
   const el = dialog.value!
   el.style.removeProperty('transition')
-  drag = { x, y, lastY: y, lastTime: time, speed: 0, distance: 0 }
+  drag = { x, y, ways, lastY: y, lastTime: time, speed: 0, distance: 0 }
 }
 /** Follows a move; whether it is the sheet's, to keep it from scrolling. */
 function moveDrag(x: number, y: number, time: number) {
   const el = dialog.value
   if (!drag || !el) return false
   if (drag.decided === undefined) {
-    drag.decided = dragDecision(x - drag.x, y - drag.y)
-    if (drag.decided === false) {
+    const decided = dragDecision(x - drag.x, y - drag.y, drag.ways)
+    if (decided === false) {
       drag = undefined
       return false
     }
-    if (drag.decided === undefined) return false
+    if (decided === undefined) return false
+    drag.decided = decided
+    el.dataset.dragging = ''
   }
   const elapsed = time - drag.lastTime
   if (elapsed > 0)
     drag.speed = 0.6 * ((y - drag.lastY) / elapsed) + 0.4 * drag.speed
   drag.lastY = y
   drag.lastTime = time
-  drag.distance = Math.max(0, y - drag.y)
-  const shown = props.dirty ? resisted(drag.distance) : drag.distance
-  el.style.translate = `0 ${shown}px`
+  const pulled = y - drag.y
+  drag.distance = drag.ways.down ? Math.max(0, pulled) : 0
+  let shown = 0
+  if (pulled > 0 && drag.ways.down)
+    shown = props.dirty ? resisted(pulled) : pulled
+  else if (pulled < 0 && drag.ways.up)
+    shown = -rubberBand(-pulled, Math.max(el.offsetHeight, 240))
+  el.style.setProperty('--drag', `${shown}px`)
   return true
 }
 function releaseDrag(cancelled: boolean, time: number) {
@@ -247,7 +280,9 @@ function releaseDrag(cancelled: boolean, time: number) {
   drag = undefined
   if (!done?.decided || !el) return
   draggedAt = time
+  delete el.dataset.dragging
   const close =
+    done.distance > 0 &&
     !cancelled &&
     !props.dirty &&
     !props.busy &&
@@ -257,7 +292,7 @@ function releaseDrag(cancelled: boolean, time: number) {
   if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     return cancel()
   el.style.transition = 'translate 200ms ease-out'
-  el.style.translate = '0 100%'
+  el.style.setProperty('--drag', 'calc(100% + var(--keyboard-inset, 0px))')
   closing = setTimeout(() => {
     closing = undefined
     cancel()
@@ -265,9 +300,10 @@ function releaseDrag(cancelled: boolean, time: number) {
     requestAnimationFrame(() => el.open && springBack(el))
   }, 200)
 }
+/** Back in place, with the card's own transition (style below). */
 function springBack(el: HTMLElement) {
-  el.style.transition = 'translate 250ms cubic-bezier(0.32, 0.72, 0, 1)'
-  el.style.removeProperty('translate')
+  el.style.removeProperty('transition')
+  el.style.removeProperty('--drag')
 }
 /** Puts the sheet back where it belongs, with no drag under way. */
 function endDrag() {
@@ -275,16 +311,18 @@ function endDrag() {
   clearTimeout(closing)
   closing = undefined
   const el = dialog.value
-  el?.style.removeProperty('translate')
+  el?.style.removeProperty('--drag')
   el?.style.removeProperty('transition')
+  if (el) delete el.dataset.dragging
 }
 function touchStart(event: TouchEvent) {
   const touch = event.touches[0]
-  if (event.touches.length !== 1 || !touch || !canDrag(event.target)) {
+  const ways = event.touches.length === 1 && touch && dragWays(event.target)
+  if (!touch || !ways) {
     drag = undefined
     return
   }
-  startDrag(touch.clientX, touch.clientY, event.timeStamp)
+  startDrag(touch.clientX, touch.clientY, event.timeStamp, ways)
 }
 function touchMove(event: TouchEvent) {
   const touch = event.touches[0]
@@ -303,11 +341,12 @@ function pointerDown(event: PointerEvent) {
     !event.isPrimary ||
     event.button !== 0 ||
     !(event.target instanceof Element) ||
-    !event.target.closest('.sheet-head') ||
-    !canDrag(event.target)
+    !event.target.closest('.sheet-head')
   )
     return
-  startDrag(event.clientX, event.clientY, event.timeStamp)
+  const ways = dragWays(event.target)
+  if (!ways) return
+  startDrag(event.clientX, event.clientY, event.timeStamp, ways)
   const move = (e: PointerEvent) => {
     if (e.pointerId === event.pointerId)
       moveDrag(e.clientX, e.clientY, e.timeStamp)
@@ -344,8 +383,11 @@ watch(
     el.addEventListener('click', clickedAfterDrag, true)
     // And one that would move nothing in it is held (sheet-drag.ts).
     const letGo = holdTouches(el)
+    // On iOS a field taking focus leaves the page behind where it is.
+    const unguard = isIOS() ? guardFocus(el) : undefined
     onCleanup(() => {
       letGo()
+      unguard?.()
       el.removeEventListener('touchstart', touchStart)
       el.removeEventListener('touchmove', touchMove)
       el.removeEventListener('touchend', touchEnd)
@@ -528,16 +570,22 @@ dialog.sheet-dialog::backdrop {
 }
 
 /* Phones: a card, as iOS presents a form (see the script). The width of the
-   screen between its side insets, round at the top only, from the bottom
-   edge or the keyboard's top (`--keyboard-inset`) up to what is left under
-   the insets (`--visible-height`); it slides up as it opens. The grabber
-   and the title stay on top with the ✕, the content scrolls under them,
-   and the actions are filled buttons under the content, the safe area or a
-   little room under the keyboard below them. */
+   screen between its side insets, round at the top only, standing on the
+   bottom edge, up to what is left under the insets (`--visible-height`);
+   it slides up as it opens. It rises onto the keyboard (`--keyboard-inset`)
+   and follows a drag (`--drag`) by `translate`, which the GPU moves without
+   laying anything out again, with the keyboard's own easing; the drag is
+   followed as it is, with none. Its colour runs on below its bottom edge
+   (`::after`), so neither rising nor stretching up opens a gap under it;
+   the panel clips the content to its corners instead of the card. The
+   grabber and the title stay on top with the ✕, the content scrolls under
+   them, and the actions are filled buttons under the content, the safe
+   area or a little room above the keyboard below them. Only the content
+   scrolls by touch: elsewhere a finger moves nothing up or down but the
+   card itself (the script). */
 @media (max-width: 699.98px) {
   dialog.sheet-card {
-    inset: var(--app-inset-top) var(--app-inset-right)
-      var(--keyboard-inset, 0px) var(--app-inset-left);
+    inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
     max-width: none;
     max-height: calc(
       var(--visible-height, 100dvh) - var(--app-inset-top) - 16px
@@ -546,8 +594,22 @@ dialog.sheet-dialog::backdrop {
     border-radius: 14px 14px 0 0;
     background: var(--card);
     box-shadow: inset 0 0.5px 0 var(--sheet-edge);
-    overflow: hidden;
-    overscroll-behavior: contain;
+    overflow: visible;
+    translate: 0 calc(var(--drag, 0px) - var(--keyboard-inset, 0px));
+    transition: translate 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  dialog.sheet-card[data-dragging] {
+    transition: none;
+  }
+  dialog.sheet-card::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 100dvh;
+    background: inherit;
+    pointer-events: none;
   }
   dialog.sheet-card[open] {
     display: flex;
@@ -565,9 +627,10 @@ dialog.sheet-dialog::backdrop {
     min-height: 0;
     margin: 0;
     padding-bottom: var(--sheet-bottom);
-    border-radius: 0;
+    border-radius: inherit;
     background: none;
     box-shadow: none;
+    touch-action: pan-x pinch-zoom;
   }
   dialog.sheet-card[data-keyboard] .sheet-panel {
     padding-bottom: 8px;
@@ -604,6 +667,7 @@ dialog.sheet-dialog::backdrop {
     padding-block: var(--ring-room);
     overflow-y: auto;
     overscroll-behavior: contain;
+    touch-action: pan-x pan-y pinch-zoom;
   }
   .sheet-card .sheet-actions {
     display: flex;
@@ -836,6 +900,9 @@ dialog.sheet-dialog::backdrop {
   }
   dialog.sheet-card[open] {
     animation: none;
+  }
+  dialog.sheet-card {
+    transition: none;
   }
 }
 </style>

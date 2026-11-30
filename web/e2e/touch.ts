@@ -38,13 +38,14 @@ type Point = { x: number; y: number }
 
 /**
  * One finger from `from` to `to` in `steps` moves, a frame apart, as a hand
- * would; `from` alone is a tap.
+ * would; `from` alone is a tap. `held` runs before the finger lifts.
  */
 export async function touchDrag(
   page: Page,
   from: Point,
   to: Point = from,
   steps = 8,
+  held?: () => Promise<void>,
 ) {
   const client = await page.context().newCDPSession(page)
   try {
@@ -65,6 +66,7 @@ export async function touchDrag(
         })
         await page.waitForTimeout(20) // Allow the library's gesture frame.
       }
+    await held?.()
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchEnd',
       touchPoints: [],
