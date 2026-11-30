@@ -61,12 +61,26 @@ export function isTextField(el: Element | null) {
   )
 }
 
+/**
+ * Notes on <html> whether the window shows a scrollbar that takes room (a
+ * desktop's, not an overlay one), before the first sheet opens and the
+ * root's `overflow: hidden` takes it away (style.css): its room is kept,
+ * so the page does not move sideways.
+ */
+function noteScrollbar() {
+  if (document.querySelector('dialog.sheet[open]')) return
+  const root = document.documentElement
+  if (innerWidth > root.clientWidth) root.dataset.scrollbar = ''
+  else delete root.dataset.scrollbar
+}
+
 /** Opens `dialog` as a modal, with focus where the last input wants it. */
 export function showSheet(
   dialog: HTMLDialogElement | null | undefined,
   from = input,
 ) {
   if (!dialog) return
+  noteScrollbar()
   dialog.showModal()
   if (startsOnControl(from) || isTextField(document.activeElement)) return
   // Focusable by script only, and never ringed (style.css).

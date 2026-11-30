@@ -85,6 +85,69 @@ test('editing a tag is a card from the bottom, closed by ✕, and the list stays
   expect(await page.evaluate(() => scrollY)).toBe(scrolled)
 })
 
+/** Whether the window may scroll: not while a sheet is open. */
+const rootOverflow = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).overflowY)
+
+/**
+ * Tries to scroll the page behind every way a reader would, a finger on the
+ * dim and a wheel, and checks it stayed at `scrolled`.
+ */
+async function expectHeld(page: Page, scrolled: number) {
+  expect(await rootOverflow(page)).toBe('hidden')
+  if (!process.env.E2E_WEBKIT) {
+    // On the dim above the sheet, upward and downward.
+    await touchDrag(page, { x: 200, y: 60 }, { x: 200, y: 20 })
+    await touchDrag(page, { x: 200, y: 20 }, { x: 200, y: 120 })
+  }
+  await page.mouse.move(200, 40)
+  await page.mouse.wheel(0, 400)
+  await page.waitForTimeout(100)
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+}
+
+test('the page behind holds still under a card, an action sheet over it and an action menu, until the last closes', async ({
+  page,
+}) => {
+  const { chip, scrolled, sheet } = await openTagEdit(page)
+  expect(await rootOverflow(page)).not.toBe('hidden')
+  // Sticky bars keep their place behind the dim.
+  const sticky = page.locator('.page-tabs, [data-page-head]').first()
+  const bar = await sticky.boundingBox()
+  await chip.tap()
+  await expectCard(page, sheet)
+  await expectHeld(page, scrolled)
+  if (bar) expect(await sticky.boundingBox()).toEqual(bar)
+  // An action sheet over the card: still held, and after it closes too,
+  // while the card is open.
+  await sheet.getByRole('button', { name: '删除标签' }).tap()
+  const confirm = page.getByRole('dialog', { name: /删除标签「猫」/ })
+  await expect(confirm).toBeVisible()
+  await expectHeld(page, scrolled)
+  await confirm.getByRole('button', { name: '取消' }).tap()
+  await expect(confirm).toBeHidden()
+  await expect(sheet).toBeVisible()
+  await expectHeld(page, scrolled)
+  await sheet.getByRole('button', { name: '关闭' }).tap()
+  await expect(sheet).toBeHidden()
+  expect(await rootOverflow(page)).not.toBe('hidden')
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled)
+  // A row's ⋯ by touch is an action sheet too.
+  await page.getByRole('button', { name: '完成' }).first().tap()
+  await page.getByRole('button', { name: /^筛选/ }).tap()
+  const more = page.getByRole('button', { name: '更多操作' }).nth(1)
+  await more.tap()
+  const menu = page.locator('dialog.sheet[open]')
+  await expect(menu).toBeVisible()
+  const at = await page.evaluate(() => scrollY)
+  expect(at).toBeGreaterThan(0)
+  await expectHeld(page, at)
+  await menu.getByRole('button', { name: '取消' }).tap()
+  await expect(menu).toBeHidden()
+  expect(await rootOverflow(page)).not.toBe('hidden')
+  expect(await page.evaluate(() => scrollY)).toBe(at)
+})
+
 test('a card follows a swipe down, springs back from a short one and closes from a long one', async ({
   page,
 }) => {
@@ -214,6 +277,16 @@ test.describe('from 700px', () => {
       await expect(dialog.getByRole('button', { name: '取消' })).toBeHidden()
       await expect(dialog.locator('.sheet-grabber').first()).toBeHidden()
     }
+    await centered(confirm)
+    // The page's scrollbar keeps its room: nothing behind moves sideways.
+    const width = () =>
+      page.evaluate(() => document.querySelector('#app')!.clientWidth)
+    const open = await width()
+    await confirm.getByRole('button', { name: '关闭' }).click()
+    await expect(confirm).toBeHidden()
+    expect(await width()).toBe(open)
+    await page.getByRole('button', { name: '管理收藏夹' }).click()
+    await page.getByRole('menuitem', { name: '删除收藏夹' }).click()
     await centered(confirm)
     await confirm.getByRole('button', { name: '关闭' }).click()
     await expect(confirm).toBeHidden()

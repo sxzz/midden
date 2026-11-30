@@ -4,6 +4,7 @@ import { haptic } from '../../haptics'
 import {
   dismisses,
   dragDecision,
+  holdTouches,
   OWN_GESTURES,
   resisted,
   scrolledWithin,
@@ -341,7 +342,10 @@ watch(
     el.addEventListener('touchend', touchEnd, { passive: true })
     el.addEventListener('touchcancel', touchEnd, { passive: true })
     el.addEventListener('click', clickedAfterDrag, true)
+    // And one that would move nothing in it is held (sheet-drag.ts).
+    const letGo = holdTouches(el)
     onCleanup(() => {
+      letGo()
       el.removeEventListener('touchstart', touchStart)
       el.removeEventListener('touchmove', touchMove)
       el.removeEventListener('touchend', touchEnd)

@@ -1,7 +1,8 @@
 /**
- * Swiping a phone's card sheet down to close it (SheetDialog), as iOS's
- * sheets do. The decisions are here, apart from the events, so they can be
- * tested on their own.
+ * Touches over a sheet: swiping a phone's card down to close it
+ * (SheetDialog), as iOS's sheets do, and holding those that would move
+ * nothing in it (SheetDialog, ActionMenu). The decisions are here, apart
+ * from the events, so they can be tested on their own.
  */
 
 /** How far the finger moves before the drag is decided. */
@@ -60,3 +61,46 @@ export function scrolledWithin(target: Element, root: Element) {
 /** What has gestures of its own: fields, pickers, sliders, a canvas. */
 export const OWN_GESTURES =
   'input, textarea, select, canvas, [contenteditable=""], [contenteditable="true"]'
+
+const SCROLLS = /^(?:auto|scroll)$/
+/** Whether `el` scrolls and has room to: a finger on it pans it. */
+function scrolls(el: Element) {
+  const style = getComputedStyle(el)
+  return (
+    (SCROLLS.test(style.overflowY) && el.scrollHeight > el.clientHeight) ||
+    (SCROLLS.test(style.overflowX) && el.scrollWidth > el.clientWidth)
+  )
+}
+
+/**
+ * Whether a finger at `target` in the sheet `root` moves something there:
+ * a field, a slider and the like, or anything from it up to the sheet
+ * itself that scrolls (the card's content, a row of chips, an action sheet
+ * taller than the window).
+ */
+export function pans(target: EventTarget | null, root: Element) {
+  if (!(target instanceof Element)) return false
+  if (target.closest(OWN_GESTURES)) return true
+  for (let el: Element | null = target; el; el = el.parentElement) {
+    if (scrolls(el)) return true
+    if (el === root) break
+  }
+  return false
+}
+
+/**
+ * Holds the touches over the sheet `root` (its dimmed backdrop included)
+ * that would move nothing in it: iOS would scroll or bounce the page behind
+ * with them, the root's `overflow: hidden` (style.css) notwithstanding. A
+ * sheet inside it holds its own. Returns the undo.
+ */
+export function holdTouches(root: HTMLElement) {
+  const move = (event: TouchEvent) => {
+    const target = event.target
+    if (!event.cancelable || !(target instanceof Element)) return
+    if (target.closest('dialog') !== root) return
+    if (!pans(target, root)) event.preventDefault()
+  }
+  root.addEventListener('touchmove', move, { passive: false })
+  return () => root.removeEventListener('touchmove', move)
+}

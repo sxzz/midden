@@ -167,6 +167,24 @@
 * {
   box-sizing: border-box;
 }
+/* While a sheet or a dialog is open (SheetDialog, ActionMenu's sheet; also
+   one over another, until the last closes), the page behind stays where it
+   is: the window does not scroll, nor bounce at its ends. Only the root:
+   the body clipping would make it what sticky bars stick in, and they
+   would leave their place behind the dim. Touches over the sheet are held
+   too (sheet-drag.ts), for iOS. A scrollbar that took room (a desktop's;
+   `data-scrollbar`, sheet-focus.ts) leaves it kept, so the page does not
+   move sideways as the scrollbar goes. */
+:root:has(dialog.sheet[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+:root[data-scrollbar]:has(dialog.sheet[open]) {
+  scrollbar-gutter: stable;
+}
+:root:has(dialog.sheet[open]) body {
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
   padding: 0 var(--app-inset-right) 0 var(--app-inset-left);

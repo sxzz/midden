@@ -8,6 +8,7 @@ import {
   windowRoom,
   type MenuOpener,
 } from '../../action-menu'
+import { holdTouches } from '../../sheet-drag'
 import { showSheet } from '../../sheet-focus'
 /**
  * A list of actions (see action-menu.ts): opened with a mouse, a dropdown
@@ -46,6 +47,10 @@ watch(
   { flush: 'post' },
 )
 onBeforeUnmount(hide)
+// A finger over the sheet moves nothing behind it (sheet-drag.ts).
+watch(sheet, (el, _, onCleanup) => {
+  if (el) onCleanup(holdTouches(el))
+})
 
 function openSheet() {
   const dialog = sheet.value

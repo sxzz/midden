@@ -107,3 +107,29 @@ describe('showSheet', () => {
     expect(lastInput()).toBe('mouse')
   })
 })
+
+it('notes a scrollbar taking room before the first sheet opens, not under one', () => {
+  const root = document.documentElement
+  const width = (value: number) =>
+    Object.defineProperty(root, 'clientWidth', {
+      configurable: true,
+      value,
+    })
+  const sheet = () => {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'sheet'
+    document.body.append(dialog)
+    return dialog
+  }
+  width(innerWidth - 15)
+  showSheet(sheet())
+  expect('scrollbar' in root.dataset).toBe(true)
+  // Under the open sheet the scrollbar is gone, which says nothing.
+  width(innerWidth)
+  showSheet(sheet())
+  expect('scrollbar' in root.dataset).toBe(true)
+  document.body.replaceChildren()
+  showSheet(sheet())
+  expect('scrollbar' in root.dataset).toBe(false)
+  Reflect.deleteProperty(root, 'clientWidth')
+})
