@@ -259,6 +259,12 @@ html {
 html.no-zoom {
   touch-action: pan-x pan-y;
 }
+/* Swiping right is 返回 (EdgeBack): the page's own sideways pans are left to
+   it, while what scrolls sideways keeps its own (touch-action stops at a
+   scroll container). */
+html.no-zoom.swipe-back {
+  touch-action: pan-y;
+}
 /* A hashtag or a mention is one word: no gap after its # or @ (TightText).
    Dates keep theirs. */
 .tight {

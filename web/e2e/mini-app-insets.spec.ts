@@ -127,7 +127,11 @@ test.describe('fullscreen on a phone', () => {
       'content',
       /maximum-scale=1, user-scalable=no$/,
     )
-    await expect(page.locator('html')).toHaveCSS('touch-action', 'pan-x pan-y')
+    // No pinch: pans only (sideways too but on a page that swipes back).
+    await expect(page.locator('html')).toHaveCSS(
+      'touch-action',
+      /^(pan-x )?pan-y$/,
+    )
     const slider = page.getByRole('slider', { name: '字号' })
     await slider.focus()
     await page.keyboard.press('ArrowRight')
