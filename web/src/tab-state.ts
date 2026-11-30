@@ -399,6 +399,24 @@ export function swipesBack() {
   return IOS.test(agent) || (MAC.test(agent) && navigator.maxTouchPoints > 1)
 }
 
+/** Whether the browser restores scroll (see `trackTabs`). */
+let restoration: ScrollRestoration = 'manual'
+/**
+ * Puts the mode on the entry shown. Browsers keep it on each entry, not on
+ * the page (WebKit's History::setScrollRestoration sets the current
+ * HistoryItem's): an entry pushed takes the mode of the one it is pushed
+ * from, and going back or forward brings back that entry's own. So setting
+ * it once reaches only the entry shown then and those pushed from it. An
+ * entry from before (made by an earlier version of the app, or before the
+ * app ran, and kept by the browser through reloads and relaunches) keeps
+ * its own, and so would every page pushed after going back to it, and the
+ * entry a swipe back goes to is one of those.
+ */
+function holdRestoration() {
+  if (history.scrollRestoration !== restoration)
+    history.scrollRestoration = restoration
+}
+
 /**
  * Follow the owner's navigation into the tab states, from the first page
  * on. Call once, after `loadHost`, before the router's first navigation.
@@ -407,9 +425,16 @@ export function trackTabs(router: Router) {
   const history = router.options.history
   // The views put back their own scroll when shown (CollectionLibrary,
   // PublicShare). The browser's own would also move the page left as a
-  // switch goes back through history, and that mode is each entry's.
-  // Except where the browser swipes back itself (`swipesBack`).
-  globalThis.history.scrollRestoration = swipesBack() ? 'auto' : 'manual'
+  // switch goes back through history. Except where the browser swipes back
+  // itself (`swipesBack`). On every entry the app shows or leaves: the one
+  // shown first, each one gone back or forward to (also by `rewrite`, which
+  // the router does not follow), the one left by a navigation (pushed from,
+  // and where a swipe back goes) and the one arrived at.
+  restoration = swipesBack() ? 'auto' : 'manual'
+  holdRestoration()
+  addEventListener('popstate', holdRestoration)
+  router.beforeEach(holdRestoration)
+  router.afterEach(holdRestoration)
   let popped = false
   history.listen(() => {
     popped = true

@@ -245,6 +245,37 @@ describe('following the router', () => {
     scrollTo.mockRestore()
   })
 
+  it('puts the scroll restoration on every entry shown, also on those from before', async () => {
+    const iPhone =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148'
+    vi.stubGlobal('navigator', { ...navigator, userAgent: iPhone })
+    try {
+      await start('/')
+      expect(history.scrollRestoration).toBe('auto')
+      // An entry an earlier version left manual, pushed from and gone
+      // back to: each is the browser's again.
+      history.scrollRestoration = 'manual'
+      await router.push('/collection/a')
+      expect(history.scrollRestoration).toBe('auto')
+      history.scrollRestoration = 'manual'
+      await step(-1, '/')
+      expect(history.scrollRestoration).toBe('auto')
+      // Gone back to by a switch, which the router does not follow.
+      await router.push('/collection/b')
+      history.scrollRestoration = 'manual'
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+      expect(history.scrollRestoration).toBe('auto')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // Elsewhere the app restores scroll itself, on every entry too.
+    await start('/')
+    expect(history.scrollRestoration).toBe('manual')
+    history.scrollRestoration = 'auto'
+    await router.push('/collection/a')
+    expect(history.scrollRestoration).toBe('manual')
+  })
+
   it('opens the viewer again on going back to a page left with it open', async () => {
     await start('/')
     viewerShown.value = 'asset-1'
