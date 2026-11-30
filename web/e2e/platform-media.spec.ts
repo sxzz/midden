@@ -195,7 +195,9 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   await playable(page)
   expect(cdn).toEqual([])
   const quality = page.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText('本站资源')
+  await expect(quality).toHaveAttribute('title', '画质 · 本站资源')
+  await expect(quality).toHaveText('')
+  await expect(quality.locator('svg')).toBeVisible()
   const half = await halfway(page)
   expect(half).toBeGreaterThan(0)
   await quality.click()
@@ -212,7 +214,7 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   ).toHaveAttribute('aria-checked', 'true')
   await menu.getByRole('menuitemradio', { name: '360p' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/360x640/low.mp4`)
-  await expect(quality).toHaveText('360p')
+  await expect(quality).toHaveAttribute('title', '画质 · 360p')
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
   // X's 720p is gone: ours takes over where it was.
@@ -220,7 +222,7 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   await quality.click()
   await menu.getByRole('menuitemradio', { name: '720p' }).click()
   await expect(video(page)).toHaveAttribute('src', '/v1/assets/clip?inline=1')
-  await expect(quality).toHaveText('本站资源')
+  await expect(quality).toHaveAttribute('title', '画质 · 本站资源')
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
   await expect(page.locator('dialog.viewer [role="alert"]')).toHaveCount(0)
@@ -247,7 +249,7 @@ test('our file failing gives way to X’s largest, where it was', async ({
   await quality.click()
   await menu.getByRole('menuitemradio', { name: '本站资源' }).click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
-  await expect(quality).toHaveText('1080p')
+  await expect(quality).toHaveAttribute('title', '画质 · 1080p')
   await playable(page)
   await expect.poll(() => time(page)).toBeCloseTo(half, 1)
   await expect(page.locator('dialog.viewer [role="alert"]')).toHaveCount(0)
@@ -266,7 +268,10 @@ test('a video not saved yet plays X’s largest', async ({ page }) => {
   await playable(page)
   // Nothing of ours to download.
   await expect(page.getByRole('button', { name: '下载' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '画质' })).toHaveText('1080p')
+  await expect(page.getByRole('button', { name: '画质' })).toHaveAttribute(
+    'title',
+    '画质 · 1080p',
+  )
 })
 
 test('saving data, a video plays X’s size for the screen (自动)', async ({
@@ -283,7 +288,7 @@ test('saving data, a video plays X’s size for the screen (自动)', async ({
   await expect(video(page)).toHaveAttribute('src', /^https:\/\/video\.twimg/)
   await playable(page)
   const quality = page.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText(/^\d+p$/)
+  await expect(quality).toHaveAttribute('title', /^画质 · \d+p$/)
   await quality.click()
   await expect(
     page
@@ -478,7 +483,10 @@ test('删除此媒体 never moves or closes the viewer: a video goes on from X, 
   await expect(dialog.locator('.counter')).toHaveText('1 / 2')
   await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
   await expect(video(page)).toHaveAttribute('src', `${VID}/1080x1920/big.mp4`)
-  await expect(dialog.getByRole('button', { name: '画质' })).toHaveText('1080p')
+  await expect(dialog.getByRole('button', { name: '画质' })).toHaveAttribute(
+    'title',
+    '画质 · 1080p',
+  )
   // The next one, which X has not: its kept thumbnail, no 无法加载.
   await page.keyboard.press('ArrowRight')
   await expect(dialog.locator('.counter')).toHaveText('2 / 2')
@@ -548,7 +556,7 @@ test('a removed video plays X’s largest, with X’s sizes to pick', async ({
     '已移除',
   )
   const quality = page.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText('1080p')
+  await expect(quality).toHaveAttribute('title', '画质 · 1080p')
   await quality.click()
   await expect(
     page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
@@ -585,7 +593,7 @@ test('a removed video whose largest size X no longer serves plays the next, its 
   const dialog = page.locator('dialog.viewer')
   await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
   const quality = dialog.getByRole('button', { name: '画质' })
-  await expect(quality).toHaveText('720p')
+  await expect(quality).toHaveAttribute('title', '画质 · 720p')
   await quality.click()
   await expect(
     page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
