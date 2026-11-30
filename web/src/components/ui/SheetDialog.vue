@@ -289,8 +289,11 @@ function releaseDrag(cancelled: boolean, time: number) {
     dismisses(done.distance, done.speed, el.offsetHeight)
   if (!close) return springBack(el)
   // Slides the rest of the way out, then closes; at once with less motion.
-  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-    return cancel()
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    cancel()
+    requestAnimationFrame(() => el.open && springBack(el))
+    return
+  }
   el.style.transition = 'translate 200ms ease-out'
   el.style.setProperty('--drag', 'calc(100% + var(--keyboard-inset, 0px))')
   closing = setTimeout(() => {
@@ -319,7 +322,7 @@ function touchStart(event: TouchEvent) {
   const touch = event.touches[0]
   const ways = event.touches.length === 1 && touch && dragWays(event.target)
   if (!touch || !ways) {
-    drag = undefined
+    if (drag) releaseDrag(true, event.timeStamp)
     return
   }
   startDrag(touch.clientX, touch.clientY, event.timeStamp, ways)
