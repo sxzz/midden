@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { mockDesktop } from './desktop-mock'
 import { expect, test } from './test'
 
 const id = '22222222-2222-4222-8222-222222222222'
@@ -86,6 +87,44 @@ for (const scheme of ['light', 'dark'] as const) {
       await toggle.click()
       await expect(page.getByLabel('备注')).toBeVisible()
       expect(await page.evaluate(firstRowsWithSeparator)).toEqual([])
+    })
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [390, 1280]) {
+    test(`the feed's rows stand apart from the page, a hairline at each end (${scheme}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme: scheme })
+      await mockDesktop(page)
+      await page.goto('/')
+      const body = page.locator('.feed .section-body').first()
+      await expect(body.locator('.row').first()).toBeVisible()
+      if (process.env.SHOTS)
+        await page.screenshot({
+          path: `${process.env.SHOTS}-feed-${scheme}-${width}.png`,
+        })
+      const look = await body.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--card)'
+        el.append(probe)
+        const card = getComputedStyle(probe).color
+        probe.remove()
+        return {
+          background: style.backgroundColor,
+          card,
+          page: getComputedStyle(document.body).backgroundColor,
+          top: style.borderTopWidth,
+          bottom: style.borderBottomWidth,
+        }
+      })
+      expect(look.background).toBe(look.card)
+      expect(look.background).not.toBe(look.page)
+      expect(look.top).toBe('1px')
+      expect(look.bottom).toBe('1px')
     })
   }
 }

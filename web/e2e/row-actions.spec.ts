@@ -193,11 +193,13 @@ test('the header wraps within the row and the body aligns with the name', async 
   ).toBeLessThan(2)
   expect(more.x).toBeGreaterThan(lines.x + lines.width)
   await expect(head.getByRole('img', { name: '已认证' })).toBeVisible()
+  // No card's corners, but the card's white over the page's grey.
   await expect(item.locator('..')).toHaveCSS(
     'background-color',
-    'rgba(0, 0, 0, 0)',
+    'rgb(255, 255, 255)',
   )
   await expect(item.locator('..')).toHaveCSS('border-top-width', '1px')
+  await expect(item.locator('..')).toHaveCSS('border-bottom-width', '1px')
   await expect(item.locator('..')).toHaveCSS('border-top-style', 'solid')
   await expect(item.locator('..')).toHaveCSS('border-radius', '0px')
   await expect(item.locator('..')).toHaveCSS('margin-left', '0px')
