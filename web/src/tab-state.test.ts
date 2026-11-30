@@ -4,7 +4,6 @@ import { createRouter, createWebHashHistory, type Router } from 'vue-router'
 import { backRoute, goBack } from './navigation'
 import {
   activeTab,
-  arrivedByReset,
   atTabStart,
   backTarget,
   emptyStates,
@@ -15,6 +14,7 @@ import {
   leftScroll,
   readStates,
   resetTab,
+  startsAtTop,
   switchTab,
   tabStates,
   trackTabs,
@@ -223,10 +223,10 @@ describe('following the router', () => {
       .mockImplementation(() => {})
     await start('/?q=cat')
     await router.push('/collection/a')
-    expect(arrivedByReset()).toBe(false)
+    expect(startsAtTop()).toBe(true)
     await resetTab(router, 'explore')
     expect(shown()).toBe('/')
-    expect(arrivedByReset()).toBe(true)
+    expect(startsAtTop()).toBe(true)
     expect(scrollTo).toHaveBeenCalledWith(0, 0)
     expect(tabStates.value.explore).toMatchObject({
       root: '/',
@@ -238,9 +238,9 @@ describe('following the router', () => {
     expect(shown()).toBe('/')
     // Coming back to that entry later is not a reset.
     await router.push('/collection/b')
-    expect(arrivedByReset()).toBe(false)
+    expect(startsAtTop()).toBe(true)
     await step(-1, '/')
-    expect(arrivedByReset()).toBe(false)
+    expect(startsAtTop()).toBe(false)
     scrollTo.mockRestore()
   })
 

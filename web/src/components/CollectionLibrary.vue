@@ -54,10 +54,10 @@ import { restoreScroll } from '../scroll-restore'
 import { showSensitive } from '../sensitive'
 import { findEntry, findSection } from '../settings-sections'
 import {
-  arrivedByReset,
   forgetPages,
   lastPage,
   leftScroll,
+  startsAtTop,
   tabStates,
 } from '../tab-state'
 import { tabOf as barTabOf, tabs as barTabs, isTabRoot } from '../tabbar'
@@ -465,10 +465,9 @@ watch(
     // refreshes them, filtering within it does not.
     const arrived = key !== shownKey
     shownKey = key
-    // 探索 tapped again: the page starts at the top rather than where the
-    // list was left (its address has no filters, for both tabs).
-    const reset = arrivedByReset()
-    const left = reset ? 0 : leftAt.get(key)
+    const top = startsAtTop()
+    if (top) scrolls.delete(key)
+    const left = top ? 0 : leftAt.get(key)
     leftAt.delete(key)
     if (home.value) {
       homeQuery = queryOf(route)

@@ -233,15 +233,12 @@ function entryOf(state: Record<string, unknown>): TabEntry | undefined {
 /** The shown entry's place in its tab's history. */
 let depth = 0
 
-/** The history entry state of a tab reset: see `arrivedByReset`. */
+/** The history entry state of an explicit tab reset. */
 export const RESET_STATE = { tabReset: true }
 
-/**
- * Whether the page shown was just reached by resetting its tab, rather
- * than by going back or forward to that entry later.
- */
-let reset = false
-export const arrivedByReset = () => reset
+/** A newly pushed page or a reset tab starts at the top, even if cached. */
+let topOnArrival = false
+export const startsAtTop = () => topOnArrival
 
 /**
  * Where 返回 leads from the page shown: the page before it in its tab, or
@@ -455,11 +452,12 @@ export function trackTabs(router: Router) {
     rewriting = undefined
     const crossed = crossing
     crossing = undefined
-    reset = !failure && !pop && state.tabReset === true
     if (failure) return
+    const reset = !pop && state.tabReset === true
     const first = !from.matched.length
     const entry = entryOf(state)
     const at = typeof state.position === 'number' ? state.position : 0
+    topOnArrival = reset || (!first && !pop && !done && at > position)
     let tab: Tab | undefined
     if (to.meta.public || to.meta.setup) tab = undefined
     else if (crossed) {
@@ -508,7 +506,7 @@ export function trackTabs(router: Router) {
     const viewer = next[tab].stack.at(-1)!.viewer
     viewerToReopen.value = pop ? viewer : undefined
     // A reset starts at the top. A view that puts back its own position
-    // when shown (the library) asks `arrivedByReset` instead.
+    // when shown (the library) asks `startsAtTop` instead.
     if (reset) window.scrollTo(0, 0)
   })
   // A reload or a closed tab: keep how far the page was scrolled.

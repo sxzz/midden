@@ -12,6 +12,7 @@ import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
 import { SIDEBAR, useMedia } from '../layout'
 import { readShare } from '../reads'
+import { startsAtTop } from '../tab-state'
 import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import ShareAside from './ShareAside.vue'
 import AppLink from './ui/AppLink.vue'
@@ -94,9 +95,11 @@ watch(
   () => route.fullPath,
   async () => {
     const key = viewKey(route)
+    if (startsAtTop()) scrolls.delete(key)
     await nextTick()
     if (viewKey(route) === key) window.scrollTo(0, scrolls.get(key) || 0)
   },
+  { immediate: true },
 )
 const viewProps = computed(() =>
   route.name === 'share'

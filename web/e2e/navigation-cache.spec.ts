@@ -204,10 +204,21 @@ test('the list and a profile each return to their own scroll position', async ({
   await expect.poll(() => scrollY(page)).toBe(profileScroll)
   await expect(list.locator('.row')).toHaveCount(5)
 
-  await backButton(page).click()
+  await page.goBack()
   await expect(page).toHaveURL(/\/\?q=fixture$/)
   await expect.poll(() => scrollY(page)).toBe(listScroll)
   await expect(page.locator('.row')).toHaveCount(13)
+  await page.goForward()
+  await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
+  await expect.poll(() => scrollY(page)).toBe(profileScroll)
+  await page.goBack()
+  await expect.poll(() => scrollY(page)).toBe(listScroll)
+  await page
+    .locator('.row', { hasText: '@synthetic' })
+    .locator('.head')
+    .dispatchEvent('click')
+  await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
+  await expect.poll(() => scrollY(page)).toBe(0)
   expect(counts.detailLoads(profileId)).toBe(1)
 })
 
