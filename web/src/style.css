@@ -157,6 +157,12 @@
     max(env(safe-area-inset-left, 0px), var(--host-safe-left, 0px)) +
       var(--host-content-left, 0px)
   );
+  /* Under a sheet on a phone (SheetDialog, ActionMenu), as iOS's action
+     sheets sit: a little above the home indicator's safe area, and never
+     less than its height (34px), since Telegram's fullscreen and some
+     browsers report no bottom inset over the indicator; a card there clears
+     the screen's round corners too. */
+  --sheet-bottom: max(34px, var(--app-inset-bottom) + 8px);
 }
 * {
   box-sizing: border-box;

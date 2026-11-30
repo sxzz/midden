@@ -217,7 +217,7 @@ function chose(event: MouseEvent) {
   max-width: 480px;
   max-height: calc(100dvh - var(--app-inset-top) - 16px);
   margin: auto auto 0;
-  padding: 0 8px max(8px, var(--app-inset-bottom));
+  padding: 0 8px var(--sheet-bottom);
   border: 0;
   background: none;
   color: var(--text);

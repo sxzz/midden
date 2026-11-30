@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
-import { useId, useTemplateRef, watch } from 'vue'
+import { onUnmounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { haptic } from '../../haptics'
-import { showSheet } from '../../sheet-focus'
+import { isTextField, showSheet } from '../../sheet-focus'
 /**
  * The frame every sheet and dialog shares (not the viewer, nor the action
  * menu). Below 700px a sheet rising from the bottom: the title over the
@@ -17,6 +17,11 @@ import { showSheet } from '../../sheet-focus'
  * which goes to the left. Opened through `showSheet`, so focus starts where
  * the last input wants it; the ✕ comes last in the document, so it is
  * never the first control.
+ *
+ * A sheet with a text field in it opens at the top of a phone's screen
+ * instead (`sheet-top`): the keyboard comes up from the bottom, so it never
+ * covers the field, and iOS has no reason to scroll the page behind to show
+ * it. It stays within what the keyboard leaves (`visualViewport`).
  */
 const props = withDefaults(
   defineProps<{
@@ -52,15 +57,49 @@ const props = withDefaults(
 const emit = defineEmits<{ cancel: []; submit: [] }>()
 const titleId = useId()
 const dialog = useTemplateRef<HTMLDialogElement>('sheet')
+/** Whether it holds a text field, and so opens at the top on a phone. */
+const top = shallowRef(false)
+// Its own fields, not those of a sheet it holds (采集账号's 添加账号).
+const hasTextField = (el: HTMLElement) =>
+  [...el.querySelectorAll('input, textarea')].some(
+    (field) => field.closest('dialog') === el && isTextField(field),
+  )
+let stopViewport: (() => void) | undefined
+/** What the keyboard leaves of the window, as the sheet's room. */
+function followViewport(el: HTMLElement) {
+  const viewport = globalThis.visualViewport
+  if (!viewport) return
+  const fit = () =>
+    el.style.setProperty(
+      '--visible-height',
+      `${Math.round(viewport.offsetTop + viewport.height)}px`,
+    )
+  fit()
+  viewport.addEventListener('resize', fit)
+  viewport.addEventListener('scroll', fit)
+  stopViewport = () => {
+    viewport.removeEventListener('resize', fit)
+    viewport.removeEventListener('scroll', fit)
+    el.style.removeProperty('--visible-height')
+  }
+}
 watch(
   [() => props.open, dialog],
   ([open, el]) => {
     if (!el) return
-    if (open && !el.open) showSheet(el)
-    else if (!open && el.open) el.close()
+    if (open && !el.open) {
+      top.value = hasTextField(el)
+      if (top.value) followViewport(el)
+      showSheet(el)
+    } else if (!open && el.open) {
+      el.close()
+      stopViewport?.()
+      stopViewport = undefined
+    }
   },
   { immediate: true },
 )
+onUnmounted(() => stopViewport?.())
 function cancel() {
   acting = undefined
   if (!props.busy) emit('cancel')
@@ -116,7 +155,7 @@ function clicked(event: MouseEvent) {
   <dialog
     ref="sheet"
     class="sheet sheet-dialog"
-    :class="{ 'sheet-wide': wide, 'sheet-page': page }"
+    :class="{ 'sheet-wide': wide, 'sheet-page': page, 'sheet-top': top }"
     :aria-labelledby="titleId"
     @pointerdown="pressed"
     @click="clicked"
@@ -181,7 +220,7 @@ dialog.sheet-dialog {
   max-width: 480px;
   max-height: calc(100dvh - var(--app-inset-top) - 16px);
   margin: auto auto 0;
-  padding: 0 8px max(8px, var(--app-inset-bottom));
+  padding: 0 8px var(--sheet-bottom);
   border: 0;
   background: none;
   color: var(--text);
@@ -192,6 +231,29 @@ dialog.sheet-dialog:not([open]) {
 }
 dialog.sheet-dialog::backdrop {
   background: var(--backdrop);
+}
+/* A sheet with a text field on a phone: at the top, under the status bar
+   or Telegram's controls, within what the keyboard leaves; it fades in,
+   growing a little from its top edge. */
+@media (max-width: 699px) {
+  dialog.sheet-dialog.sheet-top {
+    max-height: calc(
+      var(--visible-height, 100dvh) - var(--app-inset-top) - 16px
+    );
+    margin: 0 auto auto;
+    padding: 0 8px 8px;
+  }
+  dialog.sheet-top[open] {
+    transform-origin: top center;
+    animation: sheet-drop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+/* Grows from its top edge, which stays under the insets all along. */
+@keyframes sheet-drop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
 }
 /* Raised over the page in the dark (style.css's --sheet-*). */
 @media (max-width: 699px) {
