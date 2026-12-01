@@ -485,12 +485,18 @@ describe('domains', () => {
   let api: ReturnType<typeof mockApi>
   beforeEach(() => {
     origins = [
-      { origin: 'https://midden.test', passkeys: 0, blocked: false },
+      {
+        origin: 'https://midden.test',
+        passkeys: 0,
+        blocked: false,
+        stranded: 0,
+      },
       {
         id: 'b',
         origin: 'https://archive.example',
         passkeys: 2,
         blocked: false,
+        stranded: 0,
         created_at: '2026-11-02T08:00:00.000Z',
       },
     ]
@@ -505,6 +511,7 @@ describe('domains', () => {
           origin: new URL(origin).origin,
           passkeys: 0,
           blocked: false,
+          stranded: 0,
           created_at: '2026-11-03T08:00:00.000Z',
         }
         origins = [...origins, added]
@@ -578,6 +585,22 @@ describe('domains', () => {
       expect(el.querySelectorAll('.origin')).toHaveLength(1),
     )
     expect(removed).toHaveBeenCalledOnce()
+  })
+
+  it('says how many users removing it leaves with no login method', async () => {
+    origins = origins.map((o) => (o.id ? { ...o, stranded: 1 } : o))
+    const el = mount(OriginList)
+    await vi.waitFor(() =>
+      expect(el.querySelectorAll('.origin')).toHaveLength(2),
+    )
+    button(el, '删除archive.example').click()
+    const sheet = () => el.querySelector('dialog[open]')
+    await vi.waitFor(() => expect(sheet()).not.toBeNull())
+    expect(sheet()!.textContent).toContain(
+      '将同时删除此域名的2个通行密钥，1个用户将没有任何登录方式',
+    )
+    // Said, not refused.
+    expect(button(el, '删除域名').disabled).toBe(false)
   })
 
   it('says why a domain with the admin’s last passkey cannot go, and deletes nothing', async () => {

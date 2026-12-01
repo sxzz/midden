@@ -65,7 +65,12 @@ const removal = computed(() => {
   if (blocked.value)
     return '管理员最后的通行密钥在这个域名上，删除后将无法登录，不能删除。先在其他域名添加通行密钥。'
   const n = removing.value?.passkeys ?? 0
-  return n ? `将同时删除此域名的${n}个通行密钥` : undefined
+  if (!n) return undefined
+  // Allowed, and theirs to know: those users can only be invited again.
+  const stranded = removing.value?.stranded ?? 0
+  return `将同时删除此域名的${n}个通行密钥${
+    stranded ? `，${stranded}个用户将没有任何登录方式` : ''
+  }`
 })
 async function remove() {
   const o = removing.value

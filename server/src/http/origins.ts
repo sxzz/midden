@@ -1,7 +1,13 @@
 import { and, asc, count, eq, ne } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { newId } from '#db/id.ts'
-import { loginTokens, passkeys, passkeyTokens, webOrigins } from '#db/schema.ts'
+import {
+  loginTokens,
+  passkeys,
+  passkeyTokens,
+  telegramBindings,
+  webOrigins,
+} from '#db/schema.ts'
 import { adminId } from '#users/users.ts'
 import type { Database, Executor } from '#db/client.ts'
 
@@ -16,6 +22,11 @@ export interface OriginView {
    * this origin's (`locksAdminOut`).
    */
   blocked: boolean
+  /**
+   * Users whom removing it leaves with no login method (`strandedUsers`):
+   * allowed, and said before it is confirmed.
+   */
+  stranded: number
   created_at?: string
 }
 
@@ -92,6 +103,36 @@ function locksAdminOut(db: Executor, host: string, telegramOn: boolean) {
   return has(eq(passkeys.rpId, host)) && !has(ne(passkeys.rpId, host))
 }
 
+/**
+ * How many users deleting the passkeys of `host` leaves with no login
+ * method: a passkey there, none elsewhere, and no Telegram (bound, or the
+ * admin's, while the server has a bot). They cannot sign in again until
+ * the admin invites them anew.
+ */
+function strandedUsers(db: Executor, host: string, telegramOn: boolean) {
+  const here = new Set<string>()
+  const elsewhere = new Set<string>()
+  for (const row of db
+    .select({ user: passkeys.userId, rpId: passkeys.rpId })
+    .from(passkeys)
+    .all())
+    (row.rpId === host ? here : elsewhere).add(row.user)
+  const telegram = new Set(
+    telegramOn
+      ? [
+          adminId(db),
+          ...db
+            .select({ user: telegramBindings.userId })
+            .from(telegramBindings)
+            .all()
+            .map((row) => row.user),
+        ]
+      : [],
+  )
+  return [...here].filter((user) => !elsewhere.has(user) && !telegram.has(user))
+    .length
+}
+
 /** `telegramOn`: whether the server has a bot, so the admin has Telegram. */
 export function listOrigins(
   db: Database,
@@ -108,15 +149,18 @@ export function listOrigins(
     .all()
     .filter((row) => row.origin !== builtin)
   return [
-    ...(builtin ? [{ origin: builtin, passkeys: 0, blocked: false }] : []),
+    ...(builtin
+      ? [{ origin: builtin, passkeys: 0, blocked: false, stranded: 0 }]
+      : []),
     ...rows.map((row) => {
       const orphaned = orphanedPasskeys(db, row.origin, others(row.origin))
+      const host = hostOf(row.origin)
       return {
         id: row.id,
         origin: row.origin,
         passkeys: orphaned,
-        blocked:
-          orphaned > 0 && locksAdminOut(db, hostOf(row.origin), telegramOn),
+        blocked: orphaned > 0 && locksAdminOut(db, host, telegramOn),
+        stranded: orphaned > 0 ? strandedUsers(db, host, telegramOn) : 0,
         created_at: row.createdAt.toISOString(),
       }
     }),
@@ -144,6 +188,7 @@ export function addOrigin(
     origin,
     passkeys: 0,
     blocked: false,
+    stranded: 0,
     created_at: row.createdAt.toISOString(),
   }
 }

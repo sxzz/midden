@@ -1,7 +1,11 @@
 // A user's own login methods (#users/login-methods.ts), signed in on the
 // web: their passkeys and their Telegram account in one list, adding,
-// renaming and removing a passkey, binding and unbinding Telegram. The one
-// place a method is removed, so the one place that keeps the last.
+// renaming and removing a passkey, binding and unbinding Telegram. Where a
+// user removes a method of their own, and so where their last one is kept.
+// What the admin does to others removes methods too and is not bound by
+// that: revoking or deleting a user (`#users/users.ts`), and removing a
+// domain with its passkeys (`origins.ts`), which only refuses to lock the
+// admin out and says ahead how many users it leaves with no way in.
 import { Hono } from 'hono'
 import * as v from 'valibot'
 import { miniAppLink, startParam } from '#telegram/links.ts'

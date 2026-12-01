@@ -705,12 +705,13 @@ describe('passkey management', () => {
         passkeys: number
       }[]
     expect(await list()).toEqual([
-      { origin: MAIN, passkeys: 0, blocked: false },
+      { origin: MAIN, passkeys: 0, blocked: false, stranded: 0 },
       {
         id: expect.any(String),
         origin: OTHER,
         passkeys: 0,
         blocked: false,
+        stranded: 0,
         created_at: expect.any(String),
       },
     ])
@@ -721,6 +722,7 @@ describe('passkey management', () => {
       origin: 'https://new.example',
       passkeys: 0,
       blocked: false,
+      stranded: 0,
     })
     expect(notices).toEqual(['已添加域名：new.example'])
     for (const bad of [

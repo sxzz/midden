@@ -544,6 +544,48 @@ describe('removing a domain', () => {
     expect((await remove(s)).status).toBe(200)
   })
 
+  test('says ahead how many users it leaves with no login method', async () => {
+    const s = setup()
+    const stranded = async () =>
+      (
+        (await (
+          await s.call('GET', '/origins', undefined, {
+            cookie: s.cookies.admin,
+          })
+        ).json()) as { origin: string; stranded: number }[]
+      ).map((o) => o.stranded)
+    // Nobody has a passkey there yet.
+    expect(await stranded()).toEqual([0, 0])
+    // The viewer only there; another only there too, but with Telegram;
+    // a third there and elsewhere; the admin there, with a bot.
+    addPasskey(s.db, s.viewer, HOST)
+    const bound = addViewer(s.db, '有Telegram')
+    addPasskey(s.db, bound, HOST)
+    await s.bind(98, createSession(s.db, bound))
+    const both = addViewer(s.db, '两个域名')
+    addPasskey(s.db, both, HOST)
+    addPasskey(s.db, both)
+    addPasskey(s.db, s.admin, HOST)
+    expect(await stranded()).toEqual([0, 1])
+    // A second one with nothing else.
+    addPasskey(s.db, addViewer(s.db, '另一个'), HOST)
+    expect(await stranded()).toEqual([0, 2])
+    // It is said, not refused: the domain goes, and they with it.
+    expect((await remove(s)).status).toBe(200)
+    expect(s.passkeysOf(s.viewer)).toEqual([])
+  })
+
+  test('without a bot a binding left over saves nobody from it', async () => {
+    const s = setup({ telegram: false })
+    addPasskey(s.db, s.admin)
+    addPasskey(s.db, s.viewer, HOST)
+    s.db
+      .insert(telegramBindings)
+      .values({ userId: s.viewer, telegramId: '99', name: 'Ann' })
+      .run()
+    expect((await listed(s)) as unknown).toMatchObject({ stranded: 1 })
+  })
+
   test('keeps the passkeys of a host another domain still serves', async () => {
     const s = setup({ telegram: false })
     const passkey = addPasskey(s.db, s.admin, HOST)
