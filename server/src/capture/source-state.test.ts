@@ -287,3 +287,48 @@ test('an update of a post whose last capture failed fetches it, and so confirms 
   })
   expect(marked(ctx).state).toBe(null)
 })
+
+test('no automatic request asks about a post confirmed deleted again; a refresh does', async () => {
+  const { ctx, state, advance } = setup()
+  const { collectionId: id } = await capture(ctx, { url: post })
+  state.answer = 'explicit'
+  const confirmed = await capture(ctx, { refreshId: id })
+  expect(marked(ctx).state).toBe('deleted')
+  // A day later, a post quoting it lists it again.
+  advance(24 * HOUR)
+  const before = state.fetches
+  const listed = submit(ctx, {
+    url: post,
+    automatic: true,
+    refreshAfterSeconds: 60,
+    key: 'listed',
+  })
+  await ctx.queue.drain()
+  expect(state.fetches).toBe(before)
+  // It joins the capture that saw it gone: known, not a new failure.
+  expect(listed).toMatchObject({ id: confirmed.id, state: 'failed' })
+  // The owner refreshing it still asks.
+  await capture(ctx, { refreshId: id })
+  expect(state.fetches).toBe(before + 1)
+})
+
+test('an account known gone answers automatic requests while fresh, then is asked again', async () => {
+  const { ctx, state, advance } = setup()
+  const { collectionId: id } = await capture(ctx, { url: profile })
+  state.answer = 'explicit'
+  const confirmed = await capture(ctx, { refreshId: id })
+  expect(marked(ctx).state).toBe('deleted')
+  const before = state.fetches
+  const auto = (key: string) =>
+    submit(ctx, { url: profile, automatic: true, refreshAfterSeconds: 60, key })
+  // Another post by it in the same page: the answer of a moment ago holds.
+  advance(30_000)
+  expect(auto('a')).toMatchObject({ id: confirmed.id })
+  await ctx.queue.drain()
+  expect(state.fetches).toBe(before)
+  // Past the window, it may be back: asked again.
+  advance(60_000)
+  expect(auto('b').id).not.toBe(confirmed.id)
+  await ctx.queue.drain()
+  expect(state.fetches).toBe(before + 1)
+})

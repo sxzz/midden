@@ -330,6 +330,28 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       )
       .get()?.id
 
+    const maxAge = (input.refreshAfterSeconds ?? 0) * 1000
+    const now = ctx.now?.() ?? Date.now()
+    // What the platform said of a collection gone from it stands for asking
+    // again, as stored content would: no automatic request asks about a
+    // post known to be deleted again.
+    let gone = false
+    if (
+      !captureId &&
+      automatic &&
+      !pageCursor &&
+      !recheck &&
+      !input.refreshId &&
+      !input.refetch
+    ) {
+      captureId = knownGoneCapture(tx, collectionId, {
+        collection: target.collection,
+        maxAge,
+        now,
+      })
+      gone = !!captureId
+    }
+
     if (
       !captureId &&
       !pageCursor &&
@@ -349,8 +371,6 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
         .orderBy(desc(revisions.createdAt), desc(revisions.id))
         .limit(1)
         .get()
-      const maxAge = (input.refreshAfterSeconds ?? 0) * 1000
-      const now = ctx.now?.() ?? Date.now()
       if (head && (maxAge === 0 || head.observedAt.getTime() > now - maxAge))
         captureId = head.captureId
     }
@@ -406,7 +426,8 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       requestRelations(ctx, tx, submissionId, captureId)
 
     let expandRelated = !automatic
-    if (
+    if (gone) expandRelated = false
+    else if (
       automatic &&
       !target.collection &&
       !target.refreshOnSubmit &&
@@ -448,6 +469,48 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
     }
     return jobView(tx, captureId, submissionId)
   })
+}
+
+/**
+ * The failed capture that last saw what a collection is known to be on the
+ * platform (`collections.source_state`), when it answers an automatic
+ * request as well as asking again would: for a post confirmed deleted,
+ * always (a deletion is not undone); for anything else gone (a suspended or
+ * deleted account, a post whose author is suspended, which may come back),
+ * while it is younger than the request's `refreshAfterSeconds`, as stored
+ * content would be. A capture made later, or one that did not fail, ended
+ * that state, so it answers nothing.
+ */
+export function knownGoneCapture(
+  tx: Transaction,
+  collectionId: string,
+  request: { collection: boolean; maxAge: number; now: number },
+): string | undefined {
+  const known = tx
+    .select({ state: collections.sourceState, at: collections.sourceStateAt })
+    .from(collections)
+    .where(eq(collections.id, collectionId))
+    .get()
+  if (!known?.state || !known.at) return
+  const last = tx
+    .select({
+      id: captures.id,
+      state: captures.state,
+      finishedAt: captures.finishedAt,
+      createdAt: captures.createdAt,
+    })
+    .from(captures)
+    .where(eq(captures.collectionId, collectionId))
+    // `captures_collection`, newest first.
+    .orderBy(desc(captures.createdAt))
+    .limit(1)
+    .get()
+  if (last?.state !== 'failed') return
+  const seen = (last.finishedAt ?? last.createdAt).getTime()
+  if (seen < known.at.getTime()) return
+  if (known.state === 'deleted' && !request.collection) return last.id
+  if (request.maxAge === 0 || seen > request.now - request.maxAge)
+    return last.id
 }
 
 /** One collection per platform object, whichever source stored it. */
