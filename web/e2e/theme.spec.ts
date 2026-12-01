@@ -214,3 +214,59 @@ test('a dark Telegram is dark from the first frame, before its script loads', as
   await page.reload()
   await dark()
 })
+
+/**
+ * The browser's chrome and the page agree: one theme-color, the page's
+ * background, and whether it is a new element (Safari repaints only then).
+ */
+const chrome = (page: Page) =>
+  page.evaluate(() => {
+    const metas = document.querySelectorAll<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    )
+    const style = getComputedStyle(document.documentElement)
+    const fresh = !(metas[0] as unknown as { seen?: boolean }).seen
+    ;(metas[0] as unknown as { seen?: boolean }).seen = true
+    return {
+      count: metas.length,
+      meta: metas[0]!.content,
+      background: style.backgroundColor,
+      scheme: style.colorScheme,
+      fresh,
+    }
+  })
+const LIGHT = {
+  count: 1,
+  meta: 'rgb(255, 255, 255)',
+  background: 'rgb(255, 255, 255)',
+  scheme: 'light',
+}
+const DARK = {
+  count: 1,
+  meta: 'rgb(18, 18, 18)',
+  background: 'rgb(18, 18, 18)',
+  scheme: 'dark',
+}
+
+test('the browser’s bars follow every change of theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mockDesktop(page)
+  await page.goto('/settings')
+  await expect(page.getByRole('switch', { name: '深色模式' })).toBeVisible()
+  expect(await chrome(page)).toMatchObject(LIGHT)
+  // The reader's switch: a new theme-color, as the page.
+  await page.getByRole('switch', { name: '深色模式' }).click()
+  await expect.poll(() => chrome(page)).toMatchObject({ ...DARK, fresh: true })
+  await page.getByRole('switch', { name: '深色模式' }).click()
+  await expect.poll(() => chrome(page)).toMatchObject({ ...LIGHT, fresh: true })
+  // Following the system, its appearance changing while the page is open.
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(() => chrome(page)).toMatchObject({ ...DARK, fresh: true })
+})
+
+test('a forced review theme sets the bars too', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mockDesktop(page)
+  await page.goto('/settings?theme=dark')
+  await expect.poll(() => chrome(page)).toMatchObject(DARK)
+})

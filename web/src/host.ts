@@ -1,5 +1,5 @@
 import { appHref } from './app-path'
-import { startTheme } from './theme'
+import { startTheme, syncThemeColor } from './theme'
 /** Pixels on each side, as Telegram gives its safe areas. */
 export interface Insets {
   top: number
@@ -142,8 +142,9 @@ const HEX = /^#[\da-f]{6}$/i
  * client to client and look dirty next to the page's cards and sheets.
  */
 export function applyScheme(scheme?: string) {
-  if (scheme === 'dark' || scheme === 'light')
-    document.documentElement.classList.toggle('dark', scheme === 'dark')
+  if (scheme !== 'dark' && scheme !== 'light') return
+  document.documentElement.classList.toggle('dark', scheme === 'dark')
+  syncThemeColor()
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
