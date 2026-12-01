@@ -39,6 +39,10 @@ export const PRODUCTION_STATS: PlannerStats = {
     sqlite_autoindex_revisions_1: '130000 1',
     revisions_head: '130000 2 1 1',
   },
+  connections: {
+    sqlite_autoindex_connections_1: '2 1',
+    connections_account: '2 2 2 1',
+  },
   follow_edges: {
     follow_edges_follower: '41000 100 100 1',
     follow_edges_followee: '41000 60 60 1',

@@ -40,14 +40,28 @@ const PAGE = 50
 const MAX_QUERY = 500
 
 /**
- * Accounts with relation data: in a stored follow either way, or with a
- * fetch of one of their lists. Read from the follow indexes, which lead
- * with each side's id.
+ * Accounts with relation data, in a stored follow either way or with a
+ * fetch of one of their lists, with how many current follows involve
+ * them. Counted in one pass over the follow indexes, which lead with each
+ * side's id, so each side is grouped without sorting.
  */
 const WITH_DATA = sql`
-  SELECT follower_id AS id FROM follow_edges
-  UNION SELECT followee_id FROM follow_edges
-  UNION SELECT entity_id FROM relation_fetches WHERE entity_id IS NOT NULL`
+  SELECT id, sum(n) AS edges FROM (
+    SELECT follower_id AS id, sum(ended_at IS NULL) AS n
+    FROM follow_edges GROUP BY follower_id
+    UNION ALL
+    SELECT followee_id, sum(ended_at IS NULL) FROM follow_edges
+    GROUP BY followee_id
+    UNION ALL
+    SELECT entity_id, 0 FROM relation_fetches WHERE entity_id IS NOT NULL)
+  GROUP BY id`
+
+/** The current follows an account is in, either way. */
+const EDGES = (column: string) =>
+  sql.raw(`(SELECT count(*) FROM follow_edges f
+      WHERE f.follower_id = ${column} AND f.ended_at IS NULL)
+    + (SELECT count(*) FROM follow_edges f
+      WHERE f.followee_id = ${column} AND f.ended_at IS NULL)`)
 
 /** The accounts the owner captures with, by their platform's account id. */
 const OWN = sql`
@@ -70,9 +84,9 @@ const NEWEST = (column: string) =>
     (SELECT v.data FROM entity_versions v WHERE v.entity_id = ${column}
       ORDER BY v.created_at DESC, v.id DESC LIMIT 1))`)
 
-const ORDER = sql.raw(
-  'own DESC, fetched_at IS NULL, fetched_at DESC, edges DESC, label, id',
-)
+/** The order before the name, which only breaks ties. */
+const KEYS = 'own DESC, fetched_at IS NULL, fetched_at DESC, edges DESC'
+const ORDER = sql.raw(`${KEYS}, label, id`)
 
 const fetchedAt = (list: string, state: string) =>
   sql.raw(`(SELECT max(f.finished_at) FROM relation_fetches f
@@ -90,6 +104,12 @@ function listFetch(complete: number | null, partial: number | null) {
  * first, then those whose lists were fetched (newest first), then the rest
  * by how many current follows involve them. Each says how far its lists
  * were read, for the filter's note on how complete it is.
+ *
+ * The name (each account's newest data, two lookups) only breaks ties, so
+ * without a search it is read only for the accounts that can be on the
+ * page: those with no more accounts before them by the other keys than
+ * the page's last place (`rank()`). Reading it for every account (26,000
+ * in production) took most of the 450 ms a page did.
  */
 export function listPerspectives(
   r: Reader & Seeing,
@@ -112,10 +132,20 @@ export function listPerspectives(
   // filter still reads by name.
   const chosen = wanted.length > 0
   const candidates = chosen
-    ? sql`SELECT e.id FROM json_each(${list(wanted.map((a) => [a!.platform, a!.kind, a!.external]))}) w
+    ? sql`SELECT e.id, ${EDGES('e.id')} AS edges
+        FROM json_each(${list(wanted.map((a) => [a!.platform, a!.kind, a!.external]))}) w
         JOIN entities e ON e.platform = w.value ->> 0
           AND e.kind = w.value ->> 1 AND e.external_id = w.value ->> 2`
     : WITH_DATA
+  const searching = !!q && !chosen
+  // Without a search, only the accounts the page can hold (see above);
+  // chosen ones are all on it.
+  const named =
+    searching || chosen
+      ? sql`keyed`
+      : sql`(SELECT * FROM (
+          SELECT *, rank() OVER (ORDER BY ${sql.raw(KEYS)}) AS place
+          FROM keyed) WHERE place <= ${offset + PAGE + 1})`
   const rows = r.db.all<{
     platform: string
     kind: string
@@ -129,35 +159,34 @@ export function listPerspectives(
     followers_partial: number | null
     data: number
   }>(sql`
-    WITH accounts AS MATERIALIZED (
-      SELECT e.id, e.platform, e.kind, e.external_id,
-        ${NEWEST('e.id')} AS data
-      FROM (${candidates}) c JOIN entities e ON e.id = c.id
-      WHERE e.kind LIKE '%.profile'
-    ),
-    named AS (
-      SELECT id, platform, kind, external_id,
-        nullif(data ->> '$.name', '') AS name,
-        nullif(data ->> '$.username', '') AS username
-      FROM accounts
-    ),
-    fetched AS (
+    WITH fetched AS (
       SELECT entity_id AS id, max(coalesce(finished_at, created_at)) AS at
       FROM relation_fetches WHERE entity_id IS NOT NULL GROUP BY entity_id
     ),
-    ranked AS (
-      SELECT named.*, ${
+    keyed AS (
+      SELECT e.id, e.platform, e.kind, e.external_id, ${
         // The capture accounts are the admin's: a viewer is not told which.
-        sees(r.principal).captureAccounts ? sql`named.id IN (${OWN})` : sql`0`
-      } AS own, fetched.at AS fetched_at,
-        (SELECT count(*) FROM follow_edges f
-          WHERE f.follower_id = named.id AND f.ended_at IS NULL)
-        + (SELECT count(*) FROM follow_edges f
-          WHERE f.followee_id = named.id AND f.ended_at IS NULL) AS edges,
-        coalesce(name, username, external_id) AS label
-      FROM named LEFT JOIN fetched ON fetched.id = named.id
+        sees(r.principal).captureAccounts ? sql`e.id IN (${OWN})` : sql`0`
+      } AS own, fetched.at AS fetched_at, c.edges
+      FROM (${candidates}) c JOIN entities e ON e.id = c.id
+      LEFT JOIN fetched ON fetched.id = e.id
+      WHERE e.kind LIKE '%.profile'
+    ),
+    -- Materialized, so that each account's data is read once.
+    accounts AS MATERIALIZED (
+      SELECT a.id, a.platform, a.kind, a.external_id, a.own, a.fetched_at,
+        a.edges, ${NEWEST('a.id')} AS data
+      FROM ${named} a
+    ),
+    ranked AS (
+      SELECT id, platform, kind, external_id, own, fetched_at, edges, name,
+        username, coalesce(name, username, external_id) AS label
+      FROM (
+        SELECT accounts.*, nullif(data ->> '$.name', '') AS name,
+          nullif(data ->> '$.username', '') AS username
+        FROM accounts)
       WHERE ${
-        q && !chosen
+        searching
           ? sql`(lower(name) LIKE ${like} ESCAPE '\\'
               OR lower(username) LIKE ${like} ESCAPE '\\'
               OR lower(external_id) LIKE ${like} ESCAPE '\\')`

@@ -10,6 +10,7 @@ import {
   graph,
   libraryContext,
 } from '#testing/library.ts'
+import { plannerStats, plansOf } from '#testing/plans.ts'
 import { SYSTEM } from '#users/principal.ts'
 import { updateAnnotation } from './annotations.ts'
 import { compareRelations } from './compare.ts'
@@ -382,6 +383,69 @@ for (const name of VIEWS)
         expect(listPerspectives(c, { cursor: '3' }).items).toHaveLength(2)
         invalid(() => listPerspectives(c, { cursor: '03' }))
         invalid(() => listPerspectives(c, { relOf: ['pat'] }))
+      })
+
+      test('pages ending inside a tie are ordered by name all the same', async () => {
+        const { c, entityOf } = await setup()
+        // 120 more accounts, each following Eve, every other one followed
+        // by her too: two follows or one, with names that sort in the
+        // reverse of their numbers.
+        const eve = entityOf('eve')
+        for (let i = 0; i < 120; i++) {
+          const id = `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`
+          const name = `n${String(119 - i).padStart(3, '0')}`
+          c.db.run(sql`INSERT INTO entities (id, platform, kind, external_id)
+            VALUES (${id}, 'fake', 'fake.profile', ${`9${i}`})`)
+          c.db.run(sql`INSERT INTO entity_versions
+            (id, entity_id, content_hash, data, created_at)
+            VALUES (${id}, ${id}, ${name},
+              ${JSON.stringify({ name, username: name })}, 1)`)
+          c.db.run(sql`INSERT INTO follow_edges
+            (follower_id, followee_id, first_seen_at, last_seen_at)
+            VALUES (${id}, ${eve}, 1000, 2000)`)
+          if (i % 2 === 0)
+            c.db.run(sql`INSERT INTO follow_edges
+              (follower_id, followee_id, first_seen_at, last_seen_at)
+              VALUES (${eve}, ${id}, 1000, 2000)`)
+        }
+        const names = (n: number[]) =>
+          n.map((k) => `n${String(k).padStart(3, '0')}`)
+        const odd = Array.from({ length: 60 }, (_, k) => 2 * k)
+        const even = odd.map((k) => k + 1)
+        // Eve 180 follows, Pat 4; then two follows: Alice and the even
+        // ones by name; one: Bob, Carol and the odd ones; Dan none now.
+        const expected = [
+          'eve',
+          'pat',
+          'alice',
+          ...names(even),
+          'bob',
+          'carol',
+          ...names(odd),
+          'dan',
+        ]
+        const pages: (string | undefined)[][] = []
+        let cursor: string | undefined
+        do {
+          const page = listPerspectives(c, cursor ? { cursor } : {})
+          pages.push(page.items.map((item) => item.username))
+          cursor = page.next_cursor
+        } while (cursor)
+        // Pages of 50 that end within the two-follow and one-follow ties.
+        expect(pages.map((page) => page.length)).toEqual([50, 50, 26])
+        expect(pages.flat()).toEqual(expected)
+
+        // As production plans it: the follow indexes are read in order,
+        // and the names by account.
+        plannerStats(c.db)
+        const [plan] = plansOf(c.db, 'rank() OVER', () => listPerspectives(c))
+        expect(plan).toContain(
+          'SCAN follow_edges USING COVERING INDEX follow_edges_follower',
+        )
+        expect(plan).toContain(
+          'SEARCH v USING INDEX entity_versions_newest (entity_id=?)',
+        )
+        expect(plan).not.toMatch(/^SCAN ([ekv]|re|follow_edges)$/m)
       })
     })
 
