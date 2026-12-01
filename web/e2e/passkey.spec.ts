@@ -119,6 +119,11 @@ test('a /passkey link adds a passkey, which then signs in', async ({
 
   await page.goto(`${APP}passkey#${TOKEN}`)
   await expect(page.locator('h1')).toHaveText('添加通行密钥')
+  // The link's token is in the address alone: nothing the app keeps for
+  // the session (the tabs' pages) has it.
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...sessionStorage })),
+  ).not.toContain(TOKEN)
   // The page starts from a name with this domain in it.
   await expect(page.getByLabel('名称')).toHaveValue(new RegExp(`${HOST}$`))
   await page.getByLabel('名称').fill('测试电脑')

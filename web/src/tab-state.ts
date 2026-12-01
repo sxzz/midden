@@ -293,6 +293,16 @@ export function stepPending(router: Router) {
  * A page with the address it has now: an entry gone back to remembers the
  * pages under it as they were, and their filters may have changed since.
  */
+/**
+ * A page's address as it is remembered, which is kept in `sessionStorage`
+ * for as long as the browser tab lives. A setup page (`/login`, `/passkey`,
+ * `/invite`, `/bind`) has a one-time token in its fragment, which must not
+ * outlive the page: it is remembered without it. No tab holds such a page,
+ * so nothing here would open it again anyway.
+ */
+const rememberedPath = (to: RouteLocationNormalized) =>
+  to.meta.setup ? to.path : to.fullPath
+
 const latest = (page: Page): Page => ({
   ...page,
   path: known.get(page.id)?.path ?? page.path,
@@ -561,7 +571,7 @@ export function trackTabs(router: Router) {
     activeTab.value = tab
     // As it is shown now: its address, and the entry that has its state.
     known.delete(shown)
-    known.set(shown, { path: to.fullPath, entry: id })
+    known.set(shown, { path: rememberedPath(to), entry: id })
     for (const key of known.keys()) {
       if (known.size <= PAGES) break
       known.delete(key)

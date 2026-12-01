@@ -151,6 +151,12 @@ describe('following the router', () => {
           component: view,
           meta: { public: true },
         },
+        {
+          path: '/login',
+          name: 'login',
+          component: view,
+          meta: { setup: 'login' },
+        },
       ],
     })
     trackTabs(router)
@@ -207,6 +213,25 @@ describe('following the router', () => {
     expect(
       paths(JSON.parse(sessionStorage.getItem('midden.tabs')!).tabs.captures),
     ).toEqual(['/captures', '/captures/1'])
+  })
+
+  it('remembers a setup page without the token in its fragment', async () => {
+    const token = 'T'.repeat(43)
+    const saved = () => sessionStorage.getItem('midden.tabs')!
+    await start('/')
+    await router.push({ path: '/login', hash: `#${token}` })
+    // The address has it; what is kept for the session does not.
+    expect(shown()).toBe(`/login#${token}`)
+    expect(activeTab.value).toBeUndefined()
+    expect(saved()).toContain('"/login"')
+    expect(saved()).not.toContain(token)
+    // Nor once the page is left, signed in.
+    await router.replace('/')
+    expect(activeTab.value).toBe('explore')
+    expect(saved()).not.toContain(token)
+    // A page of the app keeps its whole address, fragment and all.
+    await router.push({ path: '/collection/a', hash: '#media' })
+    expect(saved()).toContain('/collection/a#media')
   })
 
   it('keeps the app’s own Back inside the tab', async () => {
