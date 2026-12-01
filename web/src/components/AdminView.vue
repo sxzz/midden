@@ -1,5 +1,5 @@
 <script setup vapor lang="ts">
-import { computed, defineAsyncComponent, shallowRef } from 'vue'
+import { computed, defineVaporAsyncComponent, shallowRef } from 'vue'
 import { call, client, type LibrarySize, type LitestreamStatus } from '../api'
 import { onShown } from '../composables/useShown'
 import { toast, toastFailure } from '../composables/useToast'
@@ -15,8 +15,8 @@ import ListSection from './ui/ListSection.vue'
 // background jobs; where Litestream replicates the database. Without an
 // entry, on a development server, deleting everything.
 // The charts and the job list load with their entries, not with the app.
-const StorageView = defineAsyncComponent(() => import('./StorageView.vue'))
-const JobsView = defineAsyncComponent(() => import('./JobsView.vue'))
+const StorageView = defineVaporAsyncComponent(() => import('./StorageView.vue'))
+const JobsView = defineVaporAsyncComponent(() => import('./JobsView.vue'))
 /** The entry shown, from the address (see SettingsView). */
 defineProps<{ entry?: string }>()
 const emit = defineEmits<{

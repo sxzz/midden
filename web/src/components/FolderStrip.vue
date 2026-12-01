@@ -1,5 +1,5 @@
 <script setup vapor lang="ts">
-import { RouterLink } from 'vue-router'
+import { RouterLink } from 'vue-router/experimental/vapor'
 import { folderLink as link } from '../folders'
 import type { LibraryFolder } from '../api'
 defineProps<{ folders: LibraryFolder[] }>()

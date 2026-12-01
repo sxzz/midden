@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup vapor lang="ts">
 import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { haptic } from '../../haptics'
 // Navigate back by swiping right, for Telegram on an iPhone, which has no gesture of
