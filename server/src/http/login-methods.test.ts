@@ -615,6 +615,25 @@ describe('login links', () => {
     expect((await open(s, admins[MAIN]!)).status).toBe(204)
   })
 
+  test('opened where someone is signed in, the switch ends that session; a dead link ends none', async () => {
+    const s = setup()
+    const links = linksOf(s, s.viewer)
+    const cookie = s.cookies.admin
+    const openAs = (token: string) =>
+      s.call('POST', '/auth/telegram/link', { token }, { cookie })
+    expect((await openAs('x'.repeat(43))).status).toBe(403)
+    expect(await s.whoami(cookie)).toBe(s.admin)
+    const switched = await openAs(links[MAIN]!)
+    expect(switched.status).toBe(204)
+    expect(await s.whoami(s.cookieOf(switched))).toBe(s.viewer)
+    // The admin's session in this browser is over, not left behind.
+    expect(
+      (await s.call('GET', '/session', undefined, { cookie })).status,
+    ).toBe(401)
+    // The viewer's own other session is not this browser's: it stays.
+    expect(await s.whoami(s.cookies.viewer)).toBe(s.viewer)
+  })
+
   test('a sign-in that cannot be finished leaves the link good', async () => {
     const s = setup()
     const links = linksOf(s, s.viewer)

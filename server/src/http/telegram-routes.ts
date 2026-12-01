@@ -20,6 +20,7 @@ import { initDataUser } from './auth.ts'
 import { TOKEN } from './passkey-routes.ts'
 import {
   createSession,
+  deleteSession,
   deviceOf,
   replaceMiniAppSession,
   SESSION_COOKIE,
@@ -175,6 +176,11 @@ export function telegramAuthRoutes(o: TelegramRouteOptions) {
         const signedIn = db.transaction((tx) => {
           const user = useLoginToken(tx, c.req.valid('json').token, origin, at)
           if (!user) return
+          // Signed in here already, as this user or another: that session
+          // ends with the switch, not left behind under a cookie the
+          // browser no longer has.
+          const old = getCookie(c, SESSION_COOKIE)
+          if (old) deleteSession(tx, old)
           const cookie = createSession(
             tx,
             user,

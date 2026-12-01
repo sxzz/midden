@@ -161,26 +161,39 @@ describe('login page', () => {
 })
 
 describe('login link page', () => {
+  const TOKEN = 'T'.repeat(43)
+  const NOBODY = new APIError(401, '需要登录')
+  const posted = (api: ReturnType<typeof mockApi>) =>
+    api.mock.calls.filter(([, r]) => r.method !== 'GET').map(([path]) => path)
+
   it('signs in with the link’s token only when pressed', async () => {
-    const api = mockApi()
+    const api = mockApi((path) => {
+      if (path === '/session') throw NOBODY
+      return
+    })
     const done = vi.fn()
-    const el = mount(LinkLogin, { token: 'T'.repeat(43), onDone: done })
-    await Promise.resolve()
+    const el = mount(LinkLogin, { token: TOKEN, onDone: done })
+    await vi.waitFor(() =>
+      expect(button(el, '在这个浏览器中登录').disabled).toBe(false),
+    )
     // Opening the page spends nothing: the link is good once.
-    expect(api).not.toHaveBeenCalled()
+    expect(posted(api)).toEqual([])
+    expect(el.textContent).not.toContain('切换登录')
     button(el, '在这个浏览器中登录').click()
     await vi.waitFor(() => expect(done).toHaveBeenCalled())
-    expect(bodies(api, '/auth/telegram/link')).toEqual([
-      { token: 'T'.repeat(43) },
-    ])
+    expect(bodies(api, '/auth/telegram/link')).toEqual([{ token: TOKEN }])
   })
 
   it('says when the link is no longer good', async () => {
-    mockApi(() => {
+    mockApi((path) => {
+      if (path === '/session') throw NOBODY
       throw new APIError(403, '链接已失效，请在Telegram中重新发送 /login')
     })
     const done = vi.fn()
-    const el = mount(LinkLogin, { token: 'T'.repeat(43), onDone: done })
+    const el = mount(LinkLogin, { token: TOKEN, onDone: done })
+    await vi.waitFor(() =>
+      expect(button(el, '在这个浏览器中登录').disabled).toBe(false),
+    )
     button(el, '在这个浏览器中登录').click()
     await vi.waitFor(() =>
       expect(el.querySelector('[role=alert]')?.textContent).toBe(
@@ -188,6 +201,41 @@ describe('login link page', () => {
       ),
     )
     expect(done).not.toHaveBeenCalled()
+  })
+
+  it('goes home when the address has no token to sign in with', async () => {
+    for (const token of ['', 'short', 'T'.repeat(44), `${'T'.repeat(42)}!`]) {
+      const api = mockApi()
+      const done = vi.fn()
+      mount(LinkLogin, { token, onDone: done })
+      await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+      expect([token, api.mock.calls]).toEqual([token, []])
+      unmount()
+    }
+  })
+
+  it('where someone is signed in, says who and asks before switching', async () => {
+    const api = mockApi((path) =>
+      path === '/session'
+        ? { user: { id: 'u', name: '小明', role: 'viewer' }, can: {} }
+        : undefined,
+    )
+    const done = vi.fn()
+    const el = mount(LinkLogin, { token: TOKEN, onDone: done })
+    await vi.waitFor(() =>
+      expect(el.textContent).toContain('已以「小明」登录。'),
+    )
+    expect(el.textContent).toContain(
+      '这个链接登录的是在Telegram中索取它的账号，可能不是当前账号；切换后，当前的登录会退出。',
+    )
+    expect(el.textContent).not.toContain('在这个浏览器中登录')
+    // Staying spends nothing.
+    button(el, '留在当前账号').click()
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+    expect(posted(api)).toEqual([])
+    button(el, '切换登录').click()
+    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(2))
+    expect(bodies(api, '/auth/telegram/link')).toEqual([{ token: TOKEN }])
   })
 })
 

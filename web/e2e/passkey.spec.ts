@@ -268,6 +268,61 @@ test('a /login link signs this browser in once pressed; a dead one says so', asy
   expect(used).toEqual([{ token: TOKEN }, { token: TOKEN }])
 })
 
+test('a /login link opened where someone is signed in asks before switching; one with no token goes home', async ({
+  page,
+}) => {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  let name = '小明'
+  const used: unknown[] = []
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/v1/session')
+      return r.fulfill({
+        json: {
+          user: { id: 'u', name, role: 'admin' },
+          can: {
+            capture: true,
+            organize: true,
+            share: true,
+            delete: true,
+            admin: true,
+          },
+        },
+      })
+    if (path === '/v1/auth/telegram/link') {
+      used.push(request.postDataJSON())
+      name = '小红'
+      return r.fulfill({ status: 204 })
+    }
+    if (path === '/v1/accounts')
+      return r.fulfill({ json: { platforms: [], accounts: [] } })
+    return r.fulfill({ json: { items: [] } })
+  })
+  // No token in the address: nothing to do here.
+  await page.goto(`${APP}login`)
+  await expect(page).toHaveURL(APP)
+  await expect(page.locator('h1')).toHaveText('收藏库')
+
+  await page.goto(`${APP}login#${TOKEN}`)
+  const gate = page.getByRole('region', { name: '登录Midden' })
+  await expect(gate).toContainText('已以「小明」登录。')
+  await expect(gate).toContainText(
+    '这个链接登录的是在Telegram中索取它的账号，可能不是当前账号；切换后，当前的登录会退出。',
+  )
+  await page.screenshot({ path: 'test-results/login-link-switch.png' })
+  // Staying spends nothing.
+  await gate.getByRole('button', { name: '留在当前账号' }).click()
+  await expect(page).toHaveURL(APP)
+  expect(used).toEqual([])
+
+  await page.goto(`${APP}login#${TOKEN}`)
+  await gate.getByRole('button', { name: '切换登录' }).click()
+  await expect(page).toHaveURL(APP)
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  expect(used).toEqual([{ token: TOKEN }])
+})
+
 test('the settings page lists, adds, renames and deletes passkeys', async ({
   page,
 }) => {
