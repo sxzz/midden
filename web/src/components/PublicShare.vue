@@ -1,6 +1,7 @@
-<script setup lang="ts">
+<script setup vapor lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, watch } from 'vue'
-import { RouterView, useRoute, type RouteLocationNormalized } from 'vue-router'
+import { useRoute, type RouteLocationNormalized } from 'vue-router'
+import { RouterView } from 'vue-router/experimental/vapor'
 import { APIError, errorText, type PublicShareInfo } from '../api'
 import { useRetry } from '../composables/useRetry'
 import {
@@ -14,12 +15,13 @@ import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
 import { SIDEBAR, useMedia } from '../layout'
 import { readShare } from '../reads'
+import { routeComponent, routeProps } from '../route-view'
 import { restoreScroll } from '../scroll-restore'
 import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import ShareAside from './ShareAside.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
-import { EntryPage } from './ui/EntryPage'
+import EntryPage from './ui/EntryPage.vue'
 import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 // The frame of a public link: what the share opens, then pages of
@@ -166,14 +168,15 @@ const viewProps = computed(() =>
       </button>
     </header>
     <LoadError v-if="error" :error="error" @retry="retry" />
-    <RouterView v-else v-slot="{ Component, route: viewRoute }">
+    <!-- The route's component, not the slot's `Component` (route-view.ts). -->
+    <RouterView v-else v-slot="{ route: viewRoute }">
       <KeepAlive :max="7">
         <EntryPage
-          :is="Component"
-          v-if="Component"
+          :is="routeComponent(viewRoute)!"
+          v-if="routeComponent(viewRoute)"
           :key="pageKey(viewRoute)"
           :entry="entryId"
-          v-bind="viewProps"
+          v-bind="{ ...routeProps(viewRoute), ...viewProps }"
         />
       </KeepAlive>
     </RouterView>

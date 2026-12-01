@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup vapor lang="ts">
 import {
   computed,
   nextTick,
@@ -7,12 +7,8 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import {
-  RouterView,
-  useRoute,
-  useRouter,
-  type RouteLocationNormalized,
-} from 'vue-router'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
+import { RouterView } from 'vue-router/experimental/vapor'
 import { menuOpener, type MenuOpener } from '../action-menu'
 import {
   call,
@@ -65,6 +61,7 @@ import { goBack } from '../navigation'
 import { countsProfiles, present } from '../presentation'
 import { listQuery } from '../reads'
 import { isProfileEntity } from '../relations'
+import { routeComponent, routeProps } from '../route-view'
 import { restoreScroll } from '../scroll-restore'
 import { showSensitive } from '../sensitive'
 import { findEntry, findSection } from '../settings-sections'
@@ -85,7 +82,7 @@ import TabBar from './TabBar.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
 import EdgeBack from './ui/EdgeBack.vue'
-import { EntryPage } from './ui/EntryPage'
+import EntryPage from './ui/EntryPage.vue'
 import PageTabs from './ui/PageTabs.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import UpdateSheet from './UpdateSheet.vue'
@@ -935,14 +932,15 @@ const viewProps = computed(() => {
       @save-as="openSheet('create')"
       @save="updateFilter"
     />
-    <RouterView v-slot="{ Component, route: viewRoute }">
+    <!-- The route's component, not the slot's `Component` (route-view.ts). -->
+    <RouterView v-slot="{ route: viewRoute }">
       <KeepAlive :max="cachedViews">
         <EntryPage
-          :is="Component"
-          v-if="Component"
+          :is="routeComponent(viewRoute)!"
+          v-if="routeComponent(viewRoute)"
           :key="pageKey(viewRoute)"
           :entry="sharedView(viewRoute) ? undefined : entryId"
-          v-bind="viewProps"
+          v-bind="{ ...routeProps(viewRoute), ...viewProps }"
         >
           <template v-if="canSave" #actions>
             <button type="button" @click="openSheet('create')">

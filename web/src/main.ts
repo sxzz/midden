@@ -1,4 +1,4 @@
-import { createApp, vaporInteropPlugin } from 'vue'
+import { createVaporApp } from 'vue'
 import { legacyAddress } from './app-path'
 import App from './App.vue'
 import { watchInstall } from './composables/useInstall'
@@ -31,6 +31,6 @@ void loadHost()
     // Set before the first navigation, which installing the router starts.
     followShare(router)
     trackTabs(router)
-    const app = createApp(App).use(vaporInteropPlugin).use(router)
+    const app = createVaporApp(App).use(router)
     return router.isReady().then(() => app.mount('#app'))
   })
