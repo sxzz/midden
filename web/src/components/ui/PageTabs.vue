@@ -25,7 +25,7 @@ function tabFeedback(selected: boolean) {
     <AppLink
       v-for="tab in tabs"
       :key="tab.label"
-      class="tab"
+      class="page-tab"
       :class="{ on: tab.on }"
       :to="tab.to"
       :replace="replace"
@@ -52,7 +52,7 @@ function tabFeedback(selected: boolean) {
   backdrop-filter: saturate(180%) blur(12px);
   box-shadow: inset 0 -1px 0 var(--separator);
 }
-.tab {
+.page-tab {
   display: flex;
   flex: 1;
   justify-content: center;
@@ -62,15 +62,15 @@ function tabFeedback(selected: boolean) {
   font-weight: 500;
   transition: background 120ms ease;
 }
-.tab:active {
+.page-tab:active {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 @media (hover: hover) {
-  .tab:hover {
+  .page-tab:hover {
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 }
-.tab:focus-visible {
+.page-tab:focus-visible {
   outline-offset: -2px;
   border-radius: 0;
 }
@@ -83,11 +83,11 @@ function tabFeedback(selected: boolean) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tab.on {
+.page-tab.on {
   color: var(--text);
   font-weight: 700;
 }
-.tab.on .text::after {
+.page-tab.on .text::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
@@ -100,24 +100,24 @@ function tabFeedback(selected: boolean) {
     gap: 2px;
     padding: 2px;
   }
-  :global(html.host-control-row .page-tabs .tab) {
+  :global(html.host-control-row .page-tabs .page-tab) {
     flex: 0 1 auto;
     padding: 0 10px;
     border-radius: 999px;
     font-size: 13px;
   }
-  :global(html.host-control-row .page-tabs .tab.on) {
+  :global(html.host-control-row .page-tabs .page-tab.on) {
     background: color-mix(in srgb, var(--text) 10%, transparent);
   }
-  :global(html.host-control-row .page-tabs .tab.on .text::after) {
+  :global(html.host-control-row .page-tabs .page-tab.on .text::after) {
     display: none;
   }
-  :global(html.host-control-row .page-tabs .tab:focus-visible) {
+  :global(html.host-control-row .page-tabs .page-tab:focus-visible) {
     border-radius: 999px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab {
+  .page-tab {
     transition: none;
   }
 }

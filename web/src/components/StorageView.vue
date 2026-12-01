@@ -416,7 +416,7 @@ useRetry(
             /><span>{{ option.label }}</span></label
           >
         </div>
-        <div class="grid">
+        <div class="storage-grid">
           <TrendChart
             v-for="trend in trends"
             :key="trend.key"
@@ -562,7 +562,7 @@ code {
   outline: 2px solid var(--link);
   outline-offset: 1px;
 }
-.grid {
+.storage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;

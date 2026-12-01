@@ -160,7 +160,7 @@ test('compares accounts: who follows whom, shared accounts by subset, the thresh
   const rows = page.locator('.combos .row')
   await expect(rows).toHaveCount(4)
   await expect(page.locator('.total')).toContainText('52个账号')
-  await expect(page.locator('.grid .person')).toHaveCount(52)
+  await expect(page.locator('.person-grid .person')).toHaveCount(52)
   await expect(page.locator('.notes li')).toHaveText([
     /^@alpha 关注(?:昨天|(?:\d{4}-)?\d{2}-\d{2} )?\d{2}:\d{2}完整$/,
     /^@beta 关注(?:昨天|(?:\d{4}-)?\d{2}-\d{2} )?\d{2}:\d{2}完整$/,
@@ -169,10 +169,10 @@ test('compares accounts: who follows whom, shared accounts by subset, the thresh
   // The viewer's marks, and a chip to fade the rest.
   const chip = page.locator('.viewer-bar .chip')
   await expect(chip).toHaveText(/与 @me 的关系/)
-  await expect(page.locator('.grid .viewer-mark').first()).toBeVisible()
+  await expect(page.locator('.person-grid .viewer-mark').first()).toBeVisible()
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.grid .avatar.faded').first()).toBeVisible()
+  await expect(page.locator('.person-grid .avatar.faded').first()).toBeVisible()
   await chip.click()
 
   // A row shows its subset alone.
@@ -191,10 +191,10 @@ test('compares accounts: who follows whom, shared accounts by subset, the thresh
     .click()
   await expect.poll(() => last()?.get('rel_min')).toBe('3')
   await expect(rows).toHaveCount(1)
-  await expect(page.locator('.grid .person')).toHaveCount(13)
+  await expect(page.locator('.person-grid .person')).toHaveCount(13)
 
   // A tapped account says which of them it relates to.
-  await page.locator('.grid .person').first().click()
+  await page.locator('.person-grid .person').first().click()
   const card = page.getByRole('region', { name: '账号' })
   await expect(card.locator('.why')).toHaveText('甲、乙、丙 关注了TA')
   await expect(card.locator('.viewer')).toHaveText('与 @me 互关')
@@ -254,7 +254,7 @@ for (const [name, viewport] of [
       await page.emulateMedia({ colorScheme: scheme })
       await mock(page)
       await page.goto(`/compare?rel_of=${A}&rel_of=${B}&rel_of=${C}&rel_min=1`)
-      await expect(page.locator('.grid .person').first()).toBeVisible()
+      await expect(page.locator('.person-grid .person').first()).toBeVisible()
       await page.screenshot({
         path: `test-results/compare-${name}-${scheme}.png`,
         fullPage: true,

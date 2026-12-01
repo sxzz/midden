@@ -87,13 +87,13 @@ useRetry(() => !!error.value && !loading.value, load)
       aria-label="正在读取统计趋势"
     >
       <SkeletonBox class="summary-bar" height="14px" width="55%" />
-      <div class="grid">
+      <div class="trend-grid">
         <SkeletonBox v-for="i in 4" :key="i" height="196px" />
       </div>
     </div>
     <template v-if="list.length">
       <p class="summary">{{ summary }}</p>
-      <div class="grid" :class="{ fetching: loading }">
+      <div class="trend-grid" :class="{ fetching: loading }">
         <TrendChart
           v-for="trend in list"
           :key="trend.key"
@@ -166,14 +166,14 @@ useRetry(() => !!error.value && !loading.value, load)
   font-size: 13px;
   color: var(--subtle);
 }
-.grid {
+.trend-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
   transition: opacity 0.2s ease;
 }
 /* A refetch keeps the charts in place, dimmed, rather than flashing. */
-.grid.fetching {
+.trend-grid.fetching {
   opacity: 0.6;
 }
 .table-view {

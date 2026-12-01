@@ -668,7 +668,7 @@ useRetry(() => !!error.value || stalled, load)
           :key="option.value"
           type="button"
           role="tab"
-          class="tab"
+          class="record-tab"
           :class="{ on: filter === option.value }"
           :aria-selected="filter === option.value"
           @click="setFilter(option.value)"
@@ -998,7 +998,7 @@ useRetry(() => !!error.value || stalled, load)
   border-radius: 10px;
   background: var(--fill);
 }
-.tab {
+.record-tab {
   flex: 1;
   /* Four tabs may not fit a narrow phone on one line; the count wraps. */
   min-width: 0;
@@ -1013,7 +1013,7 @@ useRetry(() => !!error.value || stalled, load)
     background 160ms ease,
     color 160ms ease;
 }
-.tab.on {
+.record-tab.on {
   background: var(--card);
   color: var(--text);
   /* The ring keeps it apart in dark themes, where the card is darker than
@@ -1027,7 +1027,7 @@ useRetry(() => !!error.value || stalled, load)
   font-variant-numeric: tabular-nums;
   color: var(--subtle);
 }
-.tab:focus-visible {
+.record-tab:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 1px;
 }

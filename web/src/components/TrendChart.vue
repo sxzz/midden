@@ -115,7 +115,7 @@ function key(event: KeyboardEvent) {
         :viewBox="`0 0 ${box.width} ${box.height}`"
         aria-hidden="true"
       >
-        <g class="grid">
+        <g class="grid-lines">
           <line
             v-for="tick in shape.ticks"
             :key="tick.value"
@@ -230,7 +230,7 @@ svg {
   display: block;
   overflow: visible;
 }
-.grid line {
+.grid-lines line {
   stroke: var(--separator);
   stroke-width: 1;
   shape-rendering: crispEdges;

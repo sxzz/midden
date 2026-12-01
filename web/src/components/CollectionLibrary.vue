@@ -870,7 +870,7 @@ const viewProps = computed(() => {
       <button
         v-if="folderMenuShown"
         type="button"
-        class="icon-button"
+        class="bar-button"
         aria-label="管理收藏夹"
         title="管理收藏夹"
         aria-haspopup="menu"
@@ -1058,7 +1058,7 @@ const viewProps = computed(() => {
   min-height: 48px;
   padding: 10px calc(var(--gutter) + 4px) 2px;
 }
-.icon-button {
+.bar-button {
   display: grid;
   place-items: center;
   width: 44px;
@@ -1136,10 +1136,10 @@ const viewProps = computed(() => {
   outline-offset: -2px;
   border-radius: 0;
 }
-.icon-button:active {
+.bar-button:active {
   background: var(--fill);
 }
-.icon-button:focus-visible {
+.bar-button:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
@@ -1193,7 +1193,7 @@ h1 {
     padding-bottom: 4px;
   }
   @media (hover: hover) {
-    .icon-button:hover {
+    .bar-button:hover {
       background: var(--fill);
     }
   }

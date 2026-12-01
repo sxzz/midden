@@ -96,7 +96,7 @@ function submit() {
     <!-- A viewer's tokens only read, and only the agent API. -->
     <div v-if="!token && !can.admin" class="field">
       <span class="name">权限</span>
-      <p class="fixed">只读，只能用于Agent API</p>
+      <p class="read-only">只读，只能用于Agent API</p>
     </div>
     <fieldset v-else-if="!token" class="field">
       <legend class="name">权限</legend>
@@ -183,7 +183,7 @@ input:not([type='radio'], [type='checkbox']) {
 input:disabled {
   color: var(--subtle);
 }
-.fixed {
+.read-only {
   clear: both;
   margin: 0;
   font-size: 15px;

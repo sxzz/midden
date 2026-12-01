@@ -8,6 +8,7 @@ import { trackInput } from './sheet-focus'
 import { trackTabs } from './tab-state'
 import { applyTextSize } from './text-size'
 import './style.css'
+import 'virtual:uno.css'
 // An old address (`/#/captures`, from a bookmark, an old share link or
 // an old bot message) becomes the address it means now, before anything
 // reads it. Any other fragment is left alone: Telegram's launch data.

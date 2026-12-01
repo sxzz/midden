@@ -1,0 +1,232 @@
+import { readFileSync } from 'node:fs'
+import { FileSystemIconLoader } from '@iconify/utils/lib/loader/node-loaders'
+import {
+  defineConfig,
+  presetIcons,
+  presetWind4,
+  transformerDirectives,
+  transformerVariantGroup,
+  type VariantObject,
+} from 'unocss'
+import { BREAKPOINTS, type Breakpoint } from './src/breakpoints.ts'
+
+// The conventions these set up are in UNOCSS.md.
+
+/** The container the layout's breakpoints ask (style.css, `#app`). */
+const CONTAINER = 'app'
+
+/**
+ * `rail:x` from the `rail` breakpoint up, `max-rail:x` below it, as
+ * presetWind4's own `md:` / `max-md:`, but container queries in em on the
+ * app's root, so the layout follows the text size (src/breakpoints.ts).
+ * The media-query breakpoints of the preset are emptied below, so none of
+ * these names can mean a pixel width.
+ */
+const names = Object.keys(BREAKPOINTS) as Breakpoint[]
+const BREAKPOINT_PREFIX = /^(max-)?([a-z]+):/
+const breakpointVariant: VariantObject = {
+  name: 'container-breakpoint',
+  match(matcher) {
+    const found = BREAKPOINT_PREFIX.exec(matcher)
+    if (!found || !names.includes(found[2] as Breakpoint)) return
+    const max = !!found[1]
+    const name = found[2] as Breakpoint
+    const index = names.indexOf(name)
+    return {
+      matcher: matcher.slice(found[0].length),
+      handle: (input, next) =>
+        next({
+          ...input,
+          parent: `${input.parent ? `${input.parent} $$ ` : ''}@container ${CONTAINER} (width ${max ? '<' : '>='} ${BREAKPOINTS[name]}em)`,
+          // Wider queries after narrower ones, max- ones before both, so
+          // `sidebar:` overrides `rail:` and `max-rail:` yields to them.
+          parentOrder: max ? 1000 + names.length - index : 2000 + index,
+        }),
+    }
+  },
+  multiPass: true,
+  autocomplete: ['(max-)?(xs|sm|rail|md|sidebar|wide|xl):'],
+}
+
+/** A variant inside an at-rule, such as `coarse-pointer:` (Elk's). */
+const atRule = (name: string, parent: string): VariantObject => ({
+  name,
+  match(matcher) {
+    if (!matcher.startsWith(`${name}:`)) return
+    return {
+      matcher: matcher.slice(name.length + 1),
+      handle: (input, next) =>
+        next({
+          ...input,
+          parent: `${input.parent ? `${input.parent} $$ ` : ''}${parent}`,
+        }),
+    }
+  },
+})
+
+/**
+ * `hover:` only where the device hovers, so a tap never leaves it behind
+ * (style.css's rule before UnoCSS); touch gets `active:` instead. It
+ * replaces the preset's own `hover:` and `group-hover:`.
+ */
+const HOVER_PREFIX = /^(group-)?hover:/
+const hoverVariant: VariantObject = {
+  name: 'hover',
+  match(matcher) {
+    const found = HOVER_PREFIX.exec(matcher)
+    if (!found) return
+    const scope = found[1] ? '.group:hover ' : ''
+    return {
+      matcher: matcher.slice(found[0].length),
+      handle: (input, next) =>
+        next({
+          ...input,
+          parent: `${input.parent ? `${input.parent} $$ ` : ''}@media (hover: hover)`,
+          ...(scope
+            ? { prefix: `${scope}${input.prefix}` }
+            : { selector: `${input.selector}:hover` }),
+        }),
+    }
+  },
+  multiPass: true,
+}
+
+const lucide = JSON.parse(
+  readFileSync(
+    new URL(import.meta.resolve('@iconify-json/lucide/icons.json')),
+    'utf8',
+  ),
+) as {
+  width?: number
+  icons: Record<string, { body: string; width?: number }>
+}
+
+/**
+ * Lucide drawn with a heavier stroke, for the selected state of an icon
+ * (the open tab): `i-lucide-bold-search`. A mask icon has one colour and a
+ * fixed stroke, so the bolder weight is an icon of its own.
+ */
+function boldLucide(name: string) {
+  const icon = lucide.icons[name]
+  if (!icon) return
+  const size = icon.width ?? lucide.width ?? 24
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${icon.body.replaceAll('stroke-width="2"', 'stroke-width="2.5"')}</svg>`
+}
+
+/**
+ * The page's own spacing, as spacing utilities: `px-inset`, `mx-gutter`,
+ * `px-heading` (where a section's heading and footnote start, a little in
+ * from the gutter). Rewritten to arbitrary values before matching, so the
+ * variable is read where the class is used: a theme value would become a
+ * variable of the root, fixed there, and a list that sets its own
+ * `--inset` (ListSection in light) or the narrow phone's `--gutter` would
+ * not reach it.
+ */
+const SPACES: Record<string, string> = {
+  inset: 'var(--inset)',
+  gutter: 'var(--gutter)',
+  heading: 'calc(var(--gutter)+0.25rem)',
+}
+const SPACE_UTILITY =
+  /(^|:)(-?(?:p|m|scroll-p|scroll-m)[xytrblse]?|-?gap(?:-[xy])?|-?space-[xy]|-?(?:left|right|top|bottom|start|end)|-?inset-[xy])-(inset|gutter|heading)$/
+
+/** Text sizes by their pixels at the standard 16px: `text-15` is 0.9375rem. */
+const textSize = /^text-(\d+(?:\.5)?)$/
+
+export default defineConfig({
+  presets: [
+    // Ahead of presetWind4, whose own `hover:` would match first.
+    {
+      name: 'midden:variants',
+      variants: [
+        hoverVariant,
+        breakpointVariant,
+        atRule('coarse-pointer', '@media (pointer: coarse)'),
+        atRule('fine-pointer', '@media (pointer: fine)'),
+      ],
+    },
+    presetWind4({
+      // style.css is the base: its element defaults, focus rings and colours
+      // came before UnoCSS and the unconverted components rely on them.
+      preflights: { reset: false },
+      dark: 'class',
+    }),
+    presetIcons({
+      collections: {
+        // Icons Lucide lacks, or that keep their exact drawing (src/icons).
+        midden: FileSystemIconLoader('./src/icons'),
+        'lucide-bold': boldLucide,
+      },
+      extraProperties: {
+        display: 'inline-block',
+        'vertical-align': 'middle',
+        // In a crowded flex row an icon keeps its size (Elk's min-width).
+        'flex-shrink': '0',
+      },
+    }),
+  ],
+  transformers: [transformerDirectives(), transformerVariantGroup()],
+  preprocess: (matcher) =>
+    matcher.replace(
+      SPACE_UTILITY,
+      (_, start: string, utility: string, name: string) =>
+        `${start}${utility}-[${SPACES[name]}]`,
+    ),
+  theme: {
+    // No pixel breakpoints: the container variants above replace them.
+    breakpoint: {},
+    verticalBreakpoint: {},
+    // The colour tokens of style.css, which stay the source of truth
+    // (light, dark, the viewer's dark-theme and the sheets swap them).
+    colors: {
+      page: 'var(--page)',
+      card: 'var(--card)',
+      fill: 'var(--fill)',
+      text: 'var(--text)',
+      subtle: 'var(--subtle)',
+      link: 'var(--link)',
+      destructive: 'var(--destructive)',
+      separator: 'var(--separator)',
+      'card-edge': 'var(--card-edge)',
+      raised: 'var(--raised)',
+      'raised-fill': 'var(--raised-fill)',
+      'raised-border': 'var(--raised-border)',
+      'primary-fill': 'var(--primary-fill)',
+      'destructive-fill': 'var(--destructive-fill)',
+      'media-edge': 'var(--media-edge)',
+      'sheet-page': 'var(--sheet-page)',
+      'sheet-card': 'var(--sheet-card)',
+      'sheet-fill': 'var(--sheet-fill)',
+      'sheet-edge': 'var(--sheet-edge)',
+      backdrop: 'var(--backdrop)',
+    },
+    // `rounded` is the cards' and groups' corner.
+    radius: { DEFAULT: 'var(--radius)' },
+    // Transitions ease as CSS's own default does, which the app's CSS used.
+    default: { transition: { timingFunction: 'ease' } },
+  },
+  rules: [
+    [
+      textSize,
+      ([, px]) => ({ 'font-size': `${Number(px) / 16}rem` }),
+      { autocomplete: 'text-<num>' },
+    ],
+  ],
+  shortcuts: [
+    {
+      // A control that shades while pressed, and under a hovering pointer.
+      pressable: 'active:bg-fill hover:bg-fill',
+      // A round icon-only button; its size comes with it (`icon-button size-9`).
+      'icon-button':
+        'grid place-items-center rounded-full text-subtle pressable',
+      // A bar that floats over the page: translucent, blurring what passes
+      // under it (the bottom bar, the column's header, Telegram's chip).
+      frosted: 'backdrop-saturate-180 backdrop-blur-[1.25rem]',
+      // A hairline above each of a list's rows but the first, from
+      // `--hairline-start` (0 by default; `[--hairline-start:var(--inset)]`
+      // starts it where the row's text does, as iOS's grouped lists).
+      'hairline-between':
+        'relative [&+&]:before:(content-empty absolute top-0 right-0 left-[var(--hairline-start,0px)] h-px bg-separator)',
+    },
+  ],
+})

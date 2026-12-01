@@ -91,7 +91,7 @@ onUnmounted(() => {
 <template>
   <nav
     class="tab-bar"
-    :class="{ hidden }"
+    :data-hidden="hidden ? '' : undefined"
     aria-label="主导航"
     data-tab-bar-nav
     @click.capture="tap"
@@ -144,7 +144,7 @@ body[data-tab-bar='shown'] {
     transform 220ms ease,
     opacity 220ms ease;
 }
-.tab-bar.hidden {
+.tab-bar[data-hidden] {
   transform: translateY(100%);
   opacity: 0;
   pointer-events: none;

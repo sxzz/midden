@@ -26,7 +26,7 @@ const { way: installWay, install } = useInstall()
 
 <template>
   <header class="rail">
-    <div class="sticky">
+    <div class="rail-sticky">
       <AppLink
         class="logo"
         :to="links.explore"
@@ -166,7 +166,7 @@ const { way: installWay, install } = useInstall()
   align-self: flex-start;
   width: var(--rail-width);
 }
-.sticky {
+.rail-sticky {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -264,7 +264,7 @@ const { way: installWay, install } = useInstall()
   border-radius: 999px;
 }
 @media (min-width: 1280px) {
-  .sticky {
+  .rail-sticky {
     align-items: stretch;
   }
   .label {

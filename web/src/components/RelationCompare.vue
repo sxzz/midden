@@ -468,7 +468,7 @@ useRetry(() => !!error.value && !loading.value, load)
 
     <div ref="stage" class="stage" :style="{ height: `${height}px` }">
       <div v-show="mode === 'graph'" ref="surface" class="surface" />
-      <div v-if="mode === 'grid'" class="grid">
+      <div v-if="mode === 'grid'" class="person-grid">
         <p v-if="data && !data.total && !loading" class="empty">
           没有符合条件的账号
         </p>
@@ -860,14 +860,14 @@ button:focus-visible {
   inset: 0;
   touch-action: none;
 }
-.grid {
+.person-grid {
   position: absolute;
   inset: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 8px 96px;
 }
-.grid ul {
+.person-grid ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 4px;

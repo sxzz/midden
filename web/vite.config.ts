@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import vue from '@vitejs/plugin-vue'
+import unocss from 'unocss/vite'
 import { defineConfig } from 'vitest/config'
 import {
   PROFILE_PATH,
@@ -104,7 +105,15 @@ function relativeType() {
 }
 
 export default defineConfig({
-  plugins: [vue(), agentDoc(), webClip()],
+  plugins: [
+    vue(),
+    // In development UnoCSS's stylesheet would otherwise wait 100ms on a
+    // timer before the app's modules run, and never under a test's
+    // stopped clock (page.clock).
+    unocss({ hmrTopLevelAwait: false }),
+    agentDoc(),
+    webClip(),
+  ],
   css: { postcss: { plugins: [relativeType()] } },
   optimizeDeps: {
     // The dev server's scan starts from index.html and never reaches a

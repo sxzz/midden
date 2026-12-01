@@ -81,7 +81,7 @@ function onStarted(record: string) {
         <span class="count">已选{{ selected.length }}项</span>
         <button
           type="button"
-          class="select-all"
+          class="select-all-button"
           :disabled="!listed.length"
           @click="emit('select', allSelected ? [] : listed)"
         >
@@ -184,7 +184,7 @@ function onStarted(record: string) {
   white-space: nowrap;
   color: var(--text);
 }
-.select-all {
+.select-all-button {
   min-height: 44px;
   padding: 0 4px;
   border-radius: 8px;
@@ -212,11 +212,11 @@ function onStarted(record: string) {
   padding: 0;
 }
 .action:disabled,
-.select-all:disabled {
+.select-all-button:disabled {
   color: var(--subtle);
 }
 .action:active:not(:disabled),
-.select-all:active:not(:disabled) {
+.select-all-button:active:not(:disabled) {
   background: var(--fill);
 }
 </style>

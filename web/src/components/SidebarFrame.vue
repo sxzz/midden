@@ -29,7 +29,7 @@ function submit() {
 
 <template>
   <aside class="aside" aria-label="侧栏">
-    <div class="sticky">
+    <div class="sidebar-sticky">
       <div v-if="search && query" class="search query-search">
         <QueryBox
           v-model="text"
@@ -211,7 +211,7 @@ function submit() {
   margin-left: var(--sidebar-gap);
 }
 /* A long sidebar scrolls on its own, and only up and down. */
-.sticky {
+.sidebar-sticky {
   max-height: calc(100dvh - var(--app-inset-top));
   padding-bottom: max(32px, var(--app-inset-bottom));
   overflow: hidden auto;

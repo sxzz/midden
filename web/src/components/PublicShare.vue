@@ -144,7 +144,7 @@ const viewProps = computed(() =>
       <button
         v-if="!counts"
         type="button"
-        class="icon-button sensitive-toggle"
+        class="bar-button sensitive-toggle"
         aria-label="显示敏感内容"
         :aria-pressed="showSensitive"
         :title="showSensitive ? '隐藏敏感内容' : '显示敏感内容'"
@@ -221,7 +221,7 @@ const viewProps = computed(() =>
   height: 44px;
   color: var(--subtle);
 }
-.icon-button {
+.bar-button {
   display: grid;
   place-items: center;
   width: 44px;
@@ -229,10 +229,10 @@ const viewProps = computed(() =>
   border-radius: 50%;
   color: var(--subtle);
 }
-.icon-button:active {
+.bar-button:active {
   background: var(--fill);
 }
-.icon-button:focus-visible {
+.bar-button:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
