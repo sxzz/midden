@@ -929,6 +929,9 @@ export const sourceResponses = sqliteTable(
     uniqueIndex('source_responses_position').on(t.captureId, t.position),
     // Whether any row still uses an object, and whether one is stored.
     index('source_responses_sha256').on(t.sha256),
+    // The space used (`storageUsed`) sums the sizes from this index alone,
+    // about 3 MB, rather than reading every row (93 MB in production).
+    index('source_responses_size').on(t.size),
   ],
 )
 

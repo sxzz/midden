@@ -1,0 +1,1 @@
+CREATE INDEX `source_responses_size` ON `source_responses` (`size`);

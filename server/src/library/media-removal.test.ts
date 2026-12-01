@@ -24,6 +24,7 @@ import {
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { expectCatalogFresh } from '#testing/library.ts'
+import { plannerStats, plansOf } from '#testing/plans.ts'
 import { deleteCollection } from './delete.ts'
 import { listCollections } from './list.ts'
 import { planRemoval, previewRemoval, removeMedia } from './media-removal.ts'
@@ -411,6 +412,18 @@ describe('media removal', () => {
     expect(freed_bytes).toBe(VIDEO.length + JPEG.length)
     expect(storageUsed(c.db)).toBe(used - freed_bytes)
     expect(listed()).toBe(before - freed_bytes)
+    // Each sum reads an index of the sizes only, never the rows.
+    plannerStats(c.db)
+    const [plan] = plansOf(c.db, 'FROM source_responses', () =>
+      storageUsed(c.db),
+    )
+    expect(plan).toContain('SCAN blobs USING COVERING INDEX blobs_size')
+    expect(plan).toContain(
+      'SCAN revisions USING COVERING INDEX revisions_bytes',
+    )
+    expect(plan).toContain(
+      'SCAN source_responses USING COVERING INDEX source_responses_size',
+    )
   })
 
   test('a batch removes the media of every selected post', async () => {

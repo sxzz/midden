@@ -36,6 +36,7 @@ describe('raw_response_bodies', () => {
     expect(indexes(db, 'source_responses')).toEqual([
       'source_responses_position',
       'source_responses_sha256',
+      'source_responses_size',
     ])
   })
 
