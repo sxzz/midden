@@ -6,7 +6,6 @@ import type {
   FetchRequest,
   FetchResponse,
   ResolveResponse,
-  VideoVariant,
 } from './protocol.ts'
 import type { Metadata, status } from './rpc.ts'
 
@@ -29,15 +28,6 @@ export interface Platform {
    * (`ResolveResponse.handle`) is identified before anything is saved.
    */
   identity?: Identity
-  /**
-   * The video renditions (`Resource.variants`) a raw response a capture
-   * kept describes, by each media's `immutableKey`: for media saved
-   * before captures kept them (`#capture/variants-backfill.ts`). Nothing
-   * for a body it cannot read.
-   */
-  rawVariants?: (
-    body: Uint8Array,
-  ) => { immutableKey: string; variants: VideoVariant[] }[]
 }
 
 export interface Identity {

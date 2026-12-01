@@ -760,9 +760,8 @@ export const assets = sqliteTable(
     // A video's renditions on the platform's CDN, which the web plays from
     // there (`Resource.variants`): their links only (address, bitrate,
     // size), never files; the download fetches `source_url` alone. Kept at
-    // capture; for media saved before, read from the raw responses kept
-    // (`#capture/variants-backfill.ts`, one-off). NULL until known; `[]`
-    // when no raw response lists any.
+    // capture. NULL when the capture did not get them (the platform lists
+    // none, or the media predates the column); `[]` when it listed none.
     variants: text({ mode: 'json' }).$type<VideoVariant[]>(),
   },
   (t) => [

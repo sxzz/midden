@@ -39,7 +39,6 @@ import { pace, type CaptureContext } from './context.ts'
 import { failCapture } from './lifecycle.ts'
 import { dropAllSummaries } from './record-summaries.ts'
 import { pruneStaging } from './staging.ts'
-import { backfillVideoVariants } from './variants-backfill.ts'
 import type { Transaction } from '#db/client.ts'
 
 const STALE_CAPTURE = 60 * 60_000
@@ -101,11 +100,6 @@ export async function runMaintenance(
   if (slim)
     await step('facets', () =>
       refreshFacets(ctx, () => ctx.queue.status().idle),
-    )
-  // One-off (`variants-backfill.ts`): removed once it has finished on prod.
-  if (slim)
-    await step('video variants', () =>
-      backfillVideoVariants(ctx, () => ctx.queue.status().idle),
     )
   if (slim) await step('free pages', () => releaseFreePages(ctx))
   if (errors.length) throw new AggregateError(errors, 'maintenance failed')

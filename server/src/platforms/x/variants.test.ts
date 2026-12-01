@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { Visibility } from '../protocol.ts'
 import { normalize } from './provider.ts'
-import { rawVideoVariants, videoVariants } from './variants.ts'
-import { createXPlatform } from './index.ts'
+import { videoVariants } from './variants.ts'
 
 const fixture = JSON.parse(
   readFileSync(new URL('testdata/post.json', import.meta.url), 'utf8'),
@@ -94,75 +93,4 @@ test('a capture keeps each video’s renditions, an image none', () => {
   expect(photo!.variants).toBeUndefined()
   expect(clip!.url).toBe(formats[2]!.url)
   expect(clip!.variants?.map((v) => v.height)).toEqual([1280, 852, 568])
-})
-
-test('reads renditions from a raw FxTwitter or X response', () => {
-  // FxTwitter, as a timeline page lists the post: by media `id`.
-  const timeline = {
-    results: [{ id: '1', media: { all: [video], videos: [video] } }],
-  }
-  expect(rawVideoVariants(timeline)).toEqual([
-    {
-      immutableKey: `x:media:video:${video.id}`,
-      variants: videoVariants(formats),
-    },
-  ])
-  // X's own API: `video_info.variants` by `id_str`, HEVC named by path.
-  const graphql = {
-    data: {
-      tweetResult: {
-        result: {
-          legacy: {
-            extended_entities: {
-              media: [
-                { id_str: '55', type: 'photo' },
-                {
-                  id_str: '77',
-                  type: 'video',
-                  video_info: {
-                    variants: [
-                      {
-                        content_type: 'application/x-mpegURL',
-                        url: 'https://video.twimg.com/ext_tw_video/77/pu/pl/a.m3u8',
-                      },
-                      {
-                        bitrate: 832000,
-                        content_type: 'video/mp4',
-                        url: 'https://video.twimg.com/ext_tw_video/77/pu/vid/avc1/640x360/b.mp4',
-                      },
-                      {
-                        bitrate: 900000,
-                        content_type: 'video/mp4',
-                        url: 'https://video.twimg.com/ext_tw_video/77/pu/vid/hevc/640x360/c.mp4',
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          },
-        },
-      },
-    },
-  }
-  expect(rawVideoVariants(graphql)).toEqual([
-    {
-      immutableKey: 'x:media:video:77',
-      variants: [
-        {
-          url: 'https://video.twimg.com/ext_tw_video/77/pu/vid/avc1/640x360/b.mp4',
-          bitrate: 832000,
-          width: 640,
-          height: 360,
-        },
-      ],
-    },
-  ])
-  const platform = createXPlatform()
-  expect(
-    platform.rawVariants!(new TextEncoder().encode(JSON.stringify(graphql))),
-  ).toHaveLength(1)
-  expect(platform.rawVariants!(new TextEncoder().encode('not json'))).toEqual(
-    [],
-  )
 })
