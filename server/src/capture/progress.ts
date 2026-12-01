@@ -52,6 +52,22 @@ export function readOnlyProgress(on = true): void {
   canWrite = !on
 }
 
+/**
+ * Run `fn` reading what was last settled, as a read thread does: for reads
+ * in a DEFERRED transaction on a connection that can write, where settling
+ * would take the write lock inside the read snapshot (or fail with
+ * SQLITE_BUSY_SNAPSHOT once another process has committed).
+ */
+export function withoutProgressWrites<T>(fn: () => T): T {
+  const before = canWrite
+  canWrite = false
+  try {
+    return fn()
+  } finally {
+    canWrite = before
+  }
+}
+
 interface Row {
   collection: string
   capture: string

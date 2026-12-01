@@ -14,6 +14,9 @@
 //   - what deletes or removes captured content (`dropAllSummaries`);
 //   - the rest (a source going private, media settling) in the background:
 //     the worker counts a summary again once it is `SUMMARY_MAX_AGE` old.
+//     That is hours, not minutes: a sweep counts only a few records within
+//     its budget, and a shorter age had the earliest expire again before a
+//     pass over the rest was done, so the worker never stopped counting.
 // A dropped record is counted by the read that finds no summary (and kept
 // for a minute by `record-cache.ts`) until the worker has written it again.
 import { sql } from 'drizzle-orm'
@@ -23,7 +26,7 @@ import type { Executor } from '#db/client.ts'
 import type { CaptureRecord } from './records.ts'
 
 /** How long a summary is trusted before the worker counts the record again. */
-export const SUMMARY_MAX_AGE = 10 * 60_000
+export const SUMMARY_MAX_AGE = 6 * 60 * 60_000
 
 export interface Summary<T extends CaptureRecord = CaptureRecord> {
   stamp: string
@@ -120,13 +123,20 @@ export function dropAllSummaries(db: Executor): void {
   db.delete(recordSummaries).run()
 }
 
-/** Drop the summaries of records that are gone. */
+const orphan = sql`replace(id, ':detail', '') NOT IN (SELECT id FROM updates)
+  AND replace(id, ':detail', '') NOT IN (SELECT id FROM submissions)`
+
+/**
+ * Drop the summaries of records that are gone. Looked for first: every
+ * sweep ends here, and a DELETE takes the write lock even when it finds
+ * nothing.
+ */
 export function dropOrphanSummaries(db: Executor): number {
+  const any = db.get(
+    sql`SELECT 1 FROM record_summaries WHERE ${orphan} LIMIT 1`,
+  )
+  if (!any) return 0
   return Number(
-    db.run(sql`
-    DELETE FROM record_summaries
-    WHERE replace(id, ':detail', '') NOT IN (SELECT id FROM updates)
-      AND replace(id, ':detail', '') NOT IN (SELECT id FROM submissions)`)
-      .changes,
+    db.run(sql`DELETE FROM record_summaries WHERE ${orphan}`).changes,
   )
 }

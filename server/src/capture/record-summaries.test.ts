@@ -1,6 +1,10 @@
-import { eq } from 'drizzle-orm'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { recordSummaries, updates } from '#db/schema.ts'
+import { openDatabase, type Database } from '#db/client.ts'
+import { memberEvents, recordSummaries, updates } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
@@ -11,7 +15,14 @@ import {
   keepFinishedRecords,
   RUNNING_TTL,
 } from './record-cache.ts'
-import { dropAllSummaries, SUMMARY_MAX_AGE } from './record-summaries.ts'
+import {
+  detailKey,
+  dropAllSummaries,
+  dropOrphanSummaries,
+  dropSummaries,
+  storeSummary,
+  SUMMARY_MAX_AGE,
+} from './record-summaries.ts'
 import { captureURL } from './records.ts'
 import { retryRecordFailed } from './retries.ts'
 import { refreshSummaries } from './summary-sweep.ts'
@@ -24,14 +35,19 @@ import {
 import type { AccountsContext } from '#accounts/accounts.ts'
 
 let ctx: AccountsContext | undefined
+let other: Database | undefined
 afterEach(async () => {
   keepFinishedRecords(false)
   vi.useRealTimers()
   await ctx?.queue.stop()
   ctx = undefined
+  other?.$client.close()
+  other = undefined
 })
 
-function setup(options: { run?: boolean; now?: () => number } = {}) {
+function setup(
+  options: { run?: boolean; now?: () => number; file?: string } = {},
+) {
   const broken = new Set<string>()
   const context = testContext({
     platforms: [
@@ -48,6 +64,7 @@ function setup(options: { run?: boolean; now?: () => number } = {}) {
     ],
     handlers: captureHandlers,
     now: options.now,
+    file: options.file,
   })
   ctx = context
   if (options.run !== false) context.queue.start()
@@ -93,6 +110,52 @@ function countingMembers<T>(c: AccountsContext, run: () => T) {
     restore()
     throw error
   }
+}
+
+/** The statements prepared while `run` ran. */
+function statements(c: AccountsContext, run: () => void): string[] {
+  const client = c.db.$client
+  const prepare = client.prepare.bind(client)
+  const seen: string[] = []
+  client.prepare = ((text: string) => {
+    seen.push(text)
+    return prepare(text)
+  }) as typeof client.prepare
+  try {
+    run()
+  } finally {
+    client.prepare = prepare
+  }
+  return seen
+}
+const writes = (texts: string[]) =>
+  texts.filter((text) => /^\s*(?:insert|update|delete|begin)\b/i.test(text))
+
+/**
+ * Call `around` about each of the connection's DEFERRED transactions (the
+ * sweep's reads), with what to do before and after it.
+ */
+function aroundReads(
+  c: AccountsContext,
+  around: { before?: () => void; after?: () => void },
+) {
+  const begin = c.db.transaction.bind(c.db)
+  const behaviors: string[] = []
+  c.db.transaction = ((
+    fn: Parameters<typeof begin>[0],
+    config?: Parameters<typeof begin>[1],
+  ) => {
+    const behavior = config?.behavior ?? 'immediate'
+    behaviors.push(behavior)
+    if (behavior !== 'deferred') return begin(fn, config)
+    around.before?.()
+    try {
+      return begin(fn, config)
+    } finally {
+      around.after?.()
+    }
+  }) as typeof c.db.transaction
+  return behaviors
 }
 
 /** A running update: nothing runs it, so it stays in progress. */
@@ -177,8 +240,8 @@ describe('records in progress are kept for a short while', () => {
 })
 
 describe('finished records are written down by the worker', () => {
-  async function finished(now?: () => number) {
-    const { ctx, broken } = setup({ now })
+  async function finished(now?: () => number, file?: string) {
+    const { ctx, broken } = setup({ now, file })
     const ok = await save(ctx, 1)
     const bad = await save(ctx, 2)
     broken.add('2')
@@ -263,5 +326,104 @@ describe('finished records are written down by the worker', () => {
         .get()
         ?.computedAt.getTime(),
     ).toBe(now)
+  })
+  /** A finished update in a database file another connection opens too. */
+  async function shared(now: () => number) {
+    const file = path.join(
+      mkdtempSync(path.join(tmpdir(), 'midden-summaries-')),
+      'db.sqlite',
+    )
+    const found = await finished(now, file)
+    other = openDatabase(file, { migrate: false })
+    return { ...found, other }
+  }
+
+  test('counting holds no write lock and settles progress once, before it', async () => {
+    let now = Date.now()
+    const { ctx, update, other } = await shared(() => now)
+    // Something for settling to take up.
+    ctx.db
+      .insert(memberEvents)
+      .values({ kind: 'u', ref: update })
+      .onConflictDoNothing()
+      .run()
+    // The web process holds the write lock while each record is counted:
+    // counting that wrote would wait for it, and fail.
+    ctx.db.$client.exec('PRAGMA busy_timeout = 0')
+    const behaviors = aroundReads(ctx, {
+      before: () => other.$client.exec('BEGIN IMMEDIATE'),
+      after: () => other.$client.exec('ROLLBACK'),
+    })
+    expect(refreshSummaries(ctx)).toBeGreaterThanOrEqual(1)
+    expect(ctx.db.select().from(memberEvents).all()).toEqual([])
+    // Settling, then each record read and written down on its own.
+    expect(behaviors[0]).toBe('immediate')
+    expect(behaviors.filter((b) => b === 'immediate').length - 1).toBe(
+      behaviors.filter((b) => b === 'deferred').length,
+    )
+    expect(
+      countingMembers(ctx, () => updateRecord(ctx.db, update)).counted(),
+    ).toBe(0)
+
+    // Nothing due: no settling, no transaction, no write at all.
+    behaviors.length = 0
+    now += 1000
+    const idle = statements(ctx, () => expect(refreshSummaries(ctx)).toBe(0))
+    expect(behaviors).toEqual([])
+    expect(writes(idle)).toEqual([])
+  })
+
+  test('a summary the web process dropped while it was counted is not written back', async () => {
+    let now = Date.now()
+    const { ctx, update, other } = await shared(() => now)
+    expect(refreshSummaries(ctx)).toBeGreaterThanOrEqual(1)
+    now += SUMMARY_MAX_AGE + 1000
+    // A retry from the web, between the sweep's count and its write.
+    let dropped = false
+    aroundReads(ctx, {
+      after: () => {
+        if (dropped) return
+        dropped = true
+        dropSummaries(other, [update])
+      },
+    })
+    refreshSummaries(ctx)
+    expect(dropped).toBe(true)
+    const summary = (id: string) =>
+      ctx.db
+        .select()
+        .from(recordSummaries)
+        .where(eq(recordSummaries.id, id))
+        .get()
+    expect(summary(update)).toBeUndefined()
+    expect(summary(detailKey(update))).toBeUndefined()
+    // The next sweep counts it again, from what is there now.
+    expect(refreshSummaries(ctx)).toBeGreaterThanOrEqual(1)
+    expect(summary(update)?.computedAt.getTime()).toBe(now)
+    expect(summary(detailKey(update))?.computedAt.getTime()).toBe(now)
+  })
+
+  test('summaries of records that are gone are dropped; with none, nothing is written', async () => {
+    const { ctx, update } = await finished()
+    refreshSummaries(ctx)
+    const ids = () =>
+      ctx.db
+        .select({ id: recordSummaries.id })
+        .from(recordSummaries)
+        .all()
+        .map((row) => row.id)
+    const kept = ids()
+    const none = statements(ctx, () =>
+      expect(dropOrphanSummaries(ctx.db)).toBe(0),
+    )
+    expect(writes(none)).toEqual([])
+    const record = updateRecord(ctx.db, update)
+    storeSummary(ctx.db, 'gone', 'stamp', record)
+    storeSummary(ctx.db, detailKey('gone'), 'stamp', record)
+    expect(dropOrphanSummaries(ctx.db)).toBe(2)
+    expect(ids().toSorted()).toEqual(kept.toSorted())
+    expect(
+      ctx.db.all(sql`SELECT 1 FROM record_summaries WHERE id LIKE 'gone%'`),
+    ).toEqual([])
   })
 })
