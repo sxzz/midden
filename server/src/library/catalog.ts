@@ -23,7 +23,10 @@ import type { Database, Executor } from '#db/client.ts'
  *
  * The search columns of a post that quotes or reposts another also hold
  * that post's catalogued name and text, so cataloguing a post refreshes them
- * on the posts whose newest revision points at it. Triggers keep the search
+ * on the posts whose newest revision points at it. `reposted` tracks whether
+ * any revision of any saved collection has a `reposted` edge into the row's
+ * root entity, so adding a revision or saving/unsaving a collection updates
+ * the targets' flags in the same transaction. Triggers keep the search
  * index (`catalog_fts`) in step with every insert, change and delete.
  */
 
@@ -98,6 +101,70 @@ function refreshQuoting(db: Executor, targets: SQL) {
       WHERE quoting.root_kind NOT LIKE '%.profile')`)
 }
 
+/**
+ * Whether any revision of any saved collection has a `reposted` edge into
+ * `entityId`. Keeps historical revisions, profile sources and non-root
+ * sources so `catalog.reposted` matches the former read-time subquery.
+ */
+const repostedEntity = (entityId: string) => `EXISTS (
+  SELECT 1 FROM entity_versions v
+  JOIN revision_entities target ON target.entity_version_id = v.id
+  JOIN revisions owner ON owner.id = target.revision_id
+  JOIN library saved ON saved.collection_id = owner.collection_id
+  JOIN entity_relations edge ON edge.revision_id = target.revision_id
+    AND edge.target_key = target.entity_key AND edge.kind = 'reposted'
+  WHERE v.entity_id = ${entityId})`
+
+/**
+ * Mark as `reposted` any catalog row whose root entity is targeted by a
+ * `reposted` edge in any revision of these collections (when saved). Called
+ * when a collection gains a revision or enters `library`.
+ */
+export function markRepostedBy(db: Executor, sourceIds: readonly string[]) {
+  if (!sourceIds.length) return
+  const sources = list([...new Set(sourceIds)])
+  db.run(sql`
+    UPDATE catalog SET reposted = 1
+    WHERE reposted = 0 AND root_entity_id IN (
+      SELECT v.entity_id
+      FROM json_each(${sources}) s
+      JOIN library saved ON saved.collection_id = s.value
+      JOIN revisions r ON r.collection_id = saved.collection_id
+      JOIN entity_relations edge ON edge.revision_id = r.id
+        AND edge.kind = 'reposted'
+      JOIN revision_entities target ON target.revision_id = edge.revision_id
+        AND target.entity_key = edge.target_key
+      JOIN entity_versions v ON v.id = target.entity_version_id
+    )`)
+}
+
+/**
+ * Clear `reposted` on any catalog row targeted by a `reposted` edge of
+ * these collections (just removed from `library`) when no remaining saved
+ * collection still has a `reposted` edge into its root entity.
+ */
+export function refreshRepostedRemoved(
+  db: Executor,
+  sourceIds: readonly string[],
+) {
+  if (!sourceIds.length) return
+  const sources = list([...new Set(sourceIds)])
+  db.run(sql`
+    UPDATE catalog SET reposted = 0
+    WHERE reposted = 1
+      AND root_entity_id IN (
+        SELECT v.entity_id
+        FROM json_each(${sources}) s
+        JOIN revisions r ON r.collection_id = s.value
+        JOIN entity_relations edge ON edge.revision_id = r.id
+          AND edge.kind = 'reposted'
+        JOIN revision_entities target ON target.revision_id = edge.revision_id
+          AND target.entity_key = edge.target_key
+        JOIN entity_versions v ON v.id = target.entity_version_id
+      )
+      AND NOT ${sql.raw(repostedEntity('catalog.root_entity_id'))}`)
+}
+
 // How an existing row's columns are updated: each index's columns
 // together, the unindexed ones last. The search columns' trigger
 // refreshes the search index only when one of them changed.
@@ -108,6 +175,7 @@ export const UPDATE_GROUPS = [
   ['followers_count'],
   ['following_count'],
   ['root_entity_id'],
+  ['reposted', 'quotes', 'root_kind'],
   [
     'revision_id',
     'revision_at',
@@ -116,13 +184,11 @@ export const UPDATE_GROUPS = [
     'subject_entity_id',
   ],
   [
-    'root_kind',
     'subject_protected',
     'has_media',
     'has_image',
     'has_video',
     'has_sensitive',
-    'quotes',
     'search_name',
     'search_text',
     'search_quoted',
@@ -149,6 +215,7 @@ export const COLUMNS = [
   'has_video',
   'has_sensitive',
   'quotes',
+  'reposted',
   'search_name',
   'search_text',
   'search_quoted',
@@ -227,6 +294,7 @@ export function catalogCollections(db: Executor, ids: readonly string[]) {
       EXISTS (SELECT 1 FROM entity_relations edge
         WHERE edge.revision_id = h.revision_id
           AND edge.source_key = h.root_key AND edge.kind = 'quoted'),
+      ${sql.raw(repostedEntity('h.root_entity_id'))},
       -- An account known only from a follow list has no author name.
       search_names(coalesce(nullif(h.payload ->> 'author_name', ''),
           coalesce(h.author_data, h.root_data) ->> 'name'),
@@ -282,6 +350,7 @@ export function catalogCollections(db: Executor, ids: readonly string[]) {
         .map((row) => row.id),
     )
   refreshQuoting(db, targets)
+  if (revised.length) markRepostedBy(db, revised)
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
+import { markRepostedBy } from '#library/catalog.ts'
 import {
   defaultProvider,
   provider as findProvider,
@@ -283,8 +284,9 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       input.refreshId && !connectionId ? input.refreshId : undefined
     collectionId ??= upsertCollection(tx, target, providerId)
     const libraryAdded = !holdsContent(tx, collectionId)
-    if (!input.refreshId || input.refreshId === collectionId)
-      tx.insert(library)
+    if (!input.refreshId || input.refreshId === collectionId) {
+      const inserted = tx
+        .insert(library)
         .values({
           collectionId,
           providerId,
@@ -293,6 +295,8 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
         })
         .onConflictDoNothing()
         .run()
+      if (inserted.changes) markRepostedBy(tx, [collectionId])
+    }
     // Guarded: an UPDATE writes its row's page even when nothing changes.
     tx.update(collections)
       .set({ unreferencedAt: null })

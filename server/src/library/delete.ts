@@ -5,6 +5,7 @@ import { collections, library, submissions, updates } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { pruneTags } from './annotations.ts'
+import { refreshRepostedRemoved } from './catalog.ts'
 import { relatedEdgesSQL } from './list.ts'
 import { revokeOrphanedShares } from './shares.ts'
 import { list } from './views.ts'
@@ -409,6 +410,7 @@ function holds(tx: Transaction, plan: DeletePlan): boolean {
 function remove(tx: Transaction, ids: readonly string[]): void {
   const removed = sql`SELECT value FROM json_each(${list(ids)})`
   tx.run(sql`DELETE FROM library WHERE collection_id IN (${removed})`)
+  refreshRepostedRemoved(tx, ids)
   // Records counted over them (what a retry would fetch again) change.
   dropAllSummaries(tx)
   pruneTags(tx)
@@ -454,6 +456,9 @@ export function deleteAll(
     // By time rather than by id: a list of every saved id can exceed
     // SQLite's limit on bound values.
     tx.delete(library).where(lte(library.createdAt, before)).run()
+    if (tx.get(sql`SELECT 1 FROM library LIMIT 1`))
+      refreshRepostedRemoved(tx, saved)
+    else tx.run(sql`UPDATE catalog SET reposted = 0 WHERE reposted = 1`)
     pruneTags(tx)
     revokeOrphanedShares(tx)
     tx.update(collections)

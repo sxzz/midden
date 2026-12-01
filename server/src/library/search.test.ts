@@ -515,12 +515,13 @@ describe('library search', () => {
       ).split('--> statement-breakpoint'))
         client.exec(statement)
     expect(performance.now() - started).toBeLessThan(1000)
-    // The later migrations that add the language and the version of the
-    // facets, filled as maintenance fills them.
+    // The later migrations that add the language, the version of the
+    // facets, and the reposted flag.
     client.exec('ALTER TABLE catalog ADD lang text')
     client.exec(
       'ALTER TABLE catalog ADD facets_version integer DEFAULT 0 NOT NULL',
     )
+    client.exec('ALTER TABLE catalog ADD reposted integer DEFAULT 0 NOT NULL')
     indexFacets(
       ctx.db,
       ctx.db

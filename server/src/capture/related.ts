@@ -9,6 +9,7 @@ import {
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
 import { AppError, isAppError } from '#errors.ts'
+import { markRepostedBy } from '#library/catalog.ts'
 import { pastCutoff } from '#platforms/listing.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { budget, matchesOptions, storedOptions } from './options.ts'
@@ -98,7 +99,8 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
       return
     }
 
-    tx.insert(library)
+    const inserted = tx
+      .insert(library)
       .values({
         collectionId: current,
         providerId: submission.relatedProvider,
@@ -107,6 +109,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
       })
       .onConflictDoNothing()
       .run()
+    if (inserted.changes) markRepostedBy(tx, [current])
     unsaveIfEmpty(tx, from)
     markUnreferenced(tx, from, new Date(ctx.now?.() ?? Date.now()))
   })

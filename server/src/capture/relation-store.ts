@@ -14,7 +14,7 @@ import {
   revisions,
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
-import { catalogCollections } from '#library/catalog.ts'
+import { catalogCollections, markRepostedBy } from '#library/catalog.ts'
 import { provider as findProvider } from '#platforms/registry.ts'
 import { stage } from './fetch.ts'
 import {
@@ -159,8 +159,15 @@ export function storeListed(
   for (const row of fresh)
     found.set(row.externalId, { ...row, currentRevision: null })
   const collectionIds = items.map((item) => found.get(item.externalId)!.id)
-  for (const ids of chunks(collectionIds, 200))
-    tx.insert(library)
+  const hadRevision = new Set(
+    [...found.values()]
+      .filter((row) => row.currentRevision)
+      .map((row) => row.id),
+  )
+  const revived: string[] = []
+  for (const ids of chunks(collectionIds, 200)) {
+    const inserted = tx
+      .insert(library)
       .values(
         ids.map((collectionId) => ({
           collectionId,
@@ -171,7 +178,11 @@ export function storeListed(
         })),
       )
       .onConflictDoNothing()
-      .run()
+      .returning({ id: library.collectionId })
+      .all()
+    for (const { id } of inserted) if (hadRevision.has(id)) revived.push(id)
+  }
+  if (revived.length) markRepostedBy(tx, revived)
   tx.update(collections)
     .set({ unreferencedAt: null })
     .where(

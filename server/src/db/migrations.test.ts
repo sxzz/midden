@@ -920,3 +920,224 @@ describe('note_search', () => {
     expect(checkSearchIndexes(db).every(intact)).toBe(true)
   })
 })
+
+describe('catalog_reposted', () => {
+  test('fills reposted from all revisions of saved collections and moves library_version on update', () => {
+    const db = migratedBefore('catalog_reposted')
+    const addEntity = (id: string, kind: string) => {
+      insertRow(db, 'entities', { id, kind, external_id: id })
+      insertRow(db, 'entity_versions', {
+        id: `v_${id}`,
+        entity_id: id,
+        content_hash: id,
+        data: '{}',
+      })
+    }
+    const addItem = (
+      id: string,
+      rootEntity: string | null,
+      options: { saved?: boolean; kind?: string; quotes?: number } = {},
+    ) => {
+      const kind = options.kind ?? 'x.post'
+      insertRow(db, 'collections', { id, external_id: id })
+      if (options.saved !== false)
+        insertRow(db, 'library', { collection_id: id, created_at: 1 })
+      insertRow(db, 'captures', {
+        id: `cp_${id}`,
+        collection_id: id,
+        state: 'complete',
+      })
+      insertRow(db, 'revisions', {
+        id: `rev_${id}`,
+        collection_id: id,
+        capture_id: `cp_${id}`,
+        content_hash: id,
+        payload: '{}',
+        content_bytes: 2,
+        created_at: 1,
+      })
+      if (rootEntity) {
+        insertRow(db, 'revision_entities', {
+          revision_id: `rev_${id}`,
+          entity_key: 'root',
+          entity_version_id: `v_${rootEntity}`,
+          is_root: 1,
+        })
+      }
+      insertRow(db, 'catalog', {
+        collection_id: id,
+        revision_id: `rev_${id}`,
+        revision_at: 1,
+        observed_at: 1,
+        published_at: 1,
+        storage_bytes: 0,
+        root_entity_id: rootEntity,
+        root_kind: rootEntity ? kind : null,
+        author_name: '',
+        has_media: 0,
+        has_image: 0,
+        has_video: 0,
+        has_sensitive: 0,
+        quotes: options.quotes ?? 0,
+      })
+    }
+
+    for (const id of [
+      'e_orig',
+      'e_post_target',
+      'e_reposter',
+      'e_prof_target',
+      'e_prof',
+      'e_hist_target',
+      'e_hist_reposter',
+      'e_nonroot_target',
+      'e_nonroot_holder',
+      'e_nonroot_source',
+      'e_unsaved_target',
+      'e_unsaved_reposter',
+    ])
+      addEntity(id, id === 'e_prof' ? 'x.profile' : 'x.post')
+
+    addItem('orig', 'e_orig')
+    addItem('nograph', null)
+    addItem('post_target', 'e_post_target', { quotes: 1 })
+    addItem('reposter', 'e_reposter')
+    addItem('prof_target', 'e_prof_target')
+    addItem('prof', 'e_prof', { kind: 'x.profile' })
+    addItem('hist_target', 'e_hist_target')
+    addItem('hist_reposter', 'e_hist_reposter')
+    addItem('nonroot_target', 'e_nonroot_target')
+    addItem('nonroot_source', 'e_nonroot_source')
+    addItem('unsaved_target', 'e_unsaved_target')
+    addItem('unsaved_reposter', 'e_unsaved_reposter', { saved: false })
+
+    // 1. Saved post reposting `e_post_target`
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_reposter',
+      entity_key: 't',
+      entity_version_id: 'v_e_post_target',
+      is_root: 0,
+    })
+    insertRow(db, 'entity_relations', {
+      revision_id: 'rev_reposter',
+      source_key: 'root',
+      target_key: 't',
+      kind: 'reposted',
+    })
+
+    // 2. Saved profile reposting `e_prof_target`
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_prof',
+      entity_key: 't',
+      entity_version_id: 'v_e_prof_target',
+      is_root: 0,
+    })
+    insertRow(db, 'entity_relations', {
+      revision_id: 'rev_prof',
+      source_key: 'root',
+      target_key: 't',
+      kind: 'reposted',
+    })
+
+    // 3. Historical (older) revision of saved `hist_reposter` reposted `e_hist_target`,
+    //    while its head revision (`rev_hist_reposter`) does not.
+    insertRow(db, 'captures', {
+      id: 'cp_hist_old',
+      collection_id: 'hist_reposter',
+      state: 'complete',
+    })
+    insertRow(db, 'revisions', {
+      id: 'rev_hist_old',
+      collection_id: 'hist_reposter',
+      capture_id: 'cp_hist_old',
+      content_hash: 'old',
+      payload: '{}',
+      content_bytes: 2,
+      created_at: 0,
+    })
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_hist_old',
+      entity_key: 'root',
+      entity_version_id: 'v_e_hist_reposter',
+      is_root: 1,
+    })
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_hist_old',
+      entity_key: 't',
+      entity_version_id: 'v_e_hist_target',
+      is_root: 0,
+    })
+    insertRow(db, 'entity_relations', {
+      revision_id: 'rev_hist_old',
+      source_key: 'root',
+      target_key: 't',
+      kind: 'reposted',
+    })
+
+    // 4. Non-root entity inside saved `nonroot_source` reposting `e_nonroot_target`
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_nonroot_source',
+      entity_key: 'holder',
+      entity_version_id: 'v_e_nonroot_holder',
+      is_root: 0,
+    })
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_nonroot_source',
+      entity_key: 't',
+      entity_version_id: 'v_e_nonroot_target',
+      is_root: 0,
+    })
+    insertRow(db, 'entity_relations', {
+      revision_id: 'rev_nonroot_source',
+      source_key: 'holder',
+      target_key: 't',
+      kind: 'reposted',
+    })
+
+    // 5. Unsaved collection reposting `e_unsaved_target` must not count.
+    insertRow(db, 'revision_entities', {
+      revision_id: 'rev_unsaved_reposter',
+      entity_key: 't',
+      entity_version_id: 'v_e_unsaved_target',
+      is_root: 0,
+    })
+    insertRow(db, 'entity_relations', {
+      revision_id: 'rev_unsaved_reposter',
+      source_key: 'root',
+      target_key: 't',
+      kind: 'reposted',
+    })
+
+    migrateRest(db)
+
+    const flags = Object.fromEntries(
+      (
+        db.$client
+          .prepare('SELECT collection_id, reposted FROM catalog ORDER BY 1')
+          .all() as { collection_id: string; reposted: number }[]
+      ).map((r) => [r.collection_id, r.reposted]),
+    )
+    expect(flags).toEqual({
+      hist_reposter: 0,
+      hist_target: 1,
+      nograph: 0,
+      nonroot_source: 0,
+      nonroot_target: 1,
+      orig: 0,
+      post_target: 1,
+      prof: 0,
+      prof_target: 1,
+      reposter: 0,
+      unsaved_reposter: 0,
+      unsaved_target: 0,
+    })
+
+    const version = () =>
+      db.$client.prepare('SELECT n FROM library_version').get()!.n as number
+    const at = version()
+    db.$client.exec(
+      `UPDATE catalog SET reposted = 1 WHERE collection_id = 'orig'`,
+    )
+    expect(version()).toBe(at + 1)
+  })
+})

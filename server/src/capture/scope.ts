@@ -8,6 +8,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
+import { markRepostedBy, refreshRepostedRemoved } from '#library/catalog.ts'
 import { failCapture } from './lifecycle.ts'
 import {
   holdsContent,
@@ -136,7 +137,8 @@ export function resolveCaptureScope(
       .run()
   }
 
-  if (isSaved(tx, savedSource))
+  if (isSaved(tx, savedSource)) {
+    const had = isSaved(tx, target)
     tx.insert(library)
       .values({
         collectionId: target,
@@ -153,6 +155,8 @@ export function resolveCaptureScope(
         },
       })
       .run()
+    if (!had) markRepostedBy(tx, [target])
+  }
   const now = new Date(ctx.now?.() ?? Date.now())
   unsaveIfEmpty(tx, old.id)
   markUnreferenced(tx, old.id, now)
@@ -230,7 +234,8 @@ function renameInPlace(
 
 /** Drop a staging collection from the library; one with content stays. */
 export function unsaveIfEmpty(tx: Transaction, collectionId: string): void {
-  tx.delete(library)
+  const removed = tx
+    .delete(library)
     .where(
       and(
         eq(library.collectionId, collectionId),
@@ -238,4 +243,5 @@ export function unsaveIfEmpty(tx: Transaction, collectionId: string): void {
       ),
     )
     .run()
+  if (removed.changes) refreshRepostedRemoved(tx, [collectionId])
 }

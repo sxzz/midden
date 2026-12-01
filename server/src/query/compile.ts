@@ -24,7 +24,7 @@ import {
   checkFilter,
   mediaSQL,
   parseAuthorKey,
-  postTypeSQL,
+  postTypeFilterSQL,
   relatedEdgesSQL,
   rootTypeSQL,
   savedSince,
@@ -657,8 +657,8 @@ class Compiler {
         }
       case 'is':
         return {
-          where: sql`${postTypeSQL(false)} = ${value === 'original' ? 'post' : value}`,
-          cost: 6,
+          where: postTypeFilterSQL([postTypeOf(value)], false, true),
+          cost: 4,
         }
       case 'since':
         return { where: sql`k.published_at >= ${this.moment(value)}`, cost: 4 }
@@ -817,6 +817,21 @@ class Compiler {
         }
       }
       case 'not': {
+        const is = atom(node.item, 'is')
+        if (is) {
+          const excluded = postTypeOf(is.value)
+          return {
+            where:
+              excluded === 'repost'
+                ? sql`NOT k.reposted`
+                : postTypeFilterSQL(
+                    ['post', 'quote', 'repost'].filter((t) => t !== excluded),
+                    false,
+                    true,
+                  ),
+            cost: 4,
+          }
+        }
         const part = this.node(node.item)
         return {
           where: part.set

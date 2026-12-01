@@ -239,7 +239,7 @@ export const libraryVersion = sqliteTable('library_version', {
  * What the library list filters and sorts on, one row per collection with a
  * revision, derived from its newest revision (see `library/catalog.ts`).
  * Facts that depend on other collections (the author's newest profile, tags
- * on the author, reposts by saved collections) are looked up when listing.
+ * on the author) are looked up when listing; `reposted` is kept on write.
  */
 export const catalog = sqliteTable(
   'catalog',
@@ -277,6 +277,11 @@ export const catalog = sqliteTable(
     hasSensitive: integer({ mode: 'boolean' }).notNull(),
     /** The root quotes another post. */
     quotes: integer({ mode: 'boolean' }).notNull(),
+    /**
+     * Any revision of any saved collection has a `reposted` edge into this
+     * row's root entity; kept in step on writes (`library/catalog.ts`).
+     */
+    reposted: integer({ mode: 'boolean' }).notNull().default(false),
     /**
      * What search reads, folded (`library/search-text.ts`) and indexed by
      * the `catalog_fts` table, which triggers keep in step: the author's or
@@ -347,6 +352,13 @@ export const catalog = sqliteTable(
       t.collectionId,
     ),
     index('catalog_subject').on(t.subjectEntityId, t.revisionAt, t.revisionId),
+    // Covers post-type counts without scanning the catalog table.
+    index('catalog_post_type').on(
+      t.reposted,
+      t.quotes,
+      t.rootKind,
+      t.collectionId,
+    ),
   ],
 )
 
@@ -608,7 +620,7 @@ export const entityRelations = sqliteTable(
     primaryKey({
       columns: [t.revisionId, t.sourceKey, t.kind, t.targetKey],
     }),
-    // Reposts by saved collections, for the library's post type filter.
+    // Repost edges by revision, used when maintaining `catalog.reposted`.
     index('entity_relations_kind').on(t.kind, t.revisionId),
   ],
 )

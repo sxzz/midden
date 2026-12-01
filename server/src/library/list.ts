@@ -559,24 +559,54 @@ const relatedSQL = (requested: string) => sql`
 
 /**
  * Repost is relative to the requested collection when there is one;
- * otherwise any saved repost edge into the root makes it one. A quote has
- * its own text plus an outgoing quoted edge.
+ * otherwise `catalog.reposted` (kept on write for any saved repost edge into
+ * the root) tells it. A quote has its own text plus an outgoing quoted edge.
  */
 export const postTypeSQL = (related: boolean) => sql`CASE
   WHEN ${
     related
       ? sql`EXISTS (SELECT 1 FROM json_each(related.kinds) WHERE value = 'reposted')`
-      : sql`k.root_entity_id IN (
-          SELECT version.entity_id FROM entity_relations edge
-          JOIN revision_entities target ON target.revision_id = edge.revision_id
-            AND target.entity_key = edge.target_key
-          JOIN entity_versions version ON version.id = target.entity_version_id
-          JOIN revisions owner ON owner.id = edge.revision_id
-          JOIN library saved ON saved.collection_id = owner.collection_id
-          WHERE edge.kind = 'reposted')`
+      : sql`k.reposted`
   } THEN 'repost'
   WHEN k.quotes THEN 'quote'
   ELSE 'post' END`
+
+/**
+ * Whether `k` is one of these post types (`post`, `quote`, `repost`).
+ * Against the whole catalog (`whole`), conditions stay indexable on
+ * `catalog_post_type` so counts cover from it; for a paged list, unary `+`
+ * on `k.reposted` keeps SQLite walking the sort index instead of sorting
+ * every row of a broad post type.
+ */
+export function postTypeFilterSQL(
+  types: readonly string[],
+  related: boolean,
+  whole = true,
+): SQL {
+  if (related)
+    return sql`${postTypeSQL(true)} IN (${sql.join(
+      types.map((t) => sql.param(t)),
+      sql`, `,
+    )})`
+  const hasPost = types.includes('post')
+  const hasQuote = types.includes('quote')
+  const hasRepost = types.includes('repost')
+  if (hasPost && hasQuote && hasRepost) return sql`1 = 1`
+  const rep = whole ? 'k.reposted' : '+k.reposted'
+  if (hasRepost && !hasQuote && !hasPost) return sql.raw(`${rep} = 1`)
+  if (!hasRepost && hasQuote && !hasPost)
+    return sql.raw(`(${rep} = 0 AND k.quotes = 1)`)
+  if (!hasRepost && !hasQuote && hasPost)
+    return sql.raw(`(${rep} = 0 AND k.quotes = 0)`)
+  if (!hasRepost && hasQuote && hasPost) return sql.raw(`${rep} = 0`)
+  if (hasRepost && hasQuote && !hasPost)
+    return whole
+      ? sql`(k.reposted, k.quotes) > (0, 0)`
+      : sql`(k.reposted = 1 OR k.quotes = 1)`
+  if (hasRepost && !hasQuote && hasPost)
+    return sql`(k.reposted = 1 OR k.quotes = 0)`
+  return sql`0 = 1`
+}
 
 /** Saved collections, by their catalog row `k`. */
 const SAVED = `catalog k JOIN library l ON l.collection_id = k.collection_id`
@@ -657,12 +687,7 @@ function conditionsOf(
       sql`k.subject_entity_id IN ${followSetSQL(checked.relOf, filter.rel as FollowSet, checked.relMin)}`,
     )
   if (filter.postType)
-    conditions.push(
-      sql`${postTypeSQL(related)} IN (${sql.join(
-        values(filter.postType).map((t) => sql.param(t)),
-        sql`, `,
-      )})`,
-    )
+    conditions.push(postTypeFilterSQL(values(filter.postType), related, whole))
   // Few have one, so the partial index lists them all.
   if (filter.sourceState)
     conditions.push(

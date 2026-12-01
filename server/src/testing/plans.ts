@@ -59,6 +59,26 @@ export const PRODUCTION_STATS: PlannerStats = {
     sqlite_autoindex_source_responses_1: '185000 1',
     source_responses_position: '185000 2 1',
   },
+  catalog: {
+    sqlite_autoindex_catalog_1: '220000 1',
+    catalog_observed: '220000 2 1',
+    catalog_published: '220000 2 1',
+    catalog_storage: '220000 10 1',
+    catalog_root: '220000 1',
+    catalog_post_type: '220000 110000 55000 27500 1',
+  },
+  library: {
+    sqlite_autoindex_library_1: '220000 1',
+    library_created: '220000 2 1',
+  },
+  revision_entities: {
+    sqlite_autoindex_revision_entities_1: '600000 3 1',
+    revision_entities_version: '600000 3',
+  },
+  entity_relations: {
+    sqlite_autoindex_entity_relations_1: '400000 2 2 2 1',
+    entity_relations_kind: '400000 100000 2',
+  },
 }
 
 /**
