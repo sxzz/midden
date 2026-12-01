@@ -5,7 +5,8 @@
 :root {
   /* Light is one white surface: rows and areas part by hairlines and
      spacing, not by a grey page under white cards (Telegram's header and
-     edges take the page's colour, host.ts). */
+     edges take the page's colour, host.ts). index.html repeats this page
+     colour and the dark one for the first paint. */
   --page: #ffffff;
   --card: #ffffff;
   --fill: #ececf1;

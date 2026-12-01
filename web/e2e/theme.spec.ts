@@ -143,3 +143,74 @@ test('inside Telegram there is no toggle: its scheme rules, in the page’s colo
   await page.goto('/settings#tgWebAppData=user%3D42%26hash%3Dabc')
   await expect(page.getByRole('switch', { name: '深色模式' })).toHaveCount(0)
 })
+
+/**
+ * The page's background and scheme at its first frame, before anything is
+ * painted: read in the first animation frame, which comes before the first
+ * paint, from a script that runs ahead of the page's own.
+ */
+async function firstFrame(page: Page) {
+  await page.addInitScript(() => {
+    requestAnimationFrame(() => {
+      const style = getComputedStyle(document.documentElement)
+      document.documentElement.dataset.firstFrame = `${style.backgroundColor} ${style.colorScheme}`
+    })
+  })
+  return () =>
+    expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.firstFrame),
+      )
+      .toBe('rgb(18, 18, 18) dark')
+}
+
+test('dark chosen on a light system is dark from the first frame', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mockDesktop(page)
+  await page.addInitScript(() => localStorage.setItem('midden.theme', 'dark'))
+  const dark = await firstFrame(page)
+  await page.goto('/')
+  await dark()
+})
+
+test('a dark Telegram is dark from the first frame, before its script loads', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mockDesktop(page)
+  // Telegram's script arrives late, as over a slow network.
+  await page.route('https://telegram.org/js/telegram-web-app.js', async (r) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await r.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        const noop = () => {}
+        window.Telegram = { WebApp: {
+          initData: 'user%3D42%26hash%3Dabc', colorScheme: 'dark', themeParams: {},
+          ready: noop, expand: noop, onEvent: noop, offEvent: noop,
+          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
+        } }
+      })()`,
+    })
+  })
+  await page.route('**/v1/auth/telegram', (r) => r.fulfill({ json: {} }))
+  const dark = await firstFrame(page)
+  const theme = encodeURIComponent(JSON.stringify({ bg_color: '#212121' }))
+  await page.goto(
+    `/#tgWebAppData=user%3D42%26hash%3Dabc&tgWebAppThemeParams=${theme}`,
+  )
+  await dark()
+  // Reloaded, with the launch parameters gone from the address: what
+  // Telegram's script kept for the visit.
+  await page.evaluate(() => {
+    sessionStorage.setItem(
+      '__telegram__themeParams',
+      JSON.stringify({ bg_color: '#212121' }),
+    )
+    history.replaceState(null, '', '/settings')
+  })
+  await page.reload()
+  await dark()
+})

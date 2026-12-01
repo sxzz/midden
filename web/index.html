@@ -11,16 +11,56 @@
          (X's videos refuse a foreign referrer) is asked for with none. -->
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#ffffff" />
+    <!-- The page's colour (style.css's --page) from the first paint, before
+         style.css applies (in development a script injects it later), so
+         the canvas is never the browser's white under a dark page. No
+         specificity: style.css overrides it. -->
+    <style>
+      :where(html) {
+        background: #ffffff;
+        color-scheme: light;
+      }
+      :where(html.dark) {
+        background: #121212;
+        color-scheme: dark;
+      }
+    </style>
     <script>
-      // Before the first paint, so a dark page never flashes light: the
-      // theme chosen in this browser (theme.ts, as useDark stores it), else
-      // the system's. Telegram's scheme is applied over it (host.ts).
+      // Before the first paint, so a dark page never flashes light. In
+      // Telegram its scheme (host.ts), known before its script loads from
+      // the launch parameters, or on a reload from what that script kept:
+      // dark when its background is, as telegram-web-app.js decides.
+      // Elsewhere the theme chosen in this browser (theme.ts, as useDark
+      // stores it), else the system's.
       try {
+        var telegramDark = (function () {
+          try {
+            var raw = new URLSearchParams(location.hash.slice(1)).get(
+              'tgWebAppThemeParams',
+            )
+            var theme = JSON.parse(
+              raw ||
+                sessionStorage.getItem('__telegram__themeParams') ||
+                'null',
+            )
+            var bg = theme && theme.bg_color
+            if (!/^#[\da-f]{6}$/i.test(bg || '')) return undefined
+            var n = parseInt(bg.slice(1), 16)
+            var r = (n >> 16) & 255
+            var g = (n >> 8) & 255
+            var b = n & 255
+            return (
+              Math.sqrt(0.299 * r * r + 0.587 * g * g + 0.114 * b * b) < 120
+            )
+          } catch (error) {}
+        })()
         var chosen = localStorage.getItem('midden.theme')
         var dark =
-          chosen === 'dark' ||
-          (chosen !== 'light' &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches)
+          telegramDark !== undefined
+            ? telegramDark
+            : chosen === 'dark' ||
+              (chosen !== 'light' &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches)
         if (dark) {
           document.documentElement.classList.add('dark')
           document
