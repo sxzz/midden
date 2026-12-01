@@ -112,6 +112,10 @@ const preview = useTemplateRef<HTMLElement>('preview')
 const clamped = shallowRef(false)
 function measure() {
   const el = preview.value
+  // Out of the document (its page waits in the page cache) it has no height
+  // to tell by: left as it was, or the rows above the reader's place would
+  // lose their button and get it back once shown again, moving the page.
+  if (el && !el.isConnected) return
   clamped.value = !!el && el.scrollHeight > el.clientHeight + 1
 }
 useResizeObserver(preview, measure)
