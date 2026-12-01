@@ -8,6 +8,7 @@ import { useStale } from '../composables/useStale'
 import { folderLink } from '../folders'
 import { storageSize } from '../presentation'
 import { buildFacts, REPOSITORY } from '../settings'
+import { openInTab } from '../tab-state'
 import { can } from '../user'
 import AsideDetail from './AsideDetail.vue'
 import SidebarFrame from './SidebarFrame.vue'
@@ -32,8 +33,10 @@ const capturesPage = computed(
   () => route.name === 'captures' || route.name === 'captures-watches',
 )
 const statsShown = computed(() => lists.value || capturesPage.value)
+// The sidebar is navigation, as the tab bar is: its search opens in Explore
+// and its link to Settings in Settings, whichever tab is open.
 function search(q: string) {
-  void router.push({ name: 'collections', query: { q } })
+  void openInTab(router, { name: 'collections', query: { q } })
 }
 const detail = computed(() =>
   route.name === 'collection' && pageAside.value?.id === route.params.id
@@ -208,7 +211,7 @@ onUnmounted(() => {
       >
       <span v-else>版本{{ about.version }}</span>
       <AppLink :href="REPOSITORY">源代码</AppLink>
-      <AppLink :to="{ name: 'settings' }">设置</AppLink>
+      <AppLink :to="{ name: 'settings' }" switches>设置</AppLink>
     </template>
   </SidebarFrame>
 </template>

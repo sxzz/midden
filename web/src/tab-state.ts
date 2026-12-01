@@ -10,7 +10,12 @@ import {
 import { host } from './host'
 import { isTabRoot, tabOf, tabs, type Tab } from './tabbar'
 import { keepViewer } from './viewer-restore'
-import type { HistoryState, RouteLocationNormalized, Router } from 'vue-router'
+import type {
+  HistoryState,
+  RouteLocationNormalized,
+  RouteLocationRaw,
+  Router,
+} from 'vue-router'
 
 /**
  * Each tab of the bottom bar is a browser tab of its own, inside one
@@ -25,7 +30,8 @@ import type { HistoryState, RouteLocationNormalized, Router } from 'vue-router'
  * other. The app's own ways back (Back in the header, Telegram's back
  * button, the edge swipe in Telegram) follow that one and never leave the
  * tab. A page opened from a tab stays in it, whichever tab its address
- * would open in by itself: only the bar switches tabs.
+ * would open in by itself: only the bar switches tabs, and the rest of the
+ * navigation around the page (`openInTab`: the sidebar's search and links).
  *
  * A page has an id, under which its view stays in the page cache, and every
  * entry of the browser's history has one, under which its state is kept
@@ -295,6 +301,28 @@ export function resetTab(router: Router, tab: Tab) {
 /** A tab's root page as it was left, from a page opened from it. */
 export function returnToRoot(router: Router, tab: Tab) {
   return show(router, tab, backToRoot(tabStacks.value[tab], tab))
+}
+
+/**
+ * Open an address in its own tab, as the navigation around the page does
+ * (the sidebar's search box, its link to Settings) where a link in the page
+ * would stay in the open tab: a new page of that tab, switched to. A tab's
+ * root starts the tab's history over; any other page is opened from the
+ * page the tab was left on. In the open tab, or without tabs, it is a link
+ * like any other.
+ */
+export function openInTab(router: Router, to: RouteLocationRaw) {
+  const target = router.resolve(to)
+  const name = target.name ?? undefined
+  const tab = tabOf(name)
+  if (!tab || !activeTab.value || tab === activeTab.value)
+    return router.push(to)
+  const page: Page = { id: newEntryId(), path: target.fullPath }
+  return show(
+    router,
+    tab,
+    isTabRoot(name) ? [page] : opened(tabStacks.value[tab], page),
+  )
 }
 
 /** What may follow a share's address in one of its pages: nothing or `/?#`. */

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { appPath } from '../../app-path'
 import { navigatesHere } from '../../navigation'
+import { openInTab } from '../../tab-state'
 /**
  * A link: to a route of the app (`to`, or an `href` under `/`), or
  * to another site (`href`), which opens in a new tab. A plain click on an
@@ -15,6 +16,11 @@ const props = defineProps<{
   to?: RouteLocationRaw
   href?: string
   replace?: boolean
+  /**
+   * Navigation around the page rather than a link in it: it opens in the
+   * address's own tab, switching to it (tab-state's `openInTab`).
+   */
+  switches?: boolean
 }>()
 const emit = defineEmits<{ navigate: [] }>()
 const router = useRouter()
@@ -39,7 +45,8 @@ function click(event: MouseEvent) {
   event.preventDefault()
   emit('navigate')
   const to = props.to ?? appPath(address.value)!
-  void (props.replace ? router.replace(to) : router.push(to))
+  if (props.switches) void openInTab(router, to)
+  else void (props.replace ? router.replace(to) : router.push(to))
 }
 </script>
 

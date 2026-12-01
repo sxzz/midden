@@ -153,6 +153,35 @@ test.describe('from 1280px', () => {
     await expect(box).toHaveCount(0)
   })
 
+  test('the sidebar opens its search and Settings in their own tabs', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    await page.goto('/captures')
+    await expect(item(page, '采集')).toHaveAttribute('aria-current', 'page')
+    // The sidebar is navigation, as the rail is: its search is Explore's.
+    const box = sidebar(page).getByRole('combobox', { name: '搜索收藏' })
+    await box.fill('云海')
+    await box.press('Enter')
+    await expect(page).toHaveURL(/\/\?q=%E4%BA%91%E6%B5%B7$/)
+    await expect(item(page, '探索')).toHaveAttribute('aria-current', 'page')
+    // On Explore's own root: no way back, and Captures as it was left.
+    await expect(
+      page.getByRole('link', { name: '返回', exact: true }),
+    ).toHaveCount(0)
+    await expect(item(page, '采集')).toHaveAttribute('href', '/captures')
+    // The browser's Back is still the visit before.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/captures$/)
+    await expect(item(page, '采集')).toHaveAttribute('aria-current', 'page')
+    // Its link to Settings switches to Settings.
+    await sidebar(page).getByRole('link', { name: '设置', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings$/)
+    await expect(item(page, '设置')).toHaveAttribute('aria-current', 'page')
+    await expect(item(page, '采集')).toHaveAttribute('href', '/captures')
+    // A link in the page stays in the open tab (tab-history.spec.ts).
+  })
+
   test('a profile’s sidebar sums up its relations and captures', async ({
     page,
   }) => {

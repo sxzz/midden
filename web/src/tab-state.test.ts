@@ -16,6 +16,7 @@ import {
   forget,
   lastPage,
   opened,
+  openInTab,
   readStates,
   resetTab,
   resetTabs,
@@ -263,6 +264,39 @@ describe('following the router', () => {
     expect(activeTab.value).toBe('captures')
     // The Relations tab itself was never entered.
     expect(paths(tabStacks.value.relations)).toEqual(['/relations'])
+  })
+
+  it('opens the navigation’s own links in their tab, switching to it', async () => {
+    await start('/captures')
+    await router.push('/captures/1')
+    await switchTab(router, 'explore')
+    await router.push('/collection/a')
+    await switchTab(router, 'captures')
+    // The sidebar's search, from Captures: Explore's root, its history
+    // starting over there.
+    await openInTab(router, '/?q=cat')
+    expect(shown()).toBe('/?q=cat')
+    expect(activeTab.value).toBe('explore')
+    expect(stack()).toEqual(['/?q=cat'])
+    expect(tapOn(tabStacks.value.explore, 'explore')).toBe('reset')
+    // One more entry: Captures' record is behind it, and stays its tab's.
+    expect(router.options.history.state.back).toBe('/captures/1')
+    expect(paths(tabStacks.value.captures)).toEqual([
+      '/captures',
+      '/captures/1',
+    ])
+    // A page that is no root is opened from the page its tab was left on.
+    await openInTab(router, '/captures/2')
+    expect(activeTab.value).toBe('captures')
+    expect(stack()).toEqual(['/captures', '/captures/1', '/captures/2'])
+    // In the open tab it is a link like any other.
+    await openInTab(router, '/captures')
+    expect(stack()).toEqual([
+      '/captures',
+      '/captures/1',
+      '/captures/2',
+      '/captures',
+    ])
   })
 
   it('opens an address in its own tab, and a page led away from a first entry too', async () => {
