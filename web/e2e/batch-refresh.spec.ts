@@ -156,7 +156,7 @@ async function mockList(page: Page) {
   })
 }
 
-test('Esc leaves 多选, but the query box and the ⋯ menu keep their own', async ({
+test('Esc leaves multi-select, but the query box and the overflow menu keep their own', async ({
   page,
 }) => {
   await mockList(page)
@@ -182,7 +182,7 @@ test('Esc leaves 多选, but the query box and the ⋯ menu keep their own', asy
   await page.keyboard.press('Escape')
   await expect(bar).toHaveCount(0)
   await expect(page.getByRole('checkbox')).toHaveCount(0)
-  // The next 多选 starts empty.
+  // The next multi-select starts empty.
   await page.getByRole('button', { name: '多选' }).click()
   await expect(bar.getByText('已选0项')).toBeVisible()
 })
@@ -210,7 +210,7 @@ test.describe('by touch', () => {
 test.describe('on a phone that can vibrate', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('多选 ticks once as it begins, not for each item; the update succeeding ticks', async ({
+  test('multi-select ticks once as it begins, not for each item; the update succeeding ticks', async ({
     page,
   }) => {
     await page.addInitScript(() => {

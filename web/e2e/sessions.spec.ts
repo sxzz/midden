@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './test'
 
 const DAY = 24 * 3_600_000
-// The page's clock is fixed at this local noon, so 昨天 and dates hold at any hour.
+// The page's clock is fixed at this local noon, so relative yesterday and dates hold at any hour.
 const NOW = new Date(2026, 10, 24, 12)
 
 interface Session {
@@ -31,7 +31,7 @@ const session = (
   ...fields,
 })
 
-/** The API as far as 已登录的设备 needs it, keeping what was revoked. */
+/** The API as far as Signed-in Devices needs it, keeping what was revoked. */
 async function mock(page: Page, { slow = false } = {}) {
   let sessions: Session[] = [
     session('here', { current: true, device: 'Chrome · macOS' }),

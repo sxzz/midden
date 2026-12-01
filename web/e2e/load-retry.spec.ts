@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test'
 
-// A failed load always says why with 重试, the page cache keeps no failure
+// A failed load always says why with a retry button, the page cache keeps no failure
 // (shown again, it reads again), and the connection coming back reads it by
 // itself: an installed app has no reload button of the browser's.
 
@@ -79,7 +79,7 @@ const retry = (page: Page) =>
 const online = (page: Page) =>
   page.evaluate(() => dispatchEvent(new Event('online')))
 
-test('a post that failed to load says why, and 重试 loads it', async ({
+test('a post that failed to load says why, and retry loads it', async ({
   page,
 }) => {
   const api = await mock(page)
@@ -151,7 +151,9 @@ test('the list and the post read again by themselves once back online', async ({
   await expect(alert(page)).toHaveCount(0)
 })
 
-test('a public link that failed to load has 重试', async ({ page }) => {
+test('a public link that failed to load has a retry button', async ({
+  page,
+}) => {
   const api = await mock(page)
   api.fail(`/v1/public/${slug}`)
   await page.goto(`/s/${slug}`)
@@ -161,7 +163,9 @@ test('a public link that failed to load has 重试', async ({ page }) => {
   await expect(page.getByText('收藏 0')).toBeVisible()
 })
 
-test('采集’s records that failed to load have 重试', async ({ page }) => {
+test('capture records that failed to load have a retry button', async ({
+  page,
+}) => {
   const api = await mock(page)
   api.fail('/v1/captures')
   await page.goto('/captures')
@@ -171,7 +175,7 @@ test('采集’s records that failed to load have 重试', async ({ page }) => {
   expect(api.reads('/v1/captures')).toBeGreaterThanOrEqual(2)
 })
 
-test('while the server restarts, 停机维护中, and back by itself once it answers', async ({
+test('while the server restarts, shows maintenance notice and recovers once it answers', async ({
   page,
 }) => {
   const api = await mock(page)
@@ -184,7 +188,9 @@ test('while the server restarts, 停机维护中, and back by itself once it ans
   await expect(alert(page)).toHaveCount(0)
 })
 
-test('offline, 离线; online again, read by itself', async ({ page }) => {
+test('shows offline notice while offline and reloads automatically when back online', async ({
+  page,
+}) => {
   const api = await mock(page)
   await page.goto('/')
   await expect(page.locator('.row')).toHaveCount(3)

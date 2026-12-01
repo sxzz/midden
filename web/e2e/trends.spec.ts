@@ -64,7 +64,7 @@ test('charts a profile’s counts from its detail and returns to it', async ({
     return route.fulfill({ json })
   })
   await page.goto(`/collection/${profileId}`)
-  // 历史 opens on 资料, which says it has none yet; the counts are 数据.
+  // History opens on Profile, which says it has none yet; the counts are under Data.
   await page.getByRole('link', { name: '历史' }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}/history$`))
   await expect(page.getByText('还没有资料变化')).toBeVisible()
@@ -114,7 +114,7 @@ test('charts a profile’s counts from its detail and returns to it', async ({
   await page.locator('.summary').click()
   await expect(followers.locator('.value')).toHaveText('1,300')
 
-  // Back to 资料, then to the account.
+  // Back to Profile, then to the account.
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}/history$`))
   await page.getByRole('link', { name: '返回', exact: true }).click()

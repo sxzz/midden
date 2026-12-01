@@ -1,15 +1,15 @@
 import { FOLDER_SLUG, mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// From 1000px the library's filters are the sidebar's 筛选 card; the query
+// From 1000px the library's filters are the sidebar's filter card; the query
 // box stays in the column, and the two say the same list. Narrower, they
-// stay in the column. 帖子 and 账号 are tabs as X's.
+// stay in the column. Posts and Accounts are tabs like X's.
 
 const sidebar = (page: Page) =>
   page.getByRole('complementary', { name: '侧栏' })
 const card = (page: Page) => sidebar(page).getByRole('region', { name: '筛选' })
 const box = (page: Page) => page.locator('main .query .field')
-/** A choice among the card's chips, named by its state too (视频：排除). */
+/** A choice among the card's chips, named by its state too (e.g. excluded video). */
 const chip = (page: Page, group: string, name: string) =>
   card(page)
     .getByRole('group', { name: group })
@@ -80,7 +80,7 @@ test.describe('at 1280px', () => {
     expect(top).toBeGreaterThanOrEqual(0)
     expect(top).toBeLessThan(40)
 
-    // 重置 clears everything.
+    // Reset clears everything.
     await card(page).getByRole('button', { name: '重置' }).click()
     await expect(page).toHaveURL(/:\d+\/$/)
     await expect(box(page)).toHaveValue('')
@@ -112,7 +112,7 @@ test.describe('at 1280px', () => {
     await expect(chip(page, '帖子类型', '贴文')).toHaveAccessibleName(
       '贴文：排除',
     )
-    // The rest are neither, and 全部 is not lit.
+    // The rest are neither, and All is not lit.
     await expect(chip(page, '帖子类型', '引用')).toHaveAccessibleName(
       '引用：不限',
     )
@@ -149,7 +149,7 @@ test.describe('at 1280px', () => {
     await expect(box(page)).toHaveValue('-has:image -is:original')
   })
 
-  test('帖子 and 账号 are tabs, each with its address and its own card', async ({
+  test('posts and accounts are tabs, each with its address and its own card', async ({
     page,
   }) => {
     await mockDesktop(page)
@@ -197,7 +197,7 @@ test.describe('at 1280px', () => {
 test.describe('at 1280px, scrolled down', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('查询语法 in the card brings the query box back and opens its help on screen', async ({
+  test('query syntax help in the card brings the query box back and opens its help on screen', async ({
     page,
   }) => {
     await mockDesktop(page)
@@ -232,7 +232,7 @@ test.describe('in a short window', () => {
   test('a wheel over the card moves it, down to its foot', async ({ page }) => {
     await mockDesktop(page)
     await page.goto('/')
-    // Everything set, so 更多条件 is open and the card is at its tallest.
+    // Everything set, so More Filters is open and the card is at its tallest.
     await page.goto('/?visibility=public&post_type=quote')
     await expect(card(page)).toBeVisible()
     const foot = card(page).getByRole('button', { name: '查询语法' })

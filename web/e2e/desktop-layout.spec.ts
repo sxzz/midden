@@ -41,7 +41,7 @@ test.describe('from 700px', () => {
     await expect(item(page, '探索').locator('.label')).toBeHidden()
     await expect(sidebar(page)).toHaveCount(0)
     await expect(item(page, '探索')).toHaveAttribute('aria-current', 'page')
-    // Without a sidebar the list's own toolbar says how many it holds; 收藏库
+    // Without a sidebar the list's own toolbar says how many it holds; Library
     // has no header to say it.
     await expect(
       page.locator('main').getByText('1,280条', { exact: true }),
@@ -66,12 +66,12 @@ test.describe('from 700px', () => {
     await item(page, '关系').click()
     await expect(page.locator('h1')).toHaveText('关系')
     await expect(item(page, '关系')).toHaveAttribute('aria-current', 'page')
-    // 采集 is a tab of its own.
+    // Captures is a tab of its own.
     await item(page, '采集').click()
     await expect(page.locator('h1')).toHaveText('采集')
     await expect(item(page, '采集')).toHaveAttribute('aria-current', 'page')
     await expect(item(page, '探索')).not.toHaveAttribute('aria-current')
-    // 探索 still returns to the post it was left on, not to 采集.
+    // Explore still returns to the post it was left on, not to Captures.
     await expect(item(page, '探索')).toHaveAttribute('href', /\/collection\//)
     await item(page, '设置').click()
     await expect(page.locator('h1')).toHaveText('设置')
@@ -126,7 +126,7 @@ test.describe('from 1280px', () => {
     ).toHaveAttribute('href', /\/folder\//)
     await expect(sidebar(page)).toContainText('1,280条')
     // Who is signed in to Midden (one owner for now), and the instance's
-    // menu; the capture accounts are 采集's.
+    // menu; capture accounts live under Captures.
     await expect(rail(page)).toContainText('管理员')
     await page.getByRole('button', { name: '账号菜单' }).click()
     await expect(
@@ -271,8 +271,8 @@ for (const width of [390, 800, 1024, 1280, 1600]) {
   })
 }
 
-test.describe('采集', () => {
-  test('shows 全站统计 in the sidebar, as the library does', async ({
+test.describe('captures tab', () => {
+  test('shows archive stats in the sidebar, as the library does', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
@@ -316,7 +316,7 @@ test.describe('采集', () => {
       'page',
     )
     await expect(item(page, '采集')).toHaveAttribute('aria-current', 'page')
-    // 采集账号 sits at the right of the tabs, and opens in the middle.
+    // Capture Accounts sits at the right of the tabs, and opens in the middle.
     const accounts = tabs.getByRole('link', { name: '采集账号' })
     await expect(accounts).toHaveAttribute('title', '采集账号')
     await accounts.click()
@@ -419,7 +419,7 @@ test('below 700px the phone layout stays', async ({ page }) => {
   await expect(rail(page)).toHaveCount(0)
   await expect(sidebar(page)).toHaveCount(0)
   await expect(page.locator('.subtitle')).toHaveCount(0)
-  // 采集 is a tab there too.
+  // Captures is a tab there too.
   await expect(bar.getByRole('link')).toHaveText([
     '探索',
     '采集',
@@ -508,7 +508,7 @@ const corner = (page: Page) =>
     )
 
 for (const width of [390, 800])
-  test(`at ${width}px the card has 更新, 打开原文 and ⋯, 公开分享 in its menu`, async ({
+  test(`at ${width}px the card has update, open original and overflow, with public share in its menu`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -527,7 +527,7 @@ for (const width of [390, 800])
     ).toBeVisible()
   })
 
-test('at 1280px the card has 打开原文 and ⋯, the sidebar 更新', async ({
+test('at 1280px the card has open original and overflow, and the sidebar has update', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })

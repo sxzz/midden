@@ -1,6 +1,6 @@
 // The viewer readies the items two either side of the one shown: their
-// images, and the beginning of their videos (docs/architecture.md
-// 「平台媒体」). Videos come from a server of our own here, which records
+// images, and the beginning of their videos (platform media in
+// docs/architecture.md). Videos come from a server of our own here, which records
 // each request's range and whether it was given up.
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'

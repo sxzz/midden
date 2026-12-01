@@ -189,7 +189,7 @@ test('a failed tag save rolls the chips back and says so', async ({ page }) => {
   await expect(first).toBeChecked()
 })
 
-test('on a phone 更新 is a round icon and the name stays on one line', async ({
+test('on a phone the update button is a round icon and the name stays on one line', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -216,7 +216,7 @@ test('on a phone 更新 is a round icon and the name stays on one line', async (
   expect(lines).toBe(1)
 })
 
-test('a wide window keeps the 更新 label', async ({ page }) => {
+test('a wide window keeps the update label', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
   await serve(page, { note: '', tags: [] })
   await page.goto(`/collection/${id}`)

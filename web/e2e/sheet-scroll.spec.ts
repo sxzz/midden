@@ -7,7 +7,7 @@ import { touchDrag } from './touch'
 // On a phone a sheet is one of two (SheetDialog): a card with content to
 // work with, rising from the bottom edge, with a ✕ and swiped down to
 // close; or an action sheet for a plain confirmation, a little above the
-// bottom with 取消 under it. The page behind stays where it was scrolled.
+// bottom with Cancel under it. The page behind stays where it was scrolled.
 // On a touch phone in Chromium; with E2E_WEBKIT=1 in an iPhone's WebKit,
 // which needs the system libraries Playwright's WebKit asks for (and has no
 // CDP for the swipes).
@@ -309,7 +309,7 @@ test('a card rises onto the keyboard and fits above it, and the page behind goes
   expect(await page.evaluate(() => scrollY)).toBe(scrolled)
 })
 
-test('a plain confirmation is an action sheet above the bottom, with 取消 and no ✕', async ({
+test('a plain confirmation is an action sheet above the bottom, with cancel and no close icon', async ({
   page,
 }) => {
   const { chip, sheet } = await openTagEdit(page)
@@ -335,7 +335,7 @@ test('a plain confirmation is an action sheet above the bottom, with 取消 and 
   await expect(confirm).toBeHidden()
 })
 
-test('采集账号 is a card on the page’s grey, closed by a swipe down', async ({
+test('Capture Accounts is a card on the page’s grey, closed by a swipe down', async ({
   page,
 }) => {
   test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')

@@ -1,7 +1,7 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// Telegram on the web: a viewer binds their Telegram account in 设置 → 账号,
+// Telegram on the web: a viewer binds their Telegram account in Settings -> Account,
 // the admin's invites have a Telegram link too, and the Mini App opens what
 // a link's start parameter names (`t.me/<bot>?startapp=<param>`).
 
@@ -54,7 +54,7 @@ async function miniApp(page: Page, param?: string) {
   }, param)
 }
 
-test.describe('设置 → 账号 → Telegram', () => {
+test.describe('Settings -> Account -> Telegram', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
   test('a viewer binds their account with a link, and unbinds it', async ({
@@ -109,7 +109,7 @@ test.describe('设置 → 账号 → Telegram', () => {
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe(BIND_LINK)
     expect(sent).toEqual(['POST /telegram/bind'])
-    // Opened in Telegram: 设置 sees it by itself.
+    // Opened in Telegram: Settings sees it by itself.
     state = {
       bot: 'MiddenBot',
       binding: {

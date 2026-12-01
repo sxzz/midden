@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test'
 
 // The owner's search box takes the query language: it says how it reads a
 // query and where it cannot, completes terms, and is one list with the
-// filter controls. Any query saves as a folder. 刷新 reads a list again in
+// filter controls. Any query saves as a folder. Refresh reads a list again in
 // place.
 
 const TAG = '0193b6e0-0000-7000-8000-00000000000a'
@@ -357,7 +357,7 @@ test('any query saves as a folder, which opens by its query', async ({
   await expect(page.getByText('筛选条件已修改')).toHaveCount(0)
 })
 
-test('刷新 reads the list again with its filters, keeping it and the scroll', async ({
+test('refresh reads the list again with its filters, keeping it and the scroll', async ({
   page,
 }) => {
   const seen = await mock(page, 40)
@@ -398,7 +398,7 @@ test('刷新 reads the list again with its filters, keeping it and the scroll', 
   ).toBeLessThan(4)
 })
 
-test('behind a share the box takes the query in a share’s sight: a negation and several types, and 刷新', async ({
+test('behind a share the box takes the query in a share’s sight: a negation and several types, and refresh', async ({
   page,
 }) => {
   const lists: URLSearchParams[] = []

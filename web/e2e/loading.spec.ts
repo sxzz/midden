@@ -16,7 +16,7 @@ const START = new Date('2026-11-27T10:00:00Z')
 const height = (page: Page) =>
   page.evaluate(() => document.querySelector('main.page')!.scrollHeight)
 
-test('后台任务: a skeleton first, then the same page on every read', async ({
+test('background jobs: a skeleton first, then the same page on every read', async ({
   page,
 }) => {
   // Time stands still but for the steps the test takes.
@@ -54,7 +54,7 @@ test('后台任务: a skeleton first, then the same page on every read', async (
   }
 })
 
-test('后台任务: a failed read keeps the last answer, under why', async ({
+test('background jobs: a failed read keeps the last answer, under why', async ({
   page,
 }) => {
   await page.clock.install({ time: START })

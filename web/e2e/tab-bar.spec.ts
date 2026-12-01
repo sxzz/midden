@@ -127,7 +127,7 @@ test('moves between the three tabs, lighting the one shown', async ({
     page.locator('.bar').getByRole('link', { name: '采集' }),
   ).toHaveCount(0)
 
-  // 关系 opens on the owner's own account.
+  // Relations opens on the owner's own account.
   await tab(page, '关系').click()
   await expect(page.locator('h1')).toHaveText('关系')
   await expect(page).toHaveURL(/\/relations\?of=x\/x\.profile\/1$/)
@@ -153,7 +153,7 @@ test('moves between the three tabs, lighting the one shown', async ({
   await tab(page, '设置').click()
   await expect(page.locator('h1')).toHaveText('设置')
 
-  // 采集's tabs are its pages.
+  // Captures' tabs are its pages.
   await tab(page, '采集').click()
   await expect(page.locator('h1')).toHaveText('采集')
   await page
@@ -163,7 +163,7 @@ test('moves between the three tabs, lighting the one shown', async ({
   await expect(page).toHaveURL(/\/captures\/watches$/)
   await expect(tab(page, '采集')).toHaveAttribute('aria-current', 'page')
 
-  // 关系 returns to the account it was left on.
+  // Relations returns to the account it was left on.
   await expect(tab(page, '关系')).toHaveAttribute(
     'href',
     '/relations?of=x/x.profile/2',
@@ -206,7 +206,7 @@ test('hides on scrolling down and returns on scrolling up', async ({
   expect(last!.y + last!.height).toBeLessThanOrEqual(top!.y)
 })
 
-test('gives way to the 多选 bar', async ({ page }) => {
+test('gives way to the multi-select bar', async ({ page }) => {
   await mock(page)
   await page.goto('/')
   await page.getByRole('button', { name: '多选' }).click()
@@ -236,7 +236,9 @@ test('each tab opens in a new tab with Cmd or Ctrl', async ({
   await expect(page.locator('h1')).toHaveText('收藏库')
 })
 
-test('关系 shows only the picker without relation data', async ({ page }) => {
+test('Relations shows only the picker without relation data', async ({
+  page,
+}) => {
   const graphs = await mock(page, [])
   await page.goto('/relations')
   await expect(page.locator('h1')).toHaveText('关系')
@@ -291,14 +293,14 @@ test('each tab returns to the page and scroll it was left on', async ({
   await expect(page).toHaveURL(detail)
   await expect(page.locator('h1')).toHaveText('帖子')
   await expect.poll(() => scrollY(page)).toBe(left)
-  // 设置 kept its section too.
+  // Settings kept its section too.
   await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
   // A reload keeps every tab where it was.
   await page.reload()
   await expect(page.locator('h1')).toHaveText('帖子')
   await expect.poll(() => scrollY(page)).toBe(left)
   await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
-  // 返回 and the browser's back both go to 探索's list, never to 设置.
+  // Back and the browser's back both go to Explore's list, never to Settings.
   await expect(
     page.getByRole('link', { name: '返回', exact: true }),
   ).toHaveAttribute('href', '/')
@@ -320,7 +322,7 @@ test('each tab has its own history: back never enters another tab', async ({
   await page.goto('/')
   await page.locator('.row').first().locator('.head').click()
   await expect(page.locator('h1')).toHaveText('帖子')
-  // To 采集, and a page further in it.
+  // To Captures, and a page further in it.
   await tab(page, '采集').click()
   await expect(page).toHaveURL(/\/captures$/)
   await page
@@ -328,14 +330,14 @@ test('each tab has its own history: back never enters another tab', async ({
     .getByRole('link', { name: '定期更新' })
     .click()
   await expect(page).toHaveURL(/\/captures\/watches$/)
-  // Back: 采集's first page, still in 采集, not 探索's post.
+  // Back: Captures' first page, still in Captures, not Explore's post.
   await page.goBack()
   await expect(page).toHaveURL(/\/captures$/)
   await expect(tab(page, '采集')).toHaveAttribute('aria-current', 'page')
-  // Back from 采集's first page leaves the app, as the browser would.
+  // Back from Captures' first page leaves the app, as the browser would.
   await page.goBack()
   await expect(page).toHaveURL(/^data:/)
-  // Forward again: 采集; 探索 kept its post, its list behind it. (The page
+  // Forward again: Captures; Explore kept its post, its list behind it. (The page
   // may come back from the browser's cache, after which Playwright sees no
   // load.)
   await page.goForward({ waitUntil: 'commit' })
@@ -348,7 +350,7 @@ test('each tab has its own history: back never enters another tab', async ({
   await expect(page).toHaveURL(/:\d+\/$/)
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
-  // 关系 from there, and back: out of the app again, not into 探索.
+  // Relations from there, and back: out of the app again, not into Explore.
   await tab(page, '关系').click()
   await expect(page).toHaveURL(/\/relations/)
   await page.goBack({ waitUntil: 'commit' })
@@ -402,7 +404,7 @@ test('the open tab, tapped again, resets it; the first tap still restores it', a
   await tab(page, '采集').click()
   await expect(tab(page, '探索')).toHaveAttribute('href', '/')
 
-  // 采集, on its other tab: back to 采集记录, at the top. (The accounts
+  // Captures, on its other tab: back to Capture Records, at the top. (The accounts
   // dialog is modal, so the bar cannot be tapped while it is open.)
   await page.getByRole('link', { name: '定期更新' }).click()
   await expect(page).toHaveURL(/\/captures\/watches$/)
@@ -411,7 +413,7 @@ test('the open tab, tapped again, resets it; the first tap still restores it', a
   await expect(page).toHaveURL(/\/captures$/)
   await expect(page.locator('h1')).toHaveText('采集')
   await expect.poll(() => scrollY(page)).toBe(0)
-  // Another tab, and back: 采集 kept its reset state.
+  // Another tab, and back: Captures kept its reset state.
   await tab(page, '设置').click()
   await expect(tab(page, '采集')).toHaveAttribute('href', '/captures')
 })

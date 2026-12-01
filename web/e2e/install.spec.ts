@@ -1,8 +1,8 @@
 import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// 添加到桌面: Chrome's install prompt, or Safari's home screen profile on an
-// iPhone; on a phone a row under 设置's 深色模式, from 700px an icon button
+// Add to Home Screen: Chrome's install prompt, or Safari's home screen profile
+// on an iPhone; on a phone a row under Dark Mode in Settings, from 700px an icon button
 // beside the rail's theme button. Nothing in Telegram or an installed app.
 const list = (page: Page) =>
   page.getByRole('navigation', { name: '设置的分区' })
@@ -27,7 +27,7 @@ const prompted = (page: Page) =>
     () => (globalThis as unknown as { prompted?: number }).prompted ?? 0,
   )
 
-test("on a phone, Chrome's prompt is a row under 深色模式", async ({
+test("on a phone, Chrome's prompt is a row under Dark Mode", async ({
   page,
 }) => {
   await mockDesktop(page)
@@ -39,12 +39,12 @@ test("on a phone, Chrome's prompt is a row under 深色模式", async ({
   await firePrompt(page)
   const row = list(page).getByRole('button', ADD)
   await expect(row).toBeVisible()
-  // Right under the switches (深色模式, 显示敏感内容), 退出登录 under it.
+  // Right under the switches (Dark Mode, Show Sensitive Media), with Sign Out under it.
   await expect(list(page).locator('.switch-row + .install-row')).toHaveText(
     '添加到桌面',
   )
   await expect(list(page).locator('.install-row + .logout')).toHaveCount(1)
-  // Not in 账号 any more.
+  // Not in Account any more.
   await list(page).getByRole('link', { name: /账号/ }).click()
   await expect(page.getByRole('button', { name: /^昵称/ })).toBeVisible()
   await expect(page.getByText('添加到桌面')).toHaveCount(0)
@@ -77,7 +77,7 @@ test.describe('on a wide window', () => {
     expect([box.width, box.height]).toEqual([theme.width, theme.height])
     expect(box.y).toBe(theme.y)
     expect(box.x).toBeGreaterThan(theme.x)
-    // Only the rail has it at this width, not 设置's list.
+    // Only the rail has it at this width, not Settings' list.
     await expect(list(page).getByText('添加到桌面')).toHaveCount(0)
     await button.click()
     await expect.poll(() => prompted(page)).toBe(1)

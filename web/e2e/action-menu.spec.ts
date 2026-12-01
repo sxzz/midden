@@ -10,7 +10,7 @@ const trigger = (page: Page) => page.getByRole('button', { name: '管理收藏�
 test.describe('with a mouse', () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false })
 
-  test('the folder menu drops down under its button, without title or 取消', async ({
+  test('the folder menu drops down under its button, without title or cancel', async ({
     page,
   }) => {
     await mockDesktop(page)
@@ -117,7 +117,7 @@ test.describe('with a mouse', () => {
       name: `删除收藏夹「${folder.name}」`,
     })
     await expect(confirm).toBeVisible()
-    // A desktop dialog: ✕ in 取消's place, the confirmation a red button.
+    // A desktop dialog: close button in place of cancel, the confirmation a red button.
     await expect(confirm.getByRole('button', { name: '取消' })).toBeHidden()
     await confirm.getByRole('button', { name: '关闭' }).click()
     await expect(confirm).toBeHidden()
@@ -171,7 +171,7 @@ test.describe('with touch', () => {
     await sheet.getByRole('button', { name: '取消' }).tap()
     await expect(sheet).toBeHidden()
 
-    // The 多选 bar's menu too.
+    // The multi-select bar's menu too.
     await page.goto('/')
     await page.getByRole('button', { name: '多选' }).tap()
     await page.getByRole('checkbox').first().tap()

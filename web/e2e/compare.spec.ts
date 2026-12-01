@@ -67,7 +67,7 @@ function compare(url: URL) {
       viewer ? item : { ...item, viewer: undefined },
     ),
     total: chosen.length,
-    // 甲 follows 乙, 乙 and 丙 follow each other; and a few among the found.
+    // A follows B, B and C follow each other; and a few among the found.
     edges: [
       [0, 1],
       [1, 2],
@@ -137,7 +137,7 @@ test('compares accounts: who follows whom, shared accounts by subset, the thresh
     ])
     .toEqual([[A, B, C], 'following', OWN])
   await expect(page.locator('.center .name')).toHaveText(['甲', '乙', '丙'])
-  // 甲 follows 乙; 乙 and 丙 each other.
+  // A follows B; B and C follow each other.
   const matrix = page.locator('.matrix')
   await expect(matrix.locator('.corner')).toHaveText('关注者 → 被关注')
   await expect(matrix.locator('th.axis')).toHaveText(['被关注', '关注者'])

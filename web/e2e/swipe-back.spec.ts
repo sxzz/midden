@@ -1,7 +1,7 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// 返回 by swiping right in Telegram on an iPhone (EdgeBack): from anywhere,
+// Navigating back by swiping right in Telegram on an iPhone (EdgeBack): from anywhere,
 // along a curve, decided by the way the finger set off; what has gestures
 // of its own keeps them.
 test.use({ hasTouch: true, isMobile: true })
@@ -37,7 +37,7 @@ async function telegram(page: Page, platform = 'ios') {
     })
   }, platform)
   await mockDesktop(page)
-  // From the library to a post, so 返回 has somewhere to go.
+  // From the library to a post, so back has somewhere to go.
   await page.goto('/')
   await page.goto(`/collection/${POST_ID}`)
   await expect(page.locator('h1')).toHaveText('帖子')
@@ -91,7 +91,7 @@ test('a short swipe, or one that set off up or down, stays', async ({
   await telegram(page)
   await drag(page, path(120, 500, 3, 10))
   await expect(page.locator('h1')).toHaveText('帖子')
-  // Mostly downward first, then sideways: the page's scroll, not 返回.
+  // Mostly downward first, then sideways: the page's scroll, not swipe-back.
   await drag(page, [
     [120, 300],
     [124, 330],

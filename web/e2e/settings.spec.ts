@@ -1,7 +1,7 @@
 import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// 设置 as X's: the list of sections, a section with its entries, an entry.
+// Settings like X's: the list of sections, a section with its entries, an entry.
 const list = (page: Page) =>
   page.getByRole('navigation', { name: '设置的分区' })
 const pane = (page: Page, name: string) =>
@@ -87,7 +87,7 @@ test.describe('on a wide window', () => {
     await search.fill('令牌')
     await expect(list(page).getByRole('link')).toHaveCount(1)
     await expect(list(page).locator('mark')).toHaveText('令牌')
-    // 账号 by what it holds.
+    // Account by what it holds.
     await search.fill('昵称')
     await expect(list(page).getByRole('link')).toHaveText([/^账号/])
     await search.fill('没有这一项')
@@ -96,7 +96,7 @@ test.describe('on a wide window', () => {
     await expect(list(page).getByRole('link')).toHaveCount(6)
   })
 
-  test('reads 后台任务 only while it is shown', async ({ page }) => {
+  test('reads Background Jobs only while it is shown', async ({ page }) => {
     await mockDesktop(page)
     let polls = 0
     page.on('request', (request) => {
@@ -132,7 +132,7 @@ test('on a phone, each level is a page of its own', async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/admin\/origins$/)
   await expect(page.locator('h1')).toHaveText('域名')
   await expect(pane(page, '域名')).toContainText('添加域名')
-  // 返回 climbs back one level at a time.
+  // Back climbs back one level at a time.
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('管理员面板')
   await page.getByRole('link', { name: '返回', exact: true }).click()
@@ -140,13 +140,13 @@ test('on a phone, each level is a page of its own', async ({ page }) => {
   await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
 })
 
-test.describe('字号 on a wide window', () => {
+test.describe('text size on a wide window', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test('sizes the text alone and is remembered', async ({ page }) => {
     await mockDesktop(page)
     await page.goto('/settings/interface')
-    // A computer has no motor: no 触感反馈, and the line under 界面 says so.
+    // A computer has no motor: no haptics toggle, and the line under Appearance says so.
     await expect(page.getByRole('switch', { name: '触感反馈' })).toHaveCount(0)
     await expect(pane(page, '界面')).toContainText('字号。')
     const label = page.getByRole('heading', { name: '字号' })
@@ -182,7 +182,7 @@ test.describe('字号 on a wide window', () => {
 test.describe('on a phone that can vibrate', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('a switch ticks until 触感反馈 is turned off', async ({ page }) => {
+  test('a switch ticks until haptics is turned off', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'vibrate', {
         value: () => {

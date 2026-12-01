@@ -95,7 +95,7 @@ test('restores sort controls and opens author links in a new tab', async ({
     'href',
     '/collection/bbbb',
   )
-  // 返回 goes to the list as it was left; 探索, the open tab, resets it.
+  // Back goes to the list as it was left; Explore, the open tab, resets it.
   await expect(
     page.getByRole('link', { name: '返回', exact: true }),
   ).toHaveAttribute('href', '/?sort=published&order=asc')

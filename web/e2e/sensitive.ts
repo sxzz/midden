@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 /**
- * 显示敏感内容 turned on or off in 设置, then back to the page 探索 was on,
+ * Show Sensitive Media turned on or off in Settings, then back to the page Explore was on,
  * as the owner does it.
  */
 export async function showSensitive(page: Page, on: boolean) {

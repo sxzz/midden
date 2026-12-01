@@ -2,9 +2,9 @@ import { FOLDER_SLUG, mockDesktop, PROFILE_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 import type { Locator } from '@playwright/test'
 
-// 刷新 has one place on each page, which it holds from the first paint: the
-// toolbar row under the lists' filters and under 采集's form, the same on a
-// phone and a desktop; on a page with no toolbar (关注), the header.
+// Refresh has one place on each page, which it holds from the first paint: the
+// toolbar row under the lists' filters and under the capture form, the same on a
+// phone and a desktop; on a page with no toolbar (Follows), the header.
 
 const refresh = (page: Page) => page.getByRole('button', { name: '刷新' })
 /**
@@ -22,7 +22,7 @@ const place = (button: Locator) =>
   })
 
 for (const width of [390, 1280]) {
-  test(`刷新 is in the toolbar from the first paint, and stays put (${width}px)`, async ({
+  test(`refresh is in the toolbar from the first paint, and stays put (${width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -63,7 +63,7 @@ for (const width of [390, 1280]) {
       await expect(refresh(page)).toHaveCount(1)
       expect(await place(button), address).toEqual(before)
     }
-    // 关注 has no toolbar: 刷新 is in the header.
+    // Follows has no toolbar: refresh is in the header.
     release()
     await page.goto(`/collection/${PROFILE_ID}/history/follows`)
     await expect(
@@ -77,7 +77,7 @@ for (const width of [390, 1280]) {
 }
 
 for (const width of [390, 1280]) {
-  test(`收藏库 and 采集 have their tabs and no title (${width}px)`, async ({
+  test(`Library and Captures have their tabs and no title (${width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -100,7 +100,7 @@ for (const width of [390, 1280]) {
       await expect(page.locator('main > header')).toHaveCount(0)
       expect((await nav.boundingBox())!.y, address).toBeLessThan(2)
     }
-    // 显示敏感内容 is in 设置, not by the tabs.
+    // Show Sensitive Media is in Settings, not by the tabs.
     await page.goto('/')
     await expect(
       page.getByRole('navigation', { name: '类型' }).first(),

@@ -144,7 +144,7 @@ test('lists a profile’s changes from its detail and returns to it', async ({
   // page of changes.
   await expect(page.locator('.post .name')).toHaveText('合成账号')
   await expect(page.getByRole('slider')).toHaveCount(0)
-  // 定期更新 comes before the pages about the profile; the date of the
+  // Scheduled updates come before the pages about the profile; the date of the
   // version is under the card.
   const update = page.locator('.section.update')
   await expect(page.locator('.section-footnote')).toHaveText(

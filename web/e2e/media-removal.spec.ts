@@ -133,7 +133,7 @@ test('remove a post’s media, then see it as removed and restore it', async ({
     page.getByRole('menuitem', { name: '删除此帖所有媒体' }),
   ).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // In the viewer's ⋯ menu: the post on the platform, and 恢复, which,
+  // In the viewer's overflow menu: the post on the platform, and restore, which,
   // still stored, links it back at once, capturing nothing.
   await tile.click({ position: { x: 4, y: 4 } })
   const viewer = page.getByRole('dialog', { name: '视频预览' })
@@ -153,7 +153,7 @@ test('remove a post’s media, then see it as removed and restore it', async ({
   ])
 })
 
-test('restore media past the grace period: 下载中 until it is in', async ({
+test('restore media past the grace period: downloading until it is in', async ({
   page,
 }) => {
   let shown: Shown = 'removed'
@@ -200,7 +200,9 @@ test('restore media past the grace period: 下载中 until it is in', async ({
   expect(sent).toEqual(['/v1/media-removals/restore'])
 })
 
-test('remove the media of a selection from the 多选 bar', async ({ page }) => {
+test('remove the media of a selection from the multi-select bar', async ({
+  page,
+}) => {
   const sent: { path: string; body: unknown }[] = []
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {

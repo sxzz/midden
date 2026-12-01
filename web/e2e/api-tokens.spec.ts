@@ -33,7 +33,7 @@ const research: Token = {
   usage: { today: 2, total: 5, days: days({ 27: 3, 29: 2 }) },
 }
 
-/** The API as far as 设置 needs it, keeping the tokens it was told of. */
+/** The API as far as Settings needs it, keeping the tokens it was told of. */
 async function mock(page: Page) {
   const tokens: Token[] = [structuredClone(research)]
   const sent: { method: string; path: string; body?: unknown }[] = []

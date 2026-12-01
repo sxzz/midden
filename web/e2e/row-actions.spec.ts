@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from './test'
 
-// A list row: its head (名字 @handle · 时间 · 大小), its ⋯ with what the
+// A list row: its head (name @handle · time · size), its overflow menu with what the
 // post's page offers, mentions as links, several images filling their
 // cells, and text that selects instead of opening the post.
 
@@ -334,7 +334,7 @@ test('dragging over a row’s text selects it; a click opens the post', async ({
   await expect(page).toHaveURL(`/collection/${singleId}`)
 })
 
-test('复制链接 copies the original’s address, from a row and from the post’s page', async ({
+test('copy link copies the original’s address, from a row and from the post’s page', async ({
   page,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -360,7 +360,9 @@ test('复制链接 copies the original’s address, from a row and from the post
   await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/1')
 })
 
-test('without a clipboard, 复制链接 says to copy by hand', async ({ page }) => {
+test('without a clipboard, copy link says to copy by hand', async ({
+  page,
+}) => {
   // As on plain http and in some web views.
   await page.addInitScript(() => {
     delete (Navigator.prototype as { clipboard?: unknown }).clipboard
@@ -447,7 +449,7 @@ test('a click on the viewer’s image zooms it and stays on the list', async ({
   await expect(viewer).toBeVisible()
 })
 
-test('公开 in the sidebar is one row, as 定期更新, that opens the 公开分享 sheet with its link', async ({
+test('public share in the sidebar is one row, like scheduled updates, that opens the share sheet with its link', async ({
   page,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])

@@ -2,7 +2,7 @@ import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
 // Telegram's fullscreen Mini App (Bot API 8.0): the page fills the screen,
-// the status bar over its top and Telegram's own controls (关闭, the menu)
+// the status bar over its top and Telegram's own controls (close, the menu)
 // below that. Nothing of the page's may sit under either; the bottom keeps
 // clear of the home indicator. Telegram is faked with an iPhone's insets.
 

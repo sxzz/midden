@@ -9,7 +9,9 @@ const view = (limits: unknown[]) => ({
   web: null,
 })
 
-test('后台任务 lists rate limits and ends one early', async ({ page }) => {
+test('background jobs lists rate limits and ends one early', async ({
+  page,
+}) => {
   const until = new Date(Date.now() + 12 * 60_000 + 30_000)
   const limit = {
     scope: 'x:session:a:UserTweets',
@@ -39,7 +41,7 @@ test('后台任务 lists rate limits and ends one early', async ({ page }) => {
   })
   await page.goto('/settings/admin/jobs')
   const row = page.getByRole('button', { name: /X @owner · UserTweets/ })
-  // To the second, on 后台任务; past midnight it is tomorrow's.
+  // To the second, on Background Jobs; past midnight it is tomorrow's.
   const pad = (n: number) => String(n).padStart(2, '0')
   const day = until.getDate() === new Date().getDate() ? '今天' : '明天'
   const time = `${day}${pad(until.getHours())}:${pad(until.getMinutes())}:${pad(until.getSeconds())}`
@@ -50,7 +52,9 @@ test('后台任务 lists rate limits and ends one early', async ({ page }) => {
   expect(cleared).toEqual([{ scope: 'x:session:a:UserTweets' }])
 })
 
-test('后台任务 lists the slow queries, newest first', async ({ page }) => {
+test('background jobs lists the slow queries, newest first', async ({
+  page,
+}) => {
   const at = new Date()
   const slow = [
     {

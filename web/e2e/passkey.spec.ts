@@ -242,7 +242,7 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
     return r.fulfill({ json: { items: [] } })
   })
   await page.goto(`${APP}settings/passkeys`)
-  // 设置's 通行密钥 section.
+  // Settings' Passkeys section.
   const section = page.getByRole('region', { name: '通行密钥' })
   await expect(section).toContainText('Mac Safari · midden.test')
   await expect(section).toContainText('上次使用')

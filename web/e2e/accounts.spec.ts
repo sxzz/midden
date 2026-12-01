@@ -209,13 +209,13 @@ test('adds, selects and deletes an X account', async ({ page }) => {
     .getByRole('link', { name: '设置' })
     .click()
   await expect(page.locator('h1')).toHaveText('设置')
-  // The capture accounts are 采集's now, not a page of 设置.
+  // Capture accounts live under Captures now, not a page of Settings.
   await expect(page.getByRole('link', { name: '采集账号' })).toHaveCount(0)
-  // 关于: the same build version as the bot's /start, a commit or dev
+  // About: the same build version as the bot's /start, a commit or dev
   // outside git, and the source.
   await page.getByRole('link', { name: '关于' }).click()
   await expect(page.locator('h1')).toHaveText('关于')
-  // The whole row, as 源代码's.
+  // The whole row, like Source Code's.
   const version = page.getByRole('link', {
     name: /^版本\s*[0-9a-f]{7}(-dirty)? ↗$/,
   })
@@ -381,7 +381,7 @@ test('deleting everything is not offered outside development', async ({
   expect(asked).toBe(false)
 })
 
-/** 设置, through the bottom bar, then one of its sections, a page of its own. */
+/** Settings, through the bottom bar, then one of its sections, a page of its own. */
 async function openSettings(page: Page, name: string) {
   await page
     .getByRole('navigation', { name: '主导航' })
@@ -391,7 +391,7 @@ async function openSettings(page: Page, name: string) {
   await expect(page.locator('h1')).toHaveText(name)
 }
 
-/** 采集, through the bottom bar, then its 采集账号 dialog. */
+/** Captures, through the bottom bar, then its Capture Accounts dialog. */
 async function openAccounts(page: Page) {
   await page
     .getByRole('navigation', { name: '主导航' })

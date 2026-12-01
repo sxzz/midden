@@ -77,7 +77,7 @@ for (const width of [1000, 1440]) {
   })
 }
 
-test('on a phone 设置 has 深色模式', async ({ page }) => {
+test('on a phone Settings has Dark Mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await mockDesktop(page)
   await page.goto('/settings')

@@ -201,7 +201,7 @@ test('a folder’s tabs ask for their own kind of the address’s platforms', as
   expect(new URLSearchParams(lists.at(-1)).get('entity_type')).toBe('x.post')
 })
 
-test('重置 in a folder returns to what it saved', async ({ page }) => {
+test('reset in a folder returns to what it saved', async ({ page }) => {
   const lists: string[] = []
   await mockKinds(page, [folder], lists)
   await page.goto(`/folder/${folderId}?q=dog&media_type=image&tab=profile`)
@@ -236,7 +236,7 @@ test('重置 in a folder returns to what it saved', async ({ page }) => {
 test.describe('at 1280px', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('the 筛选 card’s 重置 in a folder returns to what it saved', async ({
+  test('the filter card’s reset in a folder returns to what it saved', async ({
     page,
   }) => {
     await mockKinds(page, [folder], [])
@@ -247,7 +247,7 @@ test.describe('at 1280px', () => {
     await expect(reset).toBeDisabled()
     await box(page).fill('dog')
     await box(page).press('Enter')
-    // At the top of the sidebar, over the 筛选 card, and not in the column.
+    // At the top of the sidebar, over the filter card, and not in the column.
     const status = sidebar.getByRole('status').filter({
       hasText: '筛选条件已修改',
     })

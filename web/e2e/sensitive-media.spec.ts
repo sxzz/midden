@@ -117,7 +117,7 @@ test('showing sensitive media globally covers the group again when turned off', 
 }) => {
   await serve(page, [image(1, true), image(2, true)])
   await expect(groupVeil(page)).toHaveCount(1)
-  // No eye in the page: the setting is in 设置.
+  // No eye in the page: the setting is in Settings.
   await expect(page.getByRole('button', { name: '显示敏感内容' })).toHaveCount(
     0,
   )

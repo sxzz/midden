@@ -1,7 +1,7 @@
 import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-/** The library's 帖子 and 账号 tabs. */
+/** The library's posts and accounts tabs. */
 const kindTab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: '类型' })
@@ -347,7 +347,7 @@ test('sensitive filter applies immediately and clears', async ({ page }) => {
 test.describe('on a touch phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('the sort pickers read at 筛选’s size, their selects 16px against iOS’s zoom', async ({
+  test('the sort pickers read at the filter card’s size, their selects 16px against iOS’s zoom', async ({
     page,
   }) => {
     await mockDesktop(page)

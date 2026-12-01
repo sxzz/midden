@@ -231,7 +231,7 @@ test('feed preserves single photo proportions and arranges three photos as a mos
   expect(heights[1]).toBe(heights[2])
 })
 
-test('多选 keeps the album: tiles toggle their posts and the layout keeps the selection', async ({
+test('multi-select keeps the album: tiles toggle their posts and the layout keeps the selection', async ({
   page,
 }) => {
   await setup(page)
@@ -277,7 +277,7 @@ test('多选 keeps the album: tiles toggle their posts and the layout keeps the 
   await expect(tiles.nth(2)).toHaveAttribute('aria-checked', 'true')
   await expect(bar.getByText('已选1项')).toBeVisible()
 
-  // Leaving 多选 clears it; tiles open the viewer again.
+  // Leaving multi-select clears it; tiles open the viewer again.
   await bar.getByRole('button', { name: '取消', exact: true }).click()
   await expect(bar).toHaveCount(0)
   await expect(page.getByRole('checkbox')).toHaveCount(0)
@@ -288,7 +288,7 @@ test('多选 keeps the album: tiles toggle their posts and the layout keeps the 
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('Esc leaves 多选 in the album', async ({ page }) => {
+test('Esc leaves multi-select in the album', async ({ page }) => {
   await setup(page)
   await page.goto('/?layout=album')
   await page.getByRole('button', { name: '多选' }).click()

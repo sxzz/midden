@@ -39,7 +39,7 @@ const defaults = {
 async function serve(page: Page) {
   const sent: { method: string; path: string; body?: unknown }[] = []
   let watch: Record<string, unknown> | undefined
-  // The page's clock is fixed at noon, so the next run is 今天23:05 at any hour.
+  // The page's clock is fixed at noon, so the next run is today at 23:05 at any hour.
   await page.clock.setFixedTime(NOW)
   const next = new Date(2026, 10, 24, 23, 5)
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
@@ -106,7 +106,7 @@ test('watch a profile from its detail, then edit the watch', async ({
 
   const sheet = page.getByRole('dialog', { name: '定期更新 @owner' })
   await expect(sheet).toBeVisible()
-  // The 更新 sheet's options, with its defaults, and how often.
+  // The update sheet's options, with its defaults, and how often.
   await expect(sheet.getByLabel('间隔')).toHaveValue('1')
   await expect(sheet.getByLabel('单位')).toHaveValue('day')
   await expect(sheet.getByText('最短5分钟')).toBeVisible()
@@ -178,7 +178,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   ).toHaveAttribute('href', /\/captures\/run$/)
 })
 
-test('采集 lists the watches; one can be turned off', async ({ page }) => {
+test('Captures lists the watches; one can be turned off', async ({ page }) => {
   const { sent } = await serve(page)
   await page.goto(`/collection/${profileId}`)
   await page
@@ -188,7 +188,7 @@ test('采集 lists the watches; one can be turned off', async ({ page }) => {
   await page.getByRole('button', { name: '开启定期更新' }).click()
   await expect(page.getByText('已开启定期更新')).toBeVisible()
 
-  // 采集's second tab.
+  // Captures' second tab.
   await page.goto('/captures')
   await page
     .getByRole('navigation', { name: '采集', exact: true })
@@ -207,7 +207,7 @@ test('采集 lists the watches; one can be turned off', async ({ page }) => {
     path: '/v1/watches/watch',
     body: { enabled: false },
   })
-  // 编辑 opens the same sheet as the profile's page.
+  // Edit opens the same sheet as the profile's page.
   await page.getByRole('button', { name: '编辑 @owner 的定期更新' }).click()
   const sheet = page.getByRole('dialog', { name: '定期更新 @owner' })
   await expect(sheet.getByLabel('间隔')).toHaveValue('1')

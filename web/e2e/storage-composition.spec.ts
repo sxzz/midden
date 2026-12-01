@@ -31,7 +31,7 @@ const report = (job: unknown, computedAt: string) => ({
   alerts: { cost_usd: 5, free_disk_gb: 10, db_gb: 5, ops_percent: 80 },
 })
 
-test('存储用量 says when the database was counted and counts again', async ({
+test('Storage Usage says when the database was counted and counts again', async ({
   page,
 }) => {
   const hoursAgo = (n: number) =>

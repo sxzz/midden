@@ -1,5 +1,5 @@
 // X media shows from our copy, and from X's CDN where ours fails or is
-// missing, or for a video's smaller sizes (docs/architecture.md「平台媒体」).
+// missing, or for a video's smaller sizes (platform media in docs/architecture.md).
 // Our files and both CDNs are mocked here.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -274,7 +274,7 @@ test('a video not saved yet plays X’s largest', async ({ page }) => {
   )
 })
 
-test('saving data, a video plays X’s size for the screen (自动)', async ({
+test('saving data, a video plays X’s size for the screen (auto)', async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -310,7 +310,7 @@ const removed = (name: string) => ({
   platform: { url: `${PBS}/${name}.jpg?name=orig` },
 })
 
-test('removed media shows unobstructed with a small badge, and opens from X with 恢复 in the viewer’s menu', async ({
+test('removed media shows unobstructed with a small badge, and opens from X with restore in the viewer’s menu', async ({
   page,
 }) => {
   const cdn = await mock(
@@ -393,7 +393,7 @@ test('removed media shows unobstructed with a small badge, and opens from X with
   expect(
     await status.evaluate((label) => !!label.closest('button, a, [tabindex]')),
   ).toBe(false)
-  // 恢复 and 在原站查看 are in the viewer's ⋯ menu.
+  // Restore and View on Original Site are in the viewer's overflow menu.
   await dialog.getByRole('button', { name: '更多' }).click()
   await expect(
     dialog.getByRole('menuitem', { name: '在原站查看' }),
@@ -402,7 +402,7 @@ test('removed media shows unobstructed with a small badge, and opens from X with
   await expect
     .poll(() => restores)
     .toEqual([JSON.stringify({ collection: id, asset: 'away' })])
-  // X no longer has the next one: its kept thumbnail, and 无法加载.
+  // X no longer has the next one: its kept thumbnail, and a load failure notice.
   await page.keyboard.press('ArrowRight')
   await expect(dialog.locator('img.pswp__img[src*="lost"]')).toHaveAttribute(
     'src',
@@ -419,7 +419,7 @@ test('removed media shows unobstructed with a small badge, and opens from X with
   expect(cdn.every((request) => !request.referer)).toBe(true)
 })
 
-test('删除此媒体 keeps the viewer on the item, now from X with the badge', async ({
+test('delete this media keeps the viewer on the item, now from X with the badge', async ({
   page,
 }) => {
   await mock(page, [photo('first'), photo('second')], new Set())
@@ -451,7 +451,7 @@ test('删除此媒体 keeps the viewer on the item, now from X with the badge', 
   await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
 })
 
-test('删除此媒体 never moves or closes the viewer: a video goes on from X, media X has not by what was kept', async ({
+test('delete this media never moves or closes the viewer: a video goes on from X, media X has not by what was kept', async ({
   page,
 }) => {
   // Instagram's: no platform copy, a thumbnail of ours.
@@ -487,7 +487,7 @@ test('删除此媒体 never moves or closes the viewer: a video goes on from X, 
     'title',
     '画质 · 1080p',
   )
-  // The next one, which X has not: its kept thumbnail, no 无法加载.
+  // The next one, which X has not: its kept thumbnail, no load failure notice.
   await page.keyboard.press('ArrowRight')
   await expect(dialog.locator('.counter')).toHaveText('2 / 2')
   await remove()
@@ -503,7 +503,7 @@ test('删除此媒体 never moves or closes the viewer: a video goes on from X, 
   ).toBeVisible()
 })
 
-test('删除此媒体 on a post’s only media, which X has not, keeps the viewer on it', async ({
+test('delete this media on a post’s only media, which X has not, keeps the viewer on it', async ({
   page,
 }) => {
   await mock(page, [{ ...photo('only'), platform: undefined }], new Set())
@@ -520,7 +520,7 @@ test('删除此媒体 on a post’s only media, which X has not, keeps the viewe
     .getByRole('button', { name: '删除', exact: true })
     .click()
   await expect(page.getByText('已删除1个媒体')).toBeVisible()
-  // Nothing kept to show: an empty box, the badge, 恢复.
+  // Nothing kept to show: an empty box, the badge, restore.
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('.stage .kept-box')).toBeVisible()
   await expect(dialog.locator('.middle .not-saved')).toHaveText('已移除')
@@ -561,7 +561,7 @@ test('a removed video plays X’s largest, with X’s sizes to pick', async ({
   await expect(
     page.getByRole('menu', { name: '画质' }).getByRole('menuitemradio'),
   ).toHaveText([/自动/, /1080p/, /720p/, /360p/])
-  // No 本站资源 here: the one playing is checked.
+  // No local copy here: the one playing is checked.
   await expect(
     page
       .getByRole('menu', { name: '画质' })
@@ -603,7 +603,7 @@ test('a removed video whose largest size X no longer serves plays the next, its 
     .getByRole('menuitemradio', { name: '360p' })
     .click()
   await expect(video(page)).toHaveAttribute('src', `${VID}/360x640/low.mp4`)
-  // The menu and 恢复's ⋯ sit apart in the toolbar, the badge in the middle.
+  // The menu and restore's overflow button sit apart in the toolbar, the badge in the middle.
   const boxes = await Promise.all(
     [
       quality,

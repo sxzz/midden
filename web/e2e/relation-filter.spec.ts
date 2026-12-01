@@ -20,7 +20,7 @@ const accounts = [
   },
 ]
 
-test('the 关系 filter picks an account, then whose follows to list', async ({
+test('the relations filter picks an account, then whose follows to list', async ({
   page,
 }) => {
   const queries: URLSearchParams[] = []

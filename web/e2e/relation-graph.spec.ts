@@ -247,7 +247,7 @@ test('marks the graph by a viewer account, and starts a comparison from it', asy
   await expect(page).toHaveURL(/viewer=x(%2F|\/)x\.profile(%2F|\/)8/)
   await expect(chip).toHaveText(/^与 @other 的关系/)
 
-  // 对比: the profile and the accounts picked.
+  // Compare: the profile and the accounts picked.
   await page.getByRole('button', { name: '对比', exact: true }).click()
   await page.locator('.compare summary').click()
   const options = page.locator('.compare [role=option]')

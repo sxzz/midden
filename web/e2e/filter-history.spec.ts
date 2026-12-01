@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test'
 
-// A list's filters, its order, layout and 帖子/账号 tab are how one page
+// A list's filters, its order, layout and posts/accounts tab are how one page
 // shows: changing them replaces the address, so Back leaves the list rather
 // than step through them, on the library, in a folder and behind a share.
 // Opening another page (a folder) still adds one.
@@ -155,7 +155,7 @@ test('the library’s two tabs show one set of filters', async ({ page }) => {
   await expect(page).toHaveURL(/media_type=image/)
   await expect(page).toHaveURL(/sort=updated/)
   await expect(box(page)).toHaveValue('cat has:image')
-  // Accounts to posts, with what was changed there; their 粉丝数 is not
+  // Accounts to posts, with what was changed there; their followers sort is not
   // the posts', which go back to their default order.
   await box(page).fill('dog')
   await box(page).press('Enter')
@@ -185,7 +185,9 @@ test('the library’s two tabs show one set of filters', async ({ page }) => {
   await expect(page).toHaveURL('about:blank')
 })
 
-test('tapping 探索 again clears the filters of both tabs', async ({ page }) => {
+test('tapping Explore again clears the filters of both tabs', async ({
+  page,
+}) => {
   await page.goto('/?q=cat&entity_type=x.profile%2Cinstagram.profile')
   await expect(box(page)).toHaveValue('cat')
   await page

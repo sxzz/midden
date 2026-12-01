@@ -153,7 +153,7 @@ test('submits links and follows the record until it finishes', async ({
   // Finished captures changed the library, so its list loads again.
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page.locator('h1')).toHaveText('采集')
-  // 采集 is a tab's root, with no 返回: the library is 探索's.
+  // Captures is a tab's root, with no back button: the library is Explore's.
   await expect(page.getByRole('link', { name: '返回' })).toHaveCount(0)
   await page
     .getByRole('navigation', { name: '主导航' })
@@ -913,7 +913,7 @@ test("a retried part's result shows without reloading, its reason and count gone
     .getByRole('button', { name: '重试 x.com/fixture/status/9' })
     .click()
   await expect(page.getByText('正在重试1项。')).toBeVisible()
-  // Read again until the result is in: the reason, 异常 and its tab go.
+  // Read again until the result is in: the reason, errors and its tab go.
   await expect(status).toContainText('已完成 · 更新2', { timeout: 10_000 })
   await expect(status).not.toContainText('异常')
   await expect(page.getByText('失败原因')).toHaveCount(0)
@@ -1122,13 +1122,13 @@ test("an update's profile whose posts were cut short is retried from the record"
     return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
   })
   await page.goto(`/captures/${post}`)
-  // Under 账号, its posts and profile are read again as one part.
+  // Under the accounts tab, its posts and profile are read again as one part.
   await page.getByRole('tab', { name: '账号 1' }).click()
   await expect(
     page.getByRole('button', { name: '重试 @cat 资料与帖子', exact: true }),
   ).toBeVisible()
   await expect(page.getByText('帖子获取中断', { exact: true })).toBeVisible()
-  // Under 异常记录, with its reason and its own retry.
+  // Under the errors tab, with its reason and its own retry.
   await page.getByRole('tab', { name: '异常记录 1' }).click()
   const row = page.locator('.member', { hasText: '@cat' })
   await expect(row).toContainText(reason)

@@ -100,7 +100,7 @@ test('deleting in the viewer keeps it open on the item, and the list where it wa
   await remove(page)
   await expect(page.getByText('已删除1个媒体')).toBeVisible()
   // The same item, marked removed: nothing of it was kept to show, so an
-  // empty box stands in its place; 恢复 is in the ⋯ menu.
+  // empty box stands in its place; restore is in the overflow menu.
   await expect(viewer(page).locator('.counter')).toHaveText('11 / 40')
   await expect(viewer(page).locator('.middle .not-saved')).toHaveText('已移除')
   await expect(viewer(page).locator('.stage .kept-box')).toBeVisible()

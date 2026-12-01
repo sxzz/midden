@@ -3,7 +3,7 @@ import process from 'node:process'
 import { folders, mockDesktop, POST_ID, PROFILE_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// Multi-user phase A in the web app: the admin's 用户 page and invites, what
+// Multi-user phase A in the web app: the admin's Users page and invites, what
 // a viewer is shown (nothing they cannot use, no request they would be
 // refused), their own nickname, and registering with an invite.
 
@@ -139,11 +139,11 @@ test.describe('a viewer', () => {
       expect(refused).toEqual([])
     })
 
-  test('has the rail, 设置 and folders of a viewer', async ({ page }) => {
+  test('has the rail, Settings and folders of a viewer', async ({ page }) => {
     const { refused } = await asViewer(page)
     await page.goto('/')
-    // The rail: no 采集, and the account's menu has their nickname and
-    // 退出登录.
+    // The rail: no Captures, and the account's menu has their nickname and
+    // Sign Out.
     const nav = page.getByRole('navigation', { name: '主导航' })
     await expect(nav.getByRole('link')).toHaveText(['探索', '关系', '设置'])
     await expect(page.locator('.account-meta')).toHaveText(/^查看者 · /)
@@ -153,7 +153,7 @@ test.describe('a viewer', () => {
       '退出登录',
     ])
     await page.keyboard.press('Escape')
-    // 设置 has four sections.
+    // Settings has four sections.
     await page.goto('/settings')
     await expect(
       page.getByRole('navigation', { name: '设置的分区' }).getByRole('link'),
@@ -173,7 +173,7 @@ test.describe('a viewer', () => {
     expect(refused).toEqual([])
   })
 
-  test('sees 全站统计 in full, today’s captures and updates too', async ({
+  test('sees archive stats in full, today’s captures and updates too', async ({
     page,
   }) => {
     const { refused } = await asViewer(page)
@@ -191,12 +191,12 @@ test.describe('a viewer', () => {
     ])
     await expect(stats).toContainText('1,280')
     await expect(stats).toContainText('已用空间')
-    // No 已用 line over the list: 全站统计 says it.
+    // No storage-used line over the list: archive stats show it.
     await expect(page.locator('main').getByText(/^已用/)).toHaveCount(0)
     expect(refused).toEqual([])
   })
 
-  test('is led away from 采集 and 管理员面板', async ({ page }) => {
+  test('is led away from Captures and Admin Panel', async ({ page }) => {
     const { refused } = await asViewer(page)
     await page.goto('/captures')
     await expect(page).toHaveURL(/\/$/)
@@ -206,7 +206,7 @@ test.describe('a viewer', () => {
     expect(refused).toEqual([])
   })
 
-  test('compares accounts from 多选, and does nothing else there', async ({
+  test('compares accounts from multi-select, and does nothing else there', async ({
     page,
   }) => {
     await asViewer(page)
@@ -217,7 +217,7 @@ test.describe('a viewer', () => {
     await expect(bar.getByRole('button', { name: '更新' })).toHaveCount(0)
   })
 
-  test('sets their own nickname, from the rail and from 设置', async ({
+  test('sets their own nickname, from the rail and from Settings', async ({
     page,
   }) => {
     const { refused, nicknames } = await asViewer(page)
@@ -234,7 +234,7 @@ test.describe('a viewer', () => {
       page.getByRole('status').filter({ hasText: '已保存昵称' }),
     ).toBeVisible()
     await expect(page.locator('.account-name')).toHaveText('明明')
-    // 设置 → 账号 shows it, and changes it too.
+    // Settings -> Account shows it, and changes it too.
     await page.getByRole('link', { name: '设置' }).first().click()
     await page
       .getByRole('navigation', { name: '设置的分区' })
@@ -260,7 +260,7 @@ test.describe('a viewer', () => {
   })
 })
 
-test('a viewer on a phone has the bar without 采集, and pages without writes', async ({
+test('a viewer on a phone has the bar without Captures, and pages without writes', async ({
   page,
 }) => {
   const { refused } = await asViewer(page)
@@ -283,7 +283,7 @@ test('a viewer on a phone has the bar without 采集, and pages without writes',
 test.describe('the admin', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
-  test('invites, shows and makes links again, notes, revokes and deletes on 用户', async ({
+  test('invites, shows and regenerates links, notes, revokes and deletes on Users', async ({
     page,
     context,
   }) => {
@@ -384,7 +384,7 @@ test.describe('the admin', () => {
     const pane = page.getByRole('region', { name: '用户' })
     await expect(pane.locator('.user')).toHaveCount(2)
     await expect(pane.locator('.user').first()).toContainText('管理员')
-    // The admin's 全站统计 has today's captures and updates.
+    // The admin's archive stats have today's captures and updates.
     await page.goto('/')
     await expect(
       page.getByRole('region', { name: '全站统计' }).locator('dt'),
@@ -450,7 +450,7 @@ test.describe('the admin', () => {
     await revokeInvite.getByRole('button', { name: '撤销邀请' }).click()
     await expect(invite).toHaveCount(0)
 
-    // 备注: the admin's note; the nickname stays theirs.
+    // Note: the admin's note; the nickname stays theirs.
     await pane.locator('button.user').click()
     await expect(page.getByRole('menuitem', { name: '改名' })).toHaveCount(0)
     await page.getByRole('menuitem', { name: '备注' }).click()
@@ -461,7 +461,7 @@ test.describe('the admin', () => {
     await expect(pane.locator('button.user .note')).toHaveText('大学同学')
     await expect(pane.locator('button.user')).toContainText('小明')
 
-    // 撤销, saying what it takes.
+    // Revoke, saying what it takes.
     await pane.locator('button.user').click()
     await page.getByRole('menuitem', { name: '撤销' }).click()
     const revoke = page.getByRole('dialog', { name: '撤销小明？' })
@@ -470,7 +470,7 @@ test.describe('the admin', () => {
     await expect(pane.locator('button.user')).toContainText('已撤销')
     await expect(pane.locator('.user.revoked')).toHaveCount(1)
 
-    // 删除 a revoked user.
+    // Delete a revoked user.
     await pane.locator('button.user').click()
     await expect(page.getByRole('menuitem', { name: '撤销' })).toHaveCount(0)
     await page.getByRole('menuitem', { name: '删除' }).click()
@@ -634,7 +634,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
       response: expect.objectContaining({ id: expect.any(String) }),
     },
   ])
-  // Signed in as the viewer: no 采集.
+  // Signed in as the viewer: no Captures.
   await expect(page.getByRole('link', { name: '采集' })).toHaveCount(0)
 })
 

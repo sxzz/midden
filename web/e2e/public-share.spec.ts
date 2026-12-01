@@ -127,7 +127,7 @@ test('a public link opens a folder and its items without login', async ({
   ).toBeVisible()
 
   // The visitor filters and orders the list, newest posts first by default,
-  // with no tags, save dates or 关系; the choice is kept in the address.
+  // with no tags, save dates or relations; the choice is kept in the address.
   expect(lists[0]?.get('sort')).toBe('published')
   await expect(page.getByLabel('排序', { exact: true })).toHaveValue(
     'published',
@@ -136,7 +136,7 @@ test('a public link opens a folder and its items without login', async ({
   await expect(page.getByText('帖子类型')).toBeVisible()
   await expect(page.getByText('标签')).toHaveCount(0)
   await expect(page.getByText('收藏日期')).toHaveCount(0)
-  // Nor 关系: its accounts reach beyond the share.
+  // Nor relations: its accounts reach beyond the share.
   await expect(page.locator('summary[aria-label="关系"]')).toHaveCount(0)
   await page.getByLabel('排序', { exact: true }).selectOption('updated')
   await expect(page).toHaveURL(/sort=updated/)
@@ -192,7 +192,7 @@ test('a share page goes back by the round arrow, within the share, and to its fi
   await page.locator('.row .head').click()
   await expect(page.locator('h1')).toHaveText('帖子')
   // The arrow alone, first in the header, as the library's: no home icon,
-  // no 「‹ 返回」 text.
+  // no "Back" text label.
   await expect(back).toBeVisible()
   await expect(back.locator('svg')).toHaveCount(1)
   expect(await back.textContent()).toBe('')

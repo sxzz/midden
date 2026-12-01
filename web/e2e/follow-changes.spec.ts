@@ -188,7 +188,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
   const counts = page.locator('dl.follows')
   await expect(counts.locator('dt')).toHaveText(['关注', '粉丝', '互关'])
   await expect(counts.locator('dd')).toHaveText(['2', '3', '1'])
-  // Each count opens the library's accounts under the 关系 filter.
+  // Each count opens the library's accounts under the relations filter.
   await expect(counts.getByRole('link')).toHaveText(['2', '3', '1'])
   const href = await counts
     .getByRole('link', { name: '互关 1，在收藏库中查看' })
@@ -202,13 +202,13 @@ test('updates a profile with its lists and lists its follow changes', async ({
     rel: 'mutual',
   })
 
-  // The update and its progress form a list group of their own; 抓关系网
+  // The update and its progress form a list group of their own; fetching relations
   // is an option of the sheet the update opens, off until turned on.
   const update = page.locator('section.update')
   await expect(update).not.toContainText('打开原文')
   await expect(update).not.toContainText('删除这条收藏')
   await expect(update).not.toContainText('查看进度')
-  // 更新 is on the card, left of 打开原文.
+  // Update is on the card, left of Open Original.
   await page
     .locator('.card-actions')
     .getByRole('button', { name: '更新', exact: true })
@@ -239,7 +239,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
   await page.getByRole('link', { name: /查看进度/ }).click()
   await expect(page).toHaveURL(new RegExp(`/captures/${recordId}$`))
   await expect(page.locator('.summary .title')).toHaveText('更新 @owner')
-  // No new posts: 账号 is the first tab, open.
+  // No new posts: Accounts is the first tab, open.
   await expect(page.getByRole('tab', { name: '账号 1' })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -250,7 +250,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
 
-  // 关注变化 is the 关注 tab of the account's 历史.
+  // Follow changes is the follows tab of the account's history.
   await page.getByRole('link', { name: '历史' }).click()
   await page
     .getByRole('navigation', { name: '历史' })
@@ -274,7 +274,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
   await expect.poll(() => referers.length).toBeGreaterThan(0)
   expect(referers.every((referer) => !referer)).toBe(true)
 
-  // Back through 资料 to the account.
+  // Back through the profile tab to the account.
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}/history$`))
   await page.getByRole('link', { name: '返回', exact: true }).click()

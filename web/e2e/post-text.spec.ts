@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test'
 
 // How a post's text and what it quotes read in the list and on its page:
 // its media above the quoted post, the quoted card as one link, links in
-// the text, and a long text held to six lines until 展开.
+// the text, and a long text held to six lines until expanded.
 
 const postId = '55555555-5555-4555-8555-555555555555'
 const quotedId = '33333333-3333-4333-8333-333333333333'
@@ -143,7 +143,7 @@ test('the whole quoted card in the list opens the quoted post', async ({
   await expect(page).toHaveURL(`/collection/${quotedId}`)
 })
 
-test('a long text shows six lines in the list until 展开, in place', async ({
+test('a long text shows six lines in the list until expanded, in place', async ({
   page,
 }) => {
   await page.goto('/')
