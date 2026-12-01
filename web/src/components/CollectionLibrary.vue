@@ -51,7 +51,7 @@ import {
 } from '../folders'
 import { headerRefresh } from '../header-actions'
 import { backButton, host, miniApp } from '../host'
-import { RAIL, SIDEBAR, useMedia } from '../layout'
+import { hasSidebar, isRail } from '../layout'
 import {
   mediaRemovals,
   mediaRemoved,
@@ -277,8 +277,8 @@ const untitled = computed(
  * from 1000px the sidebar. Relation graphs need the room more than a
  * sidebar would fill it: there the column takes the sidebar's width too.
  */
-const wide = useMedia(RAIL)
-const sidebarRoom = useMedia(SIDEBAR)
+const wide = isRail
+const sidebarRoom = hasSidebar
 const roomy = computed(
   () =>
     graphPage.value ||
@@ -1117,7 +1117,7 @@ const viewProps = computed(() => {
   color: var(--text);
 }
 /* In the chip of Telegram's control row (PageTabs), one of its segments. */
-@media (max-width: 699px) {
+@container app (width < 43.75em) {
   :global(html.host-control-row .tabs-end) {
     width: 30px;
     border-radius: 999px;
@@ -1156,7 +1156,7 @@ h1 {
 /* The desktop layout (layout.ts), X's: the rail, the column between
    thin lines, the sidebar, centred together (App's .shell). The column's
    header stays at the top as the page scrolls. */
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   .page {
     /* Where what sticks under the header (PageTabs) stops. */
     --page-header-height: 53px;

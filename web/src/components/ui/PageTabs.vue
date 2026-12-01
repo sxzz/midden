@@ -95,7 +95,7 @@ function tabFeedback(selected: boolean) {
   border-radius: 999px;
   background: var(--link);
 }
-@media (max-width: 699px) {
+@container app (width < 43.75em) {
   :global(html.host-control-row .page-tabs) {
     gap: 2px;
     padding: 2px;

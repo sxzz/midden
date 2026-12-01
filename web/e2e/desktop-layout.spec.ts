@@ -469,6 +469,27 @@ test('below 700px the phone layout stays', async ({ page }) => {
   await expect(bar).toHaveCount(0)
 })
 
+test('the breakpoints and widths grow with the text size', async ({ page }) => {
+  // 20px text is 125%: the rail from 875px, the sidebar from 1250px, the
+  // labels from 1600px, every width a quarter wider.
+  await page.addInitScript(() => localStorage.setItem('midden.textSize', '20'))
+  await page.setViewportSize({ width: 860, height: 900 })
+  await mockDesktop(page)
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await expect(page.locator('[data-tab-bar-nav]')).toBeVisible()
+  await expect(rail(page)).toHaveCount(0)
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await expect(rail(page)).toBeVisible()
+  await expect(sidebar(page)).toHaveCount(0)
+  const column = await page.locator('main.page').boundingBox()
+  expect(Math.round(column!.width)).toBe(750)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(sidebar(page)).toBeVisible()
+  await expect(item(page, '探索').locator('.label')).toBeHidden()
+  expect(await fits(page)).toBe(true)
+})
+
 test.describe('a public link', () => {
   test('keeps its column on a phone', async ({ page }) => {
     await mockDesktop(page)

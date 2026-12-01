@@ -145,7 +145,7 @@ onUnmounted(() => cleanup())
 </template>
 
 <style scoped>
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   .shell {
     display: flex;
     justify-content: center;

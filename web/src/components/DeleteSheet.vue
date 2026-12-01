@@ -97,7 +97,7 @@ async function confirm() {
   height: 20px;
   accent-color: var(--destructive);
 }
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   .option {
     justify-content: flex-start;
     padding: 4px 16px;

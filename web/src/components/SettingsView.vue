@@ -6,7 +6,7 @@ import { PROFILE_PATH, useInstall } from '../composables/useInstall'
 import { toastFailure } from '../composables/useToast'
 import { hapticsAvailable, hapticsEnabled } from '../haptics'
 import { host } from '../host'
-import { RAIL, SIDEBAR, useMedia } from '../layout'
+import { hasSidebar, isRail } from '../layout'
 import { showSensitive } from '../sensitive'
 import { buildFacts, REPOSITORY } from '../settings'
 import { searchSettings, shownSections, splitMatch } from '../settings-sections'
@@ -33,9 +33,9 @@ const emit = defineEmits<{
   cleared: []
 }>()
 const route = useRoute()
-const split = useMedia(SIDEBAR)
+const split = hasSidebar
 /** From 700px the rail has the theme's button; on a phone it is here. */
-const rail = useMedia(RAIL)
+const rail = isRail
 const themeShown = computed(() => !rail.value && !!darkTheme.value)
 const dark = computed(() => !!darkTheme.value?.value)
 function setDark(event: Event) {

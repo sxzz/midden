@@ -20,7 +20,7 @@ import { useCopyLink } from '../composables/useCopyLink'
 import { toast, toastFailure } from '../composables/useToast'
 import { useVideoRemoval } from '../composables/useVideoRemoval'
 import { useWatch } from '../composables/useWatch'
-import { SIDEBAR, useMedia } from '../layout'
+import { hasSidebar } from '../layout'
 import {
   mediaRemovals,
   mediaRemoved,
@@ -201,7 +201,7 @@ const copyLink = useCopyLink()
  * the follows and the pages of records, so the column keeps the content;
  * narrower, and behind a public link, the page lists them as before.
  */
-const sidebarShown = useMedia(SIDEBAR)
+const sidebarShown = hasSidebar
 const aside = computed(() => sidebarShown.value && !shared.value)
 /** The card's ⋯: sharing (beside the sidebar) and the deletions. */
 const menu = shallowRef<MenuOpener>()
@@ -848,7 +848,7 @@ a.card-pill {
 }
 /* On a phone the corner's update button is a round icon like open original beside it, so
    the name keeps the room to stay on one line. */
-@media (max-width: 699.98px) {
+@container app (width < 43.75em) {
   .card-pill.update {
     justify-content: center;
     width: 34px;

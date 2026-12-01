@@ -545,7 +545,7 @@ const warnings = computed(() =>
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-@media (max-width: 360px) {
+@container app (width <= 22.5em) {
   .stat dd {
     font-size: 16px;
   }

@@ -30,7 +30,7 @@ import {
   onTab,
   type Kind,
 } from '../folders'
-import { SIDEBAR, useMedia } from '../layout'
+import { hasSidebar } from '../layout'
 import { listSort, listsProfiles, searches } from '../presentation'
 import {
   composeQuery,
@@ -703,7 +703,7 @@ const editing = shallowRef<Tag>()
 // The same form, its controls in the sidebar while it has room and a place
 // for them, and only for the list shown: a list kept alive but hidden
 // takes its card back, so the next one shown puts its own there.
-const sidebarRoom = useMedia(SIDEBAR)
+const sidebarRoom = hasSidebar
 const shown = shallowRef(true)
 onActivated(() => (shown.value = true))
 onDeactivated(() => (shown.value = false))

@@ -226,7 +226,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
 .size-large {
   --attachment-height: 260px;
 }
-@media (min-width: 768px) {
+@container app (width >= 48em) {
   .desktop-small {
     --attachment-height: 120px;
   }

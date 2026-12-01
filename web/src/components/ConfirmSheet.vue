@@ -81,7 +81,7 @@ const ready = computed(
   font-size: 16px;
   text-align: center;
 }
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   .phrase {
     padding: 4px 16px;
     text-align: left;

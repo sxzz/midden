@@ -13,7 +13,7 @@ import {
 } from '../entry-state'
 import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
-import { SIDEBAR, useMedia } from '../layout'
+import { hasSidebar } from '../layout'
 import { readShare } from '../reads'
 import { routeComponent, routeProps } from '../route-view'
 import { restoreScroll } from '../scroll-restore'
@@ -66,7 +66,7 @@ const standalone = !host()?.initData
  * graph takes the sidebar's room instead.
  */
 const graph = computed(() => route.name === 'share-collection-graph')
-const sidebarRoom = useMedia(SIDEBAR)
+const sidebarRoom = hasSidebar
 const sidebar = computed(() => sidebarRoom.value && !graph.value)
 const history = computed(() =>
   String(route.name ?? '').startsWith('share-collection-history'),
@@ -260,7 +260,7 @@ h1 {
 }
 /* The desktop column, as the owner's (CollectionLibrary), centred with the
    sidebar by App's .shell. */
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   .page {
     /* Where what sticks under the header (PageTabs) stops. */
     --page-header-height: 53px;

@@ -713,7 +713,7 @@ useRetry(() => !!error.value && !loading.value, load)
   line-height: 1.7;
 }
 /* Many accounts make many sentences: the matrix says it on wide screens. */
-@media (min-width: 600px) {
+@container app (width >= 37.5em) {
   .sentences.phone {
     display: none;
   }

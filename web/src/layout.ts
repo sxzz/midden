@@ -1,36 +1,93 @@
-import { readonly, shallowRef, type Ref } from 'vue'
+import { computed, shallowRef, type ComputedRef } from 'vue'
+import { BREAKPOINTS, type Breakpoint } from './breakpoints'
 
 /**
- * The owner's app on wider screens, as X lays out its web app: from 700px a
- * rail of icons on the left (88px) takes the bottom bar's place, beside a
- * column of 600px; from 1000px a sidebar sits on the right (290px, 16px
- * from the column; 350px and 30px from 1100px); from 1280px the rail has
- * labels and is 200px, as narrow as they allow rather than X's 275px, and
- * the column takes the difference (680px). Below 700px the phone layout
- * stays as it is.
+ * The owner's app on wider screens, as X lays out its web app: from `rail`
+ * (700px at the standard text size) a rail of icons on the left takes the
+ * bottom bar's place, beside a column; from `sidebar` (1000px) a sidebar
+ * sits on the right, wider from `wide` (1100px); from `xl` (1280px) the
+ * rail has labels and the column takes the difference. Below `rail` the
+ * phone layout stays as it is.
+ *
+ * Every length scales with the text size (text-size.ts), and so do these
+ * breakpoints: they are em of the app's root (breakpoints.ts), asked as
+ * container queries in CSS (`rail:` in a template, `@container app (width
+ * >= 43.75em)` in scoped CSS) and here from the root's width and font size,
+ * so script and CSS agree. At 20px text the rail needs 875px.
  *
  * The widths are CSS variables in style.css (`--rail-width`,
  * `--column-width`, `--sidebar-width`, `--sidebar-gap`,
- * `--column-roomy-width`), which the components use; the breakpoints are
- * here, and written in the components' media queries, which cannot read
- * either. Keep the two in step.
+ * `--column-roomy-width`), which the components use.
  */
-export const RAIL = '(min-width: 700px)'
-export const SIDEBAR = '(min-width: 1000px)'
-// The other two, in CSS alone: 1100px (the wider sidebar) and 1280px (the
-// rail's labels and the wider column).
 
-const queries = new Map<string, Readonly<Ref<boolean>>>()
+/** The app root's content width and font size, in pixels. */
+const width = shallowRef(0)
+const em = shallowRef(16)
+let started = false
 
-/** Whether the window matches `query`, following it as it changes. */
-export function useMedia(query: string): Readonly<Ref<boolean>> {
-  let shared = queries.get(query)
-  if (!shared) {
-    const list = globalThis.matchMedia?.(query)
-    const matches = shallowRef(!!list?.matches)
-    list?.addEventListener?.('change', () => (matches.value = list.matches))
-    shared = readonly(matches)
-    queries.set(query, shared)
+function start() {
+  if (started) return
+  started = true
+  const root = globalThis.document?.getElementById('app')
+  if (!root || typeof ResizeObserver === 'undefined') {
+    // No layout to observe (unit tests): the window's width, as a media
+    // query asks it, at the standard text size.
+    const reached = names.findLast(
+      (name) =>
+        globalThis.matchMedia?.(`(min-width: ${BREAKPOINTS[name] * 16}px)`)
+          .matches,
+    )
+    width.value = reached ? BREAKPOINTS[reached] * 16 : 0
+    return
   }
-  return shared
+  // Measured on an empty line after the root, as wide as it is, and an em
+  // inside that (a text size changes the em, not the width). Not on the
+  // root itself: the layout these answers switch changes its height, which
+  // would notify the observer again in the same frame.
+  const line = document.createElement('div')
+  const unit = document.createElement('div')
+  line.setAttribute('aria-hidden', 'true')
+  line.style.cssText = 'height:0;overflow:hidden;visibility:hidden'
+  unit.style.cssText = 'width:1em;height:0'
+  line.append(unit)
+  root.after(line)
+  const read = () => {
+    width.value = line.getBoundingClientRect().width
+    em.value = unit.getBoundingClientRect().width || 16
+  }
+  read()
+  const observer = new ResizeObserver(read)
+  observer.observe(line)
+  observer.observe(unit)
 }
+
+const names = Object.keys(BREAKPOINTS) as Breakpoint[]
+const reaches = (name: Breakpoint) => {
+  start()
+  return width.value >= BREAKPOINTS[name] * em.value
+}
+
+/**
+ * The layout's breakpoints for scripts, as Elk's `useBreakpoints` (VueUse)
+ * shapes them, but measured against the app's root in em: the same answers
+ * as the `rail:` / `max-rail:` variants and `@container app` queries.
+ */
+export const breakpoints = {
+  /** From `name` up: `rail:` in CSS. */
+  greaterOrEqual: (name: Breakpoint): ComputedRef<boolean> =>
+    computed(() => reaches(name)),
+  /** Below `name`: `max-rail:` in CSS. */
+  smaller: (name: Breakpoint): ComputedRef<boolean> =>
+    computed(() => !reaches(name)),
+  /** From `from` up to below `to`. */
+  between: (from: Breakpoint, to: Breakpoint): ComputedRef<boolean> =>
+    computed(() => reaches(from) && !reaches(to)),
+  /** The widest breakpoint reached, or undefined below all. */
+  current: (): ComputedRef<Breakpoint | undefined> =>
+    computed(() => names.findLast(reaches)),
+}
+
+/** From 700px at 16px text: the rail and column, no bottom bar. */
+export const isRail = breakpoints.greaterOrEqual('rail')
+/** From 1000px at 16px text: the sidebar beside the column. */
+export const hasSidebar = breakpoints.greaterOrEqual('sidebar')

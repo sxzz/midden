@@ -263,7 +263,7 @@ const { way: installWay, install } = useInstall()
   outline-offset: -2px;
   border-radius: 999px;
 }
-@media (min-width: 1280px) {
+@container app (width >= 80em) {
   .rail-sticky {
     align-items: stretch;
   }

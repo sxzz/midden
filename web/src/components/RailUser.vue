@@ -203,7 +203,7 @@ onUnmounted(() => {
 .destructive {
   color: var(--destructive);
 }
-@media (min-width: 1280px) {
+@container app (width >= 80em) {
   .lines {
     display: flex;
   }

@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { onUnmounted, useId, useTemplateRef, watch } from 'vue'
 import { haptic } from '../../haptics'
+import { isRail } from '../../layout'
 import {
   dismisses,
   dragDecision,
@@ -205,7 +206,6 @@ function clicked(event: MouseEvent) {
 // a phone's action sheet or from 700px, and only the sheet's own content,
 // not a sheet it holds (Capture Accounts' Add Account). Closing so gives no haptic,
 // as no cancelling does.
-const phone = globalThis.matchMedia?.('(max-width: 699.98px)')
 /** The drag under way: where it set off, and whether it is decided. */
 let drag:
   | {
@@ -225,7 +225,7 @@ let closing: ReturnType<typeof setTimeout> | undefined
 /** Which ways a drag from `target` may move the sheet, if any. */
 function dragWays(target: EventTarget | null): DragWays | undefined {
   const el = dialog.value
-  if (!el?.open || props.busy || props.actionSheet || !phone?.matches)
+  if (!el?.open || props.busy || props.actionSheet || isRail.value)
     return undefined
   if (!(target instanceof Element) || target.closest('dialog') !== el)
     return undefined
@@ -492,7 +492,7 @@ dialog.sheet-dialog::backdrop {
   background: var(--backdrop);
 }
 /* Raised over the page in the dark (style.css's --sheet-*). */
-@media (max-width: 699px) {
+@container app (width < 43.75em) {
   dialog.sheet-dialog {
     --page: var(--sheet-page);
     --card: var(--sheet-card);
@@ -586,7 +586,7 @@ dialog.sheet-dialog::backdrop {
    area or a little room above the keyboard below them. Only the content
    scrolls by touch: elsewhere a finger moves nothing up or down but the
    card itself (the script). */
-@media (max-width: 699.98px) {
+@container app (width < 43.75em) {
   dialog.sheet-card {
     inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
     max-width: none;
@@ -745,7 +745,7 @@ dialog.sheet-dialog::backdrop {
 /* From the rail's width up: a dialog in the middle of the window, over the
    same dimmed page as the sheet, set apart besides by its own colour, a
    hairline and a shadow. */
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   dialog.sheet-dialog {
     --card: var(--raised);
     --fill: var(--raised-fill);

@@ -37,12 +37,12 @@
   --sheet-fill: var(--fill);
   --sheet-edge: transparent;
   --backdrop: rgba(0, 0, 0, 0.4);
-  --radius: 10px;
+  --radius: 0.625rem;
   /* How far a focus ring reaches past its control: its width and offset
      (`:focus-visible` below). Scrollers keep this much room. */
   --ring-room: 4px;
-  --inset: 16px;
-  --gutter: 16px;
+  --inset: 1rem;
+  --gutter: 1rem;
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
     'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
@@ -87,37 +87,50 @@
   --backdrop: rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
-@media (max-width: 360px) {
-  :root {
-    --gutter: 10px;
+/* The app's root is the container the layout's breakpoints ask
+   (breakpoints.ts, layout.ts): in em of its font size, the text size, so a
+   larger text size needs a wider window for the same layout, as every
+   length grows with it. Media queries cannot do that (their em is always
+   the browser's default). The root is as wide as the page and sizes
+   nothing by its content, so containing its width changes no layout.
+   What the root's own breakpoints set (below) goes on its children, since
+   a container cannot ask about itself. */
+#app {
+  container: app / inline-size;
+}
+@container app (width <= 22.5em) {
+  #app > * {
+    --gutter: 0.625rem;
   }
 }
-/* The desktop layout's widths, in one place (the breakpoints are layout.ts's;
-   media queries cannot read variables). From 700px the rail of icons and
-   the column; from 1000px the sidebar beside them, narrower and closer
-   until 1100px so all three fit a 1000px window; from 1280px the rail has
-   labels, as narrow as they allow, and the column takes what that frees. */
-:root {
-  --rail-width: 88px;
-  --column-width: 600px;
-  --sidebar-width: 290px;
-  --sidebar-gap: 16px;
+/* The desktop layout's widths, in one place, scaling with the text as the
+   breakpoints do. From `rail` (700px) the rail of icons and the column;
+   from `sidebar` (1000px) the sidebar beside them, narrower and closer
+   until `wide` (1100px) so all three fit a 1000px window; from `xl`
+   (1280px) the rail has labels, as narrow as they allow, and the column
+   takes what that frees. On the root's children with the breakpoints, so
+   the roomy width adds up the values in force there. */
+#app > * {
+  --rail-width: 5.5rem;
+  --column-width: 37.5rem;
+  --sidebar-width: 18.125rem;
+  --sidebar-gap: 1rem;
   /* A page without the sidebar (the graph's) takes its room too, so the
      rail stays where it is on every page. */
   --column-roomy-width: calc(
     var(--column-width) + var(--sidebar-gap) + var(--sidebar-width)
   );
 }
-@media (min-width: 1100px) {
-  :root {
-    --sidebar-width: 350px;
-    --sidebar-gap: 30px;
+@container app (width >= 68.75em) {
+  #app > * {
+    --sidebar-width: 21.875rem;
+    --sidebar-gap: 1.875rem;
   }
 }
-@media (min-width: 1280px) {
-  :root {
-    --rail-width: 200px;
-    --column-width: 680px;
+@container app (width >= 80em) {
+  #app > * {
+    --rail-width: 12.5rem;
+    --column-width: 42.5rem;
   }
 }
 /* What the screen's edges take from the page, on each side: the browser's
@@ -208,10 +221,11 @@ body {
    each edge and shrinks. The page's tabs are the chip (PageTabs, `.row-chip`)
    or, on a page without tabs, its title (`data-row-title`); the content
    starts under the row and scrolls on under it. */
-@media (max-width: 699px) {
-  html.host-control-row {
-    --row-chip-height: clamp(28px, calc(var(--app-row-height) - 14px), 34px);
-  }
+html.host-control-row {
+  /* Telegram's own controls, in the device's pixels: not scaled. */
+  --row-chip-height: clamp(28px, calc(var(--app-row-height) - 14px), 34px);
+}
+@container app (width < 43.75em) {
   html.host-control-row .row-chip,
   html.host-control-row main:not(:has(.page-tabs)) [data-row-title] {
     position: fixed;
@@ -449,10 +463,10 @@ dialog:focus {
   }
 }
 
-/* From the rail's width up (layout.ts), a sheet is a dialog in the middle of
+/* From the rail's breakpoint up (layout.ts), a sheet is a dialog in the middle of
    the window rather than one rising from its bottom edge. `[open]` outranks
    each sheet's own scoped margin. */
-@media (min-width: 700px) {
+@container app (width >= 43.75em) {
   dialog.sheet[open] {
     margin: auto;
   }
