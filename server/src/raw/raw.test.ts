@@ -274,7 +274,7 @@ describe('raw responses in the bucket', () => {
     expect(s3.objects.size).toBe(3)
     const middle = rawKey(sha(bodyOf('1-2')))
     clock.now += 73 * HOUR
-    expect(pruneSourceResponses(c)).toBe(1)
+    expect(await pruneSourceResponses(c)).toBe(1)
     expect(c.db.select().from(rawGarbage).all()).toMatchObject([
       { key: sha(bodyOf('1-2')) },
     ])

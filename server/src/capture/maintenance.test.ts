@@ -144,12 +144,31 @@ describe('maintenance', () => {
     await refresh() // new revision
     expect(c.db.select().from(sourceResponses).all()).toHaveLength(3)
     clock.now += 71 * 60 * 60_000
-    expect(pruneSourceResponses(c)).toBe(0)
+    expect(await pruneSourceResponses(c)).toBe(0)
     clock.now += 2 * 60 * 60_000
-    expect(pruneSourceResponses(c)).toBe(1)
+    expect(await pruneSourceResponses(c)).toBe(1)
     // The first (a revision) and the newest stay.
     expect(c.db.select().from(sourceResponses).all()).toHaveLength(2)
     // Storage in the catalog follows the pruned responses.
+    expectCatalogFresh(c)
+  })
+
+  test('many superseded captures are pruned 50 to a write transaction', async () => {
+    const clock = { now: Date.now() }
+    const c = setup(clock)
+    const first = submit(c, { url: 'https://fake.test/p/1' })
+    await c.queue.drain()
+    // 52 unchanged captures after the first: all but the newest superseded.
+    for (let i = 0; i < 52; i++) {
+      submit(c, { refreshId: first.collectionId })
+      await c.queue.drain()
+    }
+    clock.now += 73 * 60 * 60_000
+    c.db.$writes.take()
+    expect(await pruneSourceResponses(c)).toBe(51)
+    expect(c.db.$writes.take().count).toBe(2)
+    // The first (a revision) and the newest stay.
+    expect(c.db.select().from(sourceResponses).all()).toHaveLength(2)
     expectCatalogFresh(c)
   })
 

@@ -46,6 +46,11 @@ const RAW_KEEP = 3 * 24 * 60 * 60_000
 const MEDIA_GRACE = 24 * 60 * 60_000
 const BATCH = 100
 const PRUNE_BATCH = 500
+// Pruned raw responses are written 50 captures a transaction, with a pause
+// between: each collection's catalog row is worked out again in it, about
+// 4 ms a capture in production, where 500 at once held the write lock for
+// up to 2.4 s.
+const PRUNE_WRITE = 50
 
 // Free pages go back to the file system 16 MiB at a time, at most every 15
 // minutes, once there are 4 MiB of them: a quarter-hour's deletions are far
@@ -274,7 +279,9 @@ export function releaseBlobs(tx: Transaction, blobIds: string[]): number {
  * Raw responses of captures that changed nothing are kept for three days
  * and while their capture is the newest of its collection.
  */
-export function pruneSourceResponses(ctx: CaptureContext): number {
+export async function pruneSourceResponses(
+  ctx: CaptureContext,
+): Promise<number> {
   const cutoff = new Date(now(ctx) - RAW_KEEP)
   const superseded = ctx.db
     .select({ id: captures.id, collectionId: captures.collectionId })
@@ -290,19 +297,24 @@ export function pruneSourceResponses(ctx: CaptureContext): number {
     )
     .limit(PRUNE_BATCH)
     .all()
-  if (superseded.length)
+  for (let start = 0; start < superseded.length; start += PRUNE_WRITE) {
+    // A finished capture gains no revision later, so what was found stays
+    // prunable; a capture deleted meanwhile has no rows left to delete.
+    const chunk = superseded.slice(start, start + PRUNE_WRITE)
+    if (start) await pace(ctx)
     ctx.db.transaction((tx) => {
       deleteSourceResponses(
         tx,
-        superseded.map((row) => row.id),
+        chunk.map((row) => row.id),
         new Date(now(ctx)),
       )
       // Raw responses count toward storage.
       catalogCollections(
         tx,
-        superseded.map((row) => row.collectionId),
+        chunk.map((row) => row.collectionId),
       )
     })
+  }
   return superseded.length
 }
 
