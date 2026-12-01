@@ -2,7 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { CorruptBlobError } from '#blob/bucket-store.ts'
 import { isNotFound } from '#blob/store.ts'
 import { blobs } from '#db/schema.ts'
-import { PermanentError, RetryError, type Job } from '#jobs/queue.ts'
+import { PermanentError, RANK, RetryError, type Job } from '#jobs/queue.ts'
 import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -12,13 +12,22 @@ export const UPLOAD_ATTEMPTS = 12
 const FIRST_RETRY = 30_000
 const LONGEST_RETRY = 60 * 60_000
 
-/** A new blob is uploaded once its file is in the local store. */
+/**
+ * A new blob is uploaded once its file is in the local store. Background
+ * work of its own: not part of the update whose capture downloaded it
+ * (a watch's run would stay open until it ran), and after what someone
+ * waits for.
+ */
 export function enqueueUpload(
   ctx: CaptureContext,
   executor: Executor,
   blobId: string,
 ): void {
-  if (ctx.blobs.upload) ctx.queue.enqueue(executor, 'upload', blobId)
+  if (ctx.blobs.upload)
+    ctx.queue.enqueue(executor, 'upload', blobId, {
+      updateId: null,
+      rank: RANK.maintenance,
+    })
 }
 
 function loadBlob(ctx: CaptureContext, id: string) {

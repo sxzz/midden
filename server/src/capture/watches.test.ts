@@ -296,6 +296,40 @@ describe('定期更新', () => {
     expect(runWatches(ctx).started.map((s) => s.watchId)).toEqual(waiting)
   })
 
+  test("uploads a finished run left queued neither hold it open nor take a run's place", async () => {
+    const { ctx, clock } = setup()
+    const ids = []
+    for (let i = 0; i < MAX_RUNS + 1; i++) {
+      const profile = await save(ctx, `https://fake.test/u/${100 + i}`)
+      ids.push(
+        setWatch(
+          ctx,
+          { target: 'collection', id: profile },
+          { every: SIX_HOURS, options: resolveOptions({}) },
+        ),
+      )
+    }
+    clock.now += 6 * HOUR
+    const first = runWatches(ctx).started
+    await settle(ctx, clock)
+    // Uploads the bucket has not taken yet, still with their run's id as
+    // ones queued before they stopped taking it have.
+    await ctx.queue.stop()
+    for (const { updateId } of first) {
+      ctx.queue.enqueue(ctx.db, 'raw-upload', `raw-${updateId}`, { updateId })
+      ctx.queue.enqueue(ctx.db, 'upload', `blob-${updateId}`, { updateId })
+    }
+
+    // Neither skipped nor counted: the watch left waiting last time starts
+    // first, and one of the others beside it.
+    clock.now += 6 * HOUR
+    const tick = runWatches(ctx)
+    expect(tick.skipped).toEqual([])
+    expect(tick.started).toHaveLength(MAX_RUNS)
+    expect(tick.waiting).toHaveLength(1)
+    expect(ids).toContain(tick.waiting[0])
+  })
+
   test('a slot that cannot start says why, and the next one tries again', async () => {
     const { ctx, clock } = setup()
     const folder = createFolder(ctx.db, { name: '空', filter: 'q=nothing' })

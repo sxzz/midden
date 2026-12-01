@@ -17,7 +17,13 @@ import {
   sourceResponseBodies,
   sourceResponses,
 } from '#db/schema.ts'
-import { RetryError, SnoozeError, type Job } from '#jobs/queue.ts'
+import {
+  RANK,
+  RetryError,
+  SnoozeError,
+  withOrigin,
+  type Job,
+} from '#jobs/queue.ts'
 import { deleteCollection } from '#library/delete.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
@@ -27,6 +33,7 @@ import { deleteSourceResponses, sourceBody } from './responses.ts'
 import { rawKey } from './store.ts'
 import {
   collectRawGarbage,
+  enqueueRawUpload,
   failRawUpload,
   runRawUpload,
   sweepRawUploads,
@@ -349,6 +356,29 @@ describe('the sweep', () => {
     await c.queue.drain()
     expect(rows(c).every((row) => stored(row))).toBe(true)
     expect(sweepRawUploads(c)).toBe(0)
+  })
+
+  test("an upload is background work: never its update's, at maintenance rank", async () => {
+    const { c, clock, captured } = await existing(['1', '2'])
+    await c.queue.stop()
+    const origin = { updateId: 'some-update', rank: RANK.watch }
+    withOrigin(origin, () =>
+      c.db.transaction((tx) => enqueueRawUpload(c, tx, captured[0]!)),
+    )
+    clock.now += 61 * 60_000
+    expect(withOrigin(origin, () => sweepRawUploads(c))).toBe(1)
+    const queuedJobs = c.db
+      .select({
+        ref: jobs.ref,
+        updateId: jobs.updateId,
+        priority: jobs.priority,
+      })
+      .from(jobs)
+      .where(eq(jobs.type, 'raw-upload'))
+      .all()
+    expect(queuedJobs).toHaveLength(2)
+    for (const row of queuedJobs)
+      expect(row).toMatchObject({ updateId: null, priority: RANK.maintenance })
   })
 
   test('a database full of bodies drains through it, each body stored once', async () => {

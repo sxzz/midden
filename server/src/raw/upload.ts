@@ -8,7 +8,7 @@ import {
   sourceResponseBodies,
   sourceResponses,
 } from '#db/schema.ts'
-import { RetryError, SnoozeError, type Job } from '#jobs/queue.ts'
+import { RANK, RetryError, SnoozeError, type Job } from '#jobs/queue.ts'
 import {
   isLocal,
   localRows,
@@ -36,6 +36,10 @@ const SWEEP_LONGEST_RETRY = 24 * 60 * 60_000
 // database restored to a moment before still finds them.
 const RAW_GRACE = 24 * 60 * 60_000
 const BATCH = 100
+// Uploads are background work of their own, whoever queues them: not part
+// of the capture's update (a watch's run would stay open until they ran),
+// and after what someone waits for.
+const RAW_ORIGIN = { updateId: null, rank: RANK.maintenance }
 
 /**
  * The lock a body's upload and its garbage collection share, in the media
@@ -58,7 +62,7 @@ export function enqueueRawUpload(
     .from(sourceResponses)
     .where(eq(sourceResponses.captureId, captureId))
     .get()
-  if (any) ctx.queue.enqueue(tx, 'raw-upload', captureId)
+  if (any) ctx.queue.enqueue(tx, 'raw-upload', captureId, RAW_ORIGIN)
 }
 
 /**
@@ -256,7 +260,8 @@ export function sweepRawUploads(ctx: CaptureContext): number {
     .map((row) => row.id)
   if (!captureIds.length) return 0
   ctx.db.transaction((tx) => {
-    for (const id of captureIds) ctx.queue.enqueue(tx, 'raw-upload', id)
+    for (const id of captureIds)
+      ctx.queue.enqueue(tx, 'raw-upload', id, RAW_ORIGIN)
   })
   ctx.logger.info(
     { captures: captureIds.length },

@@ -243,7 +243,10 @@ function lastRuns(db: Executor, ids: string[]) {
 /**
  * Watches whose newest run still goes: it is submitting items, is paused,
  * or has jobs left (captures, pages, lists, downloads, retries). A stopped
- * or failed run is over, whatever it left queued.
+ * or failed run is over, whatever it left queued. Uploads to the bucket
+ * (the `raw` and `upload` queues) are background storage work that may wait
+ * for hours while the worker is busy; they never hold a run open, even the
+ * ones queued before they stopped taking their update's id.
  */
 function activeWatches(db: Executor): Set<string> {
   return new Set(
@@ -255,7 +258,8 @@ function activeWatches(db: Executor): Set<string> {
         WHERE watch_id = w.id ORDER BY created_at DESC, id DESC LIMIT 1)
       WHERE u.state IN ('running', 'complete')
         AND (u.state = 'running' OR u.paused_at IS NOT NULL
-          OR EXISTS (SELECT 1 FROM ${jobs} j WHERE j.update_id = u.id))`,
+          OR EXISTS (SELECT 1 FROM ${jobs} j WHERE j.update_id = u.id
+            AND j.queue NOT IN ('raw', 'upload')))`,
       )
       .map((row) => row.id),
   )
