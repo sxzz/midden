@@ -29,6 +29,12 @@ jobs:
       - run: pnpm --filter @midden/web test:e2e
         env:
           PLAYWRIGHT_CHANNEL: chrome
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-test-results
+          path: web/test-results/
+          retention-days: 7
   # Every push builds and starts the image, alongside the checks and browser
   # tests rather than after them, once per architecture, each natively on its
   # own runner (no QEMU). On main each build is pushed by digest, with no tag;

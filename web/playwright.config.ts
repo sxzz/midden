@@ -21,6 +21,9 @@ export default defineConfig({
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     baseURL: origin,
     viewport: { width: 390, height: 844 },
+    // CI keeps a trace of each failed test, uploaded with the run, since a
+    // flaky failure there rarely shows up again locally.
+    trace: process.env.CI ? 'retain-on-failure' : undefined,
   },
   webServer: {
     // Run Vite directly: pnpm can exit before its child and leave teardown hanging.
