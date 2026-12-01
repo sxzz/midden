@@ -510,6 +510,59 @@ describe('how it is kept', () => {
     exact(ctx)
   })
 
+  test('the check counts outside write transactions unless it finds a difference', async () => {
+    const { ctx } = setup({ timelines: { '100': [1, 2] } })
+    const profile = await save(ctx, 'https://fake.test/u/100')
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id: profile },
+      { options: resolveOptions({ count: 10 }) },
+    )
+    await ctx.queue.drain()
+    exact(ctx)
+    // Whether each full count ran inside a write transaction.
+    const counts: boolean[] = []
+    let writing = 0
+    const { db } = ctx
+    const begin = db.transaction.bind(db)
+    db.transaction = ((fn, config) =>
+      begin(
+        config?.behavior === 'deferred'
+          ? fn
+          : (tx) => {
+              writing++
+              try {
+                return fn(tx)
+              } finally {
+                writing--
+              }
+            },
+        config,
+      )) as typeof db.transaction
+    const client = db.$client
+    const prepare = client.prepare.bind(client)
+    client.prepare = ((query: string) => {
+      if (query.includes('WITH src(capture_id, added, retry, item)'))
+        counts.push(writing > 0)
+      return prepare(query)
+    }) as typeof client.prepare
+    try {
+      expect(checkProgress(ctx, 5)).toEqual([])
+      expect(counts).toEqual([false])
+      counts.length = 0
+      ctx.db.run(
+        sql`UPDATE update_progress SET complete = complete + 1 WHERE update_id = ${update}`,
+      )
+      // Found in the snapshot, confirmed where nothing can come between.
+      expect(checkProgress(ctx, 5)).toEqual([update])
+      expect(counts).toEqual([false, true])
+    } finally {
+      client.prepare = prepare
+      db.transaction = begin
+    }
+    exact(ctx)
+  })
+
   test('a deleted update takes its rows with it', async () => {
     const { ctx } = setup({ timelines: { '100': [1, 2] } })
     const profile = await save(ctx, 'https://fake.test/u/100')
