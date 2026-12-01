@@ -248,6 +248,49 @@ describe('following the router', () => {
     expect(activeTab.value).toBe('captures')
   })
 
+  it('keeps Back inside the tab while a step through history is on its way', async () => {
+    await start('/')
+    await router.push('/collection/a')
+    await switchTab(router, 'captures')
+    await router.push('/captures/1')
+    // Pressed twice at once: one step, not a second from the same page,
+    // which would land in Explore's post behind Captures' records.
+    const steps = vi.spyOn(router, 'back')
+    const first = arrived('/captures')
+    goBack(router)
+    goBack(router)
+    expect(steps).toHaveBeenCalledOnce()
+    await first
+    expect(activeTab.value).toBe('captures')
+    await router.push('/captures/1')
+    // The browser's own Back: it is on Captures' records already, the router
+    // still on its way there (a view to load), and the tab's history says
+    // the record.
+    let release = () => {}
+    const stop = router.beforeEach(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    )
+    const there = arrived('/captures')
+    router.go(-1)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(location.hash).toBe('#/captures')
+    expect(shown()).toBe('/captures/1')
+    // Back by that history would be one more step: into Explore's post.
+    goBack(router)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(location.hash).toBe('#/captures')
+    stop()
+    release()
+    await there
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(shown()).toBe('/captures')
+    expect(activeTab.value).toBe('captures')
+    // Arrived: Back works again, by the tab's history as it is now.
+    await router.push('/captures/2')
+    await back('/captures')
+    expect(stack()).toEqual(['/captures'])
+  })
+
   it('keeps a page opened from a tab in it, another tab’s root included', async () => {
     await start('/captures')
     await router.push('/collection/a')

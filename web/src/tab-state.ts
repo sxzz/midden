@@ -219,6 +219,7 @@ export function resetTabs() {
   known = new Map()
   activeTab.value = undefined
   position = 0
+  stepping = false
 }
 
 /** The tab shown, which the bar lights; none on a public or setup page. */
@@ -255,6 +256,38 @@ function markOf(state: Record<string, unknown>): Mark | undefined {
 
 /** The position in the browser's history of the entry shown. */
 let position = 0
+const positionOf = (state: HistoryState) =>
+  typeof state.position === 'number' ? state.position : 0
+/** Whether a step back the app asked for (`stepBack`) has yet to arrive. */
+let stepping = false
+/** Whether the router is followed (`trackTabs`), which tells an arrival. */
+let tracking = false
+
+/**
+ * A step back through the browser's history, for the app's Back. It only
+ * asks the browser, which moves later, and the router arrives later still
+ * (a view to load first): see `stepPending`.
+ */
+export function stepBack(router: Router) {
+  stepping = tracking
+  router.back()
+}
+
+/**
+ * Whether a step through the browser's history is still on its way: one the
+ * app's Back asked for, or any other the router has yet to arrive from (the
+ * browser's own Back or Forward). Until it has, the tabs' histories describe
+ * the entry it set off from, not the one the browser is on, and a Back
+ * decided by them would step once more from there: past the tab's first
+ * page, into another tab's entry behind it. So the app's Back does nothing
+ * meanwhile (`goBack`).
+ */
+export function stepPending(router: Router) {
+  return (
+    stepping ||
+    (tracking && positionOf(router.options.history.state) !== position)
+  )
+}
 
 /**
  * A page with the address it has now: an entry gone back to remembers the
@@ -370,7 +403,7 @@ export function backInTab(router: Router) {
   if (!tab) return false
   const stack = tabStacks.value[tab]
   const under = stack.at(-2)
-  if (under && places.get(position - 1) === under.id) router.back()
+  if (under && places.get(position - 1) === under.id) stepBack(router)
   else if (under) void show(router, tab, stack.slice(0, -1), true)
   else if (!stack.at(-1)?.root) void show(router, tab, [rootPage(tab)], true)
   return true
@@ -442,6 +475,7 @@ const samePage = (a: RouteLocationNormalized, b: RouteLocationNormalized) =>
  */
 export function trackTabs(router: Router) {
   const history = router.options.history
+  tracking = true
   // The views put back their own scroll when shown (CollectionLibrary,
   // PublicShare), from the page's state. Except where the browser swipes
   // back itself (`swipesBack`). On every entry the app shows or leaves: the
@@ -465,9 +499,11 @@ export function trackTabs(router: Router) {
   router.afterEach((to, from, failure) => {
     const pop = popped
     popped = false
+    // Arrived or given up: the router is where the browser is again.
+    stepping = false
     if (failure) return
     const state = history.state
-    const at = typeof state.position === 'number' ? state.position : 0
+    const at = positionOf(state)
     const first = !from.matched.length
     const mark = markOf(state)
     const planned = !pop && state[PLANNED] === true
@@ -541,6 +577,12 @@ export function trackTabs(router: Router) {
     if (tab) tabStacks.value = { ...tabStacks.value, [tab]: stack }
     arriveAt(id, arrival, shown)
     write()
+  })
+  // A step back that left the document (to an entry from before a reload)
+  // never arrives in it, and the browser may bring the document back as it
+  // was then (its back/forward cache).
+  addEventListener('pageshow', () => {
+    stepping = false
   })
   // A reload or a closed tab: keep the page shown as it is.
   addEventListener('pagehide', leaveEntry)

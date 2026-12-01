@@ -309,6 +309,28 @@ test('Telegram’s back button stays in the tab, and hides on its first page', a
   await expect.poll(() => telegramButton(page)).toBe('hidden')
 })
 
+test('Back pressed again before the first step has arrived stays in the tab', async ({
+  page,
+}) => {
+  await telegram(page)
+  await mock(page)
+  await visit(page)
+  // Twice in one go, the second while the first is still on its way to
+  // Captures' records: there Back has nowhere to go, Explore's post is the
+  // entry behind.
+  await page.evaluate(() => {
+    const { telegramBack } = globalThis as unknown as {
+      telegramBack: () => void
+    }
+    telegramBack()
+    telegramBack()
+  })
+  await expect(page).toHaveURL(/\/captures$/)
+  await page.waitForTimeout(200)
+  await expect(page).toHaveURL(/\/captures$/)
+  await lit(page, '采集')
+})
+
 test('the open tab, tapped: back to its root page as it was, then reset, then to the top', async ({
   page,
 }) => {

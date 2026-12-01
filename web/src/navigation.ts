@@ -1,7 +1,13 @@
 import { appPath } from './app-path'
 import { host } from './host'
 import { shareSlug } from './share'
-import { backInTab, backIsHistory, backPath } from './tab-state'
+import {
+  backInTab,
+  backIsHistory,
+  backPath,
+  stepBack,
+  stepPending,
+} from './tab-state'
 import { tabOf, tabRoute } from './tabbar'
 import type {
   RouteLocationRaw,
@@ -33,11 +39,13 @@ export function backRoute(router: Router): RouteLocationRaw {
  * in Telegram): inside a tab it follows the tab's own history and never
  * enters another tab (`backInTab`). Behind a public link, a step back
  * through history when that is where it leads, else the share's start in
- * this page's place.
+ * this page's place. Pressed again while a step through history is still on
+ * its way, it does nothing: where Back leads is known once that has arrived
+ * (`stepPending`).
  */
 export function goBack(router: Router) {
-  if (backInTab(router)) return
-  if (backIsHistory(router)) router.back()
+  if (stepPending(router) || backInTab(router)) return
+  if (backIsHistory(router)) stepBack(router)
   else void router.replace(backRoute(router))
 }
 

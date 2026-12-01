@@ -36,6 +36,16 @@ async function telegram(page: Page, platform = 'ios') {
       },
     })
   }, platform)
+  // Telegram's web view has no swipe back of its own. Chrome with a touch
+  // screen has one (a sideways pan past the page's edge steps through its
+  // history; the full browser, not the headless shell), which would take a
+  // swipe the app leaves alone and go back across tabs. Without it only the
+  // app's own is left.
+  await page.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.overscrollBehaviorX = 'none'
+    })
+  })
   await mockDesktop(page)
   // From the library to a post, so back has somewhere to go.
   await page.goto('/')
