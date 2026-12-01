@@ -90,24 +90,27 @@ onUnmounted(() => {
 
 <template>
   <nav
-    class="tab-bar"
+    class="pb-[var(--tab-bar-inset)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] bg-card/88 shadow-[0_-1px_0_var(--separator)] [transition:translate_220ms_ease,opacity_220ms_ease] inset-x-0 bottom-0 fixed z-20 frosted data-[hidden]:(opacity-0 pointer-events-none translate-y-full) motion-reduce:transition-none"
     :data-hidden="hidden ? '' : undefined"
     aria-label="主导航"
     data-tab-bar-nav
     @click.capture="tap"
   >
-    <div class="items">
+    <div class="mx-auto flex h-[var(--tab-bar-height)] max-w-140">
       <AppLink
         v-for="tab in shownTabs()"
         :key="tab.value"
-        class="item"
-        :class="{ on: active === tab.value }"
+        class="group text-subtle leading-[1.2] flex flex-1 flex-col gap-0.5 min-w-0 items-center justify-center text-11 aria-[current=page]:(text-text font-semibold) focus-visible:(outline-offset--4 rounded-xl)"
         :to="links[tab.value]"
         :data-tab="tab.value"
         :aria-current="active === tab.value ? 'page' : undefined"
       >
-        <TabIcon :name="tab.value" :active="active === tab.value" />
-        <span class="label">{{ tab.label }}</span>
+        <TabIcon
+          :name="tab.value"
+          :active="active === tab.value"
+          class="size-6 transition-transform duration-120 group-active:scale-90 motion-reduce:transition-none"
+        />
+        <span>{{ tab.label }}</span>
       </AppLink>
     </div>
   </nav>
@@ -115,7 +118,7 @@ onUnmounted(() => {
 
 <style>
 :root {
-  --tab-bar-height: 52px;
+  --tab-bar-height: 3.25rem;
   /* The home indicator's, or Telegram's (style.css). */
   --tab-bar-inset: var(--app-inset-bottom);
 }
@@ -127,66 +130,5 @@ body[data-tab-bar] {
 /* What floats above the bottom edge (the toast) rises above it when up. */
 body[data-tab-bar='shown'] {
   --tab-bar-offset: var(--tab-bar-space);
-}
-</style>
-
-<style scoped>
-.tab-bar {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 20;
-  padding: 0 var(--app-inset-right) var(--tab-bar-inset) var(--app-inset-left);
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 -1px 0 var(--separator);
-  transition:
-    transform 220ms ease,
-    opacity 220ms ease;
-}
-.tab-bar[data-hidden] {
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
-}
-.items {
-  display: flex;
-  max-width: 560px;
-  height: var(--tab-bar-height);
-  margin: 0 auto;
-}
-.item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-  color: var(--subtle);
-  font-size: 11px;
-  line-height: 1.2;
-  -webkit-tap-highlight-color: transparent;
-}
-.item.on {
-  color: var(--text);
-  font-weight: 600;
-}
-.item:active svg {
-  transform: scale(0.9);
-}
-.item svg {
-  transition: transform 120ms ease;
-}
-.item:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -4px;
-  border-radius: 12px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tab-bar,
-  .item svg {
-    transition: none;
-  }
 }
 </style>

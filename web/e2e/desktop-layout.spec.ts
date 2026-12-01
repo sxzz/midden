@@ -38,7 +38,9 @@ test.describe('from 700px', () => {
     ).toBeUndefined()
     // Icons only, and no sidebar before 1000px.
     await expect(item(page, '探索')).toBeVisible()
-    await expect(item(page, '探索').locator('.label')).toBeHidden()
+    await expect(
+      item(page, '探索').getByText('探索', { exact: true }),
+    ).toBeHidden()
     await expect(sidebar(page)).toHaveCount(0)
     await expect(item(page, '探索')).toHaveAttribute('aria-current', 'page')
     // Without a sidebar the list's own toolbar says how many it holds; Library
@@ -95,7 +97,9 @@ test.describe('from 1000px', () => {
     await mockDesktop(page)
     await page.goto('/')
     await expect(sidebar(page)).toBeVisible()
-    await expect(item(page, '探索').locator('.label')).toBeHidden()
+    await expect(
+      item(page, '探索').getByText('探索', { exact: true }),
+    ).toBeHidden()
     // The count is the sidebar's now, said once.
     await expect(sidebar(page)).toContainText('1,280条')
     await expect(page.locator('.subtitle')).toHaveCount(0)
@@ -116,9 +120,15 @@ test.describe('from 1280px', () => {
   test('the rail has labels and the sidebar shows', async ({ page }) => {
     await mockDesktop(page)
     await page.goto('/')
-    await expect(item(page, '探索').locator('.label')).toBeVisible()
-    await expect(item(page, '探索').locator('.label')).toHaveText('探索')
-    await expect(item(page, '采集').locator('.label')).toHaveText('采集')
+    await expect(
+      item(page, '探索').getByText('探索', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      item(page, '探索').getByText('探索', { exact: true }),
+    ).toHaveText('探索')
+    await expect(
+      item(page, '采集').getByText('采集', { exact: true }),
+    ).toHaveText('采集')
     await expect(sidebar(page)).toBeVisible()
     // On the library's lists: its folders, and the list's count.
     await expect(
@@ -247,7 +257,7 @@ test.describe('the widths from 1280px', () => {
         await expect(rail(page).getByText(label, { exact: true })).toBeVisible()
       const overflow = await rail(page).evaluate(
         (el) =>
-          [...el.querySelectorAll<HTMLElement>('.label, .lines')].filter(
+          [...el.querySelectorAll<HTMLElement>('a > span, .lines')].filter(
             (part) =>
               part.getBoundingClientRect().right >
               el.getBoundingClientRect().right,
@@ -486,7 +496,9 @@ test('the breakpoints and widths grow with the text size', async ({ page }) => {
   expect(Math.round(column!.width)).toBe(750)
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(sidebar(page)).toBeVisible()
-  await expect(item(page, '探索').locator('.label')).toBeHidden()
+  await expect(
+    item(page, '探索').getByText('探索', { exact: true }),
+  ).toBeHidden()
   expect(await fits(page)).toBe(true)
 })
 

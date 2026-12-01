@@ -8,9 +8,9 @@ import { currentUser } from '../user'
 import RailUser from './RailUser.vue'
 import AppLink from './ui/AppLink.vue'
 import TabIcon from './ui/TabIcon.vue'
-// The desktop rail, in the bottom bar's place from 700px (layout.ts): the
-// tabs, and who is signed in. Icons only until 1280px,
-// labels beside them from there.
+// The desktop rail, in the bottom bar's place from `rail` (layout.ts): the
+// tabs, and who is signed in. Icons only until `xl`, labels beside them
+// from there. Its width is style.css's --rail-width.
 const { active, links, tap } = useTabLinks()
 /** Light or dark, named by what it switches to; none inside Telegram. */
 const theme = computed(() => {
@@ -22,39 +22,48 @@ const theme = computed(() => {
 })
 // Add to Home Screen beside it: Chrome's install prompt, or iOS Safari's profile.
 const { way: installWay, install } = useInstall()
+// Shared by the logo and the tabs, and by the small buttons at the foot.
+const LINK =
+  'flex items-center gap-4.5 rounded-full p-3 text-text transition-colors duration-120 pressable focus-visible:outline-offset--2 motion-reduce:transition-none xl:(self-start pr-6)'
+const TOOL =
+  'icon-button size-9 flex-none transition-colors duration-120 active:text-text hover:text-text focus-visible:outline-offset--2 motion-reduce:transition-none'
 </script>
 
 <template>
-  <header class="rail">
-    <div class="rail-sticky">
+  <!-- Sticky itself: it is the row's item, which the whole page's height
+       can carry; a sticky element inside it could only move within the
+       rail's own height. Above the column's sticky header, for the account
+       menu to open over it. -->
+  <header
+    class="rail flex-none w-[var(--rail-width)] self-start top-[var(--app-inset-top)] sticky z-20"
+  >
+    <div
+      class="px-3 pb-[max(0.75rem,var(--app-inset-bottom))] pt-1 flex flex-col h-[calc(100dvh-var(--app-inset-top))] min-h-120 items-center xl:items-stretch"
+    >
       <AppLink
-        class="logo"
+        class="mb-1 mt-0.5"
+        :class="LINK"
         :to="links.explore"
         data-tab="explore"
         aria-label="Midden"
         title="Midden"
         @click.capture="tap"
       >
-        <svg
-          viewBox="4 6 24 20"
-          width="28"
-          height="28"
-          fill="currentColor"
-          aria-hidden="true"
+        <span class="i-midden-logo size-7" aria-hidden="true" />
+        <span class="tracking-[0.01em] font-bold hidden text-20 xl:inline"
+          >Midden</span
         >
-          <!-- The favicon's heap (public/favicon.svg), without its tile. -->
-          <rect x="11" y="7" width="10" height="4" rx="2" />
-          <rect x="8" y="14" width="16" height="4" rx="2" />
-          <rect x="5" y="21" width="22" height="4" rx="2" />
-        </svg>
-        <span class="label name">Midden</span>
       </AppLink>
-      <nav class="items" aria-label="主导航" @click.capture="tap">
+      <nav
+        class="flex flex-col gap-1 items-center xl:items-start"
+        aria-label="主导航"
+        @click.capture="tap"
+      >
         <AppLink
           v-for="tab in shownTabs()"
           :key="tab.value"
-          class="item"
-          :class="{ on: active === tab.value }"
+          class="leading-6 text-19 aria-[current=page]:font-bold"
+          :class="LINK"
           :to="links[tab.value]"
           :data-tab="tab.value"
           :aria-current="active === tab.value ? 'page' : undefined"
@@ -64,239 +73,61 @@ const { way: installWay, install } = useInstall()
           <TabIcon
             :name="tab.value"
             :active="active === tab.value"
-            :size="26"
+            class="size-6.5"
           />
-          <span class="label">{{ tab.label }}</span>
+          <span class="hidden xl:inline">{{ tab.label }}</span>
         </AppLink>
       </nav>
-      <div class="foot">
-        <div v-if="theme || installWay" class="tools">
+      <!-- Who is signed in, at the rail's foot, with the theme and Add to
+           Home Screen as small icon buttons side by side on their own line
+           above the avatar, at every rail width, so the account row keeps
+           its whole width for the name. In the narrow rail the pair is
+           wider than its padding leaves and, centred, reaches into it. -->
+      <div
+        class="mt-auto flex flex-col gap-1 items-center xl:(items-stretch self-stretch)"
+      >
+        <!-- With labels, the first button centred on the avatar's column:
+             RailUser's padding plus half its avatar, less half a button. -->
+        <div
+          v-if="theme || installWay"
+          class="flex flex-none gap-1 xl:(ml-3 self-start)"
+        >
           <button
             v-if="theme"
             type="button"
-            class="tool"
+            :class="TOOL"
             :aria-label="theme.label"
             :title="theme.label"
             @click="toggleTheme"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+            <span
+              :class="theme.dark ? 'i-lucide-sun' : 'i-lucide-moon'"
+              class="size-5"
               aria-hidden="true"
-            >
-              <template v-if="theme.dark">
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
-                />
-              </template>
-              <path v-else d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-            </svg>
+            />
           </button>
           <button
             v-if="installWay === 'prompt'"
             type="button"
-            class="tool"
+            :class="TOOL"
             aria-label="添加到桌面"
             title="添加到桌面"
             @click="install"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="4" y="4" width="16" height="16" rx="4" />
-              <path d="M12 8.5v7M8.5 12h7" />
-            </svg>
+            <span class="i-lucide-square-plus size-5" aria-hidden="true" />
           </button>
           <a
             v-else-if="installWay === 'profile'"
-            class="tool"
+            :class="TOOL"
             :href="PROFILE_PATH"
             aria-label="添加到桌面"
             title="添加到桌面"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="4" y="4" width="16" height="16" rx="4" />
-              <path d="M12 8.5v7M8.5 12h7" />
-            </svg>
+            <span class="i-lucide-square-plus size-5" aria-hidden="true" />
           </a>
         </div>
-        <RailUser :user="currentUser()" />
+        <RailUser :user="currentUser()" class="xl:min-w-0" />
       </div>
     </div>
   </header>
 </template>
-
-<style scoped>
-/* The rail's widths are layout.ts's (--rail-width): 88px of icons, 200px
-   with labels. */
-/* The rail itself sticks: it is the row's item, which the whole page's
-   height can carry; a sticky element inside it could only move within the
-   rail's own height. Above the column's sticky header, for the account
-   menu to open over it. */
-.rail {
-  position: sticky;
-  top: var(--app-inset-top);
-  z-index: 20;
-  flex: none;
-  align-self: flex-start;
-  width: var(--rail-width);
-}
-.rail-sticky {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: calc(100dvh - var(--app-inset-top));
-  min-height: 480px;
-  padding: 4px 12px max(12px, var(--app-inset-bottom));
-}
-.label {
-  display: none;
-}
-.logo,
-.item {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 12px;
-  border-radius: 999px;
-  color: var(--text);
-  transition: background 120ms ease;
-}
-.logo {
-  margin: 2px 0 4px;
-}
-/* Who is signed in, at the rail's foot, with the theme and Add to Home Screen as
-   small icon buttons side by side on their own line above the avatar, at
-   every rail width, so the account row keeps its whole width for the name.
-   Secondary controls, so not set as the tabs. In the 88px rail the pair is
-   wider than its padding leaves and, centred, reaches into it. */
-.foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin-top: auto;
-}
-.tools {
-  display: flex;
-  flex: none;
-  gap: 4px;
-}
-.tool {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: var(--subtle);
-  transition: background 120ms ease;
-}
-.tool:active {
-  background: var(--fill);
-  color: var(--text);
-}
-@media (hover: hover) {
-  .tool:hover {
-    background: var(--fill);
-    color: var(--text);
-  }
-}
-.tool:focus-visible {
-  outline-offset: -2px;
-}
-.name {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-.items {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.item {
-  font-size: 19px;
-  line-height: 24px;
-}
-.item.on {
-  font-weight: 700;
-}
-.logo:active,
-.item:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .logo:hover,
-  .item:hover {
-    background: var(--fill);
-  }
-}
-.item:focus-visible,
-.logo:focus-visible {
-  outline-offset: -2px;
-  border-radius: 999px;
-}
-@container app (width >= 80em) {
-  .rail-sticky {
-    align-items: stretch;
-  }
-  .label {
-    display: inline;
-  }
-  .items {
-    align-items: flex-start;
-  }
-  .foot {
-    align-items: stretch;
-    align-self: stretch;
-  }
-  .foot > :deep(.who) {
-    min-width: 0;
-  }
-  /* The first button centred on the avatar's column: RailUser's 10px
-     padding plus half its 40px avatar, less half of a 36px button. */
-  .tools {
-    align-self: flex-start;
-    margin-left: 12px;
-  }
-  .logo,
-  .item {
-    align-self: flex-start;
-    padding-right: 24px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .logo,
-  .item,
-  .tool {
-    transition: none;
-  }
-}
-</style>

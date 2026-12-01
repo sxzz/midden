@@ -163,7 +163,7 @@ it('lists each change under its day, newest first, old value then new', async ()
   expect(text(lines[0]!.querySelector('ins'))).toBe('小林 🌸')
   // An added bio has nothing before it.
   expect(lines[1]!.querySelector('del')).toBeNull()
-  expect(lines[2]!.querySelector('.lock-icon')).not.toBeNull()
+  expect(lines[2]!.querySelector('[aria-label="私密"]')).not.toBeNull()
   expect(
     [...first!.querySelectorAll('.line')].map((line) =>
       text(line.querySelector('.label')),

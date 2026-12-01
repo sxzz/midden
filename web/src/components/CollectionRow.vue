@@ -148,8 +148,8 @@ const storage = computed(() =>
 
 <template>
   <div
-    class="row"
-    :class="{ selectable, selected }"
+    class="row px-gutter py-2.75 bg-transparent hairline-between flex flex-col w-full cursor-pointer focus-visible:outline-offset--2 hover:bg-[color-mix(in_srgb,var(--text)_3%,var(--card))]"
+    :class="{ selected }"
     :role="selectable ? 'checkbox' : undefined"
     :aria-checked="selectable ? selected : undefined"
     :tabindex="selectable ? 0 : undefined"
@@ -162,50 +162,44 @@ const storage = computed(() =>
   >
     <!-- The repost line is a row of its own across the whole item, so the
          avatar and the name below it stay the original author's. -->
-    <span v-if="reposter" class="repost">
-      <svg
-        class="repost-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+    <span
+      v-if="reposter"
+      class="repost text-subtle leading-[1.3] mb-1.25 flex gap-1.5 items-center text-13"
+    >
+      <span class="i-lucide-repeat size-3.5" aria-hidden="true" />
+      <span class="min-w-0 truncate">{{ reposter }} 已转发</span>
+    </span>
+    <span
+      class="post gap-x-3 grid grid-rows-[max-content_auto] items-center"
+      :class="
+        selectable
+          ? 'grid-cols-[1.375rem_2.5rem_minmax(0,1fr)_auto]'
+          : 'grid-cols-[2.5rem_minmax(0,1fr)_auto]'
+      "
+    >
+      <span
+        v-if="selectable"
+        class="check text-white rounded-full flex-shrink-0 grid row-[1/span_2] size-5.5 self-center place-items-center"
+        :class="
+          selected ? 'bg-link' : 'shadow-[inset_0_0_0_1.5px_var(--subtle)]'
+        "
         aria-hidden="true"
       >
-        <polyline points="17 2 21 6 17 10" />
-        <path d="M3 12V10a4 4 0 0 1 4-4h14" />
-        <polyline points="7 22 3 18 7 14" />
-        <path d="M21 12v2a4 4 0 0 1-4 4H3" />
-      </svg>
-      <span class="repost-text">{{ reposter }} 已转发</span>
-    </span>
-    <span class="post">
-      <span v-if="selectable" class="check" aria-hidden="true">
-        <svg v-if="selected" viewBox="0 0 24 24" width="14" height="14">
-          <path
-            d="m5 12.5 4.5 4.5L19 7.5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+        <span v-if="selected" class="i-lucide-bold-check size-3.5" />
       </span>
       <AppLink
         :href="view.profileHref"
-        class="avatar-link"
+        class="avatar-link flex-shrink-0 row-[1/span_2] size-10 block self-start"
         :aria-label="`查看${view.name}的主页`"
         ><LoadingImage
           v-if="view.avatar && (!view.avatar.sensitive || showSensitive)"
-          class="avatar"
+          class="avatar rounded-full bg-fill flex-shrink-0 size-10 object-cover !min-h-0"
           :src="previewURL(view.avatar)"
           alt=""
           loading="lazy"
         /><span
           v-else
-          class="avatar initials"
+          class="avatar initials text-link font-semibold rounded-full bg-fill flex-shrink-0 grid size-10 place-items-center text-17"
           aria-hidden="true"
           :lang="view.nameLang"
           >{{ view.name.slice(0, 1) }}</span
@@ -214,62 +208,72 @@ const storage = computed(() =>
       <!-- Not draggable, so a press that moves selects the row's text. -->
       <AppLink
         :to="collectionRoute(collection.id)"
-        class="head"
+        class="head text-inherit no-underline flex flex-wrap gap-x-1.5 min-w-0 items-baseline focus-visible:rounded-sm"
         draggable="false"
       >
-        <span class="identity"
-          ><strong class="name" :lang="view.nameLang">{{ view.name }}</strong
+        <span class="identity leading-[1.3] flex min-w-0 items-baseline"
+          ><strong
+            class="name font-semibold min-w-0 truncate text-16"
+            :lang="view.nameLang"
+            >{{ view.name }}</strong
           ><VerifiedBadge
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock"
+            class="lock ml-0.5 self-center text-15"
         /></span>
-        <span class="byline"
-          ><span v-if="view.handle" class="handle">@{{ view.handle }}</span
-          ><span class="when"><TimeText :at="when" /></span
-          ><span v-if="storage" class="storage">{{ storage }}</span></span
+        <!-- The handle gives up room first: the name identifies the
+             account, and the time and the size are short. -->
+        <span
+          class="byline text-subtle leading-[1.35] flex min-w-0 whitespace-nowrap overflow-hidden text-13 [&>*+*]:before:(mx-1.25 content-['·'])"
+          ><span v-if="view.handle" class="handle min-w-0 truncate"
+            >@{{ view.handle }}</span
+          ><span class="when flex-shrink-0"><TimeText :at="when" /></span
+          ><span v-if="storage" class="storage flex-shrink-0">{{
+            storage
+          }}</span></span
         >
       </AppLink>
+      <!-- Beside both lines, centred on them; its hit area overhangs them
+           without making a single line taller. -->
       <button
         v-if="!selectable"
         type="button"
-        class="more"
+        class="more icon-button size-8 -my-1.5 -mr-1.5 focus-visible:outline-offset-0"
         aria-label="更多操作"
         title="更多操作"
         aria-haspopup="menu"
         @click="emit('menu', collection, menuOpener($event))"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <circle cx="5.5" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="18.5" cy="12" r="1.6" />
-        </svg>
+        <span class="i-lucide-ellipsis size-4.5" aria-hidden="true" />
       </button>
-      <span class="content">
+      <span
+        class="content col-[-3/-1] row-start-2 min-w-0 self-start not-empty:mt-1"
+      >
+        <!-- Six lines hold a full-length tweet on a phone (about 280 Latin
+             or 120 Chinese characters) and keep a long post from filling
+             the screen. -->
         <span
           v-if="text"
           ref="preview"
-          class="preview"
-          :class="{ expanded }"
+          class="preview text-text leading-[1.45] whitespace-pre-wrap wrap-anywhere text-pretty text-15"
+          :class="expanded ? 'block' : 'line-clamp-6'"
           :lang="view.lang"
           ><RichText :parts="shown"
         /></span>
         <button
           v-if="clamped && !expanded"
           type="button"
-          class="expand"
+          class="text-link leading-[1.45] py-0.5 block text-15"
           @click="expanded = true"
         >
           展开
         </button>
-        <span v-if="meta" class="meta">{{ meta }}</span>
+        <span
+          v-if="meta"
+          class="meta text-subtle mt-0.75 block truncate text-13"
+          >{{ meta }}</span
+        >
         <!-- The post's own media comes before the post it quotes, as on X. -->
         <MediaThumbs
           :size="enlargedMedia ? 'medium' : 'small'"
@@ -291,248 +295,17 @@ const storage = computed(() =>
 </template>
 
 <style scoped>
-.avatar-link {
-  grid-row: 1 / span 2;
-  align-self: start;
-  display: block;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-}
-.row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 11px var(--gutter);
-  background: none;
-  cursor: pointer;
-}
-.row + .row::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  background: var(--separator);
-}
-/* Under a pointer, a shade lighter than the press below, in either theme;
-   only where the device hovers, so it never stays after a tap. A selected
-   row shows its check, not a background, so the two never meet. */
-@media (hover: hover) {
-  .row:hover {
-    background: color-mix(in srgb, var(--text) 3%, var(--card));
-  }
-}
 /* Pressed where a click opens the post: its head, text or empty space.
-   Its links, buttons, media, quoted post and viewer answer for themselves. */
+   Its links, buttons, media, quoted post and viewer answer for themselves.
+   A selected row shows its check, not a background. */
 .row:active:not(
     :has(:is(a:not(.head), button, video, dialog, .quote, .thumbs-group):active)
   ) {
   background: var(--fill);
 }
-.row.selectable {
-  cursor: pointer;
-}
-.row.selectable:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-.check {
-  display: grid;
-  grid-row: 1 / span 2;
-  place-items: center;
-  align-self: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--subtle);
-  color: #fff;
-}
-.selected .check {
-  background: var(--link);
-  box-shadow: none;
-}
-
-.post {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  grid-template-rows: max-content auto;
-  column-gap: 12px;
-  align-items: center;
-}
-.selectable .post {
-  grid-template-columns: 22px 40px minmax(0, 1fr) auto;
-}
-.avatar {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--fill);
-}
-.image-shell.avatar {
-  min-height: 0;
-}
-.initials {
-  display: grid;
-  place-items: center;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--link);
-}
-.content {
-  grid-column: -3 / -1;
-  grid-row: 2;
-  align-self: start;
-  min-width: 0;
-}
-.content:not(:empty) {
-  margin-top: 4px;
-}
-.repost {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 5px;
-  font-size: 13px;
-  line-height: 1.3;
-  color: var(--subtle);
-}
-.repost-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
 .preview mark {
-  border-radius: 3px;
+  border-radius: 0.1875rem;
   background: color-mix(in srgb, var(--link) 22%, transparent);
   color: inherit;
-}
-.repost-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  column-gap: 6px;
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
-.head:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-/* Beside both lines, centred on them; round. */
-.more {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  /* Keep the full hit area without making a single line taller. */
-  margin-block: -6px;
-  margin-right: -6px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--subtle);
-}
-.more:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .more:hover {
-    background: var(--fill);
-  }
-}
-.more:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 0;
-}
-.identity {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-  line-height: 1.3;
-}
-.name {
-  min-width: 0;
-  font-size: 16px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Tucked against the name the way X shows a protected account. */
-.lock {
-  flex-shrink: 0;
-  align-self: center;
-  margin-left: 2px;
-  font-size: 15px;
-}
-/* The handle gives up room first: the name identifies the account, and the
-   time and the size are short. */
-.byline {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--subtle);
-  white-space: nowrap;
-}
-.handle {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.when,
-.storage {
-  flex-shrink: 0;
-}
-.byline > * + *::before {
-  content: '·';
-  margin: 0 5px;
-}
-/* Six lines hold a full-length tweet on a phone (about 280 Latin or 120
-   Chinese characters) and keep a long post from filling the screen. */
-.preview {
-  text-wrap: pretty;
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 15px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--text);
-}
-.preview.expanded {
-  display: block;
-  overflow: visible;
-}
-.expand {
-  display: block;
-  padding: 2px 0;
-  font-size: 15px;
-  line-height: 1.45;
-  color: var(--link);
-}
-.meta {
-  display: block;
-  margin-top: 3px;
-  font-size: 13px;
-  color: var(--subtle);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>

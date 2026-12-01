@@ -32,6 +32,9 @@ const sheet = useTemplateRef<HTMLDialogElement>('sheet')
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const router = useRouter()
 const itemAttrs = { role: 'menuitem', tabindex: -1 }
+/** A rounded group of the sheet: the title and the actions, or Cancel. */
+const GROUP =
+  'mt-2 w-full overflow-hidden rounded-3.5 bg-card shadow-[inset_0_0.5px_0_var(--sheet-edge)]'
 const noAttrs = {}
 
 watch(
@@ -183,10 +186,12 @@ function chose(event: MouseEvent) {
 </script>
 
 <template>
+  <!-- X's ⋯ menus: a rounded card with a soft shadow (a glow in the dark),
+       left-aligned rows with a faint hover. -->
   <div
     v-if="dropdown"
     ref="menu"
-    class="dropdown"
+    class="dropdown text-text m-0 p-0 overscroll-contain border-0 rounded-xl bg-card max-w-[min(22.5rem,calc(100vw-1rem))] min-w-50 inset-auto fixed overflow-x-hidden overflow-y-auto focus:outline-none"
     popover="manual"
     role="menu"
     tabindex="-1"
@@ -196,77 +201,48 @@ function chose(event: MouseEvent) {
   >
     <slot :item="itemAttrs" />
   </div>
+  <!-- Raised over the page in the dark, as the sheets (style.css). -->
   <dialog
     v-else
     ref="sheet"
-    class="sheet"
+    class="sheet text-text m-[auto_auto_0] px-2 pb-[var(--sheet-bottom)] pt-0 border-0 bg-transparent max-h-[calc(100dvh-var(--app-inset-top)-1rem)] max-w-120 w-[calc(100%-var(--app-inset-left)-var(--app-inset-right))] [--card:var(--sheet-card)] bottom-0 left-[var(--app-inset-left)] right-[var(--app-inset-right)] top-[var(--app-inset-top)] focus:outline-none backdrop:bg-backdrop [&:not([open])]:hidden"
     tabindex="-1"
     :aria-labelledby="titleId"
     @click="backdrop"
     @cancel.prevent="emit('cancel')"
   >
-    <div class="group">
-      <p :id="titleId" class="title">{{ label }}</p>
+    <div :class="GROUP">
+      <p
+        :id="titleId"
+        class="text-subtle leading-[1.5] m-0 px-4 py-3.5 text-center wrap-anywhere text-14"
+      >
+        {{ label }}
+      </p>
       <slot :item="noAttrs" />
     </div>
-    <button type="button" class="group action cancel" @click="emit('cancel')">
+    <button
+      type="button"
+      class="action cancel"
+      :class="GROUP"
+      @click="emit('cancel')"
+    >
       取消
     </button>
   </dialog>
 </template>
 
 <style scoped>
-.sheet {
-  inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
-  width: calc(100% - var(--app-inset-left) - var(--app-inset-right));
-  max-width: 480px;
-  max-height: calc(100dvh - var(--app-inset-top) - 16px);
-  margin: auto auto 0;
-  padding: 0 8px var(--sheet-bottom);
-  border: 0;
-  background: none;
-  color: var(--text);
-}
-.sheet:not([open]) {
-  display: none;
-}
-.sheet:focus {
-  outline: none;
-}
-.sheet::backdrop {
-  background: var(--backdrop);
-}
-/* Raised over the page in the dark, as the sheets (style.css). */
-.sheet {
-  --card: var(--sheet-card);
-}
-.group {
-  box-shadow: inset 0 0.5px 0 var(--sheet-edge);
-}
-.group {
-  width: 100%;
-  margin-top: 8px;
-  border-radius: 14px;
-  background: var(--card);
-  overflow: hidden;
-}
-.title {
-  margin: 0;
-  padding: 14px 16px;
-  text-align: center;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--subtle);
-  overflow-wrap: anywhere;
-}
+/* The actions are the caller's (`class="action"`, `destructive`, and
+   `<hr class="separator">` between groups), set as the sheet's rows or the
+   dropdown's items: two looks for one class, so they stay here. */
 .sheet :deep(.action) {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 52px;
-  font-size: 17px;
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
   text-align: center;
   color: var(--link);
   box-shadow: inset 0 1px 0 var(--separator);
@@ -275,50 +251,30 @@ function chose(event: MouseEvent) {
   font-weight: 600;
   box-shadow: none;
 }
-
-/* X's ⋯ menus: a rounded card with a soft shadow (a glow in the dark),
-   left-aligned rows with a faint hover. */
 .dropdown {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  min-width: 200px;
-  max-width: min(360px, calc(100vw - 16px));
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 0;
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--text);
   box-shadow:
-    0 0 15px color-mix(in srgb, var(--text) 18%, transparent),
-    0 0 3px 1px color-mix(in srgb, var(--text) 12%, transparent);
-}
-.dropdown:focus {
-  outline: none;
+    0 0 0.9375rem color-mix(in srgb, var(--text) 18%, transparent),
+    0 0 0.1875rem 0.0625rem color-mix(in srgb, var(--text) 12%, transparent);
 }
 .dropdown :deep(.action) {
   display: block;
   width: 100%;
-  padding: 12px 16px;
-  font-size: 15px;
+  padding: 0.75rem 1rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.33;
   text-align: left;
   color: var(--text);
   transition: background 120ms ease;
 }
-.dropdown :deep(.action svg) {
-  width: 19px;
-  height: 19px;
-  margin-right: 12px;
-  vertical-align: -4px;
+.dropdown :deep(.action svg),
+.dropdown :deep(.action [class*='i-']) {
+  width: 1.1875rem;
+  height: 1.1875rem;
+  margin-right: 0.75rem;
+  vertical-align: -0.25rem;
 }
-.dropdown :deep(.action:focus-visible) {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-}
+.dropdown :deep(.action:focus-visible),
 .dropdown :deep(.action:active) {
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
@@ -336,11 +292,11 @@ function chose(event: MouseEvent) {
 .dropdown :deep(.destructive) {
   color: var(--destructive);
 }
-/* A hairline between groups of actions (`<hr class="separator">`); the
-   sheet's rows are apart already. */
+/* A hairline between groups of actions; the sheet's rows are apart
+   already. */
 .dropdown :deep(.separator) {
   height: 1px;
-  margin: 4px 0;
+  margin: 0.25rem 0;
   border: 0;
   background: var(--separator);
 }

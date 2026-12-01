@@ -102,6 +102,10 @@ function retry() {
   void signIn()
 }
 useRetry(() => !!error.value && !loading.value, retry)
+const SHELL = 'rail:(flex items-start justify-center)'
+/** Signing in, or a link that signs in: one thing in the middle. */
+const GATE =
+  'grid min-h-dvh w-full place-items-center px-8 pb-[calc(var(--app-inset-bottom)+2rem)] pt-[calc(var(--app-inset-top)+2rem)]'
 // The link is used up: leave its address, and the library takes over.
 function passkeyAdded() {
   void router.replace('/')
@@ -110,8 +114,8 @@ onUnmounted(() => cleanup())
 </script>
 
 <template>
-  <div v-if="shared" class="shell"><PublicShare /></div>
-  <main v-else-if="setup" class="gate">
+  <div v-if="shared" :class="SHELL"><PublicShare /></div>
+  <main v-else-if="setup" :class="GATE">
     <InviteSetup
       v-if="route.meta.setup === 'invite'"
       :token="route.hash.slice(1)"
@@ -129,60 +133,28 @@ onUnmounted(() => cleanup())
     />
     <PasskeySetup v-else :token="route.hash.slice(1)" @done="passkeyAdded" />
   </main>
-  <!-- From 700px the library's rail, column and sidebar sit side by side,
-       centred together (CollectionLibrary, layout.ts); a public link's
-       column and sidebar the same way. -->
-  <div v-else-if="ready" class="shell"><CollectionLibrary /></div>
-  <main v-else class="gate">
-    <CollectionSkeleton v-if="loading" />
+  <!-- From the rail's breakpoint the library's rail, column and sidebar sit
+       side by side, centred together (CollectionLibrary, layout.ts); a
+       public link's column and sidebar the same way. -->
+  <div v-else-if="ready" :class="SHELL"><CollectionLibrary /></div>
+  <main v-else :class="GATE">
+    <CollectionSkeleton v-if="loading" class="max-w-160 w-full" />
     <PasskeyLogin v-else-if="browserLogin" @done="signedIn" />
-    <div v-else class="failed">
-      <p role="status">{{ error }}</p>
-      <button type="button" @click="retry">重试</button>
+    <div v-else class="gap-4 grid justify-items-center">
+      <p
+        class="text-subtle leading-[1.7] m-0 text-center max-w-80 text-15"
+        role="status"
+      >
+        {{ error }}
+      </p>
+      <button
+        type="button"
+        class="text-link px-4.5 rounded-full bg-fill min-h-9 text-15"
+        @click="retry"
+      >
+        重试
+      </button>
     </div>
   </main>
   <AppToast />
 </template>
-
-<style scoped>
-@container app (width >= 43.75em) {
-  .shell {
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-  }
-}
-.gate {
-  display: grid;
-  width: 100%;
-  place-items: center;
-  min-height: 100dvh;
-  padding: calc(var(--app-inset-top) + 32px) 32px
-    calc(var(--app-inset-bottom) + 32px);
-}
-.gate > [aria-busy] {
-  width: 100%;
-  max-width: 640px;
-}
-.failed {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-}
-.failed button {
-  min-height: 36px;
-  padding: 0 18px;
-  border-radius: 999px;
-  color: var(--link);
-  background: var(--fill);
-  font-size: 15px;
-}
-.gate p {
-  margin: 0;
-  max-width: 320px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.7;
-  color: var(--subtle);
-}
-</style>

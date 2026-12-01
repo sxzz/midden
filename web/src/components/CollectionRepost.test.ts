@@ -63,7 +63,7 @@ it('puts the repost line on its own row above the whole original post', () => {
   })
   expect(line(el)).toBe('合成收藏账号 已转发')
   const banner = el.querySelector('.repost')!
-  expect(banner.querySelector('svg')).not.toBeNull()
+  expect(banner.querySelector('.i-lucide-repeat')).not.toBeNull()
   // The line is the row's own text, not a card of its own around the post.
   expect(banner.closest('a, button')).toBeNull()
   // It precedes the avatar as well as the name: both begin below it.
@@ -115,16 +115,14 @@ it('reads the name over the handle, the time and the size, and drops media count
   expect(head.querySelector('.name')?.textContent).toBe('合成原作者')
   expect(head.querySelector('.handle')?.textContent).toBe('@origin')
   // The name on its line; the handle, the time and the size on the next.
-  expect([...head.children].map((child) => child.className)).toEqual([
-    'identity',
-    'byline',
-  ])
+  const hook = (child: Element) => child.classList[0]
+  expect([...head.children].map(hook)).toEqual(['identity', 'byline'])
   expect(head.querySelector('.identity')?.textContent).toBe('合成原作者')
-  expect(
-    [...head.querySelector('.byline')!.children].map(
-      (child) => child.className,
-    ),
-  ).toEqual(['handle', 'when', 'storage'])
+  expect([...head.querySelector('.byline')!.children].map(hook)).toEqual([
+    'handle',
+    'when',
+    'storage',
+  ])
   expect(el.textContent).not.toContain('张图片')
   const storage = el.querySelector('.storage')!
   expect(storage.textContent).toBe('2.0 KB')
