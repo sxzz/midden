@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
             :id="`note-${id}`"
             ref="noteField"
             v-model="note"
-            class="note"
+            class="row-field note"
             aria-label="备注"
             rows="3"
             :maxlength="noteLimit"
@@ -479,37 +479,14 @@ onBeforeUnmount(() => {
 .field.tags {
   padding-top: 4px;
 }
-/* As the capture link field (CaptureRecords): a row of the section, no
-   fill or box of its own, 12px above and below its text and the rows'
-   inset at the sides, so its text lines up with the toggle's title and the
-   chips. Touch screens get 16px from style.css, so iOS does not zoom. */
+/* A row of the section (`.row-field`, style.css), as the capture link
+   field is, so its text lines up with the toggle's title and the chips.
+   It grows with its text; beyond half a screen it scrolls instead of
+   pushing the tags out of reach. */
 .note {
-  display: block;
-  width: 100%;
-  min-height: 96px;
-  /* The note grows with its text; beyond half a screen it scrolls instead of
-     pushing the tags out of reach. */
   max-height: 55vh;
-  margin: 0;
-  padding: 12px var(--inset);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.55;
   resize: none;
   overflow-y: auto;
-}
-.note::placeholder {
-  color: var(--subtle);
-}
-/* Ringed inside and as round as the section, as its rows: the section
-   clips what goes past its edge. */
-.note:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius);
 }
 .note-box {
   position: relative;

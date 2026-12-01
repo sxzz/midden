@@ -128,6 +128,8 @@ test('the notes are open from the start, the tags under the note with no heading
   await expect(note).toHaveCSS('border-top-left-radius', '0px')
   await expect(note).toHaveCSS('padding-top', '12px')
   await expect(note).toHaveCSS('padding-bottom', '12px')
+  // The same row field as the capture link (style.css's .row-field).
+  await expect(note).toHaveCSS('font-size', '15px')
   const textStart = await note.evaluate(
     (el) =>
       el.getBoundingClientRect().left +

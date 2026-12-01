@@ -117,6 +117,9 @@ test('submits links and follows the record until it finishes', async ({
     .boundingBox())!
   expect(Math.abs(textStart - optionsRow.x)).toBeLessThan(1)
   await expect(field).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // The same row field as the note in 「我的整理」 (style.css's .row-field).
+  await expect(field).toHaveCSS('padding-top', '12px')
+  await expect(field).toHaveCSS('font-size', '15px')
   await page
     .getByLabel('链接')
     .fill(

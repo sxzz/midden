@@ -195,7 +195,7 @@ async function submit() {
            what goes in; the name is for assistive technology. -->
       <textarea
         v-model="text"
-        class="links"
+        class="row-field links"
         aria-label="链接"
         rows="3"
         autocomplete="off"
@@ -298,31 +298,11 @@ async function submit() {
 .form {
   margin: 0;
 }
-/* The field is a row of the group, as Capture Options below it: no box of
-   its own, its text where the rows' and the title's start. */
+/* A row of the group (`.row-field`, style.css), as Capture Options below
+   it; links break anywhere, and the field can be pulled taller. */
 .links {
-  display: block;
-  width: 100%;
-  min-height: 96px;
-  margin: 0;
-  padding: 12px var(--inset);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  line-height: 1.55;
-  font-size: 15px;
   resize: vertical;
   word-break: break-all;
-}
-.links::placeholder {
-  color: var(--subtle);
-}
-/* Ringed inside and as round as the group, as its rows (ListSection): the
-   group clips what goes past its edge. */
-.links:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius);
 }
 .notice {
   margin: 0;
