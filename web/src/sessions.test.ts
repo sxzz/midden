@@ -5,7 +5,7 @@ import type { WebSession } from './api'
 
 const at = (local: string) => new Date(local).getTime()
 
-describe('已登录的设备', () => {
+describe('Signed-in Devices', () => {
   it('reads a session: domain, how, last used (a day), signed in', () => {
     const now = new Date(at('2026-11-27T09:00'))
     const session: WebSession = {

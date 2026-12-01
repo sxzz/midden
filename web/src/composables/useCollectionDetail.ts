@@ -24,7 +24,7 @@ const collections = client.collections[':id']
 const getCollection = readCollection
 /** How often media a restore downloads again is looked at. */
 const RESTORE_POLL = 3000
-/** Some of its media is downloading again after a restore (恢复下载). */
+/** Some of its media is downloading again after a restore. */
 const restoring = (collection?: Collection) =>
   !!collection &&
   (collection.assets.some((asset) => asset.restoring) ||
@@ -107,7 +107,7 @@ export function useCollectionDetail(
     if (refreshed) void reload()
   })
   /**
-   * Read the collection afresh, as when it is first shown: again by 重试 or
+   * Read the collection afresh, as when it is first shown: again by retry or
    * by itself (`useRetry`) after it failed.
    */
   async function open(id: string) {

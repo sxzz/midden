@@ -89,7 +89,7 @@ describe('on the link form', () => {
 })
 
 describe('in the update sheet', () => {
-  it("shows a profile's sub-options only while 抓帖子 is on", async () => {
+  it("shows a profile's sub-options only while fetch posts is on", async () => {
     const { model, toggle, labels } = mount({ posts: false })
     expect(labels()).toEqual([
       '抓帖子',
@@ -114,7 +114,7 @@ describe('in the update sheet', () => {
     expect(labels()).toEqual(['采集引用、转发的原帖'])
   })
 
-  it('no 抓关系网 where no list can be read, and the sizes where they can', () => {
+  it('hides fetch relations where no list can be read, and shows sizes where they can', () => {
     expect(mount({ relations: false }).labels()).not.toContain('抓关系网')
     unmount()
     const { row } = mount({ relationsHint: '关注 2 · 粉丝 6000' })

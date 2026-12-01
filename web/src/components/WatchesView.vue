@@ -12,7 +12,7 @@ import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 import WatchSheet from './WatchSheet.vue'
 
-// 采集 → 定期更新: every watched profile and folder.
+// Captures -> Scheduled Updates: every watched profile and folder.
 const items = shallowRef<Watch[]>()
 const error = shallowRef('')
 const busy = shallowRef(false)
@@ -87,7 +87,7 @@ useRetry(() => !!error.value, load)
 </script>
 
 <template>
-  <!-- Under 采集's 定期更新 tab, which names it already. -->
+  <!-- Under Captures' Scheduled Updates tab, which names it already. -->
   <SkeletonRows
     v-if="!items && !error"
     :rows="3"

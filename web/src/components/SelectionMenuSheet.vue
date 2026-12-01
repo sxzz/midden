@@ -6,7 +6,7 @@ import ActionMenu from './ui/ActionMenu.vue'
 import AppLink from './ui/AppLink.vue'
 import type { MenuOpener } from '../action-menu'
 /**
- * The 多选 bar's ⋯ menu: comparing the selected accounts' relations, and
+ * The multi-select bar's overflow menu: comparing the selected accounts' relations, and
  * the removals, each confirmed by its own sheet.
  */
 const props = defineProps<{

@@ -1,4 +1,4 @@
-// 设置 → API 令牌: how a token's permission, expiry and use read.
+// Settings -> API Tokens: how a token's permission, expiry and use read.
 import { duration } from './time'
 import type { ApiToken } from './api'
 
@@ -29,15 +29,15 @@ export const expiryPresets = [
 /** What a new token's picker starts at. */
 export const DEFAULT_EXPIRY_MS = 30 * DAY
 
-/** Time left, in the two largest units: 6天23小时, 45分钟. */
+/** Time left, in the two largest units (e.g. 6d 23h, 45m). */
 export function remaining(expiresAt: string, now = Date.now()): string {
   const left = Date.parse(expiresAt) - now
   return left > 0 ? duration(left) : '已过期'
 }
 
 /**
- * What follows the expiry's time: 过期 · 剩7天, or 已过期 once it has passed
- * (今天14:00过期 · 剩3小时). A token that never expires has no time to follow.
+ * Suffix after the expiry timestamp: remaining time, or expired once past.
+ * A token that never expires has no time to follow.
  */
 export function expiryAfter(
   token: Pick<ApiToken, 'expires_at'>,

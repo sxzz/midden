@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 
 /**
- * 显示敏感内容 (设置): sensitive media shown rather than blurred, in every
+ * Show Sensitive Media (Settings): sensitive media shown rather than blurred, in every
  * page of the owner's app at once. Remembered in this browser, so a reload
  * does not cover the media again. A public link has its own eye instead,
  * not remembered (PublicShare).

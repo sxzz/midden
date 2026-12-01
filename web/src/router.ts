@@ -23,7 +23,7 @@ const RelationCompare = () => import('./components/RelationCompare.vue')
 const RelationsView = () => import('./components/RelationsView.vue')
 
 const SHARE = String.raw`/s/:slug([\w-]+)`
-// 设置's sections, and its entries by the sections that have them;
+// Settings' sections, and its entries by the sections that have them;
 // SettingsView shows the section for an entry of another.
 const SECTIONS = settingsSections.map((s) => s.value).join('|')
 const ENTRY_SECTIONS = settingsSections
@@ -38,7 +38,7 @@ const ENTRIES = settingsSections
 const idOnly = (route: RouteLocationNormalized) => ({
   id: String(route.params.id),
 })
-/** A tab of 历史: the collection, and which tab the address opens. */
+/** A tab of history: the collection, and which tab the address opens. */
 const historyTab = (tab: HistoryTab) => (route: RouteLocationNormalized) => ({
   id: String(route.params.id),
   tab,
@@ -61,8 +61,8 @@ export const router = createRouter({
       component: CollectionDetail,
       props: true,
     },
-    // 历史 of an account, one tab per address (CollectionHistory): 资料,
-    // 数据 and 关注; a post has 数据 alone.
+    // History of an account, one tab per address (CollectionHistory): profile,
+    // data and follows; a post has data alone.
     {
       path: '/collection/:id([a-f0-9-]+)/history',
       name: 'collection-history',
@@ -89,9 +89,9 @@ export const router = createRouter({
     },
     // Several accounts' relations side by side; the owner's alone.
     { path: '/compare', name: 'compare', component: RelationCompare },
-    // The 关系 tab: the graph of any account with relation data (`of`).
+    // The Relations tab: the graph of any account with relation data (`of`).
     { path: '/relations', name: 'relations', component: RelationsView },
-    // 设置 as X has it (settings-sections.ts): a list of sections, a section
+    // Settings as X has it (settings-sections.ts): a list of sections, a section
     // with its entries, an entry. On a wide window one view shows the list
     // beside what is chosen; on a narrow one each is a page below the last.
     { path: '/settings', name: 'settings', component: SettingsView },
@@ -105,7 +105,7 @@ export const router = createRouter({
       name: 'settings-entry',
       component: SettingsView,
     },
-    // 采集's tabs: the records, and 定期更新; the capture accounts open over
+    // Captures' tabs: the records, and Scheduled Updates; capture accounts open over
     // either as a dialog (`?dialog=accounts`).
     { path: '/captures', name: 'captures', component: CaptureRecords },
     {

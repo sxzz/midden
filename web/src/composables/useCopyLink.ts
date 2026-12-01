@@ -2,7 +2,7 @@ import { useClipboard } from '@vueuse/core'
 import { toast } from './useToast'
 
 /**
- * 复制链接 from a menu, as ShareSheet copies: without a clipboard (plain
+ * Copy link from a menu, as ShareSheet copies: without a clipboard (plain
  * http, some web views) there is no field here to select for copying by
  * hand, so only the message says so.
  */

@@ -38,7 +38,7 @@ import SkeletonBox from './ui/SkeletonBox.vue'
 import Spinner from './ui/Spinner.vue'
 import ViewerBar from './ViewerBar.vue'
 import ViewerMark from './ViewerMark.vue'
-// 关系对比: several accounts side by side. Who follows whom among them, then
+// Relation compare: several accounts side by side. Who follows whom among them, then
 // for one side (whom they follow, or who follows them) the accounts at least
 // k of them share, by exact subset, as a grid or a graph. Everything is in
 // the address: the accounts (`rel_of`, in order), `rel`, `rel_min`, the
@@ -246,7 +246,7 @@ const mode = computed(() =>
   view.value === 'graph' && !canvasError.value ? 'graph' : 'grid',
 )
 
-/** 「在收藏库中查看」: the library under the same relation filter. */
+/** View in library: the library under the same relation filter. */
 const libraryRoute = computed(() => ({
   name: 'collections',
   query: relationQuery(keys.value, side.value, min.value),
@@ -769,7 +769,7 @@ useRetry(() => !!error.value && !loading.value, load)
 .modes button:disabled {
   opacity: 0.4;
 }
-/* 刷新 keeps to the row's trailing end. */
+/* Refresh keeps to the row's trailing end. */
 .refresh {
   margin-left: auto;
 }

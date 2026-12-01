@@ -19,7 +19,7 @@ import type { DetailAside } from '../aside'
 // The sidebar beside a collection's page: what the page loaded, as a
 // summary with links, and for the owner the update (the page's own sheets
 // open from here). A profile's relations, a post's author and the posts
-// and accounts it links to, the captures, then its 历史.
+// and accounts it links to, the captures, then its history.
 const props = defineProps<{ detail: DetailAside }>()
 const collection = computed(() => props.detail.collection)
 const root = computed(() =>
@@ -70,7 +70,7 @@ const asText = (value: unknown) =>
 /**
  * A related post or account in one line. A post reads as its author and its
  * text: its own, or, kept by reference, its saved copy's (`saved_text`);
- * without any text, what it holds (图片帖子, 视频帖子). An account reads as
+ * without any text, what it holds (image post, video post). An account reads as
  * its name and handle.
  */
 function line(entity: Entity, author?: ReturnType<typeof authorIdentity>) {
@@ -314,7 +314,7 @@ const progressText = computed(() =>
             >
           </dd>
         </div>
-        <!-- As 定期更新: the whole row opens the 公开分享 sheet. -->
+        <!-- Like scheduled updates: the whole row opens the public share sheet. -->
         <div v-if="detail.exposure && actions?.share" class="editable">
           <dt>公开</dt>
           <dd>
@@ -352,8 +352,8 @@ const progressText = computed(() =>
         >{{ detail.updating ? '更新中，查看进度' : '最近一次更新' }}</AppLink
       >
     </section>
-    <!-- One entry, no heading: an account's 资料, 数据 and 关注 are the tabs
-         of its 历史; a post has its 统计趋势. -->
+    <!-- One entry, no heading: an account's profile, data and follows are the tabs
+         of its history; a post has its stats trends. -->
     <section
       v-if="detail.history"
       class="aside-box history"
@@ -419,7 +419,7 @@ a.row:hover {
 .update {
   padding: 4px 16px 8px;
 }
-/* The sidebar's one filled button, as X's 关注. */
+/* The sidebar's one filled button, like X's Follow button. */
 .update-button {
   width: 100%;
   min-height: 36px;
@@ -463,7 +463,7 @@ a.row:hover {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* 定期更新 and 公开: the whole row opens its sheet. */
+/* Scheduled updates and public share: the whole row opens its sheet. */
 .facts .editable {
   position: relative;
   margin: 0 -8px;

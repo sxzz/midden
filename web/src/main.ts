@@ -17,7 +17,7 @@ if (legacy !== undefined) history.replaceState(history.state, '', legacy)
 trackInput()
 // Chrome's install prompt may come before the app has mounted.
 watchInstall()
-// 字号 as it changes; index.html applies the stored one before the first paint.
+// Text size as it changes; index.html applies the stored one before the first paint.
 applyTextSize()
 // Telegram's script reads the Mini App's launch data from the address
 // (`#tgWebAppData=…`), so the router loads only after the script.

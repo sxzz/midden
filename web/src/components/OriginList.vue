@@ -10,7 +10,7 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
-/** Under a heading of its own (设置's entry), without its title. */
+/** Under a heading of its own (Settings entry), without its title. */
 defineProps<{ bare?: boolean }>()
 
 const emit = defineEmits<{

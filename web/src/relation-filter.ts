@@ -1,4 +1,4 @@
-// The 「关系」 filter: accounts (`rel_of`, keyed like authors, repeated),
+// The relations filter: accounts (`rel_of`, keyed like authors, repeated),
 // which of their current follows to take (`rel`), and with several, how
 // many of them an account must relate to (`rel_min`, two by default). Only
 // the owner's lists offer it; a share refuses all three parameters.
@@ -64,9 +64,8 @@ export function perspectiveName(
 }
 
 /**
- * The summary's words: 「@foo 关注的」, 「关注 @foo 的」, 「@foo 互关」; with
- * several, 「@a、@b 中至少 2 人关注的」, 「关注 @a、@b 中至少 2 人的」,
- * 「与 @a、@b 中至少 2 人互关」.
+ * Localized summary of the relation filter: following/followers/mutual for
+ * one account, or matching at least N of several selected accounts.
  */
 export function relationChip(
   rel: Rel,
@@ -86,7 +85,7 @@ export function relationChip(
   return `与 ${who}互关`
 }
 
-/** When a list was read, as the note writes it: 11-20 08:00, 今天03:29. */
+/** When a list was read, formatted as a short timestamp for the freshness note. */
 const day = (value: string, now: Date) => shortTime(value, { now })
 
 const LIST_NAMES = { following: '关注名单', followers: '粉丝名单' } as const
@@ -96,8 +95,8 @@ const listsOf = (rel: Rel) =>
   rel === 'mutual' ? (['following', 'followers'] as const) : ([rel] as const)
 
 /**
- * How far the lists behind a mode were read, e.g. 「关注名单11-20 08:00完整抓取 ·
- * 粉丝名单未抓取」. A list never read is only known from other accounts'
+ * How far the lists behind a mode were read (complete, partial, or unfetched
+ * per list). A list never read is only known from other accounts'
  * lists, which is what the note owns up to.
  */
 export function fetchNote(
@@ -121,8 +120,8 @@ export function fetchNote(
 const SHORT_NAMES = { following: '关注', followers: '粉丝' } as const
 
 /**
- * The same, briefly, for one of several perspectives: 「@foo 关注11-20 08:00
- * 完整」, 「@bar 关注今天03:29部分、粉丝未抓取」.
+ * Compact freshness summary for one of several perspectives (complete,
+ * partial, or unfetched per list).
  */
 export function briefFetchNote(
   name: string,

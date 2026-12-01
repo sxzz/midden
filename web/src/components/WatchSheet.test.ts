@@ -121,14 +121,14 @@ async function mountSheet(target: WatchTarget, existing?: Watch) {
   return { el, sent, changed, label, choose, count, unit, setEvery }
 }
 
-it('watches a profile every so many of a unit, with the 更新 options', async () => {
+it('watches a profile every so many of a unit, with the update options', async () => {
   const { el, sent, changed, label, choose, count, unit, setEvery } =
     await mountSheet({
       target: 'collection',
       id: 'p',
     })
   expect(el.querySelector('.sheet-title')?.textContent).toBe('定期更新 @cat')
-  // Every day, with the defaults of 更新.
+  // Every day, with the defaults of update.
   expect(count().value).toBe('1')
   expect(unit().value).toBe('day')
   expect([...unit().options].map((o) => o.text.trim())).toEqual([

@@ -67,7 +67,7 @@ const labels: Record<
 
 /**
  * How the account's state reads on the day it began or ended: suspended
- * (封禁) and lifted (解封), or gone (已不存在) and back (恢复).
+ * and unsuspended, or gone and restored.
  */
 export function stateLabel(
   state: 'deleted' | 'suspended',

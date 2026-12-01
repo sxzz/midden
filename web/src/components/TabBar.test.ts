@@ -73,7 +73,7 @@ const entries = (...paths: string[]) => paths.map((path) => ({ path }))
 
 const ACCOUNTS = '/?entity_type=x.profile,instagram.profile'
 const CENTRE = '/relations?of=x%2Fx.profile%2F1'
-/** Each tab as it was left: 探索 on a post, 设置 on a sub-page. */
+/** Each tab as it was left: Explore on a post, Settings on a sub-page. */
 function leftOn() {
   tabStates.value = {
     explore: {
@@ -165,7 +165,7 @@ it('lights the tab shown, which a page opened from it stays in', async () => {
     await nextTick()
     expect(current(el)).toEqual([label])
   }
-  // A post opened from 采集's record is 采集's.
+  // A post opened from Captures' record belongs to Captures.
   at('collection', '/collection/1', 'captures')
   await nextTick()
   expect(current(el)).toEqual(['采集'])
@@ -200,7 +200,7 @@ it('resets the open tab when tapped anywhere else in it, and switches to another
   await nextTick()
   click(tab(el, '探索'))
   expect(resetTab).toHaveBeenCalledTimes(3)
-  // 采集's other tab, with its dialog open, goes back to 采集记录.
+  // Captures' other tab, with its dialog open, goes back to Capture Records.
   at('captures-watches', '/captures/watches?dialog=accounts')
   await nextTick()
   click(tab(el, '采集'))
@@ -246,7 +246,7 @@ it('hides while the page scrolls down and while a page holds it down', async () 
   expect(document.body.dataset.tabBar).toBe('hidden')
   await scrollTo(250)
   expect(nav.classList.contains('hidden')).toBe(false)
-  // The 多选 bar takes its place.
+  // The multi-select bar takes its place.
   suppressTabBar('test', true)
   await nextTick()
   expect(nav.classList.contains('hidden')).toBe(true)

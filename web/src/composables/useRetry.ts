@@ -3,7 +3,7 @@ import { serverDown } from '../api'
 import { onShown } from './useShown'
 
 /**
- * While the server is away (停机维护中, a deploy restarting it), how long to
+ * While the server is away (maintenance, e.g. a deploy restarting it), how long to
  * wait before each read again: sooner at first, then every 30 seconds.
  */
 export const BACKOFF = [5000, 10_000, 20_000, 30_000]

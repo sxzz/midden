@@ -27,11 +27,11 @@ import SkeletonBox from './ui/SkeletonBox.vue'
 import Spinner from './ui/Spinner.vue'
 import ViewerBar from './ViewerBar.vue'
 import ViewerMark from './ViewerMark.vue'
-// 关系图谱: a profile, the accounts it follows and that follow it, and the
+// Relation graph: a profile, the accounts it follows and that follow it, and the
 // follows among them, drawn with sigma (the renderer loads with this page),
 // or listed by kind. The owner may mark the accounts by another account's
 // follows (the viewer) and compare the profile with others. The profile is
-// a saved collection (`id`), or under 关系 any account by its key (`center`).
+// a saved collection (`id`), or under Relations any account by its key (`center`).
 const props = defineProps<{
   id?: string
   center?: string
@@ -74,7 +74,7 @@ async function load() {
     if (signal.aborted) return
     graph.value = result
     error.value = ''
-    // 关系 opens on it next time, unless the owner's own account leads.
+    // Relations opens on it next time, unless the owner's own account leads.
     const center = result.nodes[0]?.key
     if (center && !shared.value) rememberCenter(center)
   } catch (e) {
@@ -154,7 +154,7 @@ watch(canvasError, (value) => {
   if (value) mode.value = 'list'
 })
 
-/** 「对比」: other accounts to compare this one with. */
+/** Compare: other accounts to compare this one with. */
 const comparing = shallowRef(false)
 const others = shallowRef<string[]>([])
 const centerKey = computed(() => graph.value?.nodes[0]?.key ?? '')
@@ -531,7 +531,7 @@ h2.mutual .dot {
   inset: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Room for the card and 「显示更多」 over the last row. */
+  /* Room for the card and "Show More" over the last row. */
   padding: 4px 8px 96px;
 }
 .group h2 {

@@ -5,7 +5,7 @@ import {
   type ShallowRef,
 } from 'vue'
 
-/** How often relative times (3分钟前) move on while the page is visible. */
+/** How often relative times (e.g. 3 minutes ago) advance while the page is visible. */
 export const NOW_TICK = 15_000
 
 // One clock for the whole app: every time on screen reads it, so a long list

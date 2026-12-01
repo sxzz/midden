@@ -15,7 +15,7 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 
-// 采集 → 采集账号: the accounts each platform captures with, in a dialog
+// Captures -> Capture Accounts: the accounts each platform captures with, in a dialog
 // (AccountsDialog).
 const AT_PREFIX = /^@/
 const data = shallowRef<Accounts>()

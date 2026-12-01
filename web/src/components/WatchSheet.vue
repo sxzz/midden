@@ -31,13 +31,13 @@ import SheetDialog from './ui/SheetDialog.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import TimeText from './ui/TimeText.vue'
 /**
- * 定期更新 of a profile or a folder: how often, and the options each run
- * uses, as the 更新 sheet has them. Also where its watch is removed.
+ * Scheduled updates of a profile or a folder: how often, and the options each run
+ * uses, as the update sheet has them. Also where its watch is removed.
  */
 const props = defineProps<{
   open: boolean
   target: WatchTarget
-  /** What it updates, for the title: @foo, 收藏夹「猫」. */
+  /** What it updates, for the title (e.g. "@foo" or a folder name). */
   label?: string
 }>()
 const emit = defineEmits<{

@@ -1,5 +1,5 @@
-// The viewer readies the items around the one shown (docs/architecture.md
-// 「平台媒体」): two before and two after. Images are PhotoSwipe's own
+// The viewer readies the items around the one shown (platform media in
+// docs/architecture.md): two before and two after. Images are PhotoSwipe's own
 // `preload`; a video gets the beginning of the source it would start from
 // (ours by default, else the platform's) and its poster, so it starts at
 // once. Nothing here decides or reports what plays: a preload that fails is

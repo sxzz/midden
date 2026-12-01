@@ -1,7 +1,7 @@
 import { computed, shallowRef, watchEffect } from 'vue'
 
 /**
- * 字号's steps, as the browser's default 16px text becomes at each, 10 to
+ * Text size steps, as the browser's default 16px text becomes at each, 10 to
  * 20px as Elk has them. The root's size is a percentage of the reader's own
  * default (`--text-scale`, style.css), which the components' rem sizes
  * follow (vite.config.ts `relativeType`). index.html sets it before the
@@ -10,7 +10,7 @@ import { computed, shallowRef, watchEffect } from 'vue'
 export const TEXT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const
 export const STANDARD_TEXT_SIZE = 16
 
-/** Remembered in this browser, as 显示敏感内容 is (sensitive.ts). */
+/** Remembered in this browser, like Show Sensitive Media (sensitive.ts). */
 const KEY = 'midden.textSize'
 const isStep = (size: number) =>
   (TEXT_SIZES as readonly number[]).includes(size)
@@ -23,7 +23,7 @@ function read() {
   }
 }
 const stored = shallowRef(read())
-/** 字号 in 设置: one of `TEXT_SIZES`. */
+/** Text size in Settings: one of `TEXT_SIZES`. */
 export const textSize = computed({
   get: () => stored.value,
   set(size: number) {
@@ -42,7 +42,7 @@ export const textSize = computed({
 export const textScale = (size: number) =>
   `${+((size / STANDARD_TEXT_SIZE) * 100).toFixed(2)}%`
 
-/** Size the root's text by 字号 from now on. */
+/** Size the root's text by the chosen text size from now on. */
 export function applyTextSize() {
   watchEffect(() => {
     const style = document.documentElement.style

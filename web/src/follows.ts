@@ -125,7 +125,7 @@ function listText(item: ListProgress): string {
   }
 }
 
-/** The lists a capture fetched, e.g. 关注 120/300 · 粉丝 超过 5000 人，未抓取. */
+/** Summary of following/followers lists fetched or skipped by a capture. */
 export function relationsText(items: readonly ListProgress[]): string {
   return items
     .map((item) => `${lists[item.list]} ${listText(item)}`)

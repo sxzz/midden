@@ -37,7 +37,7 @@ async function load() {
     if (!signal.aborted) loading.value = false
   }
 }
-// Nothing else would share its row: 刷新 goes to the page's header.
+// Nothing else would share its row: refresh goes to the page's header.
 useHeaderRefresh(() => ({
   busy: loading.value && !!changes.value,
   refresh: load,

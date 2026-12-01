@@ -1,7 +1,7 @@
 import { duration, relativeTime } from './time'
 import type { QueueState, SlowQuery } from './api'
 
-// 后台任务 (管理员面板): the words for the worker's job types and its state.
+// Background Jobs (Admin Panel): the words for the worker's job types and its state.
 
 const TYPE_LABELS: Record<string, string> = {
   capture: '抓取',
@@ -65,7 +65,7 @@ const PLATFORMS: Record<string, string> = {
   instagram: 'Instagram',
 }
 
-/** What is limited: FxTwitter 公共接口, X @foo · UserTweets, Instagram @foo. */
+/** Display label for a rate-limited scope (e.g. FxTwitter public API, X @foo · UserTweets, Instagram @foo). */
 export function rateLimitName(limit: RateLimit): string {
   const platform = PLATFORMS[limit.platform] ?? limit.platform
   const name = limit.account ? `${platform} ${limit.account}` : platform
@@ -73,8 +73,8 @@ export function rateLimitName(limit: RateLimit): string {
 }
 
 /**
- * What follows the time it ends: 恢复，还有12分钟 (今天15:30:00恢复，还有12分钟).
- * Within ten minutes the time itself says how long (3分钟后恢复).
+ * Suffix after the reset time showing remaining duration.
+ * Within ten minutes the relative time itself says how long.
  */
 export function rateLimitAfter(limit: RateLimit, now = new Date()): string {
   if (relativeTime(limit.until, now)) return '恢复'

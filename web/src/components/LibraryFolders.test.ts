@@ -179,7 +179,7 @@ it('lists every folder and saves the current filters as one', async () => {
   expect(el.querySelector('.folder-status')).toBeNull()
 })
 
-it('saves the 账号 tab as a folder of both kinds, opened on accounts', async () => {
+it('saves the accounts tab as a folder of both kinds, opened on accounts', async () => {
   counts = { 'x.post': 4, 'x.profile': 7 }
   const el = await mount('/?entity_type=x.profile,instagram.profile&q=cat')
   await vi.waitFor(() => expect(button(el, '存为收藏夹')).toBeDefined())
@@ -385,7 +385,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
   expect(el.querySelector('.folder-status')?.textContent).toContain(
     '筛选条件已修改',
   )
-  // Saved from the 账号 tab, the filter still holds both kinds.
+  // Saved from the accounts tab, the filter still holds both kinds.
   button(el, '保存条件').click()
   await vi.waitFor(() => expect(el.querySelector('.folder-status')).toBeNull())
   expect(sent('PATCH', `/folders/${MIXED}`)).toEqual([

@@ -68,7 +68,7 @@ const links = (el: HTMLElement) =>
     ]),
   )
 
-describe('设置', () => {
+describe('Settings', () => {
   it('lists its sections, each a page of its own, and the logout', () => {
     mockApi()
     const el = mount(SettingsView)
@@ -80,7 +80,7 @@ describe('设置', () => {
       '界面›': '/settings/interface',
       '关于›': '/settings/about',
     })
-    // 采集账号 and 定期更新 are 采集's now.
+    // Capture Accounts and Scheduled Updates live under Captures now.
     expect(el.textContent).not.toContain('采集账号')
     expect(el.textContent).not.toContain('定期更新')
     // Outside Telegram a browser session can be ended here.
@@ -117,7 +117,7 @@ describe('设置', () => {
     })
   })
 
-  it('has 已登录的设备 under 通行密钥', async () => {
+  it('has Signed-in Devices under Passkeys', async () => {
     route.params = { section: 'passkeys' }
     mockApi((path) => {
       if (path === '/passkeys') return []
@@ -149,7 +149,7 @@ describe('设置', () => {
     expect(entry.textContent).not.toContain('添加通行密钥')
   })
 
-  it('shows 关于: the build and the source', () => {
+  it('shows About: the build and the source', () => {
     route.params = { section: 'about' }
     mockApi()
     const el = mount(SettingsView)
@@ -161,7 +161,7 @@ describe('设置', () => {
     )!
     expect(source.href).toBe('https://github.com/sxzz/midden')
     expect(source.target).toBe('_blank')
-    // 版本 is a whole row too, to the build's commit (in tests, none: the
+    // Version is a whole row too, to the build's commit (in tests, none: the
     // commits).
     const version = [...el.querySelectorAll('a.fact')].find((a) =>
       a.textContent?.includes('版本'),
@@ -172,7 +172,7 @@ describe('设置', () => {
     expect(version.target).toBe('_blank')
   })
 
-  it('turns 显示敏感内容 on and off for every page, also in the Mini App', async () => {
+  it('turns Show Sensitive Media on and off for every page, also in the Mini App', async () => {
     vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
     const { showSensitive } = await import('../sensitive')
     showSensitive.value = false
@@ -199,7 +199,7 @@ describe('设置', () => {
   })
 })
 
-describe('管理员面板', () => {
+describe('Admin Panel', () => {
   const NO_BACKUP = {
     enabled: false,
     last_heartbeat_at: null,

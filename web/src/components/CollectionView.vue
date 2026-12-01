@@ -57,7 +57,7 @@ const props = defineProps<{
   withinProfile?: boolean
   /** A folder's list, whose filter may hold posts and accounts alike. */
   folder?: boolean
-  /** The address query 重置 returns to: a folder's saved filter. */
+  /** The address query reset returns to: a folder's saved filter. */
   reset?: string
   enlargedMedia?: boolean
   /** Display name of the account this list belongs to, for its reposts. */
@@ -67,7 +67,7 @@ const props = defineProps<{
   /** From 1000px its filters go to the sidebar (CollectionFilters). */
   asideFilters?: boolean
 }>()
-/** `actions`: more buttons for the toolbar, styled like 多选. */
+/** `actions`: more buttons for the toolbar, styled like multi-select. */
 const slots = useSlots()
 const emit = defineEmits<{
   search: [query: string]
@@ -89,7 +89,7 @@ useRetry(
 // A public link has no selection; its filters leave out the owner's tags.
 const shared = computed(() => !!shareSlug.value)
 /**
- * 多选 updates, deletes or compares accounts: a viewer, who only compares,
+ * Multi-select updates, deletes or compares accounts: a viewer, who only compares,
  * has it on lists of accounts alone.
  */
 const selectable = computed(
@@ -126,7 +126,7 @@ const selectedProfiles = computed(() => {
       : []
   })
 })
-// 多选 beginning ticks once; choosing items in it does not.
+// Starting multi-select ticks once; choosing items in it does not.
 function startSelecting() {
   haptic('selection')
   selected.value = []
@@ -138,7 +138,7 @@ function closeBatch() {
   batch.value = 0
   selected.value = []
 }
-// Esc leaves 多选 as 取消 does, unless something on top or a text field
+// Esc leaves multi-select like Cancel does, unless something on top or a text field
 // takes it: menus and sheets close themselves, the query box its list.
 function escape(event: KeyboardEvent) {
   if (event.key !== 'Escape' || event.defaultPrevented || !batch.value) return
@@ -169,7 +169,7 @@ watch(batch, (shown) => listenEscape(!!shown))
 onActivated(() => listenEscape(!!batch.value))
 onDeactivated(() => listenEscape(false))
 onUnmounted(() => listenEscape(false))
-// The 多选 bar takes the bottom bar's place while it shows, on this page.
+// The multi-select bar takes the bottom bar's place while it shows, on this page.
 const barKey = `selection:${useId()}`
 watch(batch, (shown) => suppressTabBar(barKey, !!shown))
 onActivated(() => suppressTabBar(barKey, !!batch.value))
@@ -243,7 +243,7 @@ const totalText = computed(() => {
   return ignored ? `${count} · ${ignored}` : count
 })
 /**
- * The toolbar: always on a list with filters, so 刷新 sits in one place
+ * The toolbar: always on a list with filters, so refresh sits in one place
  * from the first paint and nothing comes or goes there as the list loads;
  * elsewhere only when it holds something.
  */
@@ -393,7 +393,7 @@ const toolbar = computed(
 .feed :deep(.section-title) {
   padding-inline: var(--gutter);
 }
-/* At a large 字号 the buttons go on to a second line rather than wrap. */
+/* At a large text size the buttons go on to a second line rather than wrap. */
 .layout-bar {
   display: flex;
   flex-wrap: wrap;

@@ -3,7 +3,7 @@ import { profileHandle, stateStatus, type RecordStatus } from './captures'
 import { shortTime } from './time'
 import type { IntervalUnit, Watch, WatchEvery } from './api'
 
-/** 定期更新's units, in the order the menu lists them. */
+/** Scheduled update interval units, in the order the menu lists them. */
 export const units: { value: IntervalUnit; label: string }[] = [
   { value: 'minute', label: '分钟' },
   { value: 'hour', label: '小时' },
@@ -18,7 +18,7 @@ export const DEFAULT_EVERY: WatchEvery = { count: 1, unit: 'day' }
 export const MAX_COUNT = 1000
 export const MIN_MINUTES = 5
 
-/** One of a unit: 每小时, 每天, 每月. */
+/** Singular interval labels (hourly, daily, monthly, etc.). */
 const single: Record<IntervalUnit, string> = {
   minute: '每分钟',
   hour: '每小时',
@@ -27,7 +27,7 @@ const single: Record<IntervalUnit, string> = {
   month: '每月',
   year: '每年',
 }
-/** Several: 每 6 小时, 每 2 周, 每 3 个月. */
+/** Plural interval unit labels (every N hours, weeks, months, etc.). */
 const several: Record<IntervalUnit, string> = {
   minute: '分钟',
   hour: '小时',
@@ -37,7 +37,7 @@ const several: Record<IntervalUnit, string> = {
   year: '年',
 }
 
-/** How often, as it reads: 每天, 每 6 小时, 每 2 个月. */
+/** Human-readable interval summary (e.g. daily, every 6 hours, every 2 months). */
 export function everyText(e: WatchEvery) {
   return e.count === 1 ? single[e.unit] : `每${e.count}${several[e.unit]}`
 }
@@ -49,13 +49,13 @@ export function fitCount(count: number, unit: IntervalUnit) {
   return Math.min(Math.max(whole, min), MAX_COUNT)
 }
 
-/** What a watch updates: @foo, or 收藏夹「猫」. */
+/** What a watch updates (e.g. "@foo" or a folder name). */
 export function watchTitle(w: Watch) {
   if (w.target === 'folder') return `收藏夹「${w.name ?? ''}」`
   return w.url ? profileHandle(w.url, w.handle) : (w.handle ?? '')
 }
 
-/** How often and with what, e.g. 每天 · 抓到已有数据为止 · 抓关系网. */
+/** Summary of schedule interval and capture options in one line. */
 export function watchSummary(w: Watch) {
   return [
     everyText(w.every),
@@ -78,7 +78,7 @@ export function lastRunStatus(
   return stateStatus(run.state as never)
 }
 
-/** The next run, or why there is none: 下次明天02:01, as words. */
+/** Summary of the next scheduled run time, or why there is none. */
 export function nextRunText(w: Watch, now = new Date()) {
   if (!w.enabled) return '已关闭'
   return `下次${shortTime(w.next_run_at, { now })}`

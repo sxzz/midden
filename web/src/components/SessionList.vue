@@ -12,7 +12,7 @@ import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
-// 设置 → 通行密钥 → 已登录的设备: every browser and Mini App signed in,
+// Settings -> Passkeys -> Signed-in Devices: every browser and Mini App signed in,
 // this one first, and signing the others out.
 const {
   data: items,

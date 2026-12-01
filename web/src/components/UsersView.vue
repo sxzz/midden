@@ -21,7 +21,7 @@ import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
-// 设置 → 管理员面板 → 用户: who may sign in, by their own nicknames with
+// Settings -> Admin Panel -> Users: who may sign in, by their own nicknames with
 // the admin's notes beside them, noting, revoking and deleting them, and
 // invites, whose links show again until used. The admin's web session
 // alone.

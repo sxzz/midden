@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 import ListButton from './ListButton.vue'
 import ListSection from './ListSection.vue'
-// What could not be read, and 重试 to read it again: every load that fails
+// What could not be read, and Retry to read it again: every load that fails
 // says so here, as an installed app has no reload button of the browser's.
 defineProps<{ error: string; busy?: boolean }>()
 const emit = defineEmits<{ retry: [] }>()

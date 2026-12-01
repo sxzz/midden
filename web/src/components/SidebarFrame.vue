@@ -9,7 +9,7 @@ import QueryBox from './QueryBox.vue'
 defineProps<{
   search?: string
   query?: boolean
-  /** A list is shown: its 筛选 card goes at the top (see `filterSlot`). */
+  /** A list is shown: its filter card goes at the top (see `filterSlot`). */
   filters?: boolean
 }>()
 const emit = defineEmits<{ search: [q: string] }>()
@@ -67,7 +67,7 @@ function submit() {
         />
       </form>
       <div class="content">
-        <!-- What the page needs said first: above even the 筛选 card. -->
+        <!-- What the page needs said first: above even the filter card. -->
         <slot name="top" />
         <div v-if="filters" ref="slotEl" class="filter-slot" />
         <slot />

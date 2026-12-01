@@ -4,7 +4,7 @@ import { byFollowers, ringOrder, type Point } from './graph-layout'
 import { profileURL } from './presentation'
 import { shortTime } from './time'
 
-// The follow graph (关系图谱) as the page draws it: what the server sends,
+// The follow graph as the page draws it: what the server sends,
 // turned into nodes and edges with their looks. Kept free of sigma so it
 // tests without WebGL and loads with the page, not the renderer.
 
@@ -252,7 +252,7 @@ export const nodeOpacity = (state: {
 
 /**
  * The card's line on how the viewer relates to an account, by the viewer's
- * name: 「与 @foo 互关」, 「@foo 关注了 TA」, 「TA 关注了 @foo」.
+ * name (mutual, viewer follows them, or they follow viewer).
  */
 export function viewerLine(relation: ViewerRelation, name: string): string {
   if (relation === 'mutual') return `与 ${name} 互关`
@@ -286,7 +286,7 @@ const listNames = { following: '关注名单', followers: '粉丝名单' } as co
 
 /**
  * How complete the lists behind the graph are, in one line, e.g.
- * 关注名单11-20 08:00完整抓取 · 粉丝名单未抓取.
+ * following complete at 11-20 08:00, followers not fetched.
  */
 export function listsText(
   lists: FollowGraph['lists'] | undefined,

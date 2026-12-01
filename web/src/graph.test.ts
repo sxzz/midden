@@ -105,7 +105,7 @@ it('maps edges: one per pair, mutual without direction, peers apart', () => {
 })
 
 it('keeps each node’s key, name and edges its own when more are shown', () => {
-  // 「显示更多」: the server sends the same accounts first, then more, and
+  // "Show More": the server sends the same accounts first, then more, and
   // edge indexes into the longer list.
   const people = Array.from({ length: 8 }, (_, i) => ({
     entity_id: `e${i}`,

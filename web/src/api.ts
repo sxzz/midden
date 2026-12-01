@@ -165,13 +165,13 @@ export type RelationCompare = Ok<typeof client.collections.compare.$get>
 export type CompareAccount = RelationCompare['accounts'][number]
 export type CompareItem = RelationCompare['items'][number]
 export type Job = Ok<(typeof client.jobs)[':id']['$get']>
-/** How a capture's following or followers list fetch went (抓关系网). */
+/** How a capture's following or followers list fetch went. */
 export type RelationProgress = NonNullable<Job['relations']>[number]
 export type LibrarySize = Ok<typeof client.library.$get>
 export type CaptureRecord = Ok<typeof client.captures.$get>['items'][number]
 export type CaptureRecordDetail = Ok<(typeof client.captures)[':id']['$get']>
 export type CaptureMedia = CaptureRecordDetail['media_items'][number]
-/** What an update (更新) covers, on its record. */
+/** What an update covers, on its record. */
 export type UpdateInfo = NonNullable<CaptureRecord['update']>
 /** One profile of an update and how each part of it went. */
 export type ProfilePart = NonNullable<CaptureRecordDetail['profiles']>[number]
@@ -179,7 +179,7 @@ export type UpdateTarget = InferRequestType<
   typeof client.updates.$post
 >['json']['target']
 export type UpdatePreview = Ok<typeof client.updates.preview.$post>
-/** 定期更新: a profile or a folder updated on a schedule. */
+/** Scheduled updates: a profile or a folder updated on a schedule. */
 export type Watch = Ok<typeof client.watches.$get>['items'][number]
 /** Every `count` `unit`s. */
 export type WatchEvery = Watch['every']
@@ -194,16 +194,16 @@ export type CollectionUpdate = Ok<
 export type CaptureMember = Ok<
   (typeof client.captures)[':id']['members']['$get']
 >['items'][number]
-/** What removing media (删除媒体) does, from its dry run. */
+/** What removing media does, from its dry run. */
 export type RemovalEffect = Ok<(typeof client)['media-removals']['$post']>
 export type RemovalTarget = InferRequestType<
   (typeof client)['media-removals']['$post']
 >['json']
-/** What 删除所有视频 of a profile does, from its dry run. */
+/** What deleting all videos of a profile does, from its dry run. */
 export type VideoRemovalEffect = Ok<
   (typeof client.collections)[':id']['video-removal']['preview']['$post']
 >
-/** 删除所有视频 of a profile, as its job goes. */
+/** Deleting all videos of a profile, as its job goes. */
 export type VideoRemoval = NonNullable<
   Ok<(typeof client.collections)[':id']['video-removal']['$get']>['removal']
 >
@@ -232,15 +232,15 @@ export const isSaved = (folder: LibraryFolder): folder is Folder =>
   'filter' in folder
 /** Who is signed in, and what the app may offer them. */
 export type SessionInfo = Ok<typeof client.session.$get>
-/** A user in 设置's 用户 (the admin's). */
+/** A user in Settings' Users page (the admin's). */
 export type AppUser = Ok<typeof client.users.$get>[number]
 /** An invite still good. */
 export type Invite = Ok<typeof client.invites.$get>[number]
 export type TelegramState = Ok<typeof client.telegram.$get>
 export type Passkey = Ok<typeof client.passkeys.$get>[number]
-/** A browser or Mini App signed in (已登录的设备). */
+/** A browser or Mini App signed in (Signed-in Devices). */
 export type WebSession = Ok<typeof client.sessions.$get>[number]
-/** An API token (API 令牌), with its use over the last 30 days. */
+/** An API token, with its use over the last 30 days. */
 export type ApiToken = Ok<typeof client.tokens.$get>[number]
 export type ApiTokenUsage = Ok<(typeof client.tokens)[':id']['usage']['$get']>
 export type Instance = Ok<typeof client.instance.$get>

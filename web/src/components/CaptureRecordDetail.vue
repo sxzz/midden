@@ -71,8 +71,8 @@ interface FilterOption {
 const filter = shallowRef<Filter>()
 /**
  * Only tabs with something in them are shown, so an empty one says nothing
- * at all. 账号 lists the profiles part by part, before the updated posts.
- * Running members are only under 进行中, shown while there are any; once
+ * at all. Accounts lists the profiles part by part, before the updated posts.
+ * Running members are only under In Progress, shown while there are any; once
  * finished they move to the tab of their outcome. New and updated count
  * finished members only, like the record's counts. A record with members
  * from before new and updated were told apart lists them all instead.
@@ -129,7 +129,7 @@ const filters = computed((): FilterOption[] => {
 })
 /**
  * A lone tab has nothing to switch to, so it becomes the list's heading;
- * 全部 alone just means the posts.
+ * All alone just means the posts.
  */
 const heading = computed(() => {
   const [only, other] = filters.value
@@ -276,7 +276,7 @@ async function loadMembers(more = false) {
 function setFilter(value: Filter) {
   if (filter.value === value) return
   filter.value = value
-  // 账号 comes with the record: nothing to load.
+  // Accounts come with the record: nothing to load.
   const cached =
     value === 'profiles' ? { items: [], next: '' } : cache.get(value)
   if (cached) {

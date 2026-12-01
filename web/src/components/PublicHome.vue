@@ -101,7 +101,7 @@ function tabLink(value: Kind) {
   const slug = String(route.params.slug)
   return `/s/${slug}${q ? `?${q}` : ''}`
 }
-/** 帖子 and 账号 as X's tabs, as on the owner's library. */
+/** Posts and Accounts as X's tabs, as on the owner's library. */
 const pageTabs = computed(() =>
   tabs.map((option) => ({
     label: option.label,

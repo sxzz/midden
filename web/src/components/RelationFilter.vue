@@ -11,7 +11,7 @@ import {
 } from '../relation-filter'
 import PerspectivePicker from './PerspectivePicker.vue'
 import type { Perspective } from '../api'
-// The 「关系」 section of the filters: whose follows, which of them, and with
+// The relations section of the filters: whose follows, which of them, and with
 // several accounts, how many of them an account must relate to.
 const relOf = defineModel<string[]>('relOf', { required: true })
 const rel = defineModel<Rel | ''>('rel', { required: true })

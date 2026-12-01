@@ -21,7 +21,7 @@ export function homeRoute(from?: RouteRecordNameGeneric): RouteLocationRaw {
 }
 
 /**
- * Where 返回 leads (see `backPath`): the page before this one in its tab,
+ * Where Back leads (see `backPath`): the page before this one in its tab,
  * else the start.
  */
 export function backRoute(router: Router): RouteLocationRaw {
@@ -29,7 +29,7 @@ export function backRoute(router: Router): RouteLocationRaw {
 }
 
 /**
- * 返回: a step back through history when that is where it leads. A page the
+ * Back: a step back through history when that is where it leads. A page the
  * bottom bar brought back has another tab's page behind it in history, so
  * it replaces itself with the page before it in its own tab instead, and
  * the browser's back still returns to the other tab.

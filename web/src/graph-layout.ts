@@ -50,8 +50,8 @@ function clockAngle({ x, y }: Point) {
 
 /**
  * The concentric layout, for when follows among the others are too few to
- * shape the graph: the center in the middle, then a band per kind (互关,
- * 关注, 粉丝) outward. Places come from a hexagonal lattice, so avatars pack
+ * shape the graph: the center in the middle, then a band per kind (mutual,
+ * following, followers) outward. Places come from a hexagonal lattice, so avatars pack
  * tightly with no empty spokes; the bands are rounded rectangles of the canvas's
  * aspect, so a wide screen is filled. Within a band the most followed come
  * first: the inner rows, each clockwise from the top.

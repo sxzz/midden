@@ -28,7 +28,7 @@ const {
   profiles?: boolean
   /** The target holds single posts. */
   posts?: boolean
-  /** A profile's lists can be fetched (抓关系网). */
+  /** A profile's lists can be fetched (fetch relations). */
   relations?: boolean
   relationsHint?: string
   /** Folded under a summary line, as on the link form. */
@@ -37,7 +37,7 @@ const {
 }>()
 const model = defineModel<Options>({ required: true })
 const open = ref(false)
-/** The scope and number 抓帖子 turns back on. */
+/** The scope and number fetch posts turns back on. */
 let last: Pick<Options, 'posts' | 'count'> = { posts: 'latest' }
 
 const timeline = computed(() => profiles && model.value.posts !== 'none')

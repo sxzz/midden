@@ -16,7 +16,7 @@ import SkeletonBox from './ui/SkeletonBox.vue'
 const props = defineProps<{
   open: boolean
   target: UpdateTarget
-  /** A single profile's handle, for the title 更新 @foo. */
+  /** A single profile's handle, for the "Update @foo" title. */
   label?: string
 }>()
 const emit = defineEmits<{
@@ -24,7 +24,7 @@ const emit = defineEmits<{
   started: [recordId: string]
   cancel: []
 }>()
-/** A list longer than this is skipped by the server (抓关系网). */
+/** A list longer than this is skipped by the server when fetching relations. */
 const RELATION_LIMIT = 5000
 const preview = shallowRef<UpdatePreview>()
 const loading = shallowRef(false)

@@ -140,13 +140,13 @@ describe('removed media', () => {
     await nextTick()
     // A label beside the counter, outside the toolbar's buttons.
     const label = document.querySelector('dialog.viewer .middle .not-saved')
-    // (It cannot play here, off the platforms: 无法加载 follows.)
+    // (It cannot play here, off the platforms: load failure follows.)
     expect(label?.firstElementChild?.textContent).toBe('已移除')
     expect(label?.closest('[role="toolbar"]')).toBeNull()
     expect(label?.querySelector('button, [tabindex]')).toBeNull()
   })
 
-  it('offers 恢复 and 在原站查看 in the viewer’s menu, no restore on a public page', async () => {
+  it('offers restore and view on original site in the viewer’s menu, no restore on a public page', async () => {
     await openRemoved([{ ...removedVideo, kind: 'image' }])
     expect(menuItems()).toEqual(['恢复下载', '在原站查看'])
     expect(
@@ -194,7 +194,7 @@ describe('removed media', () => {
     ])
   })
 
-  it('shows 下载中 on the kept thumbnail while it downloads again', () => {
+  it('shows downloading on the kept thumbnail while it downloads again', () => {
     const el = mountVue(MediaGallery, {
       assets: [{ ...removedVideo, state: 'pending', restoring: true }],
       collection: post,
@@ -218,7 +218,7 @@ describe('removed media', () => {
     expect(el.querySelector('a.tile')).toBeNull()
   })
 
-  it('removes one item from the viewer (删除此媒体)', async () => {
+  it('removes one item from the viewer', async () => {
     const sent: { path: string; body?: unknown }[] = []
     mockApi((path, request: Request) => {
       if (request.method === 'POST')
@@ -607,7 +607,7 @@ describe('the profile detail', () => {
 })
 
 describe('the batch bar', () => {
-  it('removes the media of every selected item (删除媒体)', async () => {
+  it('removes the media of every selected item', async () => {
     const sent: { path: string; body?: unknown }[] = []
     mockApi((path, request) => {
       sent.push({ path, body: request.body && JSON.parse(request.body) })

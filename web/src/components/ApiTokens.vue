@@ -16,10 +16,10 @@ import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 import UsageBars from './UsageBars.vue'
-/** Under a heading of its own (设置's section), without its title. */
+/** Under a heading of its own (Settings section), without its title. */
 defineProps<{ bare?: boolean }>()
 
-// 设置 → API 令牌: tokens for scripts and AI agents. Only a signed-in owner
+// Settings -> API Tokens: tokens for scripts and AI agents. Only a signed-in owner
 // manages them; a token itself cannot.
 const items = shallowRef<ApiToken[]>()
 const error = shallowRef('')

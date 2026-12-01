@@ -99,9 +99,9 @@ const selectedCollection = computed(
 )
 const menuOpen = shallowRef(false)
 const removing = shallowRef(false)
-/** Not saved here (已移除, or 下载中 after a restore): shown from the platform. */
+/** Not saved here (removed, or downloading after a restore): shown from the platform. */
 const notSaved = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
-/** What the item not saved here is: 已移除 or 下载中, and 无法加载. */
+/** Status of an item not saved here: removed or downloading, and load failure. */
 const notSavedStatus = computed(() => {
   const asset = selected.value
   if (!asset || !notSaved(asset)) return []
@@ -110,7 +110,7 @@ const notSavedStatus = computed(() => {
     ...(unloadable.value.has(asset.id) ? ['无法加载'] : []),
   ]
 })
-/** The post on the platform, for 在原站查看. */
+/** The post on the platform, for the view on original site action. */
 const selectedSource = computed(() => {
   const id = selectedCollection.value
   const source =
@@ -140,9 +140,9 @@ function keepMedia() {
   removing.value = false
 }
 /**
- * The item is gone from here, and stays where it is with the 已移除 badge:
+ * The item is gone from here, and stays where it is with the removed badge:
  * shown from the platform where it has it, else by the thumbnail its
- * removal kept, else as an empty box; 恢复 is in the ⋯ menu. The viewer
+ * removal kept, else as an empty box; restore is in the overflow menu. The viewer
  * neither moves on nor closes. Pages behind it show the item as removed
  * without loading again.
  */
@@ -675,7 +675,7 @@ function build(el: HTMLElement, start: number, animate: boolean) {
             if (disposed) return
             if (playing.value === sources.get(video)) playing.value = undefined
             // Removed: the platform's copy is gone too; the kept thumbnail
-            // stands in, and the badge says 无法加载.
+            // stands in, and the badge shows a load failure.
             if (notSaved(asset) && asset.thumbnail_url) {
               const still = document.createElement('img')
               still.className = 'kept-still'

@@ -1,4 +1,4 @@
-// 设置 → 通行密钥 → 已登录的设备: how a session reads.
+// Settings -> Passkeys -> Signed-in Devices: how a session reads.
 import { shortDay, shortTime } from './time'
 import type { WebSession } from './api'
 
@@ -15,7 +15,7 @@ export const deviceName = (s: Pick<WebSession, 'device'>) =>
 export interface SessionPart {
   label: string
   at?: string
-  /** A day alone: the server renews 最近使用 once a day, so that is all it knows. */
+  /** A day alone: the server renews last-used once a day, so that is all it knows. */
   day?: boolean
 }
 

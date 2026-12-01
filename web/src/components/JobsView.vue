@@ -20,7 +20,7 @@ import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
-// 设置 → 管理员面板 → 后台任务: what the worker is doing and how far behind
+// Settings -> Admin Panel -> Background Jobs: what the worker is doing and how far behind
 // it is; pausing all of it, or the job types that only tidy up; the APIs
 // that rate-limited us, whose jobs wait for the end; how fast the web
 // process has answered lately, and the read queries that were slow. Read

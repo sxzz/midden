@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 
 // The app shows what is loading as a skeleton of its layout, and keeps what
 // it showed while it reads again (useStale, SkeletonRows): a line of
-// 「加载中」 in its place makes the page jump twice and flicker on every poll.
+// loading placeholder text in its place makes the page jump twice and flicker on every poll.
 const WORDS = ['加载中']
 /** Files that may say it anyway, each with why. */
 const ALLOWED: Record<string, string> = {
@@ -22,7 +22,7 @@ function files(dir: string): string[] {
   })
 }
 
-it('says 「加载中」 nowhere: loading shows as a skeleton', () => {
+it('uses no loading placeholder text: loading shows as a skeleton', () => {
   const found = files(root).flatMap((path) => {
     const name = relative(root, path)
     if (ALLOWED[name]) return []

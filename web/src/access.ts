@@ -8,7 +8,7 @@ import type {
 
 /**
  * Where a page the signed-in user has no use for leads instead, or
- * nothing when they may open it: 采集 is for whoever captures, 管理员面板
+ * nothing when they may open it: Captures is for whoever captures, Admin Panel
  * for the admin's session. The server refuses their requests anyway.
  */
 export function redirectFor(

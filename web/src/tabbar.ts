@@ -18,15 +18,15 @@ export const tabs: readonly {
   { value: 'settings', label: '设置', root: 'settings', path: '/settings' },
 ]
 
-/** The tabs this user has: 采集 is the admin's (`can.capture`). */
+/** The tabs this user has: Captures is the admin's (`can.capture`). */
 export const shownTabs = () =>
   tabs.filter((tab) => tab.value !== 'captures' || can.capture)
 
 /**
  * Which tab a page belongs to, by its route alone: the same page always
  * lights the same tab, however it was reached. Relation pages (a profile's
- * graph, a comparison) are 关系's; capture records 采集's; settings pages
- * 设置's; everything else opens from the library. Public and setup pages
+ * graph, a comparison) belong to Relations; capture records to Captures; settings pages
+ * to Settings; everything else opens from the library. Public and setup pages
  * have none.
  */
 const owners: Record<string, Tab> = {
@@ -46,7 +46,7 @@ const owners: Record<string, Tab> = {
   'settings-section': 'settings',
   'settings-entry': 'settings',
 }
-/** Pages that are a tab's root as well as the tab's own: 采集's other tabs. */
+/** Pages that are a tab's root as well as the tab's own: Captures' other tabs. */
 const roots = new Set(['captures-watches'])
 
 export function tabOf(name: RouteRecordNameGeneric): Tab | undefined {
@@ -107,7 +107,7 @@ export function barHidden(state: {
   scrolled: boolean
   /** The on-screen keyboard is up. */
   typing: boolean
-  /** Something takes its place, as the 多选 bar does. */
+  /** Something takes its place, as the multi-select bar does. */
   suppressed: boolean
 }) {
   return state.suppressed || state.scrolled || state.typing
@@ -125,7 +125,7 @@ export const barSettling = () => performance.now() < settledAt
 
 /**
  * Pages that hide the bar while they show something in its place, such as
- * the 多选 bar: each holds its own key until done.
+ * the multi-select bar: each holds its own key until done.
  */
 export const tabBarSuppressed = shallowRef<ReadonlySet<string>>(new Set())
 

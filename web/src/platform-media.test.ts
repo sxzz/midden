@@ -131,7 +131,7 @@ describe('images', () => {
         'https://pbs.twimg.com/media/AAAAfixtureAAA2?format=webp&name=small',
     })
     // Off the platforms (or gone from them): the kept thumbnail, where its
-    // 恢复 is.
+    // restore is.
     const elsewhere = { ...removed, platform: undefined }
     expect(isViewable(elsewhere)).toBe(true)
     expect(mediaKind(elsewhere)).toBe('image')
@@ -213,7 +213,7 @@ describe('video sources', () => {
     ).toEqual(['本站资源'])
   })
 
-  test('自动 fits the screen’s short edge, at most twice its pixels', () => {
+  test('auto fits the screen’s short edge, at most twice its pixels', () => {
     const choices = videoChoices(video())
     const phone = { width: 390, height: 844, ratio: 3 }
     expect(autoChoice(choices, phone)!.label).toBe('720p')
@@ -228,7 +228,7 @@ describe('video sources', () => {
     ).toBe('本站资源')
   })
 
-  test('本站资源 by default, else the platform’s largest; a size picked plays', () => {
+  test('local copy by default, else the platform’s largest; a size picked plays', () => {
     const choices = videoChoices(video())
     const screen = { width: 390, height: 844, ratio: 2 }
     expect(chooseSource(choices, 'saved', screen)!.label).toBe('本站资源')

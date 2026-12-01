@@ -181,7 +181,7 @@ const relations = computed(() => {
       text: postLink
         ? text || `帖子${externalId}`
         : name || (handle ? `@${handle}` : `账号${externalId}`),
-      // A placeholder (帖子123) is plain text.
+      // A placeholder (e.g. post ID fallback) is plain text.
       parts: postLink
         ? richText(
             text || `帖子${externalId}`,
@@ -387,7 +387,7 @@ a.relation-author,
 .incoming {
   border-left: 3px solid var(--link);
 }
-/* Like X's "转发了" header: small, subtle, outside the card. */
+/* Like X's "reposted" header: small, subtle, outside the card. */
 .group {
   display: grid;
   gap: 6px;

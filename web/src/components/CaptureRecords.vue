@@ -92,7 +92,7 @@ async function refresh() {
     }
   }
 }
-/** 刷新: the same as the timer does, with the button turning meanwhile. */
+/** Refresh: the same as the timer does, with the button turning meanwhile. */
 const refreshing = shallowRef(false)
 // Not read (offline, the server away): read again when it may work now.
 useRetry(() => !!error.value && !loading.value, refresh)
@@ -220,7 +220,7 @@ async function submit() {
       </button>
     </form>
   </ListSection>
-  <!-- 刷新 where the library's toolbar has it, there from the first paint. -->
+  <!-- Refresh where the library's toolbar has it, there from the first paint. -->
   <div class="toolbar">
     <RefreshButton
       :busy="refreshing || (loading && !loaded)"

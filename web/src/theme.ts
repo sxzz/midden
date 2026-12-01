@@ -4,7 +4,7 @@ import { shallowRef, watch, type WritableComputedRef } from 'vue'
 /**
  * Light or dark, as the class `dark` on <html>, which style.css and the
  * components key their dark colours on. In a browser the reader may choose
- * (the rail's button, 设置's 深色模式): `useDark` keeps the choice in local
+ * (the rail's button, Settings' Dark Mode): `useDark` keeps the choice in local
  * storage, as `auto` when it equals the system's, so the page follows the
  * system until the reader picks the other one. index.html applies the
  * stored choice before the first paint. Inside Telegram the client's theme

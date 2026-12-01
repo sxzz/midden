@@ -2,7 +2,7 @@ import { computed, shallowRef } from 'vue'
 import { host } from '../host'
 
 /**
- * 添加到桌面 (设置 → 账号): Chrome and Edge install the app from its
+ * Add to Home Screen (Settings -> Account): Chrome and Edge install the app from its
  * manifest when it asks (`beforeinstallprompt`); Safari on an iPhone or
  * iPad has no such prompt, so it downloads a profile that puts the app on
  * the home screen (scripts/web-clip.ts). Nowhere else, inside Telegram, or
@@ -23,7 +23,7 @@ let watching = false
 
 /**
  * Keep Chrome's prompt and hear when the app is installed. Call once at
- * start: the prompt comes when the browser decides, before 设置 is opened.
+ * start: the prompt comes when the browser decides, before Settings is opened.
  */
 export function watchInstall() {
   if (watching) return

@@ -17,7 +17,7 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
-/** Under a heading of its own (设置's section), without its title. */
+/** Under a heading of its own (Settings section), without its title. */
 defineProps<{ bare?: boolean }>()
 
 const items = shallowRef<Passkey[]>()

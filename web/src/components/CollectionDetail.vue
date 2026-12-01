@@ -116,7 +116,7 @@ const isProfile = computed(() =>
   ),
 )
 /**
- * Each follow count opens the library's accounts under the 关系 filter from
+ * Each follow count opens the library's accounts under the relations filter from
  * this profile; behind a share they stay plain numbers, as the share
  * refuses the filter.
  */
@@ -153,14 +153,14 @@ const handle = computed(() =>
     : '',
 )
 /**
- * A profile's history is read on the 资料 tab of its 历史, with the timeline
+ * A profile's history is read on the profile tab of its history, with the timeline
  * through its versions; the page is there once either has anything.
  */
 const changesPage = computed(
   () => isProfile.value && (changeable.value || points.value.length > 1),
 )
 /**
- * Where 历史 opens (CollectionHistory): an account always on 资料, which says
+ * Where history opens (CollectionHistory): an account always on profile, which says
  * when it has no changes yet; a post on its counts. None when it has nothing.
  */
 const history = computed(() => {
@@ -177,7 +177,7 @@ const updatable = computed(() => !shared.value && can.capture)
 const annotatable = computed(() => !shared.value && can.organize)
 const shareable = computed(() => !shared.value && can.share)
 const deletable = computed(() => !shared.value && can.delete)
-/** The card's ⋯ holds 复制链接, sharing and the deletions: none, no menu. */
+/** The card's overflow menu holds copy link, sharing and the deletions: none, no menu. */
 const menuShown = computed(
   () => !!link.value || shareable.value || deletable.value,
 )
@@ -232,7 +232,7 @@ const sharedDirectly = computed(() =>
     (s) => s.target === 'collection' && s.target_id === props.id,
   ),
 )
-/** Whether and how it is public, for the sidebar's 采集. */
+/** Whether and how it is public, for the sidebar's capture section. */
 const exposureText = computed(() =>
   sharedDirectly.value ? '已公开' : exposureHint.value,
 )
@@ -263,7 +263,7 @@ function updateStarted(recordId: string) {
   updateSheet.value = false
   started(recordId)
 }
-/** A profile's 定期更新, edited in a sheet of its own. */
+/** A profile's scheduled update, edited in a sheet of its own. */
 const {
   trailing: watchTrailing,
   hint: watchHint,
@@ -314,7 +314,7 @@ watch(
   () => props.id,
   () => (removal.value = undefined),
 )
-/** A post's media still stored or to be stored, for 删除此帖所有媒体. */
+/** A post's media still stored or to be stored, for deleting all post media. */
 const removable = computed(
   () =>
     !isProfile.value &&
@@ -328,7 +328,7 @@ function removeAll() {
     title: '删除此帖所有媒体？',
   }
 }
-/** 删除所有视频 of a profile: its confirmation, then the job it starts. */
+/** Delete all videos of a profile: its confirmation, then the job it starts. */
 const videoSheet = shallowRef(false)
 watch(
   () => props.id,
@@ -363,9 +363,9 @@ function removed(effect: RemovalEffect) {
   void reload()
 }
 /**
- * 恢复 / 恢复下载: the original comes back as it was, linked back at once or
+ * Restore / redownload: the original comes back as it was, linked back at once or
  * downloaded again from its own address, never by capturing the post or
- * profile again. Read again, the item shows, or shows 下载中 over its kept
+ * profile again. Read again, the item shows, or shows downloading over its kept
  * thumbnail until the download is in (followed by `useCollectionDetail`).
  */
 async function restore(asset: Asset) {
@@ -414,8 +414,8 @@ async function restore(asset: Asset) {
         :facts-aside="sidebarShown"
         @restore="restore"
       >
-        <!-- The card's corner at every width: 更新 when no sidebar holds it
-             (the owner's), 打开原文 (on public pages too), then ⋯. -->
+        <!-- The card's corner at every width: update when no sidebar holds it
+             (the owner's), open original (on public pages too), then overflow. -->
         <template #actions>
           <template v-if="updatable && !aside">
             <AppLink
@@ -529,7 +529,7 @@ async function restore(asset: Asset) {
         </div>
       </dl>
     </ListSection>
-    <!-- A profile's timeline is on the 资料 tab of its 历史. -->
+    <!-- A profile's timeline is on the profile tab of its history. -->
     <ListSection v-if="!isProfile && points.length > 1" title="内容变化">
       <RevisionTimeline
         :points="points"
@@ -543,14 +543,14 @@ async function restore(asset: Asset) {
       />
     </ListSection>
     <template v-if="!aside">
-      <!-- What is left of the old list: 定期更新, and 重试 when the capture
-           service is out of reach; then the pages about it. 更新, 打开原文
-           and 公开分享 are on the card. -->
+      <!-- What is left of the old list: scheduled updates, and retry when the capture
+           service is out of reach; then the pages about it. Update, open original
+           and public share are on the card. -->
       <ListSection
         v-if="updatable && (isProfile || !available || (record && !updating))"
         class="update"
       >
-        <!-- While it runs the card's 更新 leads to it; after, this does. -->
+        <!-- While it runs the card's update button leads to it; after, this does. -->
         <ListButton
           v-if="record && !updating"
           label="查看进度"
@@ -594,7 +594,7 @@ async function restore(asset: Asset) {
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
-    <!-- The card's ⋯: 复制链接 (the original's), 公开分享 (with how it is
+    <!-- The card's overflow menu: copy link (the original's), public share (with how it is
          public), then the deletions, red and last. -->
     <ActionMenu
       v-if="menuShown"
@@ -818,7 +818,7 @@ a.card-pill {
   background: var(--card);
   color: var(--link);
 }
-/* On a phone the corner's 更新 is a round icon like 打开原文 beside it, so
+/* On a phone the corner's update button is a round icon like open original beside it, so
    the name keeps the room to stay on one line. */
 @media (max-width: 699.98px) {
   .card-pill.update {

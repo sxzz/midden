@@ -24,13 +24,13 @@ import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
 import UsersView from './UsersView.vue'
 
-// 设置, laid out as X's: the list of sections, then the chosen section (its
+// Settings, laid out like X's: the list of sections, then the chosen section (its
 // line and its entries), then an entry, at most two levels. From 1000px
 // (layout.ts) the list stays on the left and what is chosen shows on its
 // right, the first section when none is; narrower, each is a page of its
-// own, which 返回 leaves.
+// own, which Back leaves.
 const emit = defineEmits<{
-  /** Everything saved was deleted (管理员面板, development only). */
+  /** Everything saved was deleted (Admin Panel, development only). */
   cleared: []
 }>()
 const route = useRoute()
@@ -80,7 +80,7 @@ const about = buildFacts(__BUILD_VERSION__, __BUILD_TIME__)
 const browser = !host()?.initData
 const busy = shallowRef(false)
 const naming = shallowRef(false)
-// 添加到桌面 under 深色模式 on a phone (the rail has it from 700px):
+// Add to Home Screen under Dark Mode on a phone (the rail has it from 700px):
 // Chrome's install prompt, or iOS Safari's home screen profile.
 const { way: installWay, install } = useInstall()
 const installShown = computed(() => !rail.value && !!installWay.value)
@@ -533,7 +533,7 @@ mark {
   background: color-mix(in srgb, var(--link) 30%, transparent);
   color: inherit;
 }
-/* 深色模式, 显示敏感内容: switches, as iOS's settings have them, together. */
+/* Dark Mode, Show Sensitive Media: switches, like iOS's settings, together. */
 .switch-row {
   margin-top: 8px;
   cursor: pointer;
@@ -584,7 +584,7 @@ mark {
     transition: none;
   }
 }
-/* 添加到桌面, set as 深色模式 is, joining it. */
+/* Add to Home Screen, styled like Dark Mode and joining it. */
 .install-row {
   margin-top: 8px;
   box-shadow: inset 0 1px 0 var(--separator);

@@ -1,7 +1,7 @@
 import { lastInput } from './sheet-focus'
 
 /**
- * A menu of actions (a folder's ⋯, the 多选 bar's ⋯) opens as a dropdown
+ * A menu of actions (a folder's or multi-select bar's overflow menu) opens as a dropdown
  * under its button when it is opened with a mouse or trackpad, as X's ⋯
  * menus do, and as an action sheet otherwise. The input decides, not the
  * window's width: an iPad with a trackpad gets the dropdown, a narrow

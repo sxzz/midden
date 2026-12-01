@@ -4,7 +4,7 @@ import { everyText, nextRunText } from '../watches'
 import { useNow } from './useNow'
 
 /**
- * A profile's or a folder's watch (定期更新), for the row that opens its
+ * A profile's or a folder's watch (scheduled update), for the row that opens its
  * sheet: none until loaded, or while there is no target.
  */
 export function useWatch(target: () => WatchTarget | undefined) {

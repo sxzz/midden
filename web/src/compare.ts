@@ -13,7 +13,7 @@ import {
 import { removeOverlaps, type Point } from './graph-layout'
 import type { CompareAccount, RelationCompare } from './api'
 
-// Comparing several accounts' relations (关系对比): what the server sends,
+// Comparing several accounts' relations: what the server sends,
 // turned into what the page shows. Kept free of sigma, like graph.ts.
 
 export type CompareSide = 'following' | 'followers'
@@ -48,7 +48,7 @@ export function followMatrix(data: RelationCompare): boolean[][] {
 /** A cell of the matrix: row `a` and column `b`, said as a sentence. */
 export interface FollowCell {
   kind: 'self' | 'none' | 'follows' | 'mutual'
-  /** 「@a 关注了 @b」 or 「@a 与 @b 互关」; empty when there is nothing. */
+  /** Localized follows or mutual-follow text between two handles; empty when there is nothing. */
   text: string
 }
 

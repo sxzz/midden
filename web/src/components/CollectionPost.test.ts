@@ -344,7 +344,7 @@ describe('Vapor collection rendering', () => {
       const el = profile('x.profile', [
         banner({ state: 'removed', url: undefined }),
       ])
-      // Its kept thumbnail, under 已移除, opening nothing.
+      // Its kept thumbnail, under the removed badge, opening nothing.
       expect(el.querySelector('.cover-kept')?.textContent).toContain('已移除')
       expect(el.querySelector('.cover-button')).toBeNull()
     })

@@ -19,7 +19,7 @@ const props = defineProps<{
   olderBusy?: boolean
 }>()
 const emit = defineEmits<{
-  /** Read the timeline's next page (抓取更早的帖子). */
+  /** Read the timeline's next page (fetch older posts). */
   older: []
   /** Posts deleted from this list, as `CollectionView` reports them. */
   deleted: [ids: string[], withPosts: boolean]

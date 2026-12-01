@@ -29,7 +29,7 @@ const state = (over: Partial<QueueState> = {}): QueueState => ({
   ...over,
 })
 
-describe('后台任务', () => {
+describe('background jobs', () => {
   test('the status says paused, missing, slowed down or running', () => {
     expect(
       queueStatus(state({ control: { paused: true, types: [] } })).label,
@@ -106,7 +106,7 @@ describe('后台任务', () => {
     expect(rateLimitAfter(limit({}), new Date(2026, 10, 25, 14, 0))).toBe(
       '恢复，还有1天1小时',
     )
-    // Within ten minutes the time itself says it (3分钟后恢复).
+    // Within ten minutes the time itself says how long until recovery.
     expect(rateLimitAfter(limit({}), new Date(2026, 10, 26, 15, 27))).toBe(
       '恢复',
     )
@@ -139,7 +139,7 @@ describe('后台任务', () => {
   })
 })
 
-describe('慢查询', () => {
+describe('slow queries', () => {
   const query = {
     id: 1,
     at: new Date(2026, 10, 27, 20, 15, 3).toISOString(),

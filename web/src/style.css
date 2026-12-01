@@ -37,7 +37,7 @@
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
     'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
-  /* 字号 (text-size.ts): a percentage of the browser's default, which
+  /* Text size (text-size.ts): a percentage of the browser's default, which
      the components' rem sizes follow. */
   font-size: var(--text-scale, 100%);
   line-height: 1.45;
@@ -193,7 +193,7 @@ body {
 }
 /* In Telegram's fullscreen on a phone the page's top control sits in the
    row of Telegram's controls, as BotFather's own page does: a chip in the
-   middle, as high as Telegram's pills and as glassy, between 关闭/返回 and
+   middle, as high as Telegram's pills and as glassy, between close/back and
    the menu. Telegram does not say how wide those are (about 70pt each on
    a 390pt iPhone, wider in some languages), so the chip keeps 100px from
    each edge and shrinks. The page's tabs are the chip (PageTabs, `.row-chip`)
@@ -277,7 +277,7 @@ html {
 html.no-zoom {
   touch-action: pan-x pan-y;
 }
-/* Swiping right is 返回 (EdgeBack): the page's own sideways pans are left to
+/* Swiping right navigates back (EdgeBack): the page's own sideways pans are left to
    it, while what scrolls sideways keeps its own (touch-action stops at a
    scroll container). */
 html.no-zoom.swipe-back {
@@ -304,7 +304,7 @@ blockquote,
 figcaption {
   text-wrap: pretty;
 }
-/* Japanese breaks between phrases (文節), not inside them, where the
+/* Japanese breaks between phrases (bunsetsu), not inside them, where the
    browser can (Chrome 119+); archived text carries its detected lang. */
 :lang(ja) {
   word-break: auto-phrase;

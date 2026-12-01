@@ -91,7 +91,7 @@ import UpdateSheet from './UpdateSheet.vue'
 import WatchSheet from './WatchSheet.vue'
 const route = useRoute()
 const router = useRouter()
-// 设置 in the Mini App's menu opens the 设置 tab at its start.
+// Settings in the Mini App's menu opens the Settings tab at its start.
 const settingsButton = miniApp('7.0')?.SettingsButton
 const openSettings = () => {
   void resetTab(router, 'settings')
@@ -154,7 +154,7 @@ const folderId = computed(() =>
   route.name === 'folder' ? String(route.params.id) : '',
 )
 const captures = computed(() => route.name === 'captures')
-/** 采集's own pages, which its tab bar switches between. */
+/** Captures' own pages, which its tab bar switches between. */
 const capturesTab = computed(
   () => captures.value || route.name === 'captures-watches',
 )
@@ -186,7 +186,7 @@ function closeAccounts() {
   else void router.replace(under)
 }
 const capture = computed(() => route.name === 'capture')
-/** An account's 历史, on one of its tabs; 数据 alone has no media. */
+/** An account's history, on one of its tabs; data alone has no media. */
 const historyPage = computed(() =>
   String(route.name ?? '').startsWith('collection-history'),
 )
@@ -194,7 +194,7 @@ const graphPage = computed(() => route.name === 'collection-graph')
 const comparePage = computed(() => route.name === 'compare')
 const relationsPage = computed(() => route.name === 'relations')
 const settingsPage = computed(() => barTabOf(route.name) === 'settings')
-/** The library's own lists: 探索's root. */
+/** The library's own lists: Explore's root. */
 const home = computed(() => route.name === 'collections')
 /** Any page below a tab's root, which back returns from. */
 const nested = computed(() => !isTabRoot(route.name))
@@ -221,7 +221,7 @@ const folderMenuShown = computed(
     !!savedFolder.value &&
     (can.capture || can.share || can.organize || can.delete),
 )
-/** The open folder's 定期更新, named in its menu. */
+/** The open folder's scheduled update, named in its menu. */
 const { trailing: watchTrailing, changed: watchSaved } = useWatch(() =>
   folderId.value && can.capture
     ? { target: 'folder', id: folderId.value }
@@ -249,20 +249,20 @@ const title = computed(() => {
       .find((item) => item.id === id.value)
     return detailTitle(id.value, listed)
   }
-  // A section or an entry of 设置 is titled by its own name.
+  // A section or an entry of Settings is titled by its own name.
   if (route.name === 'settings-entry')
     return findEntry(String(route.params.section), String(route.params.entry))!
       .label
   if (route.name === 'settings-section')
     return findSection(String(route.params.section))!.label
-  // A post's 历史 is its counts alone (CollectionHistory).
+  // A post's history is its counts alone (CollectionHistory).
   if (historyPage.value)
     return kindOf(String(route.params.id)) === 'post' ? '统计趋势' : '历史'
   return titles[String(route.name)] || '收藏库'
 })
 watch(title, (value) => setDocumentTitle(value), { immediate: true })
 /**
- * 收藏库 and 采集 say what they are by their tabs: no header, its actions at
+ * Library and Captures say what they are by their tabs: no header, its actions at
  * the tabs' right, the title only for screen readers and the window.
  */
 const untitled = computed(() => home.value || capturesTab.value)
@@ -282,7 +282,7 @@ const roomy = computed(
 )
 const sidebar = computed(() => sidebarRoom.value && !roomy.value)
 /**
- * 设置 from 1000px is two columns of its own, the list and what is chosen,
+ * Settings from 1000px is two columns of its own, the list and what is chosen,
  * each with its heading (SettingsView): the sidebar's room is the second
  * column's, and the page's header is theirs.
  */
@@ -298,7 +298,7 @@ const shownTotal = computed(() => {
 })
 /**
  * Under the title on a desktop, as X's header gives a count or a handle.
- * The count only while there is no sidebar, whose 结果 says it.
+ * The count only while there is no sidebar, whose Results section says it.
  */
 const subtitle = computed(() => {
   if (shownTotal.value) return sidebar.value ? '' : shownTotal.value
@@ -333,17 +333,17 @@ const removed = shallowRef<string[]>([])
 function viewKey(target: ViewRoute) {
   if (target.name === 'collections') return `collections:${tabOf(target)}`
   if (target.name === 'folder') return 'folder'
-  // Pages without parameters are one view each; 设置's sections are one.
+  // Pages without parameters are one view each; Settings' sections are one.
   if (
     target.name === 'captures' ||
     target.name === 'captures-watches' ||
     target.name === 'relations'
   )
     return target.name
-  // 设置's list, sections and entries are one view, which shows them.
+  // Settings' list, sections and entries are one view, which shows them.
   if (barTabOf(target.name ?? undefined) === 'settings') return 'settings'
   if (target.name === 'capture') return `capture:${String(target.params.id)}`
-  // Each tab of 历史 is a view of its own, as 采集's are.
+  // Each tab of history is a view of its own, like Captures' tabs.
   if (String(target.name ?? '').startsWith('collection-history'))
     return `${String(target.name)}:${String(target.params.id)}`
   if (target.name === 'collection-graph')
@@ -448,7 +448,7 @@ function homeLink(kind: Kind, query = homeQuery) {
   const q = onTab(query, kind)
   return `/${q ? `?${q}` : ''}`
 }
-/** 帖子 and 账号 as X's tabs, the other one with the filters shown. */
+/** Posts and Accounts as X's tabs, the other one with the filters shown. */
 const homeTabs = computed(() =>
   tabs.map((option) => ({
     label: option.label,
@@ -793,7 +793,7 @@ const viewProps = computed(() => {
         ignored: [],
         loading: !missing,
       })
-    // 重置 returns to what the folder saved; a viewer's address holds only
+    // Reset returns to what the folder saved; a viewer's address holds only
     // their own filters, the server starting from the folder.
     Object.assign(props, {
       folder: true,
@@ -1032,7 +1032,7 @@ const viewProps = computed(() => {
 .bar.spaced {
   padding-bottom: 12px;
 }
-/* 刷新 for a page with no toolbar of its own (header-actions.ts), as the
+/* Refresh for a page with no toolbar of its own (header-actions.ts), like the
    header's other icons. */
 .bar > .header-refresh {
   width: 44px;
@@ -1057,7 +1057,7 @@ const viewProps = computed(() => {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* No header (收藏库, 采集): the tabs stick at the top. */
+/* No header (Library, Captures): the tabs stick at the top. */
 .page.untitled {
   --page-header-height: 0px;
 }
@@ -1069,7 +1069,7 @@ const viewProps = computed(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* 采集账号, at the right of 采集's tabs, where X has its +. */
+/* Capture Accounts, at the right of Captures' tabs, where X has its +. */
 .tabs-end {
   display: grid;
   flex: none;

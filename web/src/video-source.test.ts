@@ -81,7 +81,7 @@ describe('VideoSource', () => {
     expect(video.play).toHaveBeenCalled()
   })
 
-  test('saving data: 自动, the platform’s rendition that fits', () => {
+  test('saving data: auto, the platform’s rendition that fits', () => {
     vi.stubGlobal('navigator', { connection: { saveData: true } })
     const video = player()
     const phone = () => ({ width: 390, height: 844, ratio: 2 })

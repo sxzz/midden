@@ -27,7 +27,7 @@ import { guardFocus, isIOS, keyboard, showSheet } from '../../sheet-focus'
  *   band does and goes back. With the keyboard up it rises onto the
  *   keyboard, within what it leaves (`visualViewport`).
  * - An action sheet (`actionSheet`), for a question with nothing to fill in
- *   (ConfirmSheet): the title over the actions as full-width rows, and 取消
+ *   (ConfirmSheet): the title over the actions as full-width rows, and Cancel
  *   in a group of its own, a little above the bottom edge.
  *
  * From 700px (layout.ts) either is a dialog in the middle of the window, as
@@ -46,11 +46,11 @@ const props = defineProps<{
   open: boolean
   title: string
   description?: string
-  /** While it works: neither Esc nor ✕ nor 取消 nor a swipe closes it. */
+  /** While it works: neither Esc, close, Cancel nor a swipe closes it. */
   busy?: boolean
   /**
    * Unsaved edits, or something not to lose: neither a click outside nor a
-   * swipe down closes it (Esc, ✕ and 取消 still do).
+   * swipe down closes it (Esc, close and Cancel still do).
    */
   dirty?: boolean
   /** A form: the panel is the `<form>`, and `submit` its submission. */
@@ -60,7 +60,7 @@ const props = defineProps<{
   /** On a phone an action sheet rather than a card (see above). */
   actionSheet?: boolean
   /**
-   * A page in a panel (采集账号): on the page's grey, for the grouped
+   * A page in a panel (Capture Accounts): on the page's grey, for the grouped
    * cards in it, and wider from 700px.
    */
   page?: boolean
@@ -203,7 +203,7 @@ function clicked(event: MouseEvent) {
 // From the title either way; from the content down while that is scrolled
 // to the top, up while it has no further to scroll. Not while busy, nor on
 // a phone's action sheet or from 700px, and only the sheet's own content,
-// not a sheet it holds (采集账号's 添加账号). Closing so gives no haptic,
+// not a sheet it holds (Capture Accounts' Add Account). Closing so gives no haptic,
 // as no cancelling does.
 const phone = globalThis.matchMedia?.('(max-width: 699.98px)')
 /** The drag under way: where it set off, and whether it is decided. */
@@ -619,7 +619,7 @@ dialog.sheet-dialog::backdrop {
     flex-direction: column;
     animation: sheet-rise 340ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  /* 采集账号: on the page's grey, under its grouped cards. */
+  /* Capture Accounts: on the page's grey, under its grouped cards. */
   dialog.sheet-card.sheet-page {
     background: var(--page);
   }

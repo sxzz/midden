@@ -6,8 +6,8 @@ import { mediaRemovals } from '../media-removals'
 import { isRemoved, restoreLabel } from '../presentation'
 import { shareSlug } from '../share'
 import { can } from '../user'
-// The viewer's ⋯ menu for media not saved here (已移除, or 下载中 after a
-// restore), shown from the platform: 恢复 and 在原站查看. What state it is
+// The viewer's overflow menu for media not saved here (removed, or downloading after a
+// restore), shown from the platform: restore and view on original site. What state it is
 // in is a status label beside the counter (`MediaViewer`), not here.
 const props = defineProps<{
   asset: Asset
@@ -32,7 +32,7 @@ const canRestore = () =>
   isRemoved(props.asset) &&
   !restoring.value
 /**
- * 恢复 / 恢复下载: the original comes back as it was, linked back at once or
+ * Restore / redownload: the original comes back as it was, linked back at once or
  * downloaded again. The pages behind load again (`mediaRemovals`), and the
  * viewer follows them.
  */

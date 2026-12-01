@@ -8,7 +8,7 @@ import {
 } from './capture-options'
 
 describe('optionsBody', () => {
-  it('sends a number only with 最新 or 最多', () => {
+  it('sends a number only with latest or max', () => {
     const o = { ...defaultOptions(), posts: 'until_existing' as const }
     expect(optionsBody(o)).not.toHaveProperty('count')
     expect(optionsBody({ ...o, posts: 'none' })).not.toHaveProperty('count')

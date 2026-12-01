@@ -1,4 +1,4 @@
-// The account 关系 opens on when the address names none.
+// The account Relations opens on when the address names none.
 
 const KEY = 'midden.graphCenter'
 
@@ -7,7 +7,7 @@ export function rememberCenter(key: string) {
   try {
     localStorage.setItem(KEY, key)
   } catch {
-    // Storage can be off; 关系 then opens on the owner's account.
+    // Storage can be off; Relations then opens on the owner's account.
   }
 }
 

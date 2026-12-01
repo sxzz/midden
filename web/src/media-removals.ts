@@ -30,7 +30,7 @@ export function withRemovedMedia(
             size: 0,
             url: undefined,
             download_url: undefined,
-            // Just removed, its file is kept a while: 恢复 links it back.
+            // Just removed, its file is kept a while: restore links it back.
             recoverable: true,
           }
         : item,

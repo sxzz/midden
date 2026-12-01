@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { haptic } from '../haptics'
 import { TEXT_SIZES, textScale, textSize } from '../text-size'
-// 字号, as Elk and iOS have it: a slider of steps between a small and a
+// Text size, as Elk and iOS have it: a slider of steps between a small and a
 // large Aa, a dot at each step, the line and the dots up to the chosen one
 // in the accent colour, the page's text following while it moves.
 const step = computed(() =>

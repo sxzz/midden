@@ -14,7 +14,7 @@ import SidebarFrame from './SidebarFrame.vue'
 import AppLink from './ui/AppLink.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 // The owner's sidebar from 1000px (layout.ts): a search of the library,
-// then what goes with the page shown (nothing on 设置, whose sections are
+// then what goes with the page shown (nothing on Settings, whose sections are
 // all in the column), then the small print.
 const props = defineProps<{
   folders: LibraryFolder[]
@@ -23,11 +23,11 @@ const props = defineProps<{
 }>()
 const route = useRoute()
 const router = useRouter()
-/** The library's lists have their own search box, as X's 探索 does. */
+/** The library's lists have their own search box, like X's Explore does. */
 const lists = computed(
   () => route.name === 'collections' || route.name === 'folder',
 )
-/** 采集's pages, which show 全站统计 as the lists do. */
+/** Captures' pages, which show archive stats as the lists do. */
 const capturesPage = computed(
   () => route.name === 'captures' || route.name === 'captures-watches',
 )
@@ -75,8 +75,8 @@ async function readRunning() {
 watch(lists, readRunning, { immediate: true })
 
 /**
- * 全站统计: the archive as a whole (GET /v1/library/stats), read when a list
- * or 采集 is shown and again when the list's count changes; the server
+ * Archive stats: the archive as a whole (GET /v1/library/stats), read when a list
+ * or Captures is shown and again when the list's count changes; the server
  * keeps the figures for a minute while nothing is saved or deleted.
  * Viewers see all of it.
  */
@@ -129,7 +129,7 @@ onUnmounted(() => {
   >
     <template #top><slot name="top" /></template>
     <template v-if="lists">
-      <!-- The 筛选 card says the count at its foot; without it, here. -->
+      <!-- The filter card says the count at its foot; without it, here. -->
       <section
         v-if="total && !filterCardShown"
         class="aside-box"

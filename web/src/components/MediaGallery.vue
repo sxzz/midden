@@ -31,7 +31,7 @@ const { covered, hidden, reveal, revealAll } = useSensitiveMedia(
 const isMedia = (asset: Asset) => !!mediaKind(asset)
 // Removed media, and media a restore downloads again, is not saved here: it
 // shows by its kept thumbnail (or the platform's) with a small badge, and
-// opens in the viewer, where 恢复 and 在原站查看 are.
+// opens in the viewer, where restore and view on original site are.
 const notSaved = (asset: Asset) => isRemoved(asset) || isRestoring(asset)
 const notSavedLabel = (asset: Asset) =>
   isRestoring(asset) ? '下载中' : removedLabel(asset)

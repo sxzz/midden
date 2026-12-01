@@ -38,7 +38,7 @@ interface Telegram {
   offEvent: (name: string, fn: () => void) => void
   /** The Telegram app: `ios`, `android`, `macos`, `tdesktop`, `weba`… */
   platform?: string
-  /** Bot API 7.0: 设置 in the menu of the Mini App. */
+  /** Bot API 7.0: Settings in the menu of the Mini App. */
   SettingsButton?: Telegram['BackButton']
   /** Bot API 6.1; only a phone's app has a motor to give them. */
   HapticFeedback?: {
@@ -68,7 +68,7 @@ export function host() {
 
 const SDK = 'https://telegram.org/js/telegram-web-app.js'
 let loading: Promise<void> | undefined
-/** Whether an address (a path) is a public link's (分享), read by visitors. */
+/** Whether an address (a path) is a public link, read by visitors. */
 export const isPublicAddress = (path: string) => path.startsWith(appHref('/s/'))
 /** A /passkey link, opened in a browser to add a passkey. */
 const isPasskeyAddress = (path: string) =>
@@ -203,7 +203,7 @@ const px = (value: unknown) =>
 /**
  * The room Telegram's chrome takes from the page on each side: the device's
  * safe area and, inside it, Telegram's own controls (in fullscreen the
- * 关闭 and menu pills under the status bar). The top counts only in
+ * close and menu pills under the status bar). The top counts only in
  * fullscreen; otherwise Telegram's header is above the page, which then
  * starts below it.
  */
@@ -224,7 +224,7 @@ export const CONTROL_ROW = 'host-control-row'
 /**
  * Hands the insets to style.css, which adds them up with the browser's own
  * (`env(safe-area-inset-*)`) into `--app-inset-*`. In fullscreen the top
- * of the content safe area is the row of Telegram's controls (关闭 or 返回 at
+ * of the content safe area is the row of Telegram's controls (close or back at
  * the left, the menu at the right), which the page's own top control
  * shares, in the middle (style.css, PageTabs).
  */
@@ -299,7 +299,7 @@ export function setupHost(back: () => void = () => history.back()) {
     return () => {}
   }
   // The page does not zoom in Telegram, as Telegram's own screens do not;
-  // 字号 in 设置 makes the text larger instead, and the media viewer zooms
+  // Text size in Settings makes the text larger instead, and the media viewer zooms
   // its own. The viewport stops a pinch in Telegram's web views, the class
   // (style.css) a browser's that ignores it, `gesturestart` the trackpad's
   // on a Mac.

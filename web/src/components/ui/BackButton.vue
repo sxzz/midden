@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 import BackLink from './BackLink.vue'
-// 返回 in a page's header, as X has it: a round arrow at its leading edge,
+// Back button in a page's header, as X has it: a round arrow at its leading edge,
 // the same on a phone and a desktop, in the library and behind a public
 // link.
 </script>

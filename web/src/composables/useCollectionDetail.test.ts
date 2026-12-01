@@ -195,7 +195,7 @@ it('follows only whether its update runs, and reloads once it ends', async () =>
   update = { record: { id: 'record-1', done: true }, older: false }
   await vi.advanceTimersByTimeAsync(3000)
   expect(d.updating.value).toBe(false)
-  // 查看进度 stays for the finished update.
+  // View Progress stays for the finished update.
   expect(d.record.value).toBe('record-1')
   await vi.waitFor(() =>
     expect(updates.map((value) => value.id)).toEqual(['kept']),

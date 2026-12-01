@@ -2,7 +2,7 @@
 import { useId } from 'vue'
 // One of a few values, all in view: a row of segments, the chosen one
 // raised. Radio buttons underneath, so arrows move between them and a
-// screen reader reads a group. Compact, for the sidebar's 筛选 card.
+// screen reader reads a group. Compact, for the sidebar's filter card.
 defineProps<{
   /** Names the group; the visible heading is the caller's. */
   label: string

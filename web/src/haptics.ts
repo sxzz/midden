@@ -4,17 +4,17 @@ import { host, miniApp } from './host'
 /**
  * The feedback the app gives, and only here:
  * - `selection`: a choice changed (a switch, a segment, a page tab, a step
- *   of 字号) or 多选 began;
+ *   of text size) or multi-select began;
  * - `impact`: a gesture crossed the point where letting go acts (the edge
  *   swipe back);
  * - `success`, `error`: how something sent came out (a sheet's submission,
- *   links sent to 采集); `error` also for any action that failed.
+ *   links sent to Captures); `error` also for any action that failed.
  * Nothing for cancelling, closing, ordinary buttons, a sheet opening, or a
  * deletion done.
  */
 type Feedback = 'selection' | 'impact' | 'success' | 'error'
 
-/** 触感反馈 in 设置: on unless turned off in this browser. */
+/** Haptics in Settings: on unless turned off in this browser. */
 const KEY = 'midden.hapticsOff'
 function read() {
   try {
@@ -48,7 +48,7 @@ function telegramHaptics() {
 /**
  * Whether this device can give feedback at all: Telegram on a phone, or a
  * touch browser that can vibrate (Android's; desktop Chrome has the method
- * but no motor, iOS Safari neither). 设置 offers the switch only here.
+ * but no motor, iOS Safari neither). Settings offers the switch only here.
  */
 export function hapticsAvailable() {
   if (host()?.initData) return !!telegramHaptics()
@@ -75,7 +75,7 @@ export function haptic(kind: Feedback) {
  * A switch turned (`input[role=switch]`) or a segment chosen (a radio of a
  * `radiogroup`, as SegmentedControl's), as iOS's give a tick: listen to
  * `change` on the document. It bubbles there after the control's own
- * handler, so turning 触感反馈 itself on already ticks and turning it off
+ * handler, so turning haptics itself on already ticks and turning it off
  * does not.
  */
 export function choiceFeedback(event: Event) {

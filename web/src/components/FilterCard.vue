@@ -7,10 +7,10 @@ import FilterChips from './ui/FilterChips.vue'
 import MultiSelect from './ui/MultiSelect.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 /**
- * The list's filters as a card in the sidebar from 1000px (筛选): labelled
+ * The list's filters as a card in the sidebar from 1000px: labelled
  * groups of compact controls, the common ones open, the rarer ones under
- * 更多条件; every change applies at once, as the column's panel does, and
- * 重置 clears them all (a folder's go back to what it saved). The form is
+ * More Filters; every change applies at once, as the column's panel does, and
+ * reset clears them all (a folder's go back to what it saved). The form is
  * CollectionFilters' (see filter-card.ts), so the query box in the column
  * says the same.
  */
@@ -47,7 +47,7 @@ const visibilities = all({ public: '公开', private: '私密' })
 const sensitivities = all({ contains: '包含', not_contains: '不含' })
 const platforms = all({ x: 'X', instagram: 'Instagram' })
 const sourceStates = computed(() => all(sourceStateNames.value))
-/** 更多条件 opens by itself when one of its filters is set. */
+/** More Filters opens by itself when one of its filters is set. */
 const moreSet = () =>
   !!(
     form.platform ||
@@ -430,7 +430,7 @@ const setRange = (event: Event) =>
   color: var(--text);
   font-size: 13px;
 }
-/* MultiSelect and 关系 are rows of their own, edge to edge. */
+/* MultiSelect and Relations are rows of their own, edge to edge. */
 .row {
   --inset: 16px;
   font-size: 14px;

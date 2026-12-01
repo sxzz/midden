@@ -1,21 +1,21 @@
 import { onActivated, onDeactivated, onUnmounted, shallowRef, watch } from 'vue'
 
 /**
- * 刷新 for a page with no toolbar of its own (a 历史 tab's 关注): it goes
+ * Refresh for a page with no toolbar of its own (a history tab's follows): it goes
  * into the page header's actions, left of the header's other icons. The
  * page shown publishes it; the header (CollectionLibrary's, PublicShare's)
- * draws it. The lists and 采集 have it in a toolbar row instead.
+ * draws it. The lists and Captures have it in a toolbar row instead.
  */
 export interface HeaderRefresh {
   busy: boolean
   refresh: () => void
 }
 
-/** The shown page's 刷新 for the header; pages kept alive but hidden have none. */
+/** The shown page's refresh for the header; pages kept alive but hidden have none. */
 export const headerRefresh = shallowRef<HeaderRefresh>()
 
 /**
- * Publish a page's 刷新 to the header while the page is shown, following
+ * Publish a page's refresh to the header while the page is shown, following
  * `source` meanwhile; `undefined` when it has a toolbar of its own for it.
  */
 export function useHeaderRefresh(source: () => HeaderRefresh | undefined) {

@@ -21,7 +21,7 @@ export function publishViewer(asset: () => string | undefined) {
   )
   onUnmounted(() => {
     const closed = mine
-    // The viewer's 查看 link closes it as it navigates, and the router reads
+    // The viewer's view link closes it as it navigates, and the router reads
     // this only a few microtasks later: it goes once the task is over.
     setTimeout(() => {
       if (viewerShown.value === closed) viewerShown.value = undefined

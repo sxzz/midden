@@ -23,7 +23,7 @@ beforeEach(() => {
 })
 /** The history every collection answers with. */
 let history: HistoryPoint[] = []
-/** The profile's watches (定期更新). */
+/** The profile's watches (scheduled updates). */
 let watches: Watch[] = []
 afterEach(() => {
   unmount()
@@ -135,13 +135,13 @@ const corner = (el: HTMLElement) =>
     (b) => b.getAttribute('aria-label') || b.textContent?.trim(),
   )
 
-it("puts 更新, 打开原文 and ⋯ in the card's corner; 更新 opens the sheet", async () => {
+it("puts update, open original and overflow in the card's corner; update opens the sheet", async () => {
   const { el, sent } = await mount()
   await vi.waitFor(() =>
     expect(corner(el)).toEqual(['更新', '打开原文', '更多操作']),
   )
-  // The list keeps 定期更新 and the pages; 打开原文 is once, on the card,
-  // and 公开分享 and the deletions are in its ⋯ menu.
+  // The list keeps scheduled updates and the pages; open original is once, on the card,
+  // and public share and the deletions are in its overflow menu.
   expect(groups(el)).toContainEqual(['定期更新'])
   const rows = groups(el).flat()
   for (const other of ['更新', '打开原文', '公开分享', '删除这条收藏'])
@@ -230,7 +230,7 @@ it('puts the date of the version under the card, once', async () => {
 })
 
 it('a watched profile says how often and when next; the row opens its sheet', async () => {
-  // A fixed noon (only Date is faked), so 23:05 is 今天 and never minutes away.
+  // A fixed noon (only Date is faked), so 23:05 is today and never minutes away.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 24, 12))
   const next = new Date(2026, 10, 24, 23, 5)
@@ -278,13 +278,13 @@ it('a watched profile says how often and when next; the row opens its sheet', as
   ).toBe('hour')
 })
 
-it('a post has no 定期更新', async () => {
+it('a post has no scheduled updates', async () => {
   const { el } = await mount(post)
   await vi.waitFor(() => expect(corner(el)[0]).toBe('更新'))
   expect(el.textContent).not.toContain('定期更新')
 })
 
-it('shows no update behind a public link, only 打开原文 and 复制链接 on the card', async () => {
+it('shows no update behind a public link, only open original and copy link on the card', async () => {
   shareSlug.value = 's'
   const { el } = await mount()
   expect(el.querySelector('.update')).toBeNull()
@@ -295,7 +295,7 @@ it('shows no update behind a public link, only 打开原文 and 复制链接 on 
   expect(footnote?.textContent).toMatch(/^最新版本抓取于\d{4}年/)
 })
 
-it('links each follow count to the library under the 关系 filter', async () => {
+it('links each follow count to the library under the relations filter', async () => {
   const { el } = await mount()
   await vi.waitFor(() =>
     expect(el.querySelectorAll('.follows a')).toHaveLength(3),
@@ -337,7 +337,7 @@ it('keeps the follow counts plain behind a public link', async () => {
   ).toEqual(['2', '3', '1'])
 })
 
-it("moves a profile's timeline to the 资料 tab of its 历史; a post keeps its own", async () => {
+it("moves a profile's timeline to the profile tab of its history; a post keeps its own", async () => {
   history = ['c2', 'c1'].map((id) => ({
     capture_id: id,
     revision_id: id,

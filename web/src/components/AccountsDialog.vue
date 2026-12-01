@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 import AccountsView from './AccountsView.vue'
 import SheetDialog from './ui/SheetDialog.vue'
-// 采集 → 采集账号: the capture accounts over the records, a sheet from the
+// Captures -> Capture Accounts: the capture accounts over the records, a sheet from the
 // bottom on a phone and a dialog in the middle from 700px (SheetDialog). Its
 // address is the tab's own with `?dialog=accounts`, so the bot can link to
 // it.

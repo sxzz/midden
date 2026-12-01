@@ -255,7 +255,7 @@ export function titleLang(
     : undefined
 }
 
-/** A count the way the sheet reads it: 2.1 万 rather than 21000. */
+/** Compact count in 10k units as shown in the sheet (e.g. 2.1 ten-thousand rather than 21000). */
 export function countText(n: number) {
   if (n < 10_000) return String(n)
   return `${(Math.floor(n / 1000) / 10).toFixed(1).replace(WHOLE, '')}万`
@@ -268,7 +268,7 @@ export function recordTitle(r: CaptureRecord) {
     return r.kind === 'profile'
       ? accountTitle(r.url, r.handle, r.name)
       : linkTitle(r.url)
-  // A watch's run (定期更新) says so.
+  // A watch's run (scheduled update) says so.
   const update = u.watch ? '定期更新' : '更新'
   if (u.target === 'folder') return `${update}收藏夹「${u.name ?? ''}」`
   if (u.target === 'many') return `${update}${u.posts + u.profiles}项`
@@ -278,7 +278,7 @@ export function recordTitle(r: CaptureRecord) {
   return u.older ? `抓取 ${handle} 更早的帖子` : `${update} ${handle}`
 }
 
-/** What an update covers, e.g. 12 个账号、340 条帖子. */
+/** What an update covers (e.g. number of accounts and posts). */
 export function coverText(posts: number, profiles: number) {
   return [profiles && `${profiles}个账号`, posts && `${posts}条帖子`]
     .filter(Boolean)
@@ -315,7 +315,7 @@ export const canContinue = (p: PartSummary) => !!p.posts?.done && p.posts.capped
 
 /**
  * How each part of a profile's update went, e.g.
- * 资料 ✓ · 帖子 34/100 · 关注 ✓ · 粉丝 跳过.
+ * profile check, posts 34/100, following check, followers skipped.
  */
 export function profilePartText(p: PartSummary) {
   const parts = [

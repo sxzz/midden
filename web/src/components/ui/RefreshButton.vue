@@ -1,5 +1,5 @@
 <script setup vapor lang="ts">
-// 刷新: read what a view shows again, with the filters it has. What is on
+// Refresh: read what a view shows again, with the filters it has. What is on
 // screen stays while the new read runs (stale-while-revalidate); only the
 // button turns, so nothing flashes and the scroll position holds. An icon
 // alone (its name in aria-label and the tooltip), last in its toolbar:

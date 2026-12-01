@@ -1,4 +1,4 @@
-// 设置 → 管理员面板 → 用户: how a user and an invite read.
+// Settings -> Admin Panel -> Users: how a user and an invite read.
 import { remaining } from './tokens'
 import type { AppUser, Invite } from './api'
 
@@ -7,24 +7,24 @@ export const roleLabels: Record<AppUser['role'], string> = {
   viewer: '查看者',
 }
 
-/** The ways in a user has, each counted: 2个通行密钥、3个登录、1个令牌. */
+/** Summary of a user's active credentials (passkeys, sessions, tokens). */
 export function waysIn(
   user: Pick<AppUser, 'passkeys' | 'sessions' | 'tokens'>,
 ) {
   return `${user.passkeys}个通行密钥、${user.sessions}个登录、${user.tokens}个令牌`
 }
 
-/** What 撤销 does to a user, said before it is done. */
+/** What revoking does to a user, stated before confirmation. */
 export function revokeEffect(user: AppUser) {
   return `将删除${waysIn(user)}。`
 }
 
-/** What 删除 does to a user, said before it is done. */
+/** What deleting does to a user, stated before confirmation. */
 export function deleteEffect(user: AppUser) {
   return `将删除这个用户和${waysIn(user)}。`
 }
 
-/** How long an invite is still good: 剩6天23小时. */
+/** How long an invite remains valid (e.g. 6d 23h left). */
 export function inviteLeft(
   invite: Pick<Invite, 'expires_at'>,
   now = Date.now(),

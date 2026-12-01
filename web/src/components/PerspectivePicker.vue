@@ -4,7 +4,7 @@ import { call, client, errorText, type Perspective } from '../api'
 import { perspectiveName } from '../relation-filter'
 import MultiSelect from './ui/MultiSelect.vue'
 // Accounts with relation data, searched and paged on the server: the
-// 「关系」 filter's perspectives, the accounts a comparison adds and the
+// relations filter's perspectives, the accounts a comparison adds and the
 // account a graph is marked from. The owner's capture accounts come first.
 const props = defineProps<{
   label: string
@@ -12,7 +12,7 @@ const props = defineProps<{
   single?: boolean
   /** Accounts not to offer, such as those already compared. */
   exclude?: string[]
-  /** The summary with nothing picked, `全部` by default. */
+  /** The summary with nothing picked, "All" by default. */
   empty?: string
 }>()
 const selected = defineModel<string[]>({ required: true })

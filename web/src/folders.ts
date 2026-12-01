@@ -1,4 +1,4 @@
-// A folder (收藏夹) is a saved query. When the list's own filter says what
+// A folder is a saved query. When the list's own filter says what
 // it holds, the server gives that filter too: the library list's API query,
 // without the kind (it shows posts and accounts in tabs of their own);
 // otherwise the list shows it by its query, as `q`. The address keeps the
@@ -81,7 +81,7 @@ const KIND_SORTS: Record<Kind, string[]> = {
 /**
  * A home or share list's address on the other kind's tab, its filters kept:
  * both tabs show one set of filters. The order stays when it was chosen and
- * the other kind has it too; an order only this kind has (posts' 发帖时间,
+ * the other kind has it too; an order only this kind has (posts' published time,
  * accounts' counts) or this kind's default goes to the other's default,
  * direction and all.
  */

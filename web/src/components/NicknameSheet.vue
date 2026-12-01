@@ -6,7 +6,7 @@ import { currentUser, saveNickname } from '../user'
 import FolderNameSheet from './FolderNameSheet.vue'
 
 // The signed-in user's own nickname, which everyone else sees; from the
-// rail's menu and 设置 → 账号.
+// rail's menu and Settings -> Account.
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ done: [] }>()
 const busy = shallowRef(false)

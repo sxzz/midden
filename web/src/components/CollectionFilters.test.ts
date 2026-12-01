@@ -209,7 +209,7 @@ it('shows excluded media and post types as excluded chips, both ways', async () 
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
     '非贴文、非引用',
   )
-  // Several wanted types are any of them; 纯文字 excluded is any media.
+  // Several wanted types are any of them; text-only excluded is any media.
   chip('帖子类型', '转发').click()
   await nextTick()
   chip('帖子类型', '贴文').click()

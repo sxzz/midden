@@ -7,7 +7,7 @@ import { defaultCenter, lastCenter } from '../graph-center'
 import PerspectivePicker from './PerspectivePicker.vue'
 import RelationGraph from './RelationGraph.vue'
 import LoadError from './ui/LoadError.vue'
-// 关系: the graph of one account with relation data (`of` in the address),
+// Relations: the graph of one account with relation data (`of` in the address),
 // picked here. Without one, the owner's own account, else the one last
 // opened; with no relation data at all, only the picker.
 defineProps<{ showSensitive?: boolean }>()

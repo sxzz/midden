@@ -41,7 +41,7 @@ describe('trends', () => {
       ],
     }
     const list = trends(series)
-    // In the detail page's order; 正在关注 was read once and has no line.
+    // In the detail page's order; following was read once and has no line.
     expect(list.map((t) => [t.key, t.label])).toEqual([
       ['followers', '关注者'],
       ['likes', '喜欢过'],

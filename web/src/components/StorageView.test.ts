@@ -166,8 +166,8 @@ function api(report: StorageReport) {
   })
 }
 
-describe('存储用量', () => {
-  it('counts thumbnails in R2 under R2, and under 本机 only those not uploaded yet', async () => {
+describe('Storage Usage', () => {
+  it('counts thumbnails in R2 under R2, and under local only those not uploaded yet', async () => {
     api({
       ...FULL,
       media_store: 'r2',
@@ -191,7 +191,7 @@ describe('存储用量', () => {
     expect(section('本机')).not.toMatch(/缩略图 /)
   })
 
-  it('has no thumbnails under 本机 once all are in R2, even without the analytics', async () => {
+  it('has no thumbnails under local once all are in R2, even without the analytics', async () => {
     api({
       ...FULL,
       r2: null,

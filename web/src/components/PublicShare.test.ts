@@ -252,7 +252,7 @@ it('filters a shared folder newest posts first, without tags', async () => {
       expect.stringMatching(new RegExp(`^/public/${SLUG}/collections/authors`)),
     ),
   )
-  // A tag, a save date, a 关系 filter or a private order in the address is
+  // A tag, a save date, a relations filter or a private order in the address is
   // never sent.
   const before = listed().length
   await router.push(
@@ -310,7 +310,7 @@ it('shows a shared post read-only, its links kept inside the share', async () =>
   )
   // Its follows are shared with it, and their page stays in the share.
   await vi.waitFor(() => expect(el.textContent).toContain('关系网'))
-  // One entry, 历史, whose 关注 tab stays in the share.
+  // One entry, history, whose follows tab stays in the share.
   const history = await vi.waitFor(() => {
     const found = [...el.querySelectorAll('a')].find((a) =>
       a.textContent?.trim().startsWith('历史'),

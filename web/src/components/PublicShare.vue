@@ -19,7 +19,7 @@ import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
 import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
-// The frame of a public link (分享): what the share opens, then pages of
+// The frame of a public link: what the share opens, then pages of
 // what it reaches, read without login. Sensitive media starts covered on
 // every visit.
 const route = useRoute()
@@ -29,7 +29,7 @@ const share = shallowRef<PublicShareInfo>()
 const error = shallowRef('')
 const showSensitive = shallowRef(false)
 let controller = new AbortController()
-/** Read the share, when opened and again by 重试 or `useRetry`. */
+/** Read the share, when opened and again by retry or `useRetry`. */
 async function open(value: string) {
   controller.abort()
   controller = new AbortController()
@@ -67,10 +67,10 @@ const sidebar = computed(() => sidebarRoom.value && !graph.value)
 const history = computed(() =>
   String(route.name ?? '').startsWith('share-collection-history'),
 )
-/** 数据, the counts, has no media to cover. */
+/** Data, the counts tab, has no media to cover. */
 const counts = computed(() => route.name === 'share-collection-history-data')
 const title = computed(() => {
-  // An account's 历史; a post's is its counts alone (CollectionHistory).
+  // An account's history; a post's is its counts alone (CollectionHistory).
   if (history.value)
     return kindOf(String(route.params.id)) === 'post' ? '统计趋势' : '历史'
   if (route.name === 'share-collection-graph') return '关系图谱'
@@ -191,7 +191,7 @@ const viewProps = computed(() =>
 .bar > h1 {
   margin-right: auto;
 }
-/* 刷新 for a page with no toolbar of its own (header-actions.ts), as the
+/* Refresh for a page with no toolbar of its own (header-actions.ts), like the
    header's other icons. */
 .bar > .header-refresh {
   width: 44px;

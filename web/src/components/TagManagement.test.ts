@@ -235,7 +235,7 @@ it('wants several tags, any or all of them, and excludes some', async () => {
   expect(chip('乙').getAttribute('aria-label')).toBe('乙：排除')
   expect(summary()).toBe('「甲」、非「乙」')
   expect(mode()).toBeNull()
-  // A third lets it go; “全部” lets every tag go.
+  // A third lets it go; "All" lets every tag go.
   chip('乙').click()
   await vi.waitFor(() => expect(last(search)).toEqual({ tag: 'a' }))
   chip('乙').click()

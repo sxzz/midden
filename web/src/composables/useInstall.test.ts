@@ -49,7 +49,7 @@ it('offers nothing until Chrome has a prompt', async () => {
   expect(way.value).toBe('prompt')
 })
 
-it('keeps a prompt that came before 设置 was opened', async () => {
+it('keeps a prompt that came before Settings was opened', async () => {
   const { useInstall } = await load()
   firePrompt()
   expect(useInstall().way.value).toBe('prompt')

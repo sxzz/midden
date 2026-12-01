@@ -32,7 +32,7 @@ import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
-// 设置 → 管理员面板 → 存储用量: R2 from Cloudflare's analytics with the
+// Settings -> Admin Panel -> Storage Usage: R2 from Cloudflare's analytics with the
 // month's bill, this machine's disk, the database's make-up, the daily
 // history and the alert thresholds. Without the analytics only the local
 // parts show.
@@ -57,7 +57,7 @@ async function load(refresh = false) {
   watchJob()
 }
 
-// 重新统计 asks the worker, which reads the database's make-up in its own
+// Recount asks the worker, which reads the database's make-up in its own
 // time; the page looks again every few seconds until the request is gone.
 const JOB_POLL = 2000
 let shown = false

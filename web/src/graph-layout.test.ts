@@ -57,7 +57,7 @@ it('puts the center in the middle and every account apart, at distinct places', 
   expectApart(list, at)
 })
 
-it('places 互关 innermost, then 关注, then 粉丝', () => {
+it('places mutuals innermost, then following, then followers', () => {
   const list = nodes({ mutual: 60, following: 40, followers: 80 })
   const at = ringLayout(list, 1)
   const reach = (kind: string) =>
@@ -98,7 +98,7 @@ it('takes the canvas’s shape: wide on a desktop, tall on a phone', () => {
 })
 
 it('keeps places distinct when more accounts are shown', () => {
-  // 「显示更多」: the same accounts and more, placed afresh.
+  // "Show More": the same accounts and more, placed afresh.
   const first = nodes({ mutual: 100, following: 100, followers: 100 })
   const more = nodes({ mutual: 200, following: 200, followers: 200 })
   expectApart(first, ringLayout(first, 1.6))

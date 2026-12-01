@@ -49,7 +49,7 @@ export async function saveNickname(name: string) {
 
 /**
  * Who is signed in to this Midden: a user of the platform, not one of the
- * capture accounts (those are 采集's). The rail (RailUser) shows it.
+ * capture accounts (those belong to Captures). The rail (RailUser) shows it.
  */
 export interface PlatformUser {
   name: string

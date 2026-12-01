@@ -10,7 +10,7 @@ defineProps<{
   name: string
   /** The record of an update of the folder started here, to link to. */
   progress?: string
-  /** Its 定期更新 in short (每天), when it has one. */
+  /** Its scheduled update in short (e.g. daily), when it has one. */
   watching?: string
 }>()
 const emit = defineEmits<{

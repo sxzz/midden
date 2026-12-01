@@ -101,7 +101,7 @@ describe('the session', () => {
     expect(currentUser().detail).toBe(`管理员 · ${location.host}`)
   })
 
-  it('leaves 采集 and 管理员面板 out for a viewer', () => {
+  it('leaves Captures and Admin Panel out for a viewer', () => {
     setSession(VIEWER)
     expect(shownTabs().map((t) => t.label)).toEqual(['探索', '关系', '设置'])
     expect(shownSections(can.admin).map((s) => s.label)).toEqual([
@@ -217,7 +217,7 @@ describe("a collection's page", () => {
       '查看进度',
     ])
       expect(el.textContent).not.toContain(hidden)
-    // No sheet to edit with; the ⋯ (复制链接) is a menu.
+    // No sheet to edit with; the overflow button (copy link) is a menu.
     expect(el.querySelector('dialog.sheet-dialog')).toBeNull()
     for (const path of asked)
       expect(path).not.toMatch(

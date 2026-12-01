@@ -11,9 +11,9 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SheetDialog from './ui/SheetDialog.vue'
 
-// 设置 → 账号 → Telegram, a viewer's: the Telegram account bound to them,
+// Settings -> Account -> Telegram, a viewer's: the Telegram account bound to them,
 // which signs them in to the Mini App and gets the bot's commands, and
-// 解绑; or 绑定Telegram, a one-time link for 10 minutes that the Mini App
+// Unbind; or Bind Telegram, a one-time link for 10 minutes that the Mini App
 // opens (`startapp=b_<token>`). The admin's account is OWNER_TELEGRAM_ID:
 // nothing here. Nothing either without a running bot.
 const state = shallowRef<TelegramState>()

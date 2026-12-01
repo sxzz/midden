@@ -11,7 +11,7 @@ const runs = (removal?: VideoRemoval) =>
   removal?.state === 'queued' || removal?.state === 'running'
 
 /**
- * 删除所有视频 of the profile `id` (none on a post or behind a share): the
+ * Delete all videos of the profile `id` (none on a post or behind a share): the
  * removal running, found when the page opens and followed until its job
  * ends. Then the pages listing the media load again, as after any removal.
  */

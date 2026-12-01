@@ -194,7 +194,7 @@ const POST_TYPE_OF: Record<string, string> = {
 
 /**
  * A term that excludes a media or post type, as the chip it excludes:
- * `-has:video` is 视频 excluded, `has:media` 纯文字 excluded.
+ * `-has:video` is video excluded, `has:media` text-only excluded.
  */
 function exclusionOf(
   n: QueryNode,
@@ -214,7 +214,7 @@ function exclusionOf(
 /**
  * A list's `q` without the terms that say posts or accounts (`type:post`,
  * `-type:profile`, wherever they are), and the kind its top-level ones ask
- * for: the list's 帖子/账号 tab says that, never the query. Undefined when
+ * for: the list's posts/accounts tab says that, never the query. Undefined when
  * it has none, or cannot be read.
  */
 export function takeKind(

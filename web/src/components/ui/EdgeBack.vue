@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { haptic } from '../../haptics'
-// 返回 by swiping right, for Telegram on an iPhone, which has no gesture of
-// its own for it (Android's back gesture already presses Telegram's 返回).
+// Navigate back by swiping right, for Telegram on an iPhone, which has no gesture of
+// its own for it (Android's back gesture already presses Telegram's Back button).
 // As in a native app the swipe may start anywhere and curve: once the finger
 // has moved a little, mostly rightward means back and mostly up or down is
 // the page's scroll. The page stays put; a round arrow comes out of the left

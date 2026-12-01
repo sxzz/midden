@@ -88,7 +88,7 @@ const reposter = computed(() =>
     : undefined,
 )
 // A post previews its own text and a profile its own bio, at most six lines
-// of it (.preview) until 展开 shows the rest in place.
+// of it (.preview) until expanded in place.
 const text = computed(() => (view.value.bio ?? view.value.body).trim())
 const parts = computed(() =>
   richText(text.value, richContext(props.collection), props.highlight),

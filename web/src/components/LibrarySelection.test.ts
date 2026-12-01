@@ -69,7 +69,7 @@ const button = (el: HTMLElement, text: string) =>
     (b) => b.textContent?.trim() === text,
   )
 
-it('多选 shows a bar to update or delete the selection', async () => {
+it('multi-select shows a bar to update or delete the selection', async () => {
   location.hash = '/'
   await router.push('/')
   const el = document.createElement('div')

@@ -1,6 +1,6 @@
 // How the web app writes times, in the browser's time zone. One place so every
-// page reads the same: 今天03:29, 11-27 03:29, 3分钟前, 2026年11月29日 03:29:12.
-// Durations (用时3分12秒, 剩6天) are a separate thing: `duration`.
+// page reads the same: today clock, MM-DD clock, relative minutes, full date and time.
+// Durations (elapsed or remaining) are a separate thing: `duration`.
 
 /** A time as the API gives it (ISO), as epoch ms, or a Date. */
 export type TimeValue = string | number | Date | null | undefined
@@ -10,7 +10,7 @@ const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-/** Within this far, past or future, a time reads as relative: 3分钟前. */
+/** Within this far, past or future, a time reads as relative (e.g. 3 minutes ago). */
 export const RELATIVE_WITHIN = 10 * MINUTE
 
 // A bare calendar day, as day buckets are written: no time, so no zone.
@@ -56,7 +56,7 @@ function dayOffset(d: Date, now: Date) {
 
 const NEAR_DAYS: Record<number, string> = { [-1]: '昨天', 0: '今天', 1: '明天' }
 
-/** The day alone: 今天, 昨天, 明天, 11-27, or 2025-11-27 in another year. */
+/** The day alone: today, yesterday, tomorrow, MM-DD, or YYYY-MM-DD in another year. */
 export function shortDay(value: TimeValue, now: Date = new Date()): string {
   const d = toDate(value)
   if (!d) return ''
@@ -75,7 +75,7 @@ export function clockTime(value: TimeValue, seconds = false): string {
 }
 
 /**
- * How near the value is, within ten minutes either way: 12秒前, 3分钟后.
+ * How near the value is, within ten minutes either way (seconds or minutes ago/from now).
  * Nothing further out, where the clock reads better.
  */
 export function relativeTime(
@@ -104,8 +104,8 @@ export interface ShortTimeOptions {
 const ENDS_IN_DIGIT = /\d$/
 
 /**
- * A time where room is short: 3分钟前 within ten minutes, else 今天03:29,
- * 昨天23:10, 明天02:01, 11-27 03:29, 2025-11-27 03:29. Only two numeric
+ * A compact time: relative within ten minutes, else today/yesterday/tomorrow
+ * with HH:MM, MM-DD HH:MM, or YYYY-MM-DD HH:MM. Only two numeric
  * parts get a space between them; the browser spaces Chinese from digits.
  */
 export function shortTime(
@@ -140,13 +140,13 @@ const zoneFormat = new Intl.DateTimeFormat('zh-CN', {
   timeZoneName: 'shortOffset',
 })
 
-/** A day in full, for detail pages: 2026年11月29日. */
+/** A full localized date, for detail pages. */
 export function longDay(value: TimeValue): string {
   const d = toDate(value)
   return d ? longDayFormat.format(d) : ''
 }
 
-/** A time in full, for detail pages: 2026年11月29日 03:29:12. */
+/** A full localized date and time, for detail pages. */
 export function longTime(value: TimeValue): string {
   const d = toDate(value)
   return d ? longTimeFormat.format(d) : ''
@@ -163,8 +163,8 @@ export function zoneName(value: TimeValue): string {
 }
 
 /**
- * What a time shows on hover: in full with its zone, 2026年11月29日
- * 03:29:12 GMT+9. A calendar day has no zone: 2026年11月29日.
+ * What a time shows on hover: full localized date and time with zone (e.g.
+ * GMT+9). A calendar day has no zone.
  */
 export function timeTitle(value: TimeValue, dayOnly = false): string {
   const d = toDate(value)
@@ -174,9 +174,9 @@ export function timeTitle(value: TimeValue, dayOnly = false): string {
 }
 
 /**
- * How long something takes or has left, in its two largest units: 6天23小时,
- * 2小时5分钟, 5分钟; with seconds, 3分12秒 and 45秒. Rounds down; under the
- * smallest unit it says so: 不到1分钟, 不到1秒.
+ * How long something takes or has left, in its two largest units (e.g. 6d 23h,
+ * 2h 5m, 5m; with seconds, 3m 12s and 45s). Rounds down; under the smallest
+ * unit it reports less than one minute or less than one second.
  */
 export function duration(ms: number, seconds = false): string {
   if (!(ms > 0)) ms = 0

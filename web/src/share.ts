@@ -3,7 +3,7 @@ import { appHref } from './app-path'
 import type { RouteLocationRaw, Router } from 'vue-router'
 
 /**
- * The public link (分享) the page shows, or '' in the owner's app. The
+ * The public link the page shows, or '' in the owner's app. The
  * router sets it before each navigation; links to collections stay inside
  * the share while it is set, and reads go to its public API.
  */
@@ -22,7 +22,7 @@ export function collectionHref(id: string) {
   return appHref(shareSlug.value ? `/s/${shareSlug.value}${path}` : path)
 }
 
-/** The tabs of an account's 历史 (CollectionHistory): 资料, 数据, 关注. */
+/** The tabs of an account's history (CollectionHistory): profile, data, follows. */
 export type HistoryTab = 'profile' | 'data' | 'follows'
 
 /** A collection's page, or one of its own pages, as a route. */

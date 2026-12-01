@@ -18,23 +18,23 @@ export interface DetailAside {
   record: string
   updating: boolean
   /**
-   * Where its 历史 opens (an account's first tab with anything to show, a
+   * Where its history opens (an account's first tab with anything to show, a
    * post's counts), or none when there is nothing.
    */
   history?: 'history' | 'history-data' | 'history-follows'
-  /** A profile's 定期更新: how often, and when it runs next. */
+  /** A profile's scheduled update: how often, and when it runs next. */
   watch?: { label: string; hint?: string }
-  /** 已公开, or the shares it is public through; the owner's only. */
+  /** Public status, or the shares it is public through; the owner's only. */
   exposure?: string
   /**
    * What the owner can do from the sidebar, in the page's own sheets: start
-   * an update, edit a profile's 定期更新 or its 公开分享. None behind a
+   * an update, edit a profile's scheduled update or its public share. None behind a
    * public link.
    */
   actions?: {
     update: () => void
     editWatch?: () => void
-    /** Open the page's 公开分享 sheet, with the link and its copy. */
+    /** Open the page's public share sheet, with the link and its copy. */
     share?: () => void
     /** The update cannot start now (busy, or no capture service). */
     disabled: boolean
@@ -73,16 +73,16 @@ export function useAside(source: () => DetailAside | undefined) {
 }
 
 /**
- * Where the list's 筛选 card goes from 1000px: an element the sidebar holds
+ * Where the list's filter card goes from 1000px: an element the sidebar holds
  * at its top while it shows a list (SidebarFrame's `filters`), into which
  * the shown list's filters teleport (CollectionFilters). None while the
  * sidebar shows no list.
  */
 export const filterSlot = shallowRef<HTMLElement | null>(null)
-/** Whether a list's 筛选 card is in the sidebar now, saying its count. */
+/** Whether a list's filter card is in the sidebar now, saying its count. */
 export const filterCardShown = shallowRef(false)
 /**
- * The lists whose card is in the sidebar. Switching lists (帖子 to 账号)
+ * The lists whose card is in the sidebar. Switching lists (posts to accounts)
  * shows one and hides the other in either order, so a count of them, not
  * the last one to say, tells whether a card is there.
  */

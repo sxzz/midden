@@ -24,7 +24,7 @@ it('saves the API query of what the list shows, in the server’s form', () => {
       'tag=t1&layout=album&q=&author=x%2Fp%2F2&author=x%2Fp%2F1&sort=saved',
     ),
   ).toBe('author=x%2Fp%2F1&author=x%2Fp%2F2&sort=saved&tag=t1')
-  // A folder holds both kinds: the 账号 tab's types are no filter, and a
+  // A folder holds both kinds: the accounts tab's types are no filter, and a
   // platform keeps both of its kinds.
   expect(folderFilter('entity_type=x.profile,instagram.profile')).toBe('')
   expect(folderFilter('entity_type=instagram.profile&q=a')).toBe(
@@ -267,7 +267,7 @@ it('carries the filters to the other tab, with an order it has', () => {
   expect(onTab('q=cat&sort=published&order=asc', 'profile')).toBe(
     `q=cat&${PROFILES}`,
   )
-  // So does this kind's default: posts' is 发帖时间, accounts' 添加时间.
+  // So does this kind's default: posts' is published time, accounts' saved time.
   expect(onTab('order=asc&tag=t', 'profile')).toBe(`tag=t&${PROFILES}`)
   expect(onTab(`order=asc&${PROFILES}`, 'post')).toBe('')
   // The other's default order is left out of its address.

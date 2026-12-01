@@ -66,7 +66,7 @@ function agentDoc(): Plugin {
   }
 }
 // iOS's home screen profile (scripts/web-clip.ts), for the address the dev
-// server is opened at, so 添加到桌面 can be tried from a phone. The deploy
+// server is opened at, so Add to Home Screen can be tried from a phone. The deploy
 // writes its own for the web app's host (scripts/prepare-web-assets.ts).
 function webClip(): Plugin {
   return {
@@ -82,7 +82,7 @@ function webClip(): Plugin {
   }
 }
 
-// 字号 (text-size.ts) scales the root's text alone. Components size their
+// Text size (text-size.ts) scales the root's text alone. Components size their
 // text in px against the 16px default, and their own CSS here has every
 // plain px `font-size` and `line-height` turned to rem, so the text follows
 // while spacing, icons and controls stay as they are. Libraries' CSS and

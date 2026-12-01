@@ -22,7 +22,7 @@ const emit = defineEmits<{
   /** Asks to delete the selection; the list confirms it. */
   delete: []
   close: []
-  /** Media of the selection was removed (删除媒体): sizes changed. */
+  /** Media of the selection was removed: sizes changed. */
   mediaRemoved: []
 }>()
 const sheet = shallowRef(false)

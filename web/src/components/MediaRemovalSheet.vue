@@ -10,7 +10,7 @@ import {
 import { removalEffectText } from '../presentation'
 import ConfirmSheet from './ConfirmSheet.vue'
 /**
- * The confirmation of a removal (删除媒体), stating what it does from a dry
+ * The confirmation of a media removal, stating what it does from a dry
  * run before anything is removed.
  */
 const props = defineProps<{

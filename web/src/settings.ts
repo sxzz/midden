@@ -2,9 +2,9 @@ export const REPOSITORY = 'https://github.com/sxzz/midden'
 const REVISION = /^([\da-f]{40})(-dirty)?$/
 
 /**
- * 关于: the build's commit, short and linked as the bot's /start shows it
+ * About: the build's commit, short and linked as the bot's /start shows it
  * (anything else, such as `dev`, as it is), and when it was built (ISO).
- * `url` is where 版本 leads: that commit, or the repository's commits when
+ * `url` is where Version leads: that commit, or the repository's commits when
  * the build knows none.
  */
 export function buildFacts(version: string, builtAt: string) {

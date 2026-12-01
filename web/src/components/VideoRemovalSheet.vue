@@ -10,7 +10,7 @@ import {
 import { videoRemovalSummary } from '../deletion'
 import ConfirmSheet from './ConfirmSheet.vue'
 /**
- * The confirmation of 删除所有视频 of a profile, stating what it does from a
+ * The confirmation of deleting all videos of a profile, stating what it does from a
  * dry run; confirming starts the job that removes them.
  */
 const props = defineProps<{

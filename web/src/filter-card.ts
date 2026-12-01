@@ -3,7 +3,7 @@ import type { Rel } from './relation-filter'
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from 'vue'
 
 /**
- * What the sidebar's 筛选 card (FilterCard) shows and changes: the list's
+ * What the sidebar's filter card (FilterCard) shows and changes: the list's
  * own filter form and its helpers, provided by CollectionFilters, which
  * keeps the one form behind both the card and the query box. The card
  * changes the form in place and the form applies itself, as the narrow

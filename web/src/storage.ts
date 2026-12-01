@@ -1,7 +1,7 @@
 import { formatCount, type Trend } from './trends'
 import type { StorageDay } from './api'
 
-/** How far back 趋势 looks. */
+/** How far back Trends looks. */
 export type HistoryRange = '30' | '90' | 'all'
 export const HISTORY_RANGES: { value: HistoryRange; label: string }[] = [
   { value: '30', label: '30天' },
@@ -45,7 +45,7 @@ function series(
 }
 
 /**
- * The charts of 趋势: each bucket's storage and the day's operations when
+ * The charts of Trends: each bucket's storage and the day's operations when
  * R2 figures are shown, then the local disk. A series read on fewer than
  * two days has nothing to draw and is left out.
  */
@@ -86,7 +86,7 @@ export function storageTrends(
 
 export const usd = (value: number) => `$${value.toFixed(2)}`
 export const times = (value: number) => `${formatCount(value)}次`
-/** Operations in 万: 100 万次 rather than 1,000,000 次. */
+/** Operations in 10k units (e.g. 100 ten-thousand rather than 1,000,000). */
 export const tenThousands = (value: number) =>
   `${formatCount(value / 10_000)}万次`
 export const gbMonths = (value: number) =>

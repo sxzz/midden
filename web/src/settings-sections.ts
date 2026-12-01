@@ -1,5 +1,5 @@
 /**
- * 设置's structure, as X lays out its settings: sections, each with a line
+ * Settings' structure, as X lays out its settings: sections, each with a line
  * that says what it holds, and at most one more level of entries. The
  * address names them: /settings/<section>[/<entry>].
  */
@@ -91,7 +91,7 @@ export function findEntry(section: string, value: string) {
 /**
  * The sections a user has: a viewer (`admin` false) has none of the
  * admin's, and their tokens, which only read, say nothing of reading and
- * writing. 界面 names 触感反馈 only on a device that has it (`haptics`).
+ * writing. Appearance names Haptics only on a device that has it (`haptics`).
  */
 export function shownSections(
   admin: boolean,
@@ -109,7 +109,7 @@ export function shownSections(
 }
 
 /**
- * The sections and entries a search of 设置 finds, by their names and the
+ * The sections and entries a search of Settings finds, by their names and the
  * lines under them. Empty finds everything (the plain list).
  */
 export function searchSettings(

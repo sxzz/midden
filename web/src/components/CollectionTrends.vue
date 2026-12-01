@@ -98,7 +98,7 @@ useRetry(() => !!error.value && !loading.value, load)
           @inspect="(id: string | undefined) => (selected = id)"
         />
       </div>
-      <!-- Folds like the detail page's 我的整理 row rather than a native
+      <!-- Folds like the detail page's annotations row rather than a native
            disclosure, so both pages open things the same way. -->
       <div class="table-view">
         <button
@@ -177,7 +177,7 @@ useRetry(() => !!error.value && !loading.value, load)
   border-radius: var(--radius);
   overflow: hidden;
 }
-/* Same row as 我的整理 on the detail page: title left, quiet summary and
+/* Same row as annotations on the detail page: title left, quiet summary and
    chevron right. */
 .toggle {
   display: flex;

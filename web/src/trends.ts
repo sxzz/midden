@@ -69,8 +69,8 @@ function byteUnit(top: number): [number, string] {
 }
 /**
  * Axis labels stay short: in full while the axis stays below 10,000, then
- * every label in 万 (or 亿), with as many decimals as its step needs, so one
- * axis never mixes 9,500 with 1万.
+ * every label in 10k (or 100M) units, with as many decimals as its step needs,
+ * so one axis never mixes 9,500 with 10k.
  */
 export function axisCount(value: number, top: number, by: number) {
   if (top < 10_000 || !value) return full.format(value)

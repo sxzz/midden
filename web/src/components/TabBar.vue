@@ -13,7 +13,7 @@ import {
 } from '../tabbar'
 import AppLink from './ui/AppLink.vue'
 import TabIcon from './ui/TabIcon.vue'
-// The bottom bar of the owner's app on a phone: 探索, 关系, 设置. It slides
+// The bottom bar of the owner's app on a phone: Explore, Relations, Settings. It slides
 // away while the page scrolls down and back as soon as it scrolls up, as
 // X's does. Wider windows have the rail (SideRail) instead.
 const route = useRoute()

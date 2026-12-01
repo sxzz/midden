@@ -45,7 +45,7 @@ const data = (): RelationCompare => ({
     },
   ],
   total: 2,
-  // 甲 follows 乙 and both found; the found follow each other.
+  // A follows B and both found; the found follow each other.
   edges: [
     [0, 1],
     [0, 2],
@@ -185,11 +185,11 @@ it('places shared accounts between their centers, the rest outside their own', (
     Math.hypot(p.x - q.x, p.y - q.y)
   // The centers are far apart.
   expect(dist(a!, b!)).toBeGreaterThan(150)
-  // Shared by 甲 and 乙: nearer the middle of the two than either of them.
+  // Shared by A and B: nearer the middle of the two than either of them.
   const ab = mean('ab')
   const middle = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 }
   expect(dist(ab, middle)).toBeLessThan(dist(ab, a!))
-  // Only 丙's: beyond 丙, away from the middle.
+  // Only C's: beyond C, away from the middle.
   expect(Math.hypot(mean('c').x, mean('c').y)).toBeGreaterThan(
     Math.hypot(c!.x, c!.y),
   )

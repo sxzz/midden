@@ -263,7 +263,7 @@ async function saveNote() {
     }
     noteSaved.value = !noteDirty.value
   } catch (e) {
-    // The text stays in the box; the next edit, blur or 重试 writes it again.
+    // The text stays in the box; the next edit, blur or retry writes it again.
     if (current === generation) noteError.value = errorText(e)
   } finally {
     if (current === generation) noteSaving.value = false

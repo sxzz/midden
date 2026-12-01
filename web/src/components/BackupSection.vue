@@ -6,14 +6,14 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
 
-// 设置 → 管理员面板 → 数据库备份: shown only where Litestream replicates the
+// Settings -> Admin Panel -> Database Backup: shown only where Litestream replicates the
 // database. When its last heartbeat arrived, and how long without one counts
 // as a failure.
 const MIN = 1
 const MAX = 1440
 const props = defineProps<{
   status: LitestreamStatus
-  /** Under a heading of its own (设置's entry), without its title. */
+  /** Under a heading of its own (Settings entry), without its title. */
   bare?: boolean
 }>()
 const emit = defineEmits<{ saved: [status: LitestreamStatus] }>()

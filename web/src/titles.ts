@@ -5,7 +5,7 @@ import type { Collection } from './api'
 /** What a collection is, as its page and the links to it name it. */
 export type DetailKind = 'post' | 'profile'
 
-/** The same words as the library's 帖子 and 账号 lists. */
+/** The same words as the library's posts and accounts lists. */
 export const detailTitles: Record<DetailKind, string> = {
   post: '帖子',
   profile: '账号',
@@ -42,7 +42,7 @@ export function kindOf(id: string, collection?: Pick<Collection, 'graph'>) {
 }
 
 /**
- * A collection page's title: 帖子 or 账号. Until the page has loaded what it
+ * A collection page's title: post or account. Until the page has loaded what it
  * shows, none.
  */
 export function detailTitle(

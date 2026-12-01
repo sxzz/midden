@@ -20,7 +20,7 @@ const theme = computed(() => {
     ? { dark: true, label: '切换到浅色模式' }
     : { dark: false, label: '切换到深色模式' }
 })
-// 添加到桌面 beside it: Chrome's install prompt, or iOS Safari's profile.
+// Add to Home Screen beside it: Chrome's install prompt, or iOS Safari's profile.
 const { way: installWay, install } = useInstall()
 </script>
 
@@ -190,7 +190,7 @@ const { way: installWay, install } = useInstall()
 .logo {
   margin: 2px 0 4px;
 }
-/* Who is signed in, at the rail's foot, with the theme and 添加到桌面 as
+/* Who is signed in, at the rail's foot, with the theme and Add to Home Screen as
    small icon buttons side by side on their own line above the avatar, at
    every rail width, so the account row keeps its whole width for the name.
    Secondary controls, so not set as the tabs. In the 88px rail the pair is

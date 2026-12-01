@@ -465,7 +465,7 @@ it('a post shows only its references, and nothing with the defaults', async () =
   expect(two.el.textContent).not.toContain('选项')
 })
 
-it('opens 账号 when it is the first tab, and heads it when it is the only one', async () => {
+it('opens accounts when it is the first tab, and heads it when it is the only one', async () => {
   const part = {
     collection_id: 'p1',
     url: 'https://x.com/i/user/1',
@@ -508,7 +508,7 @@ it('opens 账号 when it is the first tab, and heads it when it is the only one'
   expect(only.el.querySelector('h2')?.textContent).toBe('账号')
 })
 
-it('says why a protected account has no posts, as a note rather than a failure, and keeps 重试本页', async () => {
+it('says why a protected account has no posts, as a note rather than a failure, and keeps retry page', async () => {
   const note = '锁推账号，采集账号无权查看帖子（未关注或请求未通过）'
   const { el, tabs } = mount(
     () =>
@@ -877,7 +877,7 @@ it('follows a retry until its result shows, even when the record still reads as 
   lists.problem = []
   await vi.advanceTimersByTimeAsync(2500)
   await vi.waitFor(() => expect(el.textContent).not.toContain('失败原因'))
-  // 更新记录 is all that is left, as the list's heading.
+  // Updated records is all that is left, as the list's heading.
   await vi.waitFor(() =>
     expect(el.querySelectorAll('[role=tab]')).toHaveLength(0),
   )

@@ -12,14 +12,14 @@ import {
 } from '../../time'
 
 // A time on the page, as a <time> with its ISO value and, on hover, the time
-// in full with its zone. Short forms read the app's shared clock, so 3分钟前
-// moves on and 今天 turns into 昨天 at midnight.
+// in full with its zone. Short forms read the app's shared clock, so relative
+// minutes advance and today turns into yesterday at midnight.
 const props = defineProps<{
   at: TimeValue
   /**
-   * short: 今天03:29 (default); clock: 03:29, under a heading naming the
-   * day; day: 今天, 11-27, for a value that has no time; long: 2026年11月29日
-   * 03:29:12, and long-day: 2026年11月29日, for detail pages.
+   * short: relative/today clock (default); clock: 03:29, under a heading naming
+   * the day; day: today / MM-DD, for a value that has no time; long: full date
+   * and time, and long-day: full date, for detail pages.
    */
   form?: 'short' | 'clock' | 'day' | 'long' | 'long-day'
   /** HH:mm:ss in the short forms. */
@@ -29,7 +29,7 @@ const props = defineProps<{
 // Long forms never read the clock, so they never re-render with it.
 const clock = useNow()
 // The shared clock moves every 15 s; a time rendered in between reads the
-// moment itself, so one just made never says 3秒后.
+// moment itself, so one just made never reads in the future.
 const now = () => {
   const shared = clock.value
   return Date.now() > +shared ? new Date() : shared

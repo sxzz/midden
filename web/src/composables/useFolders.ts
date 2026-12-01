@@ -10,7 +10,7 @@ import {
 import { retagQuery } from '../folders'
 
 /**
- * The saved folders (收藏夹) with their counts, and changes to them. A
+ * The saved folders with their counts, and changes to them. A
  * viewer has the publicly shared ones alone, without their queries
  * (`SharedFolder`), and changes none.
  */

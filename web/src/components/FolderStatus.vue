@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
-// A folder whose filters were changed: 另存为 or 保存条件. Above the list,
-// or at the top of the sidebar, over its 筛选 card, while there is one.
+// A folder whose filters were changed: Save As or Save Filter. Above the list,
+// or at the top of the sidebar, over its filter card, while there is one.
 defineProps<{
   busy: boolean
   /** In the sidebar, a box as its others are. */

@@ -1,4 +1,4 @@
-// Which source a viewer's video plays from (docs/architecture.md「平台媒体」):
+// Which source a viewer's video plays from (platform media in docs/architecture.md):
 // our saved file by default (the highest quality), the platform's rendition
 // that fits the screen when the visitor saves data, or the one picked in
 // the quality menu. A source that errors or sends nothing for a few seconds
@@ -31,7 +31,7 @@ interface Connection {
 
 /**
  * Whether the visitor saves data (their browser's Data Saver, or a slow
- * connection): 自动 then plays the platform's rendition that fits the
+ * connection): auto then plays the platform's rendition that fits the
  * screen instead of our full-quality file. Browsers that do not say (Safari)
  * take the usual default.
  */

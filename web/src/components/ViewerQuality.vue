@@ -4,7 +4,7 @@ import type { VideoSource } from '../video-source'
 const props = defineProps<{ source: VideoSource }>()
 const open = shallowRef(false)
 const state = computed(() => props.source.state.value)
-// 本站资源 (our file, the default), 自动, then the platform's sizes.
+// Local copy (our file, the default), Auto, then the platform's sizes.
 const items = computed(() => {
   const choices = state.value.choices.map(({ key, label }) => ({ key, label }))
   const saved = choices.filter((choice) => choice.key === 'saved')
@@ -14,7 +14,7 @@ const items = computed(() => {
     ...choices.filter((choice) => choice.key !== 'saved'),
   ]
 })
-// The mode picked; 本站资源 with no file here plays the platform's largest,
+// The mode picked; local copy with no file here plays the platform's largest,
 // which is then the one checked.
 const checked = computed(() =>
   items.value.some((item) => item.key === state.value.mode)

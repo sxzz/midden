@@ -10,7 +10,7 @@ import type {
 
 /**
  * Each tab of the bottom bar keeps its own history, as X's do: the
- * browser's history holds only the open tab's pages, so going back, by 返回
+ * browser's history holds only the open tab's pages, so going back, via Back
  * or by the browser or the phone's swipe, steps through that tab alone and,
  * from its first page, leaves the app rather than enter another tab.
  * Switching tabs swaps the browser's entries for the other tab's (`switchTab`),
@@ -28,7 +28,7 @@ export interface TabState {
   root: string
   /**
    * The tab's history entries, oldest first, ending with the one shown or
-   * left on. Each one's 返回 leads to the one before it.
+   * left on. Each one's Back leads to the one before it.
    */
   stack: Entry[]
   /** How far the last page was scrolled when it was left. */
@@ -123,7 +123,7 @@ export function forget(
   return next
 }
 
-/** Where 返回 on a tab's last page leads: the page before it, or the root. */
+/** Where Back on a tab's last page leads: the page before it, or the root. */
 export function backTarget(states: TabStates, tab: Tab) {
   const { stack, root } = states[tab]
   return stack.length > 1 ? stack.at(-2)!.path : root
@@ -242,7 +242,7 @@ let topOnArrival = false
 export const startsAtTop = () => topOnArrival
 
 /**
- * Where 返回 leads from the page shown: the page before it in its tab, or
+ * Where Back leads from the page shown: the page before it in its tab, or
  * the tab's root when it is the tab's first. Behind a public link, the page
  * before it in history while that is the share's, else none (the share's
  * first page, see `homeRoute`).
@@ -268,7 +268,7 @@ export function backPath(router: Router): string | undefined {
 }
 
 /**
- * Whether 返回 from the page shown is a step back through history: the entry
+ * Whether Back from the page shown is a step back through history: the entry
  * behind it is the page before it in its tab, as it is unless that page was
  * forgotten meanwhile.
  */

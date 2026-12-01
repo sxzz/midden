@@ -194,7 +194,7 @@ test('groups records by day like the library, with times under them', () => {
     ['10月', ['c']],
     ['2025年12月', ['d']],
   ])
-  // Under 今天 and 昨天 a row shows its clock alone; under a month, its day.
+  // Under today and yesterday a row shows its clock alone; under a month, its day.
   expect(groupNamesDay('今天')).toBe(true)
   expect(groupNamesDay('昨天')).toBe(true)
   expect(groupNamesDay('10月')).toBe(false)
@@ -280,7 +280,7 @@ test('an update is titled by what it covers', () => {
       }),
     ),
   ).toBe('更新12项')
-  // A watch's run (定期更新).
+  // A watch's run (scheduled update).
   expect(
     recordTitle({ ...profile, update: update({ handle: 'cat', watch: true }) }),
   ).toBe('定期更新 @cat')

@@ -20,7 +20,7 @@ export const defaultOptions = (): Options => ({
 })
 
 /**
- * The 帖子范围 choices. 全部 is `max` without a number, so the menu has one
+ * The post scope choices. All is `max` without a number, so the menu has one
  * entry per meaning, not per API mode.
  */
 export type Scope = 'latest' | 'until_existing' | 'max' | 'all'
@@ -33,7 +33,7 @@ export const scopes: { value: Scope; label: string }[] = [
 
 /**
  * Saved options over the defaults. The default number is only the latest
- * scope's, so it must not turn a saved 全部 into 最多 100.
+ * scope's, so it must not turn a saved All into max 100.
  */
 export function restoreOptions(saved: CaptureOptions): Options {
   const { count: _, ...base } = defaultOptions()
@@ -92,7 +92,7 @@ function postsText(o: CaptureOptions) {
 }
 
 /**
- * The options in a line, e.g. 仅媒体 · 最近 7 天 · 抓关系网: what differs
+ * The options in one line (e.g. media only, last 7 days, fetch relations): what differs
  * from the defaults among what applies to the target, or the post scope
  * when nothing does. A post with the defaults says nothing.
  */

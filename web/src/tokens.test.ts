@@ -13,7 +13,7 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const at = (ms: number) => new Date(NOW + ms).toISOString()
 
-describe('API 令牌', () => {
+describe('API tokens', () => {
   it('says how long a token has left, in its two largest units', () => {
     expect(remaining(at(6 * DAY + 3 * HOUR + 5 * MINUTE), NOW)).toBe('6天3小时')
     expect(remaining(at(2 * DAY + 30 * MINUTE), NOW)).toBe('2天')

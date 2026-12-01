@@ -12,7 +12,7 @@ import { holdTouches } from '../../sheet-drag'
 import { showSheet } from '../../sheet-focus'
 /**
  * A list of actions (see action-menu.ts): opened with a mouse, a dropdown
- * under the button it was opened from, with no title and no 取消; else an
+ * under the button it was opened from, with no title and no Cancel; else an
  * action sheet with `label` as its title. The default slot holds the
  * actions, each with the class `action` (and `destructive` for red ones)
  * and the slot's `item` bound on it, which makes it a `menuitem` in the

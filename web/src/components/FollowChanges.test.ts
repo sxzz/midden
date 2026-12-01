@@ -18,7 +18,7 @@ afterEach(() => {
 })
 
 // A fixed clock (only Date is faked, so the API's promises and the waits
-// still run): 今天, 昨天 and the clock read the same at any hour.
+// still run): today, yesterday and the clock read the same at any hour.
 const NOW = new Date(2026, 10, 24, 12)
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })

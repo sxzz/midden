@@ -66,9 +66,9 @@ export function avatarOf(entity?: Entity): Asset | undefined {
   )
 }
 /**
- * A profile's banner (主页封面), picked like the avatar: one saved here wins,
- * else the platform's own address (X only; see `remote_url`), else one the
- * owner removed (已移除) or is restoring, shown by its kept thumbnail.
+ * A profile's banner, picked like the avatar: one saved here wins, else the
+ * platform's own address (X only; see `remote_url`), else one the owner
+ * removed or is restoring, shown by its kept thumbnail.
  */
 export function bannerOf(entity?: Entity): Asset | undefined {
   const banners = entity?.assets?.filter((asset) => asset.purpose === 'banner')
@@ -105,7 +105,7 @@ export function profileDiffers(entity?: Entity): boolean {
   )
 }
 /**
- * Whether a post's 抓取时资料/最新资料 switch would change anything: it
+ * Whether a post's captured/latest profile switch would change anything: it
  * switches the post's author and the authors of the posts it relates to.
  */
 export function collectionProfilesDiffer(collection: Collection): boolean {

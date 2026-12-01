@@ -5,7 +5,7 @@
 // differently from how it is written shows how. Terms are completed from
 // the keys, their fixed values, and what the library holds (handles, tags,
 // folders, hashtags, domains), in a dropdown under the text. `?` lists the
-// terms. Enter (the keyboard's 搜索 key on a phone) runs the query.
+// terms. Enter (the keyboard's search key on a phone) runs the query.
 import {
   computed,
   onUnmounted,
@@ -362,7 +362,7 @@ function inView(el: HTMLElement) {
   ].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)))
 }
 /**
- * The help opened from elsewhere (the 筛选 card's 查询语法): it hangs from
+ * The help opened from elsewhere (the filter card's query syntax link): it hangs from
  * this box, so a box scrolled away, or under a sticky bar, comes into the
  * middle of the window first (the help follows it there) and takes the
  * focus.

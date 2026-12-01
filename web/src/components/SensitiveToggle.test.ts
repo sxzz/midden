@@ -47,7 +47,7 @@ it('toggles sensitive media across the collection and detail without losing the 
   await router.isReady()
   app.mount(el)
   unmount = () => app.unmount()
-  // 设置's switch.
+  // Settings' switch.
   const toggle = () => (showSensitive.value = !showSensitive.value)
   const image = () =>
     el.querySelector('img[src="/v1/assets/sensitive-image?inline=1"]')

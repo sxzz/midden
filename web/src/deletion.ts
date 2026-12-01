@@ -40,7 +40,7 @@ export function deletionSummary(
 }
 
 /**
- * The exact effect of 删除所有视频 of a profile, as its confirmation states
+ * The exact effect of deleting all videos of a profile, as its confirmation states
  * it: the videos that go, from how many posts, and the space they free;
  * then the posts that keep theirs, by the reason deleting the profile with
  * its posts would keep them, and the videos another collection also has.

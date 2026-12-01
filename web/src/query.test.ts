@@ -132,7 +132,7 @@ it('reads excluded media and post types as the chips they exclude', () => {
     controls: { notMedia: ['video'], notPostType: ['post'] },
     q: 'cat',
   })
-  // 纯文字 excluded is any media; with 视频 wanted beside it.
+  // Text-only excluded is any media; with video wanted beside it.
   expect(split('has:video has:media -is:quote -is:repost').controls).toEqual({
     media: ['video'],
     notMedia: ['text'],

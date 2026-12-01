@@ -23,7 +23,7 @@ describe('which tab a page belongs to', () => {
       'collection-history-follows',
     ])
       expect(tabOf(name)).toBe('explore')
-    // 采集 is a tab of its own: leaving 探索 from it does not leave 探索 there.
+    // Captures is a tab of its own: leaving Explore from it does not leave Explore there.
     for (const name of ['captures', 'captures-watches', 'capture'])
       expect(tabOf(name)).toBe('captures')
     for (const name of ['relations', 'collection-graph', 'compare'])
@@ -113,7 +113,7 @@ it('hides while any page holds it down', () => {
   expect(tabBarSuppressed.value.size).toBe(0)
 })
 
-it('opens 关系 on the owner’s account, else the last one, else the first', () => {
+it('opens Relations on the owner’s account, else the last one, else the first', () => {
   const accounts = [{ id: 'x/x.profile/1' }, { id: 'x/x.profile/2', own: true }]
   expect(defaultCenter(accounts, 'x/x.profile/9')).toBe('x/x.profile/2')
   expect(defaultCenter([accounts[0]!], 'x/x.profile/9')).toBe('x/x.profile/9')
@@ -141,7 +141,7 @@ it('states the build: its commit linked, and when it was built', () => {
 
 describe('when the bar is off the page', () => {
   const state = { scrolled: false, typing: false, suppressed: false }
-  it('hides on scrolling, for the keyboard and for the 多选 bar', () => {
+  it('hides on scrolling, for the keyboard and for the multi-select bar', () => {
     expect(barHidden({ ...state, scrolled: true })).toBe(true)
     expect(barHidden({ ...state, typing: true })).toBe(true)
     expect(barHidden({ ...state, suppressed: true })).toBe(true)

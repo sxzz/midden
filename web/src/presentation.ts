@@ -144,7 +144,7 @@ const postCounts: Fields = [
   ['quotes', '引用'],
 ]
 // X keeps these for an account. Here `likes` counts the posts the account
-// liked, so the app calls it 喜欢过.
+// liked, so the app labels it as "liked" (past tense).
 const accountCounts: Fields = [
   ['followers', '关注者'],
   ['following', '正在关注'],
@@ -320,8 +320,8 @@ const POST_ONLY_NAMES: Record<string, string> = {
   reposted_by: '转发者',
 }
 /**
- * The conditions a list of accounts left out, in words: 「已忽略：媒体、
- * 作者」, or nothing.
+ * The conditions a list of accounts left out, as a localized list (e.g.
+ * ignored media/author filters), or nothing.
  */
 export function ignoredText(names: readonly string[] = []) {
   const words = names.map((name) => POST_ONLY_NAMES[name] ?? name)
@@ -356,7 +356,7 @@ const PUBLIC_SORTS = new Set([
 export const searches = (query: string | URLSearchParams) =>
   searchesWords(new URLSearchParams(query).get('q'))
 /**
- * The order of a list: search results by relevance (相关度, which the server
+ * The order of a list: search results by relevance (which the server
  * orders in tiers, each by the order chosen), otherwise posts by when they
  * were posted unless asked otherwise; accounts have no such time, and are
  * kept in the order they were added, which a refresh never reshuffles.
@@ -437,18 +437,18 @@ export function removalEffectText(effect: {
   if (!freed) return '其他收藏仍在使用，不会释放空间'
   return `${freed}；其中${effect.shared}个媒体其他收藏仍在使用，不会释放空间`
 }
-/** What a removed media item (已移除) says over its kept thumbnail. */
+/** What a removed media item says over its kept thumbnail. */
 export function removedLabel(asset: Asset) {
   return asset.kind === 'video' ? '视频已移除' : '图片已移除'
 }
 /** Removed media, shown by the thumbnail its removal kept. */
 export const isRemoved = (asset: Asset) => asset.state === 'removed'
 /**
- * Media a restore downloads again (恢复下载), shown meanwhile by the
+ * Media a restore downloads again, shown meanwhile by the
  * removal's thumbnail, as removed media is.
  */
 export const isRestoring = (asset: Asset) => !!asset.restoring
-/** What a restore of removed media is called: 恢复 links the kept original back. */
+/** Label for restoring removed media: restore links the kept original back. */
 export const restoreLabel = (asset: Asset) =>
   asset.recoverable ? '恢复' : '恢复下载'
 /** Media state in words. Storage states never reach the reader. */

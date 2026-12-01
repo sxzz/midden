@@ -2,7 +2,7 @@
 // pbs.twimg.com and video.twimg.com) stands in where there is no file here
 // (downloading, failed, removed) or it fails to load, and serves a video's
 // smaller renditions. The server says where (`Asset.platform`,
-// docs/architecture.md「平台媒体」). No cookie and no referrer go with these
+// platform media in docs/architecture.md). No cookie and no referrer go with these
 // requests: the page's referrer policy is no-referrer (index.html, and the
 // Worker's headers).
 import type { Asset } from './api'
@@ -38,7 +38,7 @@ export const isShown = (asset: Asset) =>
 /**
  * Media the viewer can open: shown here, or removed (or downloading again
  * after a restore) and still on the platform, which it is shown from, or
- * at least with the thumbnail its removal kept (where 恢复 is).
+ * at least with the thumbnail its removal kept (where restore is).
  */
 export const isViewable = (asset: Asset) =>
   !!mediaKind(asset) &&
@@ -134,7 +134,7 @@ export function keptSource(asset: Asset): ImageSource {
 export interface VideoChoice {
   /** `saved` for our file, else the label. */
   key: string
-  /** `1080p`, or 本站资源 for our file. */
+  /** `1080p`, or the local copy label for our file. */
   label: string
   url: string
   /** The short edge in pixels, when known. */
@@ -202,7 +202,7 @@ export interface Screen {
 const MAX_RATIO = 2
 
 /**
- * What 自动 plays: the largest platform rendition whose short edge fits the
+ * What auto plays: the largest platform rendition whose short edge fits the
  * screen's, else the smallest; our file when the platform has none.
  */
 export function autoChoice(
@@ -221,7 +221,7 @@ export function autoChoice(
 }
 
 /**
- * What the viewer asks for: our file (`saved`, the default), 自动 (the
+ * What the viewer asks for: our file (`saved`, the default), auto (the
  * platform's rendition that fits the screen), or a rendition by key.
  */
 export type VideoMode = 'saved' | 'auto' | string
@@ -232,7 +232,7 @@ const best = (choices: readonly VideoChoice[]) =>
 
 /**
  * The source for `mode`: the one named; for `saved`, or one not offered,
- * our file or else the platform's largest; for 自动 the fitting one.
+ * our file or else the platform's largest; for auto the fitting one.
  */
 export function chooseSource(
   choices: readonly VideoChoice[],

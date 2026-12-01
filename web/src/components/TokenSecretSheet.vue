@@ -32,7 +32,7 @@ async function copy(
 </script>
 
 <template>
-  <!-- The secret shows this once: only 完成 or Esc closes it. -->
+  <!-- The secret shows this once: only Done or Esc closes it. -->
   <SheetDialog
     :open="open"
     :title="title"

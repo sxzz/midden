@@ -32,13 +32,13 @@ const props = defineProps<{
   editable?: boolean
   /**
    * A point of a profile's history: only what can change between points,
-   * none of the record's own facts (保存于, UID, UUID, 占用), the source's
+   * none of the record's own facts (saved at, UID, UUID, size), the source's
    * current state or the capture's warnings.
    */
   history?: boolean
   /**
-   * The sidebar beside the page lists the record's facts (发布于, 保存于,
-   * UID, UUID, 占用), so the card leaves them out (AsideDetail).
+   * The sidebar beside the page lists the record's facts (published at, saved at,
+   * UID, UUID, size), so the card leaves them out (AsideDetail).
    */
   factsAside?: boolean
 }>()

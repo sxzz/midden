@@ -56,7 +56,7 @@ const tags = shallowRef<Tag[]>([])
 const tagError = shallowRef('')
 // Behind a public link there are no tags, save dates or sizes to offer:
 // they are the owner's, and the share refuses filtering or sorting by them.
-// Nor follows (关系): their accounts reach beyond the share.
+// Nor follows (relations): their accounts reach beyond the share.
 const shared = !!shareSlug.value
 async function loadTags() {
   // Tags are the admin's alone: a viewer is given none.
@@ -84,12 +84,12 @@ const props = defineProps<{
    */
   folder?: boolean
   /**
-   * The address query 重置 returns to, a folder's saved filter; without
+   * The address query reset returns to, a folder's saved filter; without
    * it, no filter at all.
    */
   reset?: string
   /**
-   * From 1000px the controls may go to the sidebar as its 筛选 card (the
+   * From 1000px the controls may go to the sidebar as its filter card (the
    * library's lists, a folder's, a share's), the query box staying here.
    */
   aside?: boolean
@@ -112,7 +112,7 @@ function only<T extends string>(items: T[]): T | '' {
     : ''
 }
 const ids = (raw: string | null) => (raw ? raw.split(',') : [])
-/** Which follows the 关系 filter takes; none behind a share. */
+/** Which follows the relations filter takes; none behind a share. */
 function relMode(params: URLSearchParams): Rel | '' {
   const rel = params.get('rel')
   return !shared && isRel(rel) ? rel : ''
@@ -230,7 +230,7 @@ const sensitiveNames: Record<string, string> = {
   contains: '包含敏感内容',
   not_contains: '不含敏感内容',
 }
-/** 原站状态 as each tab names it: posts deleted, accounts suspended. */
+/** Source state as each tab names it: posts deleted, accounts suspended. */
 const sourceStateNames = computed<Record<string, string>>(() =>
   posts.value
     ? { deleted: '原站已删除的帖子', suspended: '作者被封禁的帖子' }
@@ -373,7 +373,7 @@ const build = () => stringify(form)
     neither the auto-search watcher nor the `query` sync can echo one back —
     the router may re-encode or reorder what we emitted. */
 let settled = build()
-/** Whether the list shown searches; 相关度 is offered only then. */
+/** Whether the list shown searches; relevance sort is offered only then. */
 const searching = shallowRef(searches(settled))
 /** A range the user is still halfway through typing is not a filter yet. */
 const usable = () => !form.from || !form.to || !(form.from > form.to)
@@ -695,7 +695,7 @@ const postTypeOptions = choices(postTypeNames)
 const managing = shallowRef(false)
 const editing = shallowRef<Tag>()
 
-// --- The sidebar's 筛选 card ---------------------------------------------------
+// --- The sidebar's filter card -------------------------------------------------
 // The same form, its controls in the sidebar while it has room and a place
 // for them, and only for the list shown: a list kept alive but hidden
 // takes its card back, so the next one shown puts its own there.
@@ -728,7 +728,7 @@ async function tagChanged(change: TagChange) {
   if (tag.join() !== form.tag.join()) form.tag = tag
   if (notTag.join() !== form.notTag.join()) form.notTag = notTag
 }
-/** Choices wanted and excluded in the chips' order, the excluded 非视频. */
+/** Choices wanted and excluded in the chips' order, with excluded items prefixed as not-X. */
 const choiceSummary = (
   wanted: string[],
   excluded: string[],
@@ -740,7 +740,7 @@ const choiceSummary = (
     ...values.filter((v) => excluded.includes(v)).map((v) => `非${names[v]}`),
   ].join('、')
 }
-/** The 关系 filter in words, from its section, which knows the names. */
+/** The relations filter in words, from its section, which knows the names. */
 const relationSummary = shallowRef('')
 /** Tags read by name; one no longer listed has none to show. */
 const tagSummary = computed(() => {
@@ -806,7 +806,7 @@ provide(FILTER_CARD, {
       :related-to="relatedTo"
       @submit="submitQuery"
     />
-    <!-- Beside the sidebar the controls are its 筛选 card (below). -->
+    <!-- Beside the sidebar the controls are its filter card (below). -->
     <template v-if="!inAside">
       <!-- Filter summary and sort share one line; the sort pickers are named
          by their own values, so they need no visible label. -->

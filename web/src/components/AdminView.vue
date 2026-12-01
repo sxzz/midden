@@ -9,7 +9,7 @@ import OriginList from './OriginList.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 
-// 设置 → 管理员面板: what concerns the whole server rather than one person's
+// Settings -> Admin Panel: what concerns the whole server rather than one person's
 // settings. Its entries (settings-sections.ts) are shown here one at a
 // time: the domains the app may be used from; what storage is used; the
 // background jobs; where Litestream replicates the database. Without an

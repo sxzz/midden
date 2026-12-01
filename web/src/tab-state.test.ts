@@ -161,7 +161,7 @@ describe('following the router', () => {
     await start('/')
     await router.push('/collection/a')
     expect(activeTab.value).toBe('explore')
-    // To 采集, deeper into it, and back: 采集's root, not 探索's post.
+    // To Captures, deeper into it, and back: Captures' root, not Explore's post.
     await switchTab(router, 'captures')
     expect(shown()).toBe('/captures')
     expect(activeTab.value).toBe('captures')
@@ -171,7 +171,7 @@ describe('following the router', () => {
     await step(-1, '/captures')
     expect(activeTab.value).toBe('captures')
     expect(atTabStart()).toBe(true)
-    // 探索 again: its post, its list behind it.
+    // Explore again: its post, its list behind it.
     await router.push('/captures/1')
     await switchTab(router, 'explore')
     expect(shown()).toBe('/collection/a')
@@ -182,7 +182,7 @@ describe('following the router', () => {
     await back
     expect(activeTab.value).toBe('explore')
     expect(atTabStart()).toBe(true)
-    // 采集 kept where it was.
+    // Captures kept where it was.
     await switchTab(router, 'captures')
     expect(shown()).toBe('/captures/1')
     expect(router.options.history.state.back).toBe('/captures')
@@ -200,7 +200,7 @@ describe('following the router', () => {
       entries('/captures', '/collection/a'),
     )
     expect(backRoute(router)).toBe('/captures')
-    // A link to 设置 switches there, alone in its history.
+    // A link to Settings switches there, alone in its history.
     const there = arrived('/settings')
     await router.push('/settings')
     await there

@@ -467,7 +467,7 @@ it('submits and clears a tag filter together with the existing filters', async (
   press(el, 'button', '清除')
   expect(search).toHaveBeenLastCalledWith('')
   await nextTick()
-  // Clearing puts the choice back on “全部”, not just in the query string.
+  // Clearing puts the choice back on "All", not just in the query string.
   expect(find(el, 'button', '全部')!.getAttribute('aria-pressed')).toBe('true')
   expect(find(el, 'button', '研究')!.className).not.toContain('include')
 })

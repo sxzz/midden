@@ -118,7 +118,7 @@ it('a folder: what it covers as the title, every option when it has profiles', a
   ])
 })
 
-it('posts alone have only their references; profiles without lists no 抓关系网', async () => {
+it('posts alone have only their references; profiles without lists have no fetch relations', async () => {
   const posts = await mount(
     { target: 'many', ids: ['a', 'b'] },
     { posts: 2, profiles: 0, listable: 0 },
@@ -143,7 +143,7 @@ it('posts alone have only their references; profiles without lists no 抓关系�
     { target: 'many', ids: ['p'] },
     { posts: 0, profiles: 1, listable: 0 },
   )
-  // A platform without lists offers no 抓关系网.
+  // A platform without lists offers no fetch relations option.
   expect(profiles.label('抓关系网')).toBeUndefined()
   // Without a single post, the references follow the posts.
   await profiles.toggle('抓帖子')

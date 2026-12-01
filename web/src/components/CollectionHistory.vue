@@ -8,10 +8,10 @@ import FollowChanges from './FollowChanges.vue'
 import ProfileChanges from './ProfileChanges.vue'
 import PageTabs from './ui/PageTabs.vue'
 /**
- * 历史 of an account: one page with a tab for each of its records, each tab
- * an address of its own (router.ts), as 采集's tabs are. 资料 is what its
- * profile said over time, 数据 its counts, 关注 the changes in its follows.
- * A post has only its counts: no tabs, the page is 统计趋势.
+ * History of an account: one page with a tab for each of its records, each tab
+ * an address of its own (router.ts), like Captures' tabs. Profile is what its
+ * profile said over time, Data its counts, Follows the changes in its follows.
+ * A post has only its counts: no tabs, the page is Stats Trends.
  */
 const props = defineProps<{
   id: string

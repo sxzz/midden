@@ -151,8 +151,8 @@ export function useCollection() {
         version === generation &&
         (!(e instanceof DOMException) || e.name !== 'AbortError')
       ) {
-        // The list stays as it was, its 刷新 beside it to try again; an
-        // empty one says why where its rows would be, with 重试.
+        // The list stays as it was, its refresh button beside it to try again; an
+        // empty one says why where its rows would be, with retry.
         if (items.value.length) toast(errorText(e))
         else error.value = errorText(e)
       }
