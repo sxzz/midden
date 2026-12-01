@@ -25,7 +25,9 @@ describe('sniffMediaType', () => {
     [ftyp('M4A '), 'application/octet-stream'],
     [ftyp('isom', 4096, 64), 'application/octet-stream'],
     [ftyp('isom').subarray(0, 15), 'application/octet-stream'],
-    [Buffer.from('GIF89a'), 'application/octet-stream'],
+    [Buffer.from('GIF89a'), 'image/gif'],
+    [Buffer.from('GIF87a'), 'image/gif'],
+    [Buffer.from('GIF90a'), 'application/octet-stream'],
     [Buffer.from('<!doctype html>'), 'application/octet-stream'],
   ])('%#', (head, expected) => {
     expect(sniffMediaType(head)).toBe(expected)

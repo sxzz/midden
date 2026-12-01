@@ -55,8 +55,17 @@ describe('imageSize', () => {
     expect(imageSize(png)).toEqual({ width: 622, height: 680 })
   })
 
+  test('reads a GIF header', () => {
+    const gif = Buffer.alloc(13)
+    gif.write('GIF89a', 0, 'latin1')
+    gif.writeUInt16LE(200, 6)
+    gif.writeUInt16LE(150, 8)
+    expect(imageSize(gif)).toEqual({ width: 200, height: 150 })
+    expect(imageSize(gif.subarray(0, 8))).toBeUndefined()
+  })
+
   test('is undefined for other formats and truncated files', () => {
-    expect(imageSize(Buffer.from('GIF89a....................'))).toBeUndefined()
+    expect(imageSize(Buffer.from('BM......................'))).toBeUndefined()
     expect(
       imageSize(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])),
     ).toBeUndefined()

@@ -20,7 +20,16 @@ import type { CaptureContext } from './context.ts'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
 const JPEG2 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9])
-const GIF = Buffer.from('GIF89a....')
+const HTML = Buffer.from('<!doctype html>')
+
+/** A GIF header of this size, then some bytes to tell files apart. */
+function gif(width: number, height: number, salt: string): Buffer {
+  const head = Buffer.alloc(13)
+  head.write('GIF89a', 0, 'latin1')
+  head.writeUInt16LE(width, 6)
+  head.writeUInt16LE(height, 8)
+  return Buffer.concat([head, Buffer.from(`${salt}${width}`)])
+}
 
 let ctx: CaptureContext | undefined
 afterEach(async () => {
@@ -236,11 +245,11 @@ describe('media', () => {
   test('rejected and unsupported media leave a partial capture', async () => {
     const { ctx } = setup(
       () => [
-        { url: 'https://m.test/a.gif' },
+        { url: 'https://m.test/a.html' },
         { url: 'https://m.test/missing.jpg' },
         { url: 'https://m.test/b.jpg' },
       ],
-      { 'https://m.test/a.gif': GIF, 'https://m.test/b.jpg': JPEG2 },
+      { 'https://m.test/a.html': HTML, 'https://m.test/b.jpg': JPEG2 },
     )
     const done = await capture(ctx, '1')
     expect(done.state).toBe('partial')
@@ -416,6 +425,51 @@ describe('thumbnails from the platform', () => {
       height: 340,
     })
   })
+
+  test.each([
+    ['an avatar', 'avatar'],
+    ['a post image', ''],
+  ])(
+    'a GIF is kept as it is, its smaller GIF size the thumbnail: %s',
+    async (_, purpose) => {
+      // A 2011 X avatar: the upload, and the `_200x200` size, both GIFs.
+      const big = gif(400, 400, 'animated')
+      const small = gif(200, 200, 'animated')
+      const { ctx } = setup(
+        () => [
+          {
+            url: 'https://m.test/avatar.gif',
+            immutableKey: 'x:avatar:https://m.test/avatar.gif',
+            purpose,
+            thumbnailUrl: 'https://m.test/avatar_200x200.gif',
+          },
+        ],
+        {
+          'https://m.test/avatar.gif': big,
+          'https://m.test/avatar_200x200.gif': small,
+        },
+      )
+      const done = await capture(ctx, '1')
+      expect(done.state).toBe('complete')
+      expect(ctx.db.select().from(blobs).get()).toMatchObject({
+        mime: 'image/gif',
+        size: big.length,
+      })
+      expect(thumbnails(ctx)).toMatchObject([
+        { state: 'ready', mime: 'image/gif', width: 200, height: 200 },
+      ])
+      if (purpose) return
+      // Served as what it is.
+      const [asset] = view(ctx, done)
+      expect(asset).toMatchObject({
+        mime: 'image/gif',
+        thumbnail: true,
+        width: 200,
+        height: 200,
+      })
+      expect(asset!.file_name).toMatch(/\.gif$/)
+    },
+  )
 
   test('an image with no smaller size stands for itself, sized by the platform', async () => {
     const { ctx, requests } = setup(

@@ -24,6 +24,14 @@ function webp(b: Buffer): ImageSize | undefined {
     }
 }
 
+const GIF_SIGNATURE = /^GIF8[79]a/
+
+function gif(b: Buffer): ImageSize | undefined {
+  // The signature, then the logical screen's width and height.
+  if (b.length < 10 || !GIF_SIGNATURE.test(b.toString('latin1', 0, 6))) return
+  return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) }
+}
+
 function png(b: Buffer): ImageSize | undefined {
   // The signature, then the IHDR chunk's length and type, width, height.
   if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47) return
@@ -59,6 +67,6 @@ function jpeg(b: Buffer): ImageSize | undefined {
  * thumbnails come in. Undefined for anything else or a damaged header.
  */
 export function imageSize(header: Buffer): ImageSize | undefined {
-  const size = webp(header) ?? png(header) ?? jpeg(header)
+  const size = webp(header) ?? png(header) ?? jpeg(header) ?? gif(header)
   return size && size.width > 0 && size.height > 0 ? size : undefined
 }

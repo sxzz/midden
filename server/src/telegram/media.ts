@@ -25,11 +25,14 @@ const EXTENSIONS: Record<string, string> = {
   'video/mp4': '.mp4',
   'image/png': '.png',
   'image/webp': '.webp',
+  'image/gif': '.gif',
 }
 
 function representation(asset: AssetView): Representation {
   if (asset.mime === 'video/mp4') return 'video'
-  if (asset.mime === 'video/webm') return 'document'
+  // As a photo, Telegram would keep only a GIF's first frame.
+  if (asset.mime === 'video/webm' || asset.mime === 'image/gif')
+    return 'document'
   return 'photo'
 }
 

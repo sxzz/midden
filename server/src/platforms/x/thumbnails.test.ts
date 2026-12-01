@@ -189,3 +189,9 @@ test('a refused `orig` falls back to 4096x4096, large, then the plain address', 
   expect(mediaFallbacks('https://video.twimg.com/a/vid/1.mp4')).toEqual([])
   expect(mediaFallbacks('https://media.test/a.jpg?name=orig')).toEqual([])
 })
+
+test('an old GIF avatar keeps its format in its 200 px size', () => {
+  expect(
+    avatarThumbnail('https://pbs.twimg.com/profile_images/1000/fixture.gif'),
+  ).toBe('https://pbs.twimg.com/profile_images/1000/fixture_200x200.gif')
+})

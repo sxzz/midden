@@ -43,6 +43,8 @@ function isoMedia(head: Buffer): boolean {
   )
 }
 
+const GIF_SIGNATURE = /^GIF8[79]a/
+
 /** The media type of a file from its first bytes (up to 512). */
 export function sniffMediaType(head: Buffer): string {
   if (startsWith(head, [0xff, 0xd8, 0xff])) return 'image/jpeg'
@@ -54,13 +56,15 @@ export function sniffMediaType(head: Buffer): string {
     head.toString('latin1', 8, 14) === 'WEBPVP'
   )
     return 'image/webp'
+  // GIF87a or GIF89a: old X avatars are GIFs, some of them animated.
+  if (GIF_SIGNATURE.test(head.toString('latin1', 0, 6))) return 'image/gif'
   if (startsWith(head, [0x1a, 0x45, 0xdf, 0xa3])) return 'video/webm'
   if (mp4Signature(head) || isoMedia(head)) return 'video/mp4'
   return 'application/octet-stream'
 }
 
 const ACCEPTED: Record<string, readonly string[]> = {
-  image: ['image/jpeg', 'image/png', 'image/webp'],
+  image: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
   video: ['video/mp4', 'video/webm'],
 }
 
