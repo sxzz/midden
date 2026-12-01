@@ -5,6 +5,7 @@ import { normalize } from './provider.ts'
 import {
   avatarThumbnail,
   bannerThumbnail,
+  mediaFallbacks,
   mediaThumbnail,
 } from './thumbnails.ts'
 
@@ -167,4 +168,24 @@ test('an avatar upgraded to its original size gets the 200 px thumbnail', async 
   )
   expect(resource.url).toBe(`${avatar}.jpg`)
   expect(resource.thumbnailUrl).toBe(`${avatar}_200x200.jpg`)
+})
+
+test('a refused `orig` falls back to 4096x4096, large, then the plain address', () => {
+  expect(mediaFallbacks(`${media}?format=jpg&name=orig`)).toEqual([
+    `${media}?format=jpg&name=4096x4096`,
+    `${media}?format=jpg&name=large`,
+    `${media}.jpg`,
+  ])
+  expect(mediaFallbacks(`${media}?format=png&name=orig`).at(-1)).toBe(
+    `${media}.png`,
+  )
+  expect(mediaFallbacks(`${media}.jpg?name=orig`)).toEqual([
+    `${media}.jpg?name=4096x4096`,
+    `${media}.jpg?name=large`,
+    `${media}.jpg`,
+  ])
+  // Already a smaller size, or not a post image: nothing else to ask for.
+  expect(mediaFallbacks(`${media}?format=jpg&name=large`)).toEqual([])
+  expect(mediaFallbacks('https://video.twimg.com/a/vid/1.mp4')).toEqual([])
+  expect(mediaFallbacks('https://media.test/a.jpg?name=orig')).toEqual([])
 })

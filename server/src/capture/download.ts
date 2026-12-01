@@ -4,13 +4,14 @@ import { newId } from '#db/id.ts'
 import { assets, blobs, captures, mediaGarbage } from '#db/schema.ts'
 import { PermanentError, SnoozeError, type Job } from '#jobs/queue.ts'
 import { finalizeSettled, validateExecution } from './lifecycle.ts'
-import { fetchMedia, mediaURL } from './media-fetch.ts'
+import { fetchMedia, mediaURL, RefusedError } from './media-fetch.ts'
 import { isRemoved } from './media-key.ts'
 import { cachedBlob, reuseKey } from './media-reuse.ts'
 import { acceptsMediaType, sniffMediaType } from './media-type.ts'
 import { failRestored, settleRestored } from './restored-media.ts'
 import { downloadThumbnail, failThumbnail } from './thumbnail.ts'
 import { enqueueUpload } from './upload.ts'
+import type { Incoming } from '#blob/store.ts'
 import type { Transaction } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -35,10 +36,17 @@ function attach(
   tx: Transaction,
   asset: Asset,
   blobId: string,
+  /** The address downloaded instead of `source_url`, recorded in its place. */
+  kept?: string,
 ): void {
   const changed = tx
     .update(assets)
-    .set({ state: 'ready', blobId, error: '' })
+    .set({
+      state: 'ready',
+      blobId,
+      error: '',
+      ...(kept && { sourceUrl: kept }),
+    })
     .where(and(eq(assets.id, asset.id), eq(assets.state, 'pending')))
     .run().changes
   if (changed) settleRestored(tx, asset, blobId)
@@ -130,12 +138,19 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
   })
   if (!row) return
   const { asset } = row
-  const url = mediaURL(asset.sourceUrl)
   const signal = AbortSignal.any([
     job.signal,
     AbortSignal.timeout(REQUEST_TIMEOUT),
   ])
-  const incoming = await fetchMedia(ctx, url, signal)
+  const { incoming, url } = await fetchRendition(
+    ctx,
+    [
+      asset.sourceUrl,
+      ...fallbacks(ctx, row.capture.adapterId, asset.sourceUrl),
+    ],
+    signal,
+    asset.id,
+  )
   try {
     if (incoming.size === 0) throw new PermanentError('媒体文件为空')
     const mime = sniffMediaType(incoming.head)
@@ -198,12 +213,52 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
             .run()
           enqueueUpload(ctx, tx, blobId)
         }
-        attach(ctx, tx, current.asset, blobId)
+        attach(
+          ctx,
+          tx,
+          current.asset,
+          blobId,
+          url === asset.sourceUrl ? undefined : url,
+        )
       })
     })
   } finally {
     await incoming.discard()
   }
+}
+
+/** The platform's other addresses of a media file (`mediaFallbacks`). */
+function fallbacks(ctx: CaptureContext, adapterId: string, url: string) {
+  const platform = ctx.platforms
+    .all()
+    .find((p) => p.description.adapterId === adapterId)
+  return platform?.mediaFallbacks?.(url) ?? []
+}
+
+/**
+ * Fetch the first of these addresses the media server hands out: the next
+ * is asked only when it refused the one before outright, and the last
+ * refusal is the failure.
+ */
+async function fetchRendition(
+  ctx: CaptureContext,
+  urls: string[],
+  signal: AbortSignal,
+  assetId: string,
+): Promise<{ incoming: Incoming; url: string }> {
+  for (const [index, url] of urls.entries()) {
+    try {
+      return { incoming: await fetchMedia(ctx, mediaURL(url), signal), url }
+    } catch (error) {
+      if (!(error instanceof RefusedError) || index === urls.length - 1)
+        throw error
+      ctx.logger.info(
+        { assetId, err: error, next: urls[index + 1] },
+        'media server refused a rendition; trying the next',
+      )
+    }
+  }
+  throw new PermanentError('媒体地址无效')
 }
 
 /**

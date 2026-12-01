@@ -75,3 +75,31 @@ export function bannerThumbnail(banner: string): string | undefined {
   url.search = ''
   return url.href
 }
+
+// Sizes asked for after `orig`, largest first. Each fits the image in its
+// box, so the aspect ratio stays.
+const FALLBACK_NAMES = ['4096x4096', 'large']
+
+/**
+ * What to download instead when the CDN refuses a post image's `orig`: X
+ * answers 404 for it on some images. The next sizes down, then the address
+ * without any query, which serves its default size; on 2026-12-02 one image
+ * answered 404 to every `name` (and `format`) and 200 only to the plain
+ * `/media/<id>.jpg`.
+ */
+export function mediaFallbacks(image: string): string[] {
+  const url = cdnURL(image)
+  if (!url || !url.pathname.startsWith('/media/')) return []
+  if (url.searchParams.get('name') !== 'orig') return []
+  const sized = FALLBACK_NAMES.map((name) => {
+    const next = new URL(url)
+    next.searchParams.set('name', name)
+    return next.href
+  })
+  const plain = new URL(url)
+  plain.search = ''
+  // Without an extension, the format names it; JPEG when none does.
+  if (!/\.\w+$/.test(plain.pathname))
+    plain.pathname += `.${url.searchParams.get('format') || 'jpg'}`
+  return [...sized, plain.href]
+}

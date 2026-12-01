@@ -31,29 +31,34 @@ afterEach(async () => {
 function setup(
   resources: () => Partial<Resource>[],
   files: Record<string, Buffer | number>,
+  /** The platform's other addresses of each media file (`mediaFallbacks`). */
+  fallbacks: Record<string, string[]> = {},
 ) {
   const requests: string[] = []
   const clock = { now: Date.now() }
   ctx = testContext({
     now: () => clock.now,
     platforms: [
-      fakePlatform({
-        current: (req) => ({
-          text: `post ${req.externalId}`,
-          resources: resources().map((r) => ({
-            kind: 'image',
-            immutableKey: '',
-            altText: '',
-            sensitive: false,
-            purpose: '',
-            url: '',
-            ...r,
-          })),
-          graph: postGraph(req.externalId, { text: 'x' }, undefined, {
-            resourceIndices: resources().map((_, i) => i),
+      {
+        ...fakePlatform({
+          current: (req) => ({
+            text: `post ${req.externalId}`,
+            resources: resources().map((r) => ({
+              kind: 'image',
+              immutableKey: '',
+              altText: '',
+              sensitive: false,
+              purpose: '',
+              url: '',
+              ...r,
+            })),
+            graph: postGraph(req.externalId, { text: 'x' }, undefined, {
+              resourceIndices: resources().map((_, i) => i),
+            }),
           }),
         }),
-      }),
+        mediaFallbacks: (url) => fallbacks[url] ?? [],
+      },
     ],
     handlers: captureHandlers,
     fetch: async (input) => {
@@ -250,6 +255,74 @@ describe('media', () => {
       { state: 'failed', error: '媒体服务器上没有这个文件（HTTP 404）' },
       { state: 'ready', error: '' },
     ])
+  })
+
+  test('a rendition the server refuses falls back to the next, and the one kept is recorded', async () => {
+    const orig = 'https://m.test/a?format=jpg&name=orig'
+    const { ctx, requests } = setup(
+      () => [{ url: orig, immutableKey: 'photo-a' }],
+      {
+        [orig]: 404,
+        'https://m.test/a?format=jpg&name=4096x4096': 403,
+        'https://m.test/a?format=jpg&name=large': JPEG,
+      },
+      {
+        [orig]: [
+          'https://m.test/a?format=jpg&name=4096x4096',
+          'https://m.test/a?format=jpg&name=large',
+          'https://m.test/a.jpg',
+        ],
+      },
+    )
+    const done = await capture(ctx, '1')
+    expect(done.state).toBe('complete')
+    expect(requests).toEqual([
+      orig,
+      'https://m.test/a?format=jpg&name=4096x4096',
+      'https://m.test/a?format=jpg&name=large',
+    ])
+    expect(ctx.db.select().from(assets).get()).toMatchObject({
+      state: 'ready',
+      sourceUrl: 'https://m.test/a?format=jpg&name=large',
+    })
+  })
+
+  test('a busy server is no refusal: no fallback, the download is tried again', async () => {
+    const orig = 'https://m.test/b?format=jpg&name=orig'
+    const files: Record<string, Buffer | number> = { [orig]: 503 }
+    const { ctx, requests, clock } = setup(() => [{ url: orig }], files, {
+      [orig]: ['https://m.test/b?format=jpg&name=large'],
+    })
+    submit(ctx, { url: 'https://fake.test/p/1' })
+    await ctx.queue.drain()
+    expect(requests).toEqual([orig])
+    files[orig] = JPEG
+    clock.now += 60_000
+    await ctx.queue.drain()
+    expect(requests).toEqual([orig, orig])
+    expect(ctx.db.select().from(assets).get()).toMatchObject({
+      state: 'ready',
+      sourceUrl: orig,
+    })
+  })
+
+  test('every rendition refused: the last refusal is the failure', async () => {
+    const orig = 'https://m.test/c?format=jpg&name=orig'
+    const { ctx, requests } = setup(
+      () => [{ url: orig }],
+      {},
+      {
+        [orig]: ['https://m.test/c.jpg'],
+      },
+    )
+    const done = await capture(ctx, '1')
+    expect(done.state).toBe('partial')
+    expect(requests).toEqual([orig, 'https://m.test/c.jpg'])
+    expect(ctx.db.select().from(assets).get()).toMatchObject({
+      state: 'failed',
+      error: '媒体服务器上没有这个文件（HTTP 404）',
+      sourceUrl: orig,
+    })
   })
 
   test('media a later capture no longer lists leave the post with it, its failures with them', async () => {

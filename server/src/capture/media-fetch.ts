@@ -17,6 +17,14 @@ function retryAfterMs(header: string | null): number {
   return Number.isNaN(at) ? 0 : Math.max(at - Date.now(), 0)
 }
 
+/**
+ * The media server answered, and not with the file: asking it again will
+ * not change that, though another address of the same media may do.
+ */
+export class RefusedError extends PermanentError {
+  override name = 'RefusedError'
+}
+
 /** The address of a media file, if it is one we fetch. */
 export function mediaURL(value: string): URL {
   let url: URL
@@ -64,7 +72,7 @@ export async function fetchMedia(
     // The status says which: a file the server no longer has (X's CDN
     // answers 404 for media taken down) or a request it will not serve.
     const code = `HTTP ${response.status}`
-    throw new PermanentError(
+    throw new RefusedError(
       response.status === 404 || response.status === 410
         ? `媒体服务器上没有这个文件（${code}）`
         : `媒体服务器拒绝了请求（${code}）`,

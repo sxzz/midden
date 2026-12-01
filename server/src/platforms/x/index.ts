@@ -9,6 +9,7 @@ import { listRelations } from './relations.ts'
 import { hosts, profileTarget, resolveTarget } from './resolve.ts'
 import { checkSession } from './session.ts'
 import { CaptureStrategy } from './strategy.ts'
+import { mediaFallbacks } from './thumbnails.ts'
 
 const capabilities = (names: string[]) =>
   names.map((name) => ({ name, major: 1, minor: 0 }))
@@ -82,6 +83,7 @@ export function createXPlatform(
       ],
     },
     resolve: resolveTarget,
+    mediaFallbacks,
     prepareCredential(providerId, input) {
       if (providerId !== 'x-session')
         throw new ProviderError(status.UNIMPLEMENTED, '不支持导入凭据')

@@ -24,6 +24,12 @@ export interface Platform {
   /** Reading who an account follows and who follows it, when supported. */
   relations?: Relations
   /**
+   * Other addresses of a media file to download, in order, when its server
+   * refuses `url` outright (a 4xx other than 429): smaller renditions of
+   * the same image, for one the server will not hand out at full size.
+   */
+  mediaFallbacks?: (url: string) => string[]
+  /**
    * Profiles kept by their stable id only: a link naming one by its handle
    * (`ResolveResponse.handle`) is identified before anything is saved.
    */
