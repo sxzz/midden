@@ -38,6 +38,7 @@ import { deleteSourceResponses } from '#raw/responses.ts'
 import { collectRawGarbage, sweepRawUploads } from '#raw/upload.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { failCapture } from './lifecycle.ts'
+import { backfillListedMedia } from './listed-media-backfill.ts'
 import { dropAllSummaries } from './record-summaries.ts'
 import { pruneStaging } from './staging.ts'
 import type { Transaction } from '#db/client.ts'
@@ -106,6 +107,11 @@ export async function runMaintenance(
   if (slim)
     await step('facets', () =>
       refreshFacets(ctx, () => ctx.queue.status().idle),
+    )
+  // One-off (`listed-media-backfill.ts`): removed once it has finished on prod.
+  if (slim)
+    await step('listed media', () =>
+      backfillListedMedia(ctx, () => ctx.queue.status().idle),
     )
   if (slim) await step('free pages', () => releaseFreePages(ctx))
   if (errors.length) throw new AggregateError(errors, 'maintenance failed')
