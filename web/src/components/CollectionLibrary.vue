@@ -845,7 +845,7 @@ const viewProps = computed(() => {
 
 <template>
   <SideRail v-if="wide" />
-  <main class="page" :class="{ roomy, untitled }">
+  <main class="page" :class="{ roomy, untitled, split: settingsSplit }">
     <EdgeBack
       v-if="edgeBack && nested && !wide"
       :key="`${entryId}|${route.fullPath}`"
@@ -1169,6 +1169,11 @@ h1 {
   .page.roomy {
     flex-basis: var(--column-roomy-width);
     max-width: var(--column-roomy-width);
+  }
+  /* Settings' two columns fill the window and keep their own room at the
+     end (SettingsView): more here would only scroll a page that fits. */
+  .page.split {
+    padding-bottom: 0;
   }
   .bar {
     position: sticky;

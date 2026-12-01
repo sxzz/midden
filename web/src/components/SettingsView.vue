@@ -672,6 +672,7 @@ code {
   top: var(--app-inset-top);
   align-self: start;
   max-height: calc(100dvh - var(--app-inset-top));
+  padding-bottom: var(--app-inset-bottom);
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -679,7 +680,7 @@ code {
 .split .pane {
   min-width: 0;
   box-shadow: -1px 0 0 var(--separator);
-  padding-bottom: 32px;
+  padding-bottom: calc(32px + var(--app-inset-bottom));
 }
 .split .pane-hint {
   margin-top: 0;

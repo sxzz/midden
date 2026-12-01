@@ -115,7 +115,23 @@ test.describe('on a wide window', () => {
     await page.waitForTimeout(6000)
     expect(polls).toBe(after)
   })
+
+  test('does not scroll when its columns fit', async ({ page }) => {
+    await mockDesktop(page)
+    for (const [path, name] of [
+      ['/settings', '账号'],
+      ['/settings/about', '关于'],
+    ]) {
+      await page.goto(path)
+      await expect(pane(page, name)).toBeVisible()
+      expect(await overflow(page)).toBe(0)
+    }
+  })
 })
+
+/** How far the page scrolls past the window. */
+const overflow = (page: Page) =>
+  page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)
 
 test('on a phone, each level is a page of its own', async ({ page }) => {
   await mockDesktop(page)
@@ -138,6 +154,8 @@ test('on a phone, each level is a page of its own', async ({ page }) => {
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('设置')
   await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+  // The list fits above the tab bar: nothing to scroll.
+  expect(await overflow(page)).toBe(0)
 })
 
 test.describe('text size on a wide window', () => {
