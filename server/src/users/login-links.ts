@@ -43,38 +43,45 @@ export function createLoginTokens(
 }
 
 /**
- * Use a login link on `origin`: whose it was, or undefined when it is not
- * good there (unknown, used, expired, another origin's, a revoked user's).
- * A link dies with its first use on its own origin, whatever comes of it;
- * presented on another origin it is left alone, since an origin is checked
- * before anything is spent.
+ * Use a login link on `origin`, in the caller's transaction, which also
+ * makes the session: whose it was, or undefined when it is not good there
+ * (unknown, used, expired, another origin's, a revoked user's). With one
+ * transaction for both, a sign-in that cannot be finished (the database
+ * busy) rolls back and leaves the link good for another try, and of two
+ * requests with one link only one finds it.
+ *
+ * A link good here ends with its user's other links, the ones /login made
+ * with it for other domains: they have signed in, and what is left over
+ * would only be a way in lying about for ten minutes. Presented on another
+ * origin a link is left alone, since an origin is checked before anything
+ * is spent.
  */
 export function useLoginToken(
-  db: Database,
+  tx: Executor,
   token: string,
   origin: string,
   now = Date.now(),
 ): string | undefined {
-  return db.transaction((tx) => {
-    const used = tx
-      .delete(loginTokens)
-      .where(
-        and(
-          eq(loginTokens.digest, digestOf(token)),
-          eq(loginTokens.origin, origin),
-        ),
-      )
-      .returning()
-      .get()
-    if (!used || used.expiresAt.getTime() <= now) return
-    // Revoking deletes a user's links; this is a second guard.
-    const user = tx
-      .select({ revokedAt: users.revokedAt })
-      .from(users)
-      .where(eq(users.id, used.userId))
-      .get()
-    return user && !user.revokedAt ? used.userId : undefined
-  })
+  const used = tx
+    .delete(loginTokens)
+    .where(
+      and(
+        eq(loginTokens.digest, digestOf(token)),
+        eq(loginTokens.origin, origin),
+      ),
+    )
+    .returning()
+    .get()
+  if (!used || used.expiresAt.getTime() <= now) return
+  // Revoking deletes a user's links; this is a second guard.
+  const user = tx
+    .select({ revokedAt: users.revokedAt })
+    .from(users)
+    .where(eq(users.id, used.userId))
+    .get()
+  if (!user || user.revokedAt) return
+  dropLoginTokens(tx, used.userId)
+  return used.userId
 }
 
 /** Drop a user's login links: they asked for new ones, or lost Telegram. */

@@ -3,7 +3,7 @@
 // user's own alone; and the bot's /login links, which sign a browser in
 // once.
 import { createHmac } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
   loginTokens,
@@ -593,12 +593,46 @@ describe('login links', () => {
     const again = await open(s, links[MAIN]!)
     expect([again.status, await again.json()]).toEqual([403, GONE])
     expect(s.cookieOf(again)).toBeUndefined()
-    // The other origin's still works there, once too.
-    expect((await open(s, links[OTHER]!, { origin: OTHER })).status).toBe(204)
-    expect((await open(s, links[OTHER]!, { origin: OTHER })).status).toBe(403)
+    // Signed in, the links /login made with it for other domains go too.
     expect(s.db.select().from(loginTokens).all()).toEqual([])
+    expect((await open(s, links[OTHER]!, { origin: OTHER })).status).toBe(403)
     // A viewer's sign-in says nothing to the bot's owner.
     expect(s.notices).toEqual([])
+  })
+
+  test('a link of another domain, before any is used, works there; only its own user’s others go', async () => {
+    const s = setup()
+    const links = linksOf(s, s.viewer)
+    const admins = linksOf(s, s.admin)
+    const there = await open(s, links[OTHER]!, { origin: OTHER })
+    expect(there.status).toBe(204)
+    expect(await s.whoami(s.cookieOf(there))).toBe(s.viewer)
+    expect((await open(s, links[MAIN]!)).status).toBe(403)
+    // The admin's two are untouched.
+    expect(
+      s.db.select({ user: loginTokens.userId }).from(loginTokens).all(),
+    ).toEqual([{ user: s.admin }, { user: s.admin }])
+    expect((await open(s, admins[MAIN]!)).status).toBe(204)
+  })
+
+  test('a sign-in that cannot be finished leaves the link good', async () => {
+    const s = setup()
+    const links = linksOf(s, s.viewer)
+    // The session cannot be written, as when the database is busy.
+    s.db.run(
+      sql`CREATE TRIGGER no_sessions BEFORE INSERT ON web_sessions
+        BEGIN SELECT RAISE(ABORT, 'database is locked'); END`,
+    )
+    const failed = await open(s, links[MAIN]!)
+    expect(failed.status).toBeGreaterThanOrEqual(500)
+    expect(s.cookieOf(failed)).toBeUndefined()
+    // Neither spent nor signed in; the other domain's link is there too.
+    expect(s.db.select().from(loginTokens).all()).toHaveLength(2)
+    expect(s.db.select().from(webSessions).all()).toHaveLength(2)
+    s.db.run(sql`DROP TRIGGER no_sessions`)
+    const retried = await open(s, links[MAIN]!)
+    expect(retried.status).toBe(204)
+    expect(await s.whoami(s.cookieOf(retried))).toBe(s.viewer)
   })
 
   test('expire after 10 minutes; asking again ends the last; a token never issued is nothing', async () => {

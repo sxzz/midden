@@ -19,11 +19,11 @@ import { adminId } from '#users/users.ts'
 import { initDataUser } from './auth.ts'
 import { TOKEN } from './passkey-routes.ts'
 import {
+  createSession,
   deviceOf,
   replaceMiniAppSession,
   SESSION_COOKIE,
   setSessionCookie,
-  startSession,
 } from './sessions.ts'
 import { json, type Env } from './validate.ts'
 import type { Database } from '#db/client.ts'
@@ -170,16 +170,22 @@ export function telegramAuthRoutes(o: TelegramRouteOptions) {
         fromApp(c)()
         const origin = c.req.header('Origin')!
         const at = now()
-        const user = useLoginToken(db, c.req.valid('json').token, origin, at)
-        if (!user) throw new HTTPException(403, { message: LINK_GONE })
         const userAgent = c.req.header('User-Agent')
-        startSession(
-          c,
-          db,
-          user,
-          { method: 'telegram_link', origin, userAgent },
-          at,
-        )
+        // The link is spent and the session made together, or neither.
+        const signedIn = db.transaction((tx) => {
+          const user = useLoginToken(tx, c.req.valid('json').token, origin, at)
+          if (!user) return
+          const cookie = createSession(
+            tx,
+            user,
+            { method: 'telegram_link', origin, userAgent },
+            at,
+          )
+          return { user, cookie }
+        })
+        if (!signedIn) throw new HTTPException(403, { message: LINK_GONE })
+        const { user } = signedIn
+        setSessionCookie(c, signedIn.cookie)
         // The bot tells the admin of their own sign-ins only.
         if (user === adminId(db))
           o.notify?.(
