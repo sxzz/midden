@@ -832,8 +832,13 @@ dialog.sheet-dialog::backdrop {
     box-shadow: none;
     transition: background 120ms ease;
   }
-  .sheet-actions > .action:hover:not(:disabled) {
+  .sheet-actions > .action:active:not(:disabled) {
     background: var(--raised-fill);
+  }
+  @media (hover: hover) {
+    .sheet-actions > .action:hover:not(:disabled) {
+      background: var(--raised-fill);
+    }
   }
   .sheet-actions > .action:focus-visible {
     outline-offset: 2px;
@@ -848,8 +853,13 @@ dialog.sheet-dialog::backdrop {
     background: var(--primary-fill);
     color: #fff;
   }
-  .sheet-actions > .primary:hover:not(:disabled) {
+  .sheet-actions > .primary:active:not(:disabled) {
     background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+  }
+  @media (hover: hover) {
+    .sheet-actions > .primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+    }
   }
   .sheet-actions > .primary:disabled {
     color: #fff;
@@ -866,8 +876,13 @@ dialog.sheet-dialog::backdrop {
     background: var(--destructive-fill);
     color: #fff;
   }
-  .sheet-actions > .destructive.primary:hover:not(:disabled) {
+  .sheet-actions > .destructive.primary:active:not(:disabled) {
     background: color-mix(in srgb, var(--destructive-fill) 88%, #000);
+  }
+  @media (hover: hover) {
+    .sheet-actions > .destructive.primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--destructive-fill) 88%, #000);
+    }
   }
   .sheet-cancel {
     display: none;
@@ -883,9 +898,15 @@ dialog.sheet-dialog::backdrop {
     border-radius: 50%;
     color: var(--subtle);
   }
-  .sheet-close:hover:not(:disabled) {
+  .sheet-close:active:not(:disabled) {
     background: var(--raised-fill);
     color: var(--text);
+  }
+  @media (hover: hover) {
+    .sheet-close:hover:not(:disabled) {
+      background: var(--raised-fill);
+      color: var(--text);
+    }
   }
   .sheet-page .sheet-title {
     font-size: 17px;

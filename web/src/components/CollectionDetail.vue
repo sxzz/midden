@@ -794,8 +794,13 @@ async function restore(asset: Asset) {
   font-size: 14px;
   font-weight: 600;
 }
-.retry:hover {
+.retry:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .retry:hover {
+    background: var(--fill);
+  }
 }
 /* The card's corner, as X has its buttons beside a post or a profile. */
 .card-pill {
@@ -811,8 +816,10 @@ async function restore(asset: Asset) {
   font-weight: 700;
   white-space: nowrap;
 }
-.card-pill:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+@media (hover: hover) {
+  .card-pill:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+  }
 }
 a.card-pill {
   border: 1px solid var(--separator);
@@ -830,8 +837,13 @@ a.card-pill {
     background: var(--card);
     color: var(--text);
   }
-  .card-pill.update:hover:not(:disabled) {
+  .card-pill.update:active:not(:disabled) {
     background: var(--fill);
+  }
+  @media (hover: hover) {
+    .card-pill.update:hover:not(:disabled) {
+      background: var(--fill);
+    }
   }
   a.card-pill.update {
     color: var(--link);
@@ -856,8 +868,13 @@ a.card-pill {
   background: var(--card);
   color: var(--text);
 }
-.card-button:hover {
+.card-button:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .card-button:hover {
+    background: var(--fill);
+  }
 }
 .fetching {
   opacity: 0.6;

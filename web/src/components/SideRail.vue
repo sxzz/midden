@@ -217,9 +217,15 @@ const { way: installWay, install } = useInstall()
   color: var(--subtle);
   transition: background 120ms ease;
 }
-.tool:hover {
+.tool:active {
   background: var(--fill);
   color: var(--text);
+}
+@media (hover: hover) {
+  .tool:hover {
+    background: var(--fill);
+    color: var(--text);
+  }
 }
 .tool:focus-visible {
   outline-offset: -2px;
@@ -242,9 +248,15 @@ const { way: installWay, install } = useInstall()
 .item.on {
   font-weight: 700;
 }
-.logo:hover,
-.item:hover {
+.logo:active,
+.item:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .logo:hover,
+  .item:hover {
+    background: var(--fill);
+  }
 }
 .item:focus-visible,
 .logo:focus-visible {

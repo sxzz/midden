@@ -109,8 +109,13 @@ function submit() {
   font-size: 14px;
   color: var(--link);
 }
-.aside-more:hover {
+.aside-more:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .aside-more:hover {
+    background: var(--fill);
+  }
 }
 .aside-facts {
   margin: 0;
@@ -128,8 +133,13 @@ function submit() {
   color: var(--text);
   font-size: 15px;
 }
-.aside-row:hover {
+.aside-row:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .aside-row:hover {
+    background: var(--fill);
+  }
 }
 .aside-row[aria-current='page'] {
   font-weight: 700;
@@ -181,8 +191,10 @@ function submit() {
 .aside-footer a {
   color: var(--subtle);
 }
-.aside-footer a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .aside-footer a:hover {
+    text-decoration: underline;
+  }
 }
 </style>
 

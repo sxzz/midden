@@ -58,8 +58,13 @@ const name = useId()
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.segment:hover:not(.chosen) {
+.segment:active:not(.chosen) {
   color: var(--text);
+}
+@media (hover: hover) {
+  .segment:hover:not(.chosen) {
+    color: var(--text);
+  }
 }
 .segment.chosen {
   background: var(--card);

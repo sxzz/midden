@@ -382,8 +382,13 @@ const progressText = computed(() =>
   border-radius: 10px;
   color: var(--text);
 }
-a.follow:hover {
+a.follow:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  a.follow:hover {
+    background: var(--fill);
+  }
 }
 .follow strong {
   font-size: 17px;
@@ -401,8 +406,13 @@ a.follow:hover {
   font-size: 14px;
   line-height: 1.45;
 }
-a.row:hover {
+a.row:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  a.row:hover {
+    background: var(--fill);
+  }
 }
 .row-label {
   flex: none;
@@ -430,8 +440,13 @@ a.row:hover {
   font-weight: 700;
   text-align: center;
 }
-.update-button:hover:not(:disabled) {
+.update-button:active:not(:disabled) {
   background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+}
+@media (hover: hover) {
+  .update-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary-fill) 88%, #000);
+  }
 }
 .update-counts {
   margin: 4px 0 0;
@@ -470,8 +485,13 @@ a.row:hover {
   padding: 5px 8px;
   border-radius: 8px;
 }
-.facts .editable:hover {
+.facts .editable:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .facts .editable:hover {
+    background: var(--fill);
+  }
 }
 /* The row is the control's shape, so the ring goes round it rather than
    round the words (whose cell would clip it). */

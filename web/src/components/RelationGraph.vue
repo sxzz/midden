@@ -663,8 +663,13 @@ h2.mutual .dot {
 .zoom button + button {
   box-shadow: inset 0 1px 0 var(--separator);
 }
-.zoom button:hover {
+.zoom button:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .zoom button:hover {
+    background: var(--fill);
+  }
 }
 .zoom svg {
   width: 18px;

@@ -457,8 +457,13 @@ const warnings = computed(() =>
   color: inherit;
   text-decoration: none;
 }
-.profile-link:hover .name {
+.profile-link:active .name {
   color: var(--link);
+}
+@media (hover: hover) {
+  .profile-link:hover .name {
+    color: var(--link);
+  }
 }
 .profile-link:focus-visible {
   outline: 2px solid var(--link);

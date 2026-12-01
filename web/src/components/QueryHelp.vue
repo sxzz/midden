@@ -231,10 +231,19 @@ function choose(row: Row) {
   text-align: left;
   white-space: nowrap;
 }
-.row:hover,
 .row:focus-visible {
   background: color-mix(in srgb, var(--link) 10%, transparent);
   outline: none;
+}
+.row:active {
+  background: color-mix(in srgb, var(--link) 10%, transparent);
+  outline: none;
+}
+@media (hover: hover) {
+  .row:hover {
+    background: color-mix(in srgb, var(--link) 10%, transparent);
+    outline: none;
+  }
 }
 .example {
   flex: none;

@@ -51,8 +51,13 @@ function click() {
   color: var(--link);
   transition: background 120ms ease;
 }
-.refresh:hover:not([aria-busy='true']) {
+.refresh:active:not([aria-busy='true']) {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .refresh:hover:not([aria-busy='true']) {
+    background: var(--fill);
+  }
 }
 /* Busy: grey and not clickable. Not `disabled`, which would drop the focus
    of a keyboard that pressed it. Without motion this is all it shows. */

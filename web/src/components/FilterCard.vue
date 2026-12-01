@@ -320,8 +320,13 @@ const setRange = (event: Event) =>
   color: var(--link);
   font-size: 14px;
 }
-.reset:hover:not(:disabled) {
+.reset:active:not(:disabled) {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .reset:hover:not(:disabled) {
+    background: var(--fill);
+  }
 }
 .reset:disabled {
   color: var(--subtle);

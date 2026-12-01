@@ -316,9 +316,16 @@ function chose(event: MouseEvent) {
   margin-right: 12px;
   vertical-align: -4px;
 }
-.dropdown :deep(.action:hover),
 .dropdown :deep(.action:focus-visible) {
   background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.dropdown :deep(.action:active) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+@media (hover: hover) {
+  .dropdown :deep(.action:hover) {
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
 }
 .dropdown :deep(.action:focus-visible) {
   outline: 2px solid var(--link);

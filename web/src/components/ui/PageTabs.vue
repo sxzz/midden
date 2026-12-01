@@ -62,8 +62,13 @@ function tabFeedback(selected: boolean) {
   font-weight: 500;
   transition: background 120ms ease;
 }
-.tab:hover {
+.tab:active {
   background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+@media (hover: hover) {
+  .tab:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
 }
 .tab:focus-visible {
   outline-offset: -2px;

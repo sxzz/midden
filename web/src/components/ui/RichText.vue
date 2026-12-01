@@ -30,8 +30,10 @@ defineProps<{ parts: RichPart[] }>()
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.rich-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .rich-link:hover {
+    text-decoration: underline;
+  }
 }
 .rich-link:focus-visible {
   outline: 2px solid var(--link);

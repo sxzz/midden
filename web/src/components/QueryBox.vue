@@ -589,10 +589,19 @@ function insert(snippet: string, caret: number) {
   border-radius: 50%;
   color: var(--subtle);
 }
-.icon:hover,
 .icon[aria-expanded='true'] {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
+}
+.icon:active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+@media (hover: hover) {
+  .icon:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text);
+  }
 }
 .icon:focus-visible {
   outline: 2px solid var(--link);

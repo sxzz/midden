@@ -1125,8 +1125,13 @@ const viewProps = computed(() => {
     border-radius: 999px;
   }
 }
-.tabs-end:hover {
+.tabs-end:active {
   background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+@media (hover: hover) {
+  .tabs-end:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
 }
 /* At the column's edge, which clips: ringed inside, square as the tabs. */
 .tabs-end:focus-visible {
@@ -1189,8 +1194,10 @@ h1 {
   .bar.spaced {
     padding-bottom: 4px;
   }
-  .icon-button:hover {
-    background: var(--fill);
+  @media (hover: hover) {
+    .icon-button:hover {
+      background: var(--fill);
+    }
   }
   .bar h1 {
     font-size: 19px;

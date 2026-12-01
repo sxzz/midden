@@ -120,8 +120,13 @@ onUnmounted(() => {
   border-radius: 999px;
   transition: background 120ms ease;
 }
-.account:hover {
+.account:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .account:hover {
+    background: var(--fill);
+  }
 }
 .avatar {
   display: grid;
@@ -187,8 +192,13 @@ onUnmounted(() => {
   color: var(--text);
   text-align: left;
 }
-.menu-item:hover {
+.menu-item:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .menu-item:hover {
+    background: var(--fill);
+  }
 }
 .destructive {
   color: var(--destructive);

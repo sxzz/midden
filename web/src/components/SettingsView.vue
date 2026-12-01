@@ -438,8 +438,13 @@ async function logout() {
   border-radius: 50%;
   color: var(--text);
 }
-.back:hover {
+.back:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .back:hover {
+    background: var(--fill);
+  }
 }
 .search {
   position: relative;
@@ -491,8 +496,15 @@ async function logout() {
 .row:focus-visible {
   outline-offset: -2px;
 }
-.row:hover {
+/* Pressed by touch too; shaded under a pointer only where the device
+   hovers, so a tap never leaves the row shaded after it. */
+.row:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .row:hover {
+    background: var(--fill);
+  }
 }
 /* The chosen section: shaded, with a bar at its right edge, as X's. */
 .row.on {

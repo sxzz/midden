@@ -443,8 +443,13 @@ const storage = computed(() =>
   border-radius: 50%;
   color: var(--subtle);
 }
-.more:hover {
+.more:active {
   background: var(--fill);
+}
+@media (hover: hover) {
+  .more:hover {
+    background: var(--fill);
+  }
 }
 .more:focus-visible {
   outline: 2px solid var(--link);
