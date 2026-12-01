@@ -13,7 +13,7 @@ pnpm --filter @midden/web dev                     # 网页开发服务器（不�
 
 `pnpm dev` 在一个进程中运行全部（`MIDDEN_ROLE` 默认 `all`），测试也是这样。生产环境分成网页进程和 worker 两个进程（见 `docs/architecture.md`「进程」），本地要试时在两个终端分别运行 `MIDDEN_ROLE=web pnpm dev` 与 `MIDDEN_ROLE=worker pnpm dev`，数据目录相同；worker 的健康检查端口是 `WORKER_HEALTH_PORT`（默认 8082）。
 
-server 不编译：Node 直接运行 `.ts`，因此只能使用可擦除的 TypeScript 语法（不能用 enum、参数属性）。包内导入使用 `#` 子路径，如 `#db/client.ts`。
+服务端不编译：Node 直接运行 `.ts`，因此只能使用可擦除的 TypeScript 语法（不能用 enum、参数属性）。包内导入使用 `#` 子路径，如 `#db/client.ts`。
 
 ## 检查
 

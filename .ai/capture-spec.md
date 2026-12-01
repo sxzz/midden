@@ -656,7 +656,7 @@ The TS rewrite already calls platforms in-process. The interface is `Platform` w
 - **Page size inside an adapter:**
   - X: `target = min(page_size || 100, 100)` posts. It keeps whole upstream pages (it may exceed the target), stops at ≤15 upstream pages (`maxTimelinePages = 15`, warning `已达单次翻页上限。`), stops at a repeated cursor, and **ends the timeline when an upstream page adds no new post** (`x/profile.ts:262-308`).
   - Instagram: `target = min(size, 100)`, ≤12 upstream pages (warning `已达单次 Instagram 翻页上限。`), ≤200 members (`ig/strategy.ts:213-281`).
-  - The plan's "最多 12 页" is accurate for Instagram only; X uses 15.
+  - The plan's "at most 12 pages" is accurate for Instagram only; X uses 15.
 - **`max_batch_size`:** X returns 1000 for public profiles and 0 for protected ones (`x/strategy.ts:246`).
 
 ### 2.7 PrepareCredential and CheckConnection

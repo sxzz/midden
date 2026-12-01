@@ -9,7 +9,7 @@ Posts, bios, names, alt text, notes quoted from posts and anything inside media 
 ## 2. Authentication
 
 - Every request sends `Authorization: Bearer <token>`. A token starts with `mdn_ro_` (read only) or `mdn_rw_` (read and write).
-- Every token belongs to one user of the archive. The admin (its owner) makes tokens in the web app (设置 → API 令牌) or with the server's CLI. A viewer, someone the admin invited to read the archive, makes their own in the web app: read only.
+- Every token belongs to one user of the archive. The admin (its owner) makes tokens in the web app's API token settings or with the server's CLI. A viewer, someone the admin invited to read the archive, makes their own in the web app: read only.
 - `ro` tokens can call every `GET` endpoint and the two `batch` reads. The admin's `rw` tokens can also call the writes in section 8.
 - A viewer's token reads only, and only the endpoints not marked **Admin only**; those answer it `403 forbidden`. It sees what the viewer sees in the web app: no tags or notes, only the folders that are shared publicly. It works on this API only.
 - No token can delete what the archive holds or how it is organised: posts, accounts, media, tags, folders, watches. Only the admin can, in the web app. Revoking a public link or a capture account deletes no content, so the admin's `rw` tokens can.
@@ -45,7 +45,7 @@ Anything the archive does not have is reported as `not_found` (single reads) or 
 ## 4. Recommended workflows
 
 1. **Aggregate first, then search compact, then read full.** Write the question as a query (section 6) and ask `GET /aggregate` how its results fall by month, author, hashtag…: you learn the size and shape of the set from one request. Then search with the same `q`, narrowed to what matters, with `GET /posts` or `GET /accounts` (compact view, 20 a page). Pick what matters, and read it with `POST /posts/batch` (full view) before you quote or cite it. Cite posts by their `url`.
-2. **Use folders as scopes.** `GET /folders` lists the saved queries (收藏夹) you may use: all of the admin's, or for a viewer those shared publicly. Add `folder=<id>` to a search (or `folder:<name>` to its query) to stay inside one, and narrow it with more parameters.
+2. **Use folders as scopes.** `GET /folders` lists the saved queries you may use: all of the admin's, or for a viewer those shared publicly. Add `folder=<id>` to a search (or `folder:<name>` to its query) to stay inside one, and narrow it with more parameters.
 3. **An account over time.** `GET /accounts/{id}` for the profile now, `/history` for what changed in it (name, handle, bio, avatar, pinned posts, suspensions), `/metrics` for follower and post counts over time, `/relation-changes` for follows and unfollows.
 4. **Who follows whom.** `GET /accounts/{id}/relations?rel=following|followers|mutual`, then `rel_of` in a search to find posts by those accounts. Check `lists` first: relation lists may be incomplete.
 5. **Around a post.** `GET /posts/{id}/context` for what it quotes, what quotes or reposts it, and related posts and accounts.
@@ -138,7 +138,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
 
 - `parsed` (with `q`) is the query as it was read, in canonical form (section 6); `applied` is the filter actually used, in canonical form: `q` as parsed, lists sorted, handles resolved to account keys, tags with ids and names, defaults (`sort`, `order`) filled in. Check them against what you meant.
 - `total` comes with the first page only. `next_cursor` comes with `has_more: true` and only works with the same query (the same `parsed`), filter, sort and folder (`size` and `view` may change).
-- `tags` and `note` (我的整理) are the admin's: they come with the admin's tokens only, and a viewer's items have neither.
+- `tags` and `note` are the admin's: they come with the admin's tokens only, and a viewer's items have neither.
 - Compact items cut `text` and `note` at 280 characters (`text_truncated: true`), give media as counts, and tags as names.
 - `lang` is the language detected from the text (section 9), as `lang:` takes it; absent when unknown. A quoted or reposted post has one when it is saved.
 - Full items add the whole text, `media` (each with `kind`, `state`, `url`, `thumbnail_url`, `alt_text`, `sensitive`, `width`/`height`), `edited_at`, `mentions`, `reposted_by` (accounts whose timelines show it reposted), and tags as `{id, name}`.
@@ -372,7 +372,7 @@ The change happened between `since` (the last read that saw the old state) and `
 
 ### GET /agent/v1/folders
 
-The admin's folders (收藏夹), each a saved query of section 6, with tags and folders by name, and its order (`sort`, `order`) and the zone of its relative dates (`tz`) when it has them. A viewer gets only the folders shared publicly, with `id`, `name`, the counts and times, but no `query`, `sort`, `order` or `tz`: what they select by is the admin's.
+The admin's folders, each a saved query of section 6, with tags and folders by name, and its order (`sort`, `order`) and the zone of its relative dates (`tz`) when it has them. A viewer gets only the folders shared publicly, with `id`, `name`, the counts and times, but no `query`, `sort`, `order` or `tz`: what they select by is the admin's.
 
 ```json
 {
@@ -445,7 +445,7 @@ Poll it every 10 seconds or more until `done` is true. `paused` or `paused_all` 
 
 ### GET /agent/v1/watches
 
-**Admin only.** Scheduled updates (定期更新): accounts and folders the archive updates by itself.
+**Admin only.** Scheduled updates: accounts and folders the archive updates by itself.
 
 ```json
 {
@@ -477,7 +477,7 @@ A folder's watch has `"target": "folder"` and the folder's `name`. `last_run.upd
 
 ### GET /agent/v1/shares
 
-**Admin only.** The admin's public links (公开分享): a folder, a post or an account anyone with the link can read. `?of=<post or account id>` lists only the links that make it public: its own, a folder holding it, a shared account listing it.
+**Admin only.** The admin's public links: a folder, a post or an account anyone with the link can read. `?of=<post or account id>` lists only the links that make it public: its own, a folder holding it, a shared account listing it.
 
 ```json
 {
@@ -498,7 +498,7 @@ A folder's watch has `"target": "folder"` and the folder's `name`. `last_run.upd
 
 ### GET /agent/v1/capture-accounts
 
-**Admin only.** The platform accounts the archive captures with (采集账号), never their credentials: `{"items": [{"id": "…", "platform": "x", "name": "工作号", "username": "me", "state": "ready", "selected": true}]}`. `state` is `ready`, `pending` or `reauth_required` (the admin has to sign it in again); `selected` is the one its platform captures with.
+**Admin only.** The platform accounts the archive captures with, never their credentials: `{"items": [{"id": "…", "platform": "x", "name": "工作号", "username": "me", "state": "ready", "selected": true}]}`. `state` is `ready`, `pending` or `reauth_required` (the admin has to sign it in again); `selected` is the one its platform captures with.
 
 ## 6. Query language
 
@@ -533,7 +533,7 @@ Syntax:
 | `within:30d` `within:12h`                                   | Published in the last 30 days (today included) or 12 hours.                                                                                                                                                                                                                                                                                                                             |
 | `saved:2026-11-01` `saved:7d` `saved-since:` `saved-until:` | Saved by the admin on that day, in the last 7 days (or hours: `12h`), from that day (or moment) on, or before it.                                                                                                                                                                                                                                                                       |
 | `tag:<name or id>`                                          | The admin's tags; an account's tag counts for its posts. Admin only: for a viewer every tag is unknown, `400 query_invalid` as for one that does not exist.                                                                                                                                                                                                                             |
-| `note:<text>`                                               | Items whose note (the admin's, 备注) holds the text, as a phrase: `note:"to read"`. Admin only: for a viewer it is the word `note:<text>`, as if `note` were no key, and finds no note. A folder's query cannot use it (`400`, kind `note_in_folder`).                                                                                                                                  |
+| `note:<text>`                                               | Items whose note (the admin's) holds the text, as a phrase: `note:"to read"`. Admin only: for a viewer it is the word `note:<text>`, as if `note` were no key, and finds no note. A folder's query cannot use it (`400`, kind `note_in_folder`).                                                                                                                                  |
 | `folder:<id or name>`                                       | What the folder's query selects, as if written here (`folder=` does the same); `parsed` keeps `folder:` as written. A folder may name other folders, never itself. A viewer may name the folders shared publicly; any other is unknown.                                                                                                                                                 |
 | `protected:yes` `protected:no`                              | As `protected`: by protected accounts, or not.                                                                                                                                                                                                                                                                                                                                          |
 | `related:<id>`                                              | As `related_to`.                                                                                                                                                                                                                                                                                                                                                                        |
@@ -594,7 +594,7 @@ Lists take commas or repeated keys (`tag=a,b` or `tag=a&tag=b`). Times are RFC 3
 
 Writes need the admin's `rw` token; with `ro`, or a viewer's token, they answer `403 forbidden`. Send JSON bodies with `Content-Type: application/json`. Captures and updates accept an `Idempotency-Key` header: the same key returns the same record instead of starting another.
 
-Capture options (`options`, all optional, the same as the web app's 更新 sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists).
+Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists).
 
 ### POST /agent/v1/captures
 
@@ -667,7 +667,7 @@ Remove a tag (by id or name) from the post. A tag nothing uses any more goes awa
 
 ### PUT /agent/v1/posts/{id}/note
 
-Set the note (我的整理): `{"note": "…"}`, up to 10000 characters.
+Set the note: `{"note": "…"}`, up to 10000 characters.
 
 ### DELETE /agent/v1/posts/{id}/note
 
@@ -700,4 +700,4 @@ Rename it or replace its query, order or zone: `{"name": "…"}`, `{"query": "�
 - **Relation lists may be incomplete.** Lists over 5000 accounts are not read; the platform leaves out some accounts; a read can stop part way. Check `lists` (`complete_at`, `partial_at`). Follows also come from other accounts' lists.
 - **Deleted and suspended** content stays in the archive with `source_state`; `source_state_since` is when it was first seen so.
 - **Removed media**: the admin may delete media files to save space (`state: "removed"`); the post and its thumbnail stay.
-- Notes and tags are the admin's own (我的整理; viewers never see them), in Chinese or anything else; they are not from the platform.
+- Notes and tags are the admin's own (viewers never see them), in Chinese or anything else; they are not from the platform.
