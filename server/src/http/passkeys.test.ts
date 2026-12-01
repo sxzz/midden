@@ -735,11 +735,11 @@ describe('passkey management', () => {
       expect((await add(bad)).status).toBe(400)
     for (const dup of [MAIN, `${OTHER}/`, 'https://new.example'])
       expect((await add(dup)).status).toBe(409)
-    expect((await list()).map((o) => o.origin)).toEqual([
-      MAIN,
-      OTHER,
-      'https://new.example',
-    ])
+    // The two added domains can share a creation millisecond, so their order
+    // is not what this checks.
+    expect((await list()).map((o) => o.origin).toSorted()).toEqual(
+      [MAIN, OTHER, 'https://new.example'].toSorted(),
+    )
     expect((await call('/origins/nope', { method: 'DELETE' })).status).toBe(404)
     // A new domain can write and gets its own /passkey button.
     expect(
