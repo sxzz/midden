@@ -73,16 +73,17 @@ it('counts neither what the post itself quotes nor a card seen twice', () => {
   expect(incomingTitle(cards)).toBe('1条引用')
 })
 
-it('gives only a list row’s outgoing cards a context line', () => {
-  const cards = relationCards(
-    withIncoming(
-      [{ type: 'quoted', entity: post('q', '11') }],
-      [{ source: 'post', target: 'quoted', type: 'quoted' }],
-      [root, post('quoted', '5')],
-    ),
+it('leaves incoming cards out of a list row', () => {
+  const quoted = withIncoming(
+    [{ type: 'quoted', entity: post('q', '11') }],
+    [{ source: 'post', target: 'quoted', type: 'quoted' }],
+    [root, post('quoted', '5')],
   )
-  expect(cards.map((card) => [card.outgoing, card.label])).toEqual([
-    [true, '引用了这条帖子'],
-    [false, ''],
+  expect(relationCards(quoted).map((card) => card.outgoing)).toEqual([
+    true,
+    false,
   ])
+  expect(
+    relationCards(quoted, { compact: true }).map((card) => card.outgoing),
+  ).toEqual([true])
 })

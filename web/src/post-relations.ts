@@ -25,12 +25,6 @@ export interface RelationCard {
   outgoing: boolean
   assets: Asset[]
   collectionId?: string
-  /**
-   * A list row's context line: its icon and what the card is to the post.
-   * Empty for an incoming card, which only the post's page shows.
-   */
-  icon: string
-  label: string
   text: string
   /** A post's text with its links. */
   parts: RichPart[]
@@ -148,12 +142,6 @@ export function relationCards(
         ? entity.data.published_at
         : ''
     const external = !entity.saved_collection_id
-    // Only a list row says what a card is; the post's page shows none.
-    const [icon, kind] = outgoing
-      ? type === 'quoted'
-        ? ['↘', '引用了这条帖子']
-        : ['↻', '转发了这条帖子']
-      : ['', '']
     const prior = cards.get(key)
     const account = postLink ? undefined : authorIdentity(entity, captured)
     // A live incoming relation can supply the saved link missing in an older snapshot.
@@ -174,12 +162,6 @@ export function relationCards(
       account: fillAccount(account, prior?.account),
       published: published || prior?.published || '',
       key,
-      icon,
-      // Where the link leads belongs with its kind, not in a footer of its own.
-      label:
-        kind && external
-          ? `${kind} · 在${entity.type.startsWith('instagram.') ? 'Instagram' : 'X'}`
-          : kind,
       text: postLink
         ? text || `帖子${externalId}`
         : name || (handle ? `@${handle}` : `账号${externalId}`),

@@ -9,7 +9,7 @@ import type { Collection } from '../api'
 
 const props = defineProps<{
   collection: Collection
-  /** A list row: what the post quotes or reposts, under a context line. */
+  /** A list row: what the post quotes or reposts, smaller. */
   compact?: boolean
   /**
    * The posts and accounts that quote or repost it, as a list of their own
@@ -36,33 +36,9 @@ const relations = computed(() => {
 })
 // Ties each card's link to its text (aria-labelledby).
 const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
-/**
- * In a list row, consecutive cards of one kind share a single context line
- * above them. On the post's page the cards stand without one, as on X: the
- * embedded card is what the post quotes, and the list of quotes and reposts
- * is headed by its counts.
- */
-const groups = computed(() => {
-  const result: {
-    key: string
-    icon: string
-    label: string
-    items: (typeof relations.value)[number][]
-  }[] = []
-  for (const card of relations.value) {
-    const last = result.at(-1)
-    if (last && (!props.compact || last.label === card.label))
-      last.items.push(card)
-    else
-      result.push({
-        key: card.key,
-        icon: card.icon,
-        label: card.label,
-        items: [card],
-      })
-  }
-  return result
-})
+// No card says what it is, as on X: under a post's body (or a row's text) it
+// is what the post quotes, and the post's page heads the list of quotes and
+// reposts with their counts.
 </script>
 
 <template>
@@ -72,106 +48,99 @@ const groups = computed(() => {
     :class="{ compact, incoming }"
     :aria-label="incoming ? undefined : '帖子关联'"
   >
-    <section v-for="group in groups" :key="group.key" class="group">
-      <!-- Plain text: the card below stays the only link. -->
-      <p v-if="compact" class="context">
-        <span class="icon" aria-hidden="true">{{ group.icon }}</span>
-        <span>{{ group.label }}</span>
-      </p>
-      <div v-for="relation in group.items" :key="relation.key" class="quote">
-        <!-- The author stands beside the post link, never inside it, so a saved
+    <div v-for="relation in relations" :key="relation.key" class="quote">
+      <!-- The author stands beside the post link, never inside it, so a saved
              profile stays a link of its own. -->
-        <div v-if="relation.author || relation.published" class="head">
-          <component
-            :is="relation.author?.href ? 'a' : 'span'"
-            v-if="relation.author"
-            class="relation-author"
-            :class="{ saved: !!relation.author.href }"
-            :href="relation.author.href"
+      <div v-if="relation.author || relation.published" class="head">
+        <component
+          :is="relation.author?.href ? 'a' : 'span'"
+          v-if="relation.author"
+          class="relation-author"
+          :class="{ saved: !!relation.author.href }"
+          :href="relation.author.href"
+        >
+          <img
+            v-if="relation.author.avatar"
+            class="avatar"
+            :src="relation.author.avatar"
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          />
+          <span
+            v-if="relation.author.name"
+            class="author-name"
+            :lang="relation.author.lang"
+            >{{ relation.author.name }}</span><LockIcon
+            v-if="relation.author.protected"
+            class="lock"
+          />
+          <span v-if="relation.author.handle" class="author-handle"
+            >@{{ relation.author.handle }}</span
           >
-            <img
-              v-if="relation.author.avatar"
-              class="avatar"
-              :src="relation.author.avatar"
-              alt=""
-              loading="lazy"
-              referrerpolicy="no-referrer"
-            />
-            <span
-              v-if="relation.author.name"
-              class="author-name"
-              :lang="relation.author.lang"
-              >{{ relation.author.name }}</span><LockIcon
-              v-if="relation.author.protected"
-              class="lock"
-            />
-            <span v-if="relation.author.handle" class="author-handle"
-              >@{{ relation.author.handle }}</span
-            >
-          </component>
-          <span v-if="relation.published" class="published"
-            ><TimeText :at="relation.published"
-          /></span>
-        </div>
-        <!-- The card is this link (.relation::after); its author, the links
+        </component>
+        <span v-if="relation.published" class="published"
+          ><TimeText :at="relation.published"
+        /></span>
+      </div>
+      <!-- The card is this link (.relation::after); its author, the links
              in its text and its media sit above it. The text stays outside
              the link, since a link cannot hold the text's own links. -->
-        <a
-          class="relation"
-          :class="{ cover: !relation.account }"
-          :href="relation.href"
-          :target="relation.external ? '_blank' : undefined"
-          :rel="relation.external ? 'noopener noreferrer' : undefined"
-          :aria-labelledby="
-            relation.account ? undefined : `${uid}-${relation.key}`
-          "
-        >
-          <!-- The account reads like a quoted post's author row. -->
-          <span v-if="relation.account" class="account">
-            <img
-              v-if="relation.account.avatar"
-              class="avatar"
-              :src="relation.account.avatar"
-              alt=""
-              loading="lazy"
-              referrerpolicy="no-referrer"
-            />
-            <span
-              v-if="relation.account.name"
-              class="author-name"
-              :lang="relation.account.lang"
-              >{{ relation.account.name }}</span><LockIcon
-              v-if="relation.account.protected"
-              class="lock"
-            />
-            <span v-if="relation.account.handle" class="author-handle"
-              >@{{ relation.account.handle }}</span
-            >
-          </span>
-        </a>
-        <span
-          v-if="!relation.account"
-          :id="`${uid}-${relation.key}`"
-          class="text"
-          :lang="relation.lang"
-          ><RichText :parts="relation.parts"
-        /></span>
-        <MediaThumbs
-          v-if="relation.assets.length"
-          :assets="relation.assets"
-          :collection="{
-            ...collection,
-            graph: undefined,
-            id: relation.collectionId || collection.id,
-            text: relation.text,
-            author_name: relation.author?.name || relation.author?.handle || '',
-            assets: relation.assets,
-          }"
-          :show-sensitive="showSensitive"
-          :collection-id="relation.collectionId"
-        />
-      </div>
-    </section>
+      <a
+        class="relation"
+        :class="{ cover: !relation.account }"
+        :href="relation.href"
+        :target="relation.external ? '_blank' : undefined"
+        :rel="relation.external ? 'noopener noreferrer' : undefined"
+        :aria-labelledby="
+          relation.account ? undefined : `${uid}-${relation.key}`
+        "
+      >
+        <!-- The account reads like a quoted post's author row. -->
+        <span v-if="relation.account" class="account">
+          <img
+            v-if="relation.account.avatar"
+            class="avatar"
+            :src="relation.account.avatar"
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          />
+          <span
+            v-if="relation.account.name"
+            class="author-name"
+            :lang="relation.account.lang"
+            >{{ relation.account.name }}</span><LockIcon
+            v-if="relation.account.protected"
+            class="lock"
+          />
+          <span v-if="relation.account.handle" class="author-handle"
+            >@{{ relation.account.handle }}</span
+          >
+        </span>
+      </a>
+      <span
+        v-if="!relation.account"
+        :id="`${uid}-${relation.key}`"
+        class="text"
+        :lang="relation.lang"
+        ><RichText :parts="relation.parts"
+      /></span>
+      <MediaThumbs
+        v-if="relation.assets.length"
+        :assets="relation.assets"
+        :collection="{
+          ...collection,
+          graph: undefined,
+          id: relation.collectionId || collection.id,
+          text: relation.text,
+          author_name: relation.author?.name || relation.author?.handle || '',
+          assets: relation.assets,
+        }"
+        :show-sensitive="showSensitive"
+        :collection-id="relation.collectionId"
+      />
+    </div>
   </div>
 </template>
 
@@ -231,9 +200,6 @@ a.relation-author,
   gap: 0;
   margin-top: 0;
 }
-.incoming .group {
-  gap: 0;
-}
 .incoming .quote {
   padding: 12px var(--inset);
   border: 0;
@@ -252,25 +218,6 @@ a.relation-author,
 }
 .incoming .relation.cover:focus-visible {
   border-radius: var(--radius);
-}
-/* Like X's "reposted" header: small, subtle, outside the card. */
-.group {
-  display: grid;
-  gap: 6px;
-}
-.context {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding-left: 2px;
-  color: var(--subtle);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.icon {
-  font-weight: 400;
 }
 .text {
   text-wrap: pretty;
@@ -336,12 +283,6 @@ a.relation-author,
 .compact .relation-author,
 .compact .author-handle,
 .compact .published {
-  font-size: 12px;
-}
-.compact .group {
-  gap: 4px;
-}
-.compact .context {
   font-size: 12px;
 }
 /* In a list row a referenced post stays secondary to the row's own text. */

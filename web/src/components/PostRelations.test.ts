@@ -588,7 +588,7 @@ it('shows saved quote media inside its card without mixing it into the root gall
   expect(el.querySelector('.post > .media-group')).toBeNull()
   unexplained(el)
 })
-it('in a list row, shares one context line between consecutive relations of the same kind', () => {
+it('in a list row, shows quoted posts as cards with nothing saying what they are', () => {
   const el = document.createElement('div')
   document.body.append(el)
   const graph = {
@@ -619,8 +619,6 @@ it('in a list row, shares one context line between consecutive relations of the 
   })
   app.mount(el)
   unmount = () => app.unmount()
-  const contexts = el.querySelectorAll('.context')
-  expect(contexts).toHaveLength(1)
-  expect(contexts[0]!.textContent).toContain('引用了这条帖子')
   expect(el.querySelectorAll('.quote')).toHaveLength(2)
+  unexplained(el)
 })
