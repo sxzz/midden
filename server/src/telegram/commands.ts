@@ -4,9 +4,9 @@ import { captureURL } from '#capture/records.ts'
 import { stopCollection } from '#capture/related.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
-import { createPasskeyTokens } from '#http/passkeys.ts'
+import { createPasskeyTokens, dropPasskeyTokens } from '#http/passkeys.ts'
 import { libraryStats } from '#library/stats.ts'
-import { createLoginTokens } from '#users/login-links.ts'
+import { createLoginTokens, dropLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
 import { appURL, miniAppLink } from './links.ts'
 import {
@@ -43,6 +43,12 @@ export interface Reply {
   text?: string
   entities?: MessageEntity[]
   keyboard?: Keyboard
+  /**
+   * What to take back when the reply could not be sent: the links it made
+   * for nobody to open. The bot calls it; failing, it only leaves them to
+   * expire.
+   */
+  unsent?: () => void
 }
 
 export interface CommandContext {
@@ -157,10 +163,11 @@ function deliverSubmission(
  * sits in the address's fragment, which browsers never send to a server.
  */
 function passkey(c: CommandContext, sender: Sender): Reply {
-  const origins = allowedOrigins(c.ctx.db, c.webAppUrl)
-  if (origins.length === 0) return { text: '服务器未配置网页地址。' }
+  const origins = linkOrigins(c)
+  if (typeof origins === 'string') return { text: origins }
+  const { db } = c.ctx
   const links = createPasskeyTokens(
-    c.ctx.db,
+    db,
     sender.userId,
     origins,
     (c.now ?? Date.now)(),
@@ -170,7 +177,21 @@ function passkey(c: CommandContext, sender: Sender): Reply {
     keyboard: links.map(({ origin, token }) => [
       { text: new URL(origin).host, url: `${origin}/passkey#${token}` },
     ]),
+    unsent: () => dropPasskeyTokens(db, sender.userId),
   }
+}
+
+/**
+ * The domains a link command makes links for, or what to say when there
+ * is none. Only https ones: Telegram takes no button to a plain http or
+ * local address and refuses the whole message, whose text, tokens and all,
+ * would then be an error's to carry around.
+ */
+function linkOrigins(c: CommandContext): string[] | string {
+  const all = allowedOrigins(c.ctx.db, c.webAppUrl)
+  if (all.length === 0) return '服务器未配置网页地址。'
+  const secure = all.filter((origin) => origin.startsWith('https://'))
+  return secure.length ? secure : '网页地址不是 https，无法发送链接。'
 }
 
 /**
@@ -179,10 +200,11 @@ function passkey(c: CommandContext, sender: Sender): Reply {
  * Good once; the token sits in the fragment, as a /passkey link's does.
  */
 function login(c: CommandContext, sender: Sender): Reply {
-  const origins = allowedOrigins(c.ctx.db, c.webAppUrl)
-  if (origins.length === 0) return { text: '服务器未配置网页地址。' }
+  const origins = linkOrigins(c)
+  if (typeof origins === 'string') return { text: origins }
+  const { db } = c.ctx
   const links = createLoginTokens(
-    c.ctx.db,
+    db,
     sender.userId,
     origins,
     (c.now ?? Date.now)(),
@@ -192,6 +214,7 @@ function login(c: CommandContext, sender: Sender): Reply {
     keyboard: links.map(({ origin, token }) => [
       { text: new URL(origin).host, url: `${origin}/login#${token}` },
     ]),
+    unsent: () => dropLoginTokens(db, sender.userId),
   }
 }
 

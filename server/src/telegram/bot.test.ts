@@ -1,7 +1,10 @@
 // The bot against a fake Telegram: whom it answers, in which chats, with
 // which commands and buttons. It captures, helps sign in and notifies;
 // viewing and managing the library is the web app's.
+import { GrammyError, HttpError } from 'grammy'
+import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { loginTokens, passkeyTokens } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import {
   defaultReply,
@@ -10,6 +13,7 @@ import {
 } from '#testing/fake-telegram.ts'
 import { addViewer } from '#testing/users.ts'
 import { bindAccount } from '#users/telegram.ts'
+import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
@@ -42,8 +46,14 @@ afterEach(async () => {
   await telegram.stop()
 })
 
+/** What the bot logged, one JSON line each. */
+let logged: string[] = []
+
 async function start() {
-  ctx = testContext()
+  logged = []
+  ctx = testContext({
+    logger: pino({ level: 'debug' }, { write: (line) => logged.push(line) }),
+  })
   const viewer = addViewer(ctx.db, '朋友')
   bindAccount(ctx.db, viewer, { id: String(VIEWER), name: 'V' }, String(OWNER))
   bot = launchBot({
@@ -209,6 +219,87 @@ describe('the bot', () => {
     expect(stranger!.text).toBe(
       '先在网页的「设置 → 登录方式」中绑定 Telegram。',
     )
+  })
+
+  test('a link reply Telegram refuses leaves no token in the log, and no link behind', async () => {
+    await start()
+    const refuse = (reply: object) => {
+      telegram.reply = (call) =>
+        call.method === 'getUpdates'
+          ? { result: pending.splice(0) }
+          : call.method === 'sendMessage'
+            ? (reply as never)
+            : defaultReply(call)
+    }
+    const tokensSent = () =>
+      sent().flatMap((body) =>
+        (
+          (body.reply_markup as { inline_keyboard: { url: string }[][] })
+            ?.inline_keyboard ?? []
+        )
+          .flat()
+          .map((button) => button.url.split('#', 2)[1]!),
+      )
+    const failures = () =>
+      logged
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((line) => line.msg === 'telegram update failed')
+    // A button it does not take, then too many requests.
+    refuse({ error_code: 400, description: 'Bad Request: BUTTON_URL_INVALID' })
+    send(VIEWER, privateChat(VIEWER), '/login')
+    await expect.poll(() => failures().length).toBe(1)
+    refuse({
+      error_code: 429,
+      description: 'Too Many Requests: retry after 5',
+      parameters: { retry_after: 5 },
+    })
+    send(VIEWER, privateChat(VIEWER), '/passkey')
+    await expect.poll(() => failures().length).toBe(2)
+    const tokens = tokensSent()
+    expect(tokens).toHaveLength(2)
+    for (const token of tokens) expect(token).toMatch(/^[\w-]{43}$/)
+    // The log says what failed and nothing of what was sent.
+    expect(
+      failures().map(({ method, error_code }) => [method, error_code]),
+    ).toEqual([
+      ['sendMessage', 400],
+      ['sendMessage', 429],
+    ])
+    const everything = logged.join('\n')
+    for (const token of tokens) expect(everything).not.toContain(token)
+    expect(everything).not.toMatch(/\/(login|passkey)#/)
+    expect(everything).not.toContain('reply_markup')
+    // And the links nobody got are gone.
+    expect(ctx!.db.select().from(loginTokens).all()).toEqual([])
+    expect(ctx!.db.select().from(passkeyTokens).all()).toEqual([])
+  })
+
+  test('a failure is logged by its method, code and description alone', () => {
+    const payload = {
+      chat_id: 1,
+      reply_markup: { inline_keyboard: [[{ url: 'https://x.test/login#T' }]] },
+    }
+    expect(
+      loggedFailure(
+        new GrammyError(
+          'Call to sendMessage failed!',
+          { ok: false, error_code: 400, description: 'Bad Request' },
+          'sendMessage',
+          payload,
+        ),
+      ),
+    ).toEqual({
+      method: 'sendMessage',
+      error_code: 400,
+      description: 'Bad Request',
+    })
+    const lost = loggedFailure(
+      new HttpError("Network request for 'sendMessage' failed!", payload),
+    )
+    expect(JSON.stringify(lost)).not.toContain('login#')
+    expect(lost).toEqual({
+      description: "Network request for 'sendMessage' failed!",
+    })
   })
 
   test('in groups: the admin alone, when addressed; everyone else is ignored', async () => {

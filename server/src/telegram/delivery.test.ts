@@ -388,6 +388,47 @@ describe('telegram commands', () => {
     expect(ctx.db.select().from(loginTokens).all()).toHaveLength(4)
   })
 
+  test('link commands make links for https domains only, and take them back unsent', () => {
+    const { ctx, admin } = setup(0)
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const c = { ctx, version: 'dev', webAppUrl: WEB }
+    // Telegram takes no button to it, and would refuse the whole reply.
+    addOrigin(ctx.db, WEB, 'http://localhost:5173')
+    const kept = () => ({
+      login: ctx.db.select().from(loginTokens).all(),
+      passkey: ctx.db.select().from(passkeyTokens).all(),
+    })
+    for (const command of ['login', 'passkey'] as const) {
+      const reply = handle(c, request(viewer, { command }))
+      expect(
+        (reply.keyboard!.flat() as { text: string; url: string }[]).map((b) => [
+          b.text,
+          new URL(b.url).origin,
+        ]),
+      ).toEqual([['midden.test', 'https://midden.test']])
+      expect(kept()[command].map((row) => row.origin)).toEqual([
+        'https://midden.test',
+      ])
+      // The admin's stay when the viewer's reply could not be sent.
+      handle(c, request(admin, { command }))
+      reply.unsent!()
+      expect(kept()[command].map((row) => row.userId)).toEqual([admin.userId])
+    }
+    // No https domain at all: said, with no link made.
+    const local = { ctx, version: 'dev', webAppUrl: 'http://localhost:5173/' }
+    ctx.db.delete(loginTokens).run()
+    ctx.db.delete(passkeyTokens).run()
+    for (const command of ['login', 'passkey'])
+      expect(handle(local, request(admin, { command }))).toEqual({
+        text: '网页地址不是 https，无法发送链接。',
+      })
+    expect(kept()).toEqual({ login: [], passkey: [] })
+    expect(
+      handle({ ctx, version: 'dev' }, request(admin, { command: 'login' }))
+        .text,
+    ).toBe('网页地址不是 https，无法发送链接。')
+  })
+
   test('/start login, the login page’s link to the bot, is /login', () => {
     const { ctx, admin } = setup(0)
     const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }

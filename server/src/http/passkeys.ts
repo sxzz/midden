@@ -469,6 +469,11 @@ export function deletePasskey(
   return row && view(row)
 }
 
+/** Drop a user's /passkey links: the reply that carried them was not sent. */
+export function dropPasskeyTokens(db: Executor, user: string): void {
+  db.delete(passkeyTokens).where(eq(passkeyTokens.userId, user)).run()
+}
+
 /** Drop links nobody used in time. */
 export function prunePasskeys(db: Database, now = Date.now()): void {
   db.delete(passkeyTokens)

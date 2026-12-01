@@ -1,4 +1,10 @@
-import { Bot, type ApiClientOptions, type Context } from 'grammy'
+import {
+  Bot,
+  GrammyError,
+  HttpError,
+  type ApiClientOptions,
+  type Context,
+} from 'grammy'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import { handle, type Reply, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, sendText } from './delivery.ts'
@@ -59,6 +65,23 @@ function senderOf(
     role: principal.role === 'admin' ? 'admin' : 'viewer',
     userId: principal.userId,
   }
+}
+
+/**
+ * A failed update as the log may keep it. Never the error itself: a
+ * `GrammyError` carries the request it was for (`payload`), which for
+ * /login and /passkey is the links with their tokens.
+ */
+export function loggedFailure(error: unknown): Record<string, unknown> {
+  if (error instanceof GrammyError)
+    return {
+      method: error.method,
+      error_code: error.error_code,
+      description: error.description,
+    }
+  // A request that got no answer: grammY's own words, which name the method.
+  if (error instanceof HttpError) return { description: error.message }
+  return { err: error }
 }
 
 function validLink(value: string): boolean {
@@ -226,13 +249,24 @@ export async function startBot(
     if (!result.text) return
     const target = { chatId, replyTo: group ? trigger : undefined }
     let offset = 0
-    for (const [index, part] of chunks(result.text, TEXT_LIMIT).entries()) {
-      await sendText(bot.api, target, {
-        text: part,
-        entities: clipEntities(result.entities ?? [], offset, part.length),
-        keyboard: index === 0 ? result.keyboard : undefined,
-      })
-      offset += part.length
+    try {
+      for (const [index, part] of chunks(result.text, TEXT_LIMIT).entries()) {
+        await sendText(bot.api, target, {
+          text: part,
+          entities: clipEntities(result.entities ?? [], offset, part.length),
+          keyboard: index === 0 ? result.keyboard : undefined,
+        })
+        offset += part.length
+      }
+    } catch (error) {
+      // Links nobody received are good to nobody but whoever reads an
+      // error: gone at once, not in ten minutes.
+      try {
+        result.unsent?.()
+      } catch {
+        logger.warn('links of an unsent reply were left to expire')
+      }
+      throw error
     }
   }
 
@@ -344,7 +378,7 @@ export async function startBot(
   })
 
   bot.catch((error) =>
-    logger.error({ err: error.error }, 'telegram update failed'),
+    logger.error(loggedFailure(error.error), 'telegram update failed'),
   )
   bot
     .start({ allowed_updates: ['message', 'callback_query'] })
