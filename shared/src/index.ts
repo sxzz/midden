@@ -1,8 +1,15 @@
 export type Verification = 'individual' | 'organization' | 'government' | false
 
+/** One account tagged in a photo: its handle, and the platform's id when given. */
+export interface PhotoTagUser {
+  username: string
+  id?: string
+  name?: string
+}
+
 export interface PhotoTags {
   position: number
-  users: { username: string; id?: string; name?: string }[]
+  users: PhotoTagUser[]
 }
 
 /**

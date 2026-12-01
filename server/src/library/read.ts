@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
 import { AppError } from '#errors.ts'
 import { attachIncomingRelations, linkSavedEntities } from './entities.ts'
+import { attachPhotoTags } from './photo-tags.ts'
 import {
   applyMetrics,
   assetsByCapture,
@@ -149,6 +150,7 @@ export function collectionsById(
     out.set(row.id, collection)
   }
   linkSavedEntities(r, ...out.values())
+  attachPhotoTags(r, [...out.values()])
   return out
 }
 
@@ -342,6 +344,7 @@ export function getHistoryPoint(
   )
   applyMetrics(collection.graph, metricsOf(ctx, captureId))
   linkSavedEntities(ctx, collection)
+  attachPhotoTags(ctx, [collection])
   attachIncomingRelations(ctx, collection)
   collection.storage_bytes = collectionStorage(ctx, id)
   return collection

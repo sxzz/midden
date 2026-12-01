@@ -73,7 +73,39 @@ const grid = post('1', '1', '四张照片，和@mountain_log一起拍的', [
 ])
 grid.id = gridId
 Object.assign(grid.graph.entities[0]!.data, {
-  photo_tags: [{ position: 1, users: [{ username: 'tag_fixture', id: '37' }] }],
+  photo_tags: [
+    { position: 1, users: [{ username: 'tag_fixture', id: '37' }] },
+    {
+      position: 3,
+      users: [
+        { username: 'tag_other', id: '38' },
+        { username: 'tag_fixture', id: '37' },
+      ],
+    },
+  ],
+})
+// The first tagged account is saved here (the server's `saved_photo_tags`).
+Object.assign(grid.graph.entities[0]!, {
+  saved_photo_tags: [
+    {
+      key: 'photo_tag_0',
+      type: 'x.profile',
+      external_id: '37',
+      saved_collection_id: profileId,
+      data: { username: 'tag_fixture' },
+      assets: [
+        {
+          id: 'face',
+          url: '/v1/assets/face?inline=1',
+          state: 'ready',
+          kind: 'image',
+          mime: 'image/svg+xml',
+          purpose: 'avatar',
+          sensitive: false,
+        },
+      ],
+    },
+  ],
 })
 const single = post('2', '2', '一张照片', ['s'])
 single.id = singleId
@@ -145,15 +177,46 @@ test('shows the tagged account under the photos in the list and on the post', as
 }) => {
   await mock(page)
   await page.goto('/')
+  // Everyone tagged on any photo, once each, on one line behind an icon.
   const tags = row(page, '四张照片').locator('.photo-tags')
-  await expect(tags).toContainText('第2项圈人')
-  await expect(
-    tags.getByRole('link', { name: '@tag_fixture' }),
-  ).toHaveAttribute('href', 'https://x.com/tag_fixture')
-  await row(page, '四张照片').locator('.head').click()
-  await expect(page.locator('article.post .photo-tags')).toContainText(
-    '@tag_fixture',
+  await expect(tags).toHaveCount(1)
+  await expect(tags).toHaveText('@tag_fixture、@tag_other')
+  await expect(tags.getByRole('img', { name: '照片圈人' })).toBeVisible()
+  // Saved here: its page in the app, with its avatar; otherwise the
+  // platform's profile, with none.
+  const saved = tags.getByRole('link', { name: '@tag_fixture' })
+  await expect(saved).toHaveAttribute('href', `/collection/${profileId}`)
+  await expect(saved.locator('img')).toHaveAttribute(
+    'src',
+    '/v1/assets/face?inline=1',
   )
+  const other = tags.getByRole('link', { name: '@tag_other' })
+  await expect(other).toHaveAttribute('href', 'https://x.com/tag_other')
+  await expect(other.locator('img')).toHaveCount(0)
+  await row(page, '四张照片').locator('.head').click()
+  const onPost = page.locator('article.post .photo-tags')
+  await expect(onPost).toHaveCount(1)
+  await expect(onPost).toHaveText('@tag_fixture、@tag_other')
+  // Icon, avatar and names share one line, the avatar no taller than it.
+  const icon = (await onPost.locator('svg').boundingBox())!
+  const name = (await onPost.getByRole('link').last().boundingBox())!
+  const avatar = (await onPost.locator('img').boundingBox())!
+  const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+  expect(Math.abs(middle(icon) - middle(name))).toBeLessThan(3)
+  expect(Math.abs(middle(avatar) - middle(name))).toBeLessThan(3)
+  const text = (await onPost.locator('.users').boundingBox())!
+  expect(avatar.height).toBeLessThanOrEqual(text.height)
+  expect(avatar.height).toBeGreaterThanOrEqual(text.height - 4)
+  // Apart from the media above it.
+  const media = (await page
+    .locator('article.post .media-group')
+    .first()
+    .boundingBox())!
+  const line = (await onPost.boundingBox())!
+  expect(line.y - (media.y + media.height)).toBeGreaterThanOrEqual(8)
+  // The saved account opens its page in the app.
+  await onPost.getByRole('link', { name: '@tag_fixture' }).click()
+  await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
 })
 
 test('the header wraps within the row and the body aligns with the name', async ({

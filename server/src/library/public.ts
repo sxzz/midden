@@ -143,6 +143,8 @@ function linkWithin(entity: EntityView, linkable: Set<string>): void {
   if (entity.saved_author) linkWithin(entity.saved_author, linkable)
   for (const mention of entity.saved_mentions ?? [])
     linkWithin(mention, linkable)
+  for (const tagged of entity.saved_photo_tags ?? [])
+    linkWithin(tagged, linkable)
 }
 
 function savedLinks(view: CollectionView): string[] {
@@ -152,6 +154,7 @@ function savedLinks(view: CollectionView): string[] {
     if (entity.saved_collection_id) ids.push(entity.saved_collection_id)
     add(entity.saved_author)
     for (const mention of entity.saved_mentions ?? []) add(mention)
+    for (const tagged of entity.saved_photo_tags ?? []) add(tagged)
   }
   for (const entity of view.graph?.entities ?? []) add(entity)
   for (const relation of view.incoming_relations ?? []) {

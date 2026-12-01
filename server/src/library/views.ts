@@ -151,6 +151,12 @@ export interface EntityView {
    * resolve as the post's own do.
    */
   saved_mentions?: EntityView[]
+  /**
+   * For a post: the accounts tagged in its photos that are saved here, by
+   * the handle the tag gives (`data.username`), linked like any graph
+   * entity with their current avatar (`library/photo-tags.ts`).
+   */
+  saved_photo_tags?: EntityView[]
   /** An author's newest complete version, when it differs from this one. */
   current?: EntityVersionView
 }
