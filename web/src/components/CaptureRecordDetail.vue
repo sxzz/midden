@@ -37,6 +37,7 @@ import {
 import { useRetry } from '../composables/useRetry'
 import { useRowOpen } from '../composables/useRowOpen'
 import { toast, toastFailure } from '../composables/useToast'
+import { useEntryPages, useEntryState } from '../entry-state'
 import { relationsText } from '../follows'
 import AppLink from './ui/AppLink.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
@@ -67,8 +68,14 @@ interface FilterOption {
   label: string
   count: number
 }
-/** Unset until the record loads, and while no tab has anything. */
-const filter = shallowRef<Filter>()
+/**
+ * Unset until the record loads, and while no tab has anything. The page of
+ * history keeps the tab chosen.
+ */
+const filter = useEntryState<Filter | undefined>(
+  `record-tab:${props.id}`,
+  undefined,
+)
 /**
  * Only tabs with something in them are shown, so an empty one says nothing
  * at all. Accounts lists the profiles part by part, before the updated posts.
@@ -273,6 +280,13 @@ async function loadMembers(more = false) {
     if (current === membersRun) membersLoading.value = false
   }
 }
+// As many members again on a page of history come back to.
+useEntryPages(`members:${props.id}`, {
+  count: () => members.value.length,
+  loading: () => membersLoading.value,
+  next: () => !!membersNext.value && !membersError.value,
+  more: () => loadMembers(true),
+})
 function setFilter(value: Filter) {
   if (filter.value === value) return
   filter.value = value

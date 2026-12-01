@@ -224,6 +224,41 @@ test('the list and a profile each return to their own scroll position', async ({
   expect(counts.detailLoads(profileId)).toBe(2)
 })
 
+test('a profile rebuilt after a reload has its related order, layout and pages again', async ({
+  page,
+}) => {
+  await setup(page)
+  await page.goto(`/collection/${profileId}`)
+  const list = page.getByRole('region', { name: '关联的收藏' })
+  await expect(list.locator('.row')).toHaveCount(3)
+  const order = list.getByRole('combobox', { name: '排序方向' })
+  await order.selectOption('asc')
+  await expect(list.locator('.row').first()).toContainText('合成帖子 1')
+  await scrollTo(page, 100_000)
+  await expect(list.locator('.row')).toHaveCount(5)
+  const album = list.getByRole('button', { name: '相册', exact: true })
+  await album.click()
+  await expect(list.locator('.album button')).toHaveCount(5)
+  await list.locator('.album button').first().click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: '查看帖子', exact: true })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/collection/${relatedIds[0]}$`))
+  // Nothing of the profile's view is left in memory after this: what comes
+  // back is rebuilt from what its entry of history kept.
+  await page.reload()
+  await expect(page.locator('.post .body')).toHaveText('合成帖子 1')
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
+  await expect(page.locator('.post .body')).toHaveText('合成主页简介')
+  await expect(order).toHaveValue('asc')
+  await expect(album).toHaveAttribute('aria-pressed', 'true')
+  await expect(list.locator('.album button')).toHaveCount(5)
+  // The viewer it was left with, on the same item.
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('1 / 5')
+})
+
 test('back from a post opened from the viewer: the list as it was, the viewer on the same item', async ({
   page,
 }) => {

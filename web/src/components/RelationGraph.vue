@@ -4,6 +4,7 @@ import { errorText, type FollowGraph } from '../api'
 import { useGraphCanvas } from '../composables/useGraphCanvas'
 import { useRetry } from '../composables/useRetry'
 import { useViewer } from '../composables/useViewer'
+import { useEntryState } from '../entry-state'
 import {
   GRAPH_PAGE,
   graphGroups,
@@ -40,11 +41,16 @@ const props = defineProps<{
 const graph = shallowRef<FollowGraph>()
 const error = shallowRef('')
 const loading = shallowRef(false)
-const kinds = shallowRef<GraphKind[]>([...graphKinds])
+// The kinds and the mode chosen are not in the address: the page of history
+// keeps them.
+const graphOf = () => props.id ?? props.center ?? ''
+const kinds = useEntryState<GraphKind[]>(`graph-kinds:${graphOf()}`, [
+  ...graphKinds,
+])
 const limit = shallowRef(GRAPH_PAGE)
 /** The node tapped, by its entity id. */
 const selected = shallowRef<string>()
-const mode = shallowRef<'graph' | 'list'>('graph')
+const mode = useEntryState<'graph' | 'list'>(`graph-mode:${graphOf()}`, 'graph')
 const modes = [
   { value: 'graph', label: '图谱' },
   { value: 'list', label: '列表' },

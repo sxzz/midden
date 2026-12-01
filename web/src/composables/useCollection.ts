@@ -1,5 +1,6 @@
 import { onUnmounted, shallowRef } from 'vue'
 import { errorText, type Collection } from '../api'
+import { useEntrySnapshot } from '../entry-state'
 import { localZone } from '../folders'
 import { listSort } from '../presentation'
 import { hasDates } from '../query'
@@ -37,7 +38,13 @@ function page(params: string, cursor: string, signal: AbortSignal) {
   if (cursor) q.set('cursor', cursor)
   return readList(q, signal)
 }
-export function useCollection() {
+/**
+ * A list of the library, page by page. With `keep`, a name within the page
+ * of history it is on, the page's state (entry-state) keeps how many items
+ * the list held: come back to after the page cache let it go, or after a
+ * reload, it reads that many again.
+ */
+export function useCollection(keep?: string) {
   const items = shallowRef<Collection[]>([])
   const next = shallowRef('')
   const totalStorageBytes = shallowRef<number>()
@@ -57,6 +64,14 @@ export function useCollection() {
   let query = ''
   let controller: AbortController | undefined
   let generation = 0
+  /** What the page was left with: as many items of the same query. */
+  let left: { query: string; loaded: number } | undefined
+  if (keep)
+    useEntrySnapshot<{ query: string; loaded: number }>(
+      keep,
+      () => (query ? { query, loaded: items.value.length } : undefined),
+      (state) => (left = state),
+    )
   // Counted apart from the pages, so paging neither waits for nor cancels it.
   let counter: AbortController | undefined
   let counting = 0
@@ -96,6 +111,9 @@ export function useCollection() {
    */
   async function load(params: string, append = false, wanted = 0) {
     if (append && (loading.value || !next.value)) return
+    if (!append && left?.query === params)
+      wanted = Math.max(wanted, left.loaded)
+    left = undefined
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller

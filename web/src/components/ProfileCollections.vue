@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useCollection } from '../composables/useCollection'
+import { useEntryState } from '../entry-state'
 import { storageSize } from '../presentation'
 import CollectionView from './CollectionView.vue'
 import ListButton from './ui/ListButton.vue'
@@ -24,8 +25,9 @@ const emit = defineEmits<{
   /** Posts deleted from this list, as `CollectionView` reports them. */
   deleted: [ids: string[], withPosts: boolean]
 }>()
-// Newest posts first is already the default order of a list of posts.
-const filters = shallowRef('')
+// Newest posts first is already the default order of a list of posts. The
+// filters are not in the address: the page of history keeps them.
+const filters = useEntryState(`related-filters:${props.id}`, '')
 const query = computed(() => {
   const q = new URLSearchParams(filters.value)
   q.set('related_to', props.id)
@@ -49,7 +51,7 @@ const {
   load,
   refresh,
   more,
-} = useCollection()
+} = useCollection(`related:${props.id}`)
 const requestQuery = computed(() => {
   const q = new URLSearchParams(request.value)
   q.delete('layout')

@@ -11,6 +11,7 @@ import { useRouter } from 'vue-router'
 import { call, client, errorText, type Tag } from '../api'
 import { useDelayedFlag } from '../composables/useDelayedFlag'
 import { composing } from '../composing'
+import { useEntryState } from '../entry-state'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import Spinner from './ui/Spinner.vue'
 import TagChips from './ui/TagChips.vue'
@@ -54,8 +55,11 @@ const patch = (json: { note?: string; tag_names?: string[] }) =>
 // read, so a quick one does not flash.
 const noteBusy = useDelayedFlag(() => noteSaving.value)
 const tagsBusy = useDelayedFlag(() => tagsSaving.value)
-/** Folded by default: the card says what it holds and opens on demand. */
-const open = shallowRef(!!props.unfolded)
+/**
+ * Folded by default: the card says what it holds and opens on demand. The
+ * page of history keeps how it was left.
+ */
+const open = useEntryState(`annotations:${props.id}`, !!props.unfolded)
 const summary = computed(() => {
   if (loading.value) return ''
   if (!ready.value) return '加载失败'

@@ -73,7 +73,7 @@ const {
   load,
   refresh,
   more,
-} = useCollection()
+} = useCollection('list')
 const folder = computed(() => props.share?.target === 'folder')
 // The layout is not part of what is listed.
 const listed = computed(() => {

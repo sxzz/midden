@@ -2,6 +2,7 @@
 import { computed, onActivated, onUnmounted, shallowRef, watch } from 'vue'
 import { errorText, type CountsSeries } from '../api'
 import { useRetry } from '../composables/useRetry'
+import { useEntryState } from '../entry-state'
 import { readCounts } from '../reads'
 import { axisDate, tableRows, trends } from '../trends'
 import TrendChart from './TrendChart.vue'
@@ -15,8 +16,11 @@ const error = shallowRef('')
 const loading = shallowRef(false)
 /** The capture inspected on one chart, shown on every chart that read it. */
 const selected = shallowRef<string>()
-/** The table repeats what the charts show, so it stays folded until asked. */
-const tableOpen = shallowRef(false)
+/**
+ * The table repeats what the charts show, so it stays folded until asked;
+ * the page of history keeps it open.
+ */
+const tableOpen = useEntryState(`trends-table:${props.id}`, false)
 let controller = new AbortController()
 async function load() {
   controller.abort()

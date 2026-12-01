@@ -20,6 +20,7 @@ import {
   titleLang,
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
+import { useEntryPages } from '../entry-state'
 import { haptic } from '../haptics'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
@@ -129,6 +130,13 @@ async function more() {
     }
   }
 }
+// As many records again on a page of history come back to.
+useEntryPages('records', {
+  count: () => items.value.length,
+  loading: () => loading.value,
+  next: () => !!next.value && !error.value,
+  more,
+})
 // Records also come from the bot; reload whenever the page reappears.
 onActivated(() => {
   visible = true

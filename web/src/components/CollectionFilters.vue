@@ -20,6 +20,7 @@ import {
   type TagChange,
 } from '../api'
 import { filterSlot, placeFilterCard } from '../aside'
+import { useEntryState } from '../entry-state'
 import { FILTER_CARD } from '../filter-card'
 import {
   folderFilter,
@@ -281,7 +282,10 @@ const range = computed({
     form.to = ''
   },
 })
-const open = shallowRef(
+// Folded or not as the page of history left it; each list of the page
+// (posts, accounts, an account's own) has its own.
+const open = useEntryState(
+  `filters-open:${props.withinProfile ? 'within' : listsProfiles(props.query) ? 'profile' : 'post'}`,
   !!(
     form.postTypes.length ||
     form.notPostType.length ||

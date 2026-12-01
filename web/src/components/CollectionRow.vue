@@ -4,6 +4,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { menuOpener, type MenuOpener } from '../action-menu'
 import { previewURL, type Collection } from '../api'
+import { useEntryState } from '../entry-state'
 import { navigatesHere, openInNewTab } from '../navigation'
 import {
   collectionTime,
@@ -93,7 +94,8 @@ const text = computed(() => (view.value.bio ?? view.value.body).trim())
 const parts = computed(() =>
   richText(text.value, richContext(props.collection), props.highlight),
 )
-const expanded = shallowRef(false)
+// Kept by the page of history, so coming back shows what was unfolded.
+const expanded = useEntryState(`expanded:${props.collection.id}`, false)
 // A search's first match past what six lines show: the preview starts a
 // little before it.
 const LEAD_CHARS = 100

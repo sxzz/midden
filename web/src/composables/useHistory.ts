@@ -1,4 +1,5 @@
 import { computed, onUnmounted, shallowRef } from 'vue'
+import { useEntryPages } from '../entry-state'
 import { readCollection, readHistory, readHistoryPoint } from '../reads'
 import type { Collection, HistoryPoint } from '../api'
 
@@ -84,6 +85,13 @@ export function useHistory(
       if (!signal.aborted) historyLoading.value = false
     }
   }
+  // As many points again on a page of history come back to.
+  useEntryPages(`history:${id()}`, {
+    count: () => points.value.length,
+    loading: () => historyLoading.value,
+    next: () => !!next.value,
+    more: () => historyPage(true),
+  })
   /**
    * Show a point of the history, or the current state without one. A newer
    * request supersedes one still loading, so a timeline can be dragged

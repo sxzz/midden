@@ -415,3 +415,52 @@ test('an earlier entry of a page comes back as that entry was left', async ({
   await tab(page, '探索').click()
   await expect.poll(() => scrollY(page)).toBe(first)
 })
+
+test('a page rebuilt after a reload is as it was left: scroll, pages read, what was unfolded', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(30)
+  // The first row unfolded, the second left folded.
+  const rows = page.locator('.row')
+  await rows.nth(0).getByRole('button', { name: '展开' }).click()
+  await expect(rows.nth(0).getByRole('button', { name: '展开' })).toHaveCount(0)
+  await expect(rows.nth(1).getByRole('button', { name: '展开' })).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await expect(rows).toHaveCount(60)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const left = await scrollDown(page, 1500)
+  await open(page, 5)
+  await expect(page).toHaveURL(postURL(5))
+  // Nothing of the list is left in memory after this.
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('帖子')
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await expect(rows).toHaveCount(60)
+  await expect(rows.nth(0).getByRole('button', { name: '展开' })).toHaveCount(0)
+  await expect(rows.nth(1).getByRole('button', { name: '展开' })).toBeVisible()
+  await expect.poll(() => scrollY(page)).toBe(left)
+  // Opened anew from here, the same list is another page: nothing unfolded,
+  // at the top.
+  await tab(page, '设置').click()
+  await page.evaluate(() => {
+    const link = document.createElement('a')
+    link.href = '/'
+    link.textContent = '收藏库（链接）'
+    document.querySelector('main')!.prepend(link)
+  })
+  await page.getByRole('link', { name: '收藏库（链接）' }).click()
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await lit(page, '设置')
+  // In another tab the library has a header, for its way back.
+  await expect(backLink(page)).toHaveAttribute('href', '/settings')
+  await expect.poll(() => scrollY(page)).toBe(0)
+  await expect(rows.nth(0).getByRole('button', { name: '展开' })).toBeVisible()
+  // Explore's own list is still as it was.
+  await tab(page, '探索').click()
+  await lit(page, '探索')
+  await expect(rows.nth(0).getByRole('button', { name: '展开' })).toHaveCount(0)
+  await expect.poll(() => scrollY(page)).toBe(left)
+})

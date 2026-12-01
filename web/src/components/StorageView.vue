@@ -10,6 +10,7 @@ import {
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
 import { toastFailure } from '../composables/useToast'
+import { useEntryState } from '../entry-state'
 import { storageSize } from '../presentation'
 import {
   gbMonths,
@@ -115,7 +116,8 @@ const costMonth = computed(() => {
   return `${year}年${month}月，${c.days}天的数据，按R2标准存储的价格。`
 })
 
-const range = shallowRef<HistoryRange>('30')
+// The range chosen stays with the page of history.
+const range = useEntryState<HistoryRange>('storage-range', '30')
 const trends = computed(() =>
   storageTrends(
     historyIn(report.value?.history ?? [], range.value),

@@ -113,8 +113,8 @@ test('the note saves itself without a button and survives a reload', async ({
   await note.pressSequentially('自动保存的备注')
   await expect(page.getByText('已保存')).toBeVisible()
   expect(sent).toEqual([{ note: '自动保存的备注' }])
+  // The page comes back as it was left: the card still unfolded.
   await page.reload()
-  await page.getByRole('button', { name: /我的整理/ }).click()
   await expect(page.getByRole('textbox', { name: '备注' })).toHaveValue(
     '自动保存的备注',
   )
