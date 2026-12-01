@@ -95,14 +95,20 @@ test('restores sort controls and opens author links in a new tab', async ({
     'href',
     '/collection/bbbb',
   )
-  // Back goes to the list as it was left; Explore, the open tab, resets it.
+  // Back goes to the list as it was left, and so does Explore, the open
+  // tab; tapped again there, it resets the list.
   await expect(
     page.getByRole('link', { name: '返回', exact: true }),
   ).toHaveAttribute('href', '/?sort=published&order=asc')
-  await page
+  const explore = page
     .getByRole('navigation', { name: '主导航' })
     .getByRole('link', { name: '探索' })
-    .click()
+  await explore.click()
+  await expect(page).toHaveURL(/\/\?sort=published&order=asc$/)
+  await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveValue(
+    'asc',
+  )
+  await explore.click()
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveValue(
     'desc',

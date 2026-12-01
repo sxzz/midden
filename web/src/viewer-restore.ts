@@ -1,12 +1,19 @@
 import { onUnmounted, shallowRef, watch } from 'vue'
 import { onShown } from './composables/useShown'
+import {
+  onEntryArrive,
+  onEntryLeave,
+  readEntryState,
+  writeEntryState,
+} from './entry-state'
 
 /**
  * The media item the open viewer shows, while one is open. The page left
- * with it open keeps it in its tab's history entry (tab-state), and going
- * back to that entry opens the viewer on it again.
+ * with it open keeps it in its state (entry-state, `viewer`), and coming
+ * back to that page opens the viewer on it again.
  */
 export const viewerShown = shallowRef<string>()
+const VIEWER = 'viewer'
 
 /** For MediaViewer: publish the item it shows while it is open. */
 export function publishViewer(asset: () => string | undefined) {
@@ -30,10 +37,24 @@ export function publishViewer(asset: () => string | undefined) {
 }
 
 /**
- * The media item to open the viewer on again, on the page just gone back
- * or forward to; none after any other navigation.
+ * The media item to open the viewer on again, on the page just come back
+ * to (gone back or forward to, reloaded, its tab switched to); none after
+ * any other navigation.
  */
 export const viewerToReopen = shallowRef<string>()
+
+/**
+ * Keep the open viewer with each page of history. One viewer a page: kept
+ * for the page, not by the component that opened it, so a page left with
+ * none open forgets the one it had before. Call once (`trackTabs` does).
+ */
+export function keepViewer() {
+  onEntryLeave(() => writeEntryState(VIEWER, viewerShown.value))
+  onEntryArrive((arrival) => {
+    viewerToReopen.value =
+      arrival === 'return' ? readEntryState<string>(VIEWER) : undefined
+  })
+}
 
 /**
  * For a component that opens the viewer over `assets`: when its page is

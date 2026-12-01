@@ -1,29 +1,31 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, watch } from 'vue'
-import {
-  RouterView,
-  useRoute,
-  useRouter,
-  type RouteLocationNormalized,
-} from 'vue-router'
+import { RouterView, useRoute, type RouteLocationNormalized } from 'vue-router'
 import { APIError, errorText, type PublicShareInfo } from '../api'
 import { useRetry } from '../composables/useRetry'
+import {
+  entryId,
+  onEntryLeave,
+  pageId,
+  readEntryState,
+  writeEntryState,
+} from '../entry-state'
 import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
 import { SIDEBAR, useMedia } from '../layout'
 import { readShare } from '../reads'
-import { startsAtTop } from '../tab-state'
+import { restoreScroll } from '../scroll-restore'
 import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import ShareAside from './ShareAside.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
+import { EntryPage } from './ui/EntryPage'
 import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 // The frame of a public link: what the share opens, then pages of
 // what it reaches, read without login. Sensitive media starts covered on
 // every visit.
 const route = useRoute()
-const router = useRouter()
 const slug = computed(() => String(route.params.slug ?? ''))
 const share = shallowRef<PublicShareInfo>()
 const error = shallowRef('')
@@ -81,23 +83,39 @@ const title = computed(() => {
 })
 watch(title, (value) => setDocumentTitle(value), { immediate: true })
 const home = computed(() => ({ name: 'share', params: { slug: slug.value } }))
-/** One cached view per page, as in the library. */
+/** One cached view per page of history, as in the library. */
 function viewKey(target: RouteLocationNormalized) {
   const { slug, id } = target.params
   return `${String(slug)}:${String(target.name)}:${String(id ?? '')}`
 }
-const scrolls = new Map<string, number>()
-const removeGuard = router.beforeEach((_to, from) => {
-  if (from.meta.public) scrolls.set(viewKey(from), window.scrollY)
-})
-onUnmounted(removeGuard)
+const pageKey = (target: RouteLocationNormalized) =>
+  `${pageId.value}|${viewKey(target)}`
+/**
+ * How far a page was scrolled, at the address it then had (entry-state,
+ * `view:<view>`): changed filters are another address, which starts at the
+ * top.
+ */
+interface ViewState {
+  at: string
+  y: number
+}
+onUnmounted(
+  onEntryLeave(() => {
+    if (!route.meta.public) return
+    writeEntryState(`view:${viewKey(route)}`, {
+      at: route.fullPath,
+      y: window.scrollY,
+    } satisfies ViewState)
+  }),
+)
 watch(
-  () => route.fullPath,
+  () => [route.fullPath, entryId.value],
   async () => {
-    const key = viewKey(route)
-    if (startsAtTop()) scrolls.delete(key)
+    const entry = entryId.value
+    const kept = readEntryState<ViewState>(`view:${viewKey(route)}`)
+    const y = kept?.at === route.fullPath ? kept.y : 0
     await nextTick()
-    if (viewKey(route) === key) window.scrollTo(0, scrolls.get(key) || 0)
+    if (entryId.value === entry) restoreScroll(y)
   },
   { immediate: true },
 )
@@ -150,9 +168,11 @@ const viewProps = computed(() =>
     <LoadError v-if="error" :error="error" @retry="retry" />
     <RouterView v-else v-slot="{ Component, route: viewRoute }">
       <KeepAlive :max="7">
-        <component
+        <EntryPage
           :is="Component"
-          :key="viewKey(viewRoute)"
+          v-if="Component"
+          :key="pageKey(viewRoute)"
+          :entry="entryId"
           v-bind="viewProps"
         />
       </KeepAlive>

@@ -37,12 +37,12 @@ it('returns through router history, with home only as the deep-link fallback', (
     },
   })
   goBack(router)
-  expect(router.replace).toHaveBeenLastCalledWith('/captures')
+  expect(router.replace).toHaveBeenLastCalledWith({ name: 'captures' })
   Object.assign(router, {
     currentRoute: { value: { name: 'collection-graph', fullPath: '/g' } },
   })
   goBack(router)
-  expect(router.replace).toHaveBeenLastCalledWith('/relations')
+  expect(router.replace).toHaveBeenLastCalledWith({ name: 'relations' })
   // Inside a public link, its start.
   Object.assign(router, {
     currentRoute: { value: { name: 'share-collection', fullPath: '/s' } },

@@ -30,6 +30,13 @@ import { useFolders } from '../composables/useFolders'
 import { toast, toastFailure } from '../composables/useToast'
 import { useWatch } from '../composables/useWatch'
 import {
+  entryId,
+  onEntryLeave,
+  pageId,
+  readEntryState,
+  writeEntryState,
+} from '../entry-state'
+import {
   apiQuery,
   folderAddress,
   folderFilter,
@@ -61,15 +68,8 @@ import { isProfileEntity } from '../relations'
 import { restoreScroll } from '../scroll-restore'
 import { showSensitive } from '../sensitive'
 import { findEntry, findSection } from '../settings-sections'
-import {
-  forgetPages,
-  lastPage,
-  leftScroll,
-  resetTab,
-  startsAtTop,
-  tabStates,
-} from '../tab-state'
-import { tabOf as barTabOf, tabs as barTabs, isTabRoot } from '../tabbar'
+import { activeTab, forgetPages, resetTab } from '../tab-state'
+import { tabOf as barTabOf, isTabRoot } from '../tabbar'
 import { detailTitle, kindOf, setDocumentTitle } from '../titles'
 import { can } from '../user'
 import AccountsDialog from './AccountsDialog.vue'
@@ -85,6 +85,7 @@ import TabBar from './TabBar.vue'
 import AppLink from './ui/AppLink.vue'
 import BackButton from './ui/BackButton.vue'
 import EdgeBack from './ui/EdgeBack.vue'
+import { EntryPage } from './ui/EntryPage'
 import PageTabs from './ui/PageTabs.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import UpdateSheet from './UpdateSheet.vue'
@@ -196,8 +197,13 @@ const relationsPage = computed(() => route.name === 'relations')
 const settingsPage = computed(() => barTabOf(route.name) === 'settings')
 /** The library's own lists: Explore's root. */
 const home = computed(() => route.name === 'collections')
-/** Any page below a tab's root, which back returns from. */
-const nested = computed(() => !isTabRoot(route.name))
+/**
+ * Any page but the open tab's own root, which Back returns from: a page
+ * opened from it, another tab's root shown in this one included.
+ */
+const nested = computed(
+  () => !isTabRoot(route.name) || barTabOf(route.name) !== activeTab.value,
+)
 const {
   folders,
   loaded: foldersLoaded,
@@ -263,9 +269,12 @@ const title = computed(() => {
 watch(title, (value) => setDocumentTitle(value), { immediate: true })
 /**
  * Library and Captures say what they are by their tabs: no header, its actions at
- * the tabs' right, the title only for screen readers and the window.
+ * the tabs' right, the title only for screen readers and the window. Shown
+ * in another tab they are pages opened from it, with the header for Back.
  */
-const untitled = computed(() => home.value || capturesTab.value)
+const untitled = computed(
+  () => (home.value || capturesTab.value) && !nested.value,
+)
 /**
  * The desktop layout (layout.ts): the rail in the bottom bar's place, and
  * from 1000px the sidebar. Relation graphs need the room more than a
@@ -323,10 +332,11 @@ const savedAt = computed(() => {
 let listRoute = '/'
 /** The library's filters as last shown, which both of its tabs show. */
 let homeQuery = ''
-// Both lists, each tab's root and the page it was left on, plus a few recent
-// details stay alive, so going back or switching tabs neither refetches nor
-// rebuilds their scroll, order and paging state. Bounded so a long chain of
-// profile hops cannot keep every visited detail in memory.
+// The last few pages of history stay alive, each with a view of its own
+// (EntryPage), so going back or switching tabs neither refetches nor
+// rebuilds them. Only a speed-up: a page let go, or reloaded, is put back
+// from its state (entry-state). Bounded so a long chain of profile hops
+// cannot keep every visited detail in memory.
 const cachedViews = 10
 const removed = shallowRef<string[]>([])
 /** Cache identity of a view: one entry per list tab, one per collection. */
@@ -353,22 +363,47 @@ function viewKey(target: ViewRoute) {
   // Returning to a collection we deleted must reload, not show the cached copy.
   return removed.value.includes(key) ? `${key}#removed` : key
 }
-const scrolls = new Map<string, number>()
 /**
- * Where each tab's last page was scrolled when the app was last open in this
- * browser tab (see tab-state): used once, when the page is first shown.
+ * Settings is one view for all its pages, as it was before pages had views
+ * of their own: from 1000px its list stays beside what is chosen, with its
+ * search box, from one page to the next.
  */
-const leftAt = new Map<string, number>()
-for (const { value } of barTabs) {
-  const states = tabStates.value
-  const target = router.resolve(lastPage(states, value))
-  const y = leftScroll(states, value, target.fullPath)
-  if (y) leftAt.set(viewKey(target), y)
+const sharedView = (target: ViewRoute) =>
+  barTabOf(target.name ?? undefined) === 'settings'
+/** The view a page of history shows: one cached view each. */
+const pageKey = (target: ViewRoute) =>
+  sharedView(target) ? viewKey(target) : `${pageId.value}|${viewKey(target)}`
+/**
+ * What an entry of history keeps of a view (entry-state, `view:<view>`):
+ * how far it was scrolled and how many items its list had loaded, at the
+ * address it then had. Changed filters are another address: the list starts
+ * over.
+ */
+interface ViewState {
+  at: string
+  y: number
+  loaded?: number
 }
-/** Show the list for the address, loading it unless already shown. */
+/** The list the page shows, when it is the library's or a folder's. */
+const shownList = () =>
+  home.value ? lists[tab.value] : folderId.value ? folderList : undefined
+onUnmounted(
+  onEntryLeave(() => {
+    if (!route.name) return
+    writeEntryState(`view:${viewKey(route)}`, {
+      at: route.fullPath,
+      y: window.scrollY,
+      loaded: shownList()?.collection.items.value.length,
+    } satisfies ViewState)
+  }),
+)
+/**
+ * Show the list for the address, loading it unless already shown; with as
+ * many items as the page had (`loaded`) when it is come back to.
+ */
 async function show(
   list: ReturnType<typeof createList>,
-  key: string,
+  loaded = 0,
   query = queryOf(route),
   effectiveQuery = apiQuery(query, tabKind(tab.value)),
 ) {
@@ -378,10 +413,9 @@ async function show(
   // page cache never keeps a failure.
   const failed = !!list.collection.error.value && !list.collection.loading.value
   if (list.loadedQuery !== effectiveQuery || failed) {
-    if (list.loadedQuery !== effectiveQuery) scrolls.set(key, 0)
     list.loadedQuery = effectiveQuery
-    await list.collection.load(effectiveQuery)
-  }
+    await list.collection.load(effectiveQuery, false, loaded)
+  } else await list.collection.fill(loaded)
 }
 /**
  * The API query of a folder's list: a viewer's starts from the folder on
@@ -419,7 +453,7 @@ async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
   return folderKinds(counted.types)
 }
 /** Show the open folder's list for the address, on the tab it asks for. */
-async function showFolder(saved: LibraryFolder, key: string) {
+async function showFolder(saved: LibraryFolder, key: string, loaded = 0) {
   const address = queryOf(route)
   const kinds = await kindsFor(folderFilter(address), saved)
   if (viewKey(route) !== key || queryOf(route) !== address) return false
@@ -432,7 +466,7 @@ async function showFolder(saved: LibraryFolder, key: string) {
   shown.set('tab', kind)
   await show(
     folderList,
-    key,
+    loaded,
     shown.toString(),
     inFolder(apiQuery(address, kind), saved),
   )
@@ -466,9 +500,10 @@ const folderTabs = computed(() =>
     on: folderKind.value === kind,
   })),
 )
-let shownKey = ''
+let shownPage = ''
 watch(
-  () => route.fullPath,
+  // The entry as well: a tab may bring back a page of the same address.
+  () => [route.fullPath, entryId.value],
   async () => {
     backButton(nested.value)
     // Posts or accounts typed in the query (`type:profile`), as a link or
@@ -486,18 +521,21 @@ watch(
       return
     }
     const key = viewKey(route)
+    const page = pageKey(route)
+    const entry = entryId.value
+    const current = () => pageKey(route) === page && entryId.value === entry
     // Counts change with what was saved meanwhile; a list shown again
     // refreshes them, filtering within it does not.
-    const arrived = key !== shownKey
-    shownKey = key
-    const top = startsAtTop()
-    if (top) scrolls.delete(key)
-    const left = top ? 0 : leftAt.get(key)
-    leftAt.delete(key)
+    const arrived = page !== shownPage
+    shownPage = page
+    // As the page left this view, unless its address changed since: a page
+    // not shown before starts at the top, even when a view of it is cached.
+    const kept = readEntryState<ViewState>(`view:${key}`)
+    const left = kept?.at === route.fullPath ? kept : undefined
     if (home.value) {
       homeQuery = queryOf(route)
       if (arrived) void loadFolders()
-      await show(lists[tab.value], key)
+      await show(lists[tab.value], left?.loaded)
     } else if (folderId.value) {
       if (arrived) {
         counted = undefined
@@ -505,7 +543,7 @@ watch(
       }
       if (arrived || !foldersLoaded.value) await loadFolders()
       const saved = folder.value
-      if (!saved || viewKey(route) !== key) return
+      if (!saved || !current()) return
       // A bare folder address (a bookmark) shows the folder's filter; a
       // viewer's has none to show.
       const query = new URLSearchParams(queryOf(route))
@@ -520,18 +558,14 @@ watch(
         void router.replace(`/folder/${saved.id}?${target}`)
         return
       }
-      if (!(await showFolder(saved, key))) return
+      if (!(await showFolder(saved, key, left?.loaded))) return
     }
     // Wait for the cached view to be reinserted so its height is back.
     await nextTick()
-    if (viewKey(route) === key) restoreScroll(left ?? scrolls.get(key) ?? 0)
+    if (current()) restoreScroll(left?.y ?? 0)
   },
   { immediate: true },
 )
-const removeGuard = router.beforeEach((_to, from) => {
-  if (from.name) scrolls.set(viewKey(from), window.scrollY)
-})
-onUnmounted(removeGuard)
 function updated(collection: Collection) {
   // Match the collection that finished, not whichever detail is on screen: a
   // capture can report back after the user moved on to another collection.
@@ -548,7 +582,6 @@ function forget(ids: string[], withPosts: boolean) {
   for (const { collection } of all) for (const id of ids) collection.remove(id)
   counted = undefined
   removed.value = [...removed.value, ...ids]
-  for (const id of ids) scrolls.delete(id)
   forgetPages((path) => ids.some((id) => path.startsWith(`/collection/${id}`)))
   if (withPosts) stale()
 }
@@ -815,7 +848,7 @@ const viewProps = computed(() => {
   <main class="page" :class="{ roomy, untitled }">
     <EdgeBack
       v-if="edgeBack && nested && !wide"
-      :key="route.fullPath"
+      :key="`${entryId}|${route.fullPath}`"
       @back="goBack(router)"
     />
     <h1 v-if="untitled" class="visually-hidden">{{ title }}</h1>
@@ -904,13 +937,19 @@ const viewProps = computed(() => {
     />
     <RouterView v-slot="{ Component, route: viewRoute }">
       <KeepAlive :max="cachedViews">
-        <component :is="Component" :key="viewKey(viewRoute)" v-bind="viewProps">
+        <EntryPage
+          :is="Component"
+          v-if="Component"
+          :key="pageKey(viewRoute)"
+          :entry="sharedView(viewRoute) ? undefined : entryId"
+          v-bind="viewProps"
+        >
           <template v-if="canSave" #actions>
             <button type="button" @click="openSheet('create')">
               存为收藏夹
             </button>
           </template>
-        </component>
+        </EntryPage>
       </KeepAlive>
     </RouterView>
     <FolderNameSheet

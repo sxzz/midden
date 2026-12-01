@@ -85,10 +85,20 @@ export function useCollection() {
       }
     }
   }
-  async function load(params: string, append = false) {
+  /**
+   * How many pages one call reads at most, to have again as many items as a
+   * page come back to had.
+   */
+  const PAGES = 20
+  /**
+   * Read the list for `params`, or its next page (`append`). With `wanted`,
+   * read on until it holds that many items, as a page come back to had.
+   */
+  async function load(params: string, append = false, wanted = 0) {
     if (append && (loading.value || !next.value)) return
     controller?.abort()
     controller = new AbortController()
+    const { signal } = controller
     const version = ++generation
     loading.value = true
     refreshing.value = false
@@ -101,7 +111,7 @@ export function useCollection() {
     }
     query = params
     try {
-      const pending = page(params, append ? next.value : '', controller.signal)
+      const pending = page(params, append ? next.value : '', signal)
       // Beside the first page, never in its way.
       if (!append) void count(params)
       const p = await pending
@@ -110,6 +120,13 @@ export function useCollection() {
       next.value = p.next_cursor || ''
       totalStorageBytes.value = p.total_storage_bytes
       if (!append) contradiction.value = p.contradiction
+      for (let n = 1; n < PAGES; n++) {
+        if (!next.value || items.value.length >= wanted) break
+        const more = await page(params, next.value, signal)
+        if (version !== generation) return
+        items.value = [...items.value, ...more.items]
+        next.value = more.next_cursor || ''
+      }
     } catch (e) {
       if (
         version === generation &&
@@ -185,6 +202,10 @@ export function useCollection() {
     load,
     refresh,
     more: () => load(query, true),
+    /** Read on until the list holds `wanted` items, or has no more. */
+    fill: async (wanted = 0) => {
+      if (items.value.length < wanted) await load(query, true, wanted)
+    },
     remove: (id: string) => {
       const kept = items.value.filter((a) => a.id !== id)
       if (kept.length < items.value.length && total.value)

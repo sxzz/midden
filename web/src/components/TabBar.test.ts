@@ -2,22 +2,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import {
   activeTab,
-  emptyStates,
+  emptyStacks,
   resetTab,
+  returnToRoot,
   switchTab,
-  tabStates,
+  tabStacks,
+  type Page,
 } from '../tab-state'
-import { suppressTabBar, tabOf } from '../tabbar'
+import { isTabRoot, suppressTabBar, tabOf } from '../tabbar'
 import TabBar from './TabBar.vue'
 
 vi.mock('../tab-state', async (original) => ({
   ...(await original<typeof import('../tab-state')>()),
   switchTab: vi.fn(),
   resetTab: vi.fn(),
-  atTabStart: () => depth === 0,
+  returnToRoot: vi.fn(),
 }))
-/** The shown entry's place in its tab's history, for `atTabStart`. */
-let depth = 0
 
 const { router, route } = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn() },
@@ -46,9 +46,28 @@ vi.mock('vue-router', async () => {
     useRoute: () => current,
   }
 })
-/** Show a page of its route's own tab, unless another tab opened it. */
-function at(name: string, fullPath: string, tab = tabOf(name)) {
+/** A page of a tab's history; its own root page when `root`. */
+const page = (path: string, root = false): Page => ({
+  id: path,
+  path,
+  ...(root ? { root: true as const } : {}),
+})
+/**
+ * Show a page of its route's own tab, unless another tab opened it: the
+ * last page of the tab's history, over those `under` it.
+ */
+function at(
+  name: string,
+  fullPath: string,
+  tab = tabOf(name),
+  under: Page[] = [],
+) {
   activeTab.value = tab
+  if (tab)
+    tabStacks.value = {
+      ...tabStacks.value,
+      [tab]: [...under, page(fullPath, isTabRoot(name) && tabOf(name) === tab)],
+    }
   return Object.assign(
     (route as unknown as { current: typeof route }).current,
     { name, fullPath },
@@ -65,33 +84,19 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.clearAllMocks()
   vi.restoreAllMocks()
+  tabStacks.value = emptyStacks()
   at('collections', '/')
-  depth = 0
-  tabStates.value = emptyStates()
 })
-const entries = (...paths: string[]) => paths.map((path) => ({ path }))
 
 const ACCOUNTS = '/?entity_type=x.profile,instagram.profile'
 const CENTRE = '/relations?of=x%2Fx.profile%2F1'
 /** Each tab as it was left: Explore on a post, Settings on a sub-page. */
 function leftOn() {
-  tabStates.value = {
-    explore: {
-      root: ACCOUNTS,
-      stack: entries(ACCOUNTS, '/collection/1'),
-      scroll: 0,
-    },
-    captures: {
-      root: '/captures',
-      stack: entries('/captures', '/captures/1'),
-      scroll: 0,
-    },
-    relations: { root: CENTRE, stack: entries(CENTRE), scroll: 0 },
-    settings: {
-      root: '/settings',
-      stack: entries('/settings', '/settings/admin'),
-      scroll: 0,
-    },
+  tabStacks.value = {
+    explore: [page(ACCOUNTS, true), page('/collection/1')],
+    captures: [page('/captures', true), page('/captures/1')],
+    relations: [page(CENTRE, true)],
+    settings: [page('/settings', true), page('/settings/admin')],
   }
 }
 /** A media query list that matches only the queries given. */
@@ -132,18 +137,19 @@ it('links each other tab to the page it was left on, as a real link', async () =
   expect(tab(el, '探索').getAttribute('href')).toBe('/collection/1')
   expect(tab(el, '设置').getAttribute('href')).toBe('/settings/admin')
   expect(tab(el, '采集').getAttribute('href')).toBe('/captures/1')
-  leftOn()
-  tabStates.value = {
-    ...tabStates.value,
-    settings: { root: '/settings', stack: entries('/settings?a=1'), scroll: 0 },
+  tabStacks.value = {
+    ...tabStacks.value,
+    settings: [page('/settings?a=1', true)],
   }
   await nextTick()
   expect(tab(el, '设置').getAttribute('href')).toBe('/settings?a=1')
-  // The open tab leads to its plain root, as tapping it does.
+  // The open tab, on its root page, leads to its plain root, as tapping it
+  // does.
   expect(tab(el, '关系').getAttribute('href')).toBe('/relations')
-  at('collection', '/collection/1')
+  // From a page opened in it, to its root page as that was left.
+  at('collection', '/collection/1', 'explore', [page(ACCOUNTS, true)])
   await nextTick()
-  expect(tab(el, '探索').getAttribute('href')).toBe('/')
+  expect(tab(el, '探索').getAttribute('href')).toBe(ACCOUNTS)
   expect(tab(el, '关系').getAttribute('href')).toBe(CENTRE)
   expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('主导航')
 })
@@ -177,34 +183,45 @@ it('scrolls to the top when the open tab is tapped on its root', () => {
   expect(event.defaultPrevented).toBe(true)
   expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   expect(resetTab).not.toHaveBeenCalled()
+  expect(returnToRoot).not.toHaveBeenCalled()
   expect(switchTab).not.toHaveBeenCalled()
 })
 
-it('resets the open tab when tapped anywhere else in it, and switches to another', async () => {
+it('returns the open tab to its root page, resets it there, and switches to another', async () => {
   leftOn()
   const el = mount()
-  at('collection', '/collection/1')
+  // On a page opened in the tab: back to its root page, as it was left.
+  at('collection', '/collection/1', 'explore', [page(ACCOUNTS, true)])
   await nextTick()
   click(tab(el, '探索'))
   expect(window.scrollTo).not.toHaveBeenCalled()
-  expect(resetTab).toHaveBeenLastCalledWith(expect.anything(), 'explore')
-  // On the root itself, but filtered: the filters go too.
+  expect(resetTab).not.toHaveBeenCalled()
+  expect(returnToRoot).toHaveBeenLastCalledWith(expect.anything(), 'explore')
+  // Another tab's root shown in this one is such a page too.
+  at('relations', CENTRE, 'explore', [page('/', true)])
+  await nextTick()
+  click(tab(el, '探索'))
+  expect(returnToRoot).toHaveBeenCalledTimes(2)
+  // On the root itself, but filtered: the filters go.
   at('collections', ACCOUNTS)
   await nextTick()
   const event = click(tab(el, '探索'))
   expect(event.defaultPrevented).toBe(true)
-  expect(resetTab).toHaveBeenCalledTimes(2)
-  // The plain root, but deeper in the tab's history: back to its start.
-  at('collections', '/')
-  depth = 2
+  expect(resetTab).toHaveBeenLastCalledWith(expect.anything(), 'explore')
+  expect(resetTab).toHaveBeenCalledTimes(1)
+  // The plain root, wherever it is in the tab's history: only to the top.
+  at('collections', '/', 'explore', [page('/', true), page('/collection/1')])
   await nextTick()
   click(tab(el, '探索'))
-  expect(resetTab).toHaveBeenCalledTimes(3)
+  expect(resetTab).toHaveBeenCalledTimes(1)
+  expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  vi.mocked(window.scrollTo).mockClear()
   // Captures' other tab, with its dialog open, goes back to Capture Records.
   at('captures-watches', '/captures/watches?dialog=accounts')
   await nextTick()
   click(tab(el, '采集'))
   expect(resetTab).toHaveBeenLastCalledWith(expect.anything(), 'captures')
+  expect(returnToRoot).toHaveBeenCalledTimes(2)
   expect(window.scrollTo).not.toHaveBeenCalled()
   // Another tab: switched to with its own history.
   click(tab(el, '设置'))

@@ -1,142 +1,120 @@
 import { shallowRef } from 'vue'
+import {
+  arriveAt,
+  copyEntryState,
+  forgetEntries,
+  leaveEntry,
+  newEntryId,
+  type Arrival,
+} from './entry-state'
 import { host } from './host'
 import { isTabRoot, tabOf, tabs, type Tab } from './tabbar'
-import { viewerShown, viewerToReopen } from './viewer-restore'
-import type {
-  RouteLocationNormalized,
-  RouteLocationRaw,
-  Router,
-} from 'vue-router'
+import { keepViewer } from './viewer-restore'
+import type { HistoryState, RouteLocationNormalized, Router } from 'vue-router'
 
 /**
- * Each tab of the bottom bar keeps its own history, as X's do: the
- * browser's history holds only the open tab's pages, so going back, via Back
- * or by the browser or the phone's swipe, steps through that tab alone and,
- * from its first page, leaves the app rather than enter another tab.
- * Switching tabs swaps the browser's entries for the other tab's (`switchTab`),
- * and switching back returns to the page it was left on, at the same scroll.
- * A page opened from a tab stays in it, whichever tab its route would light
- * on its own; only a link to another tab's root switches to that tab.
+ * Each tab of the bottom bar is a browser tab of its own, inside one
+ * browser history.
+ *
+ * The browser's history is what was really visited, in order, across the
+ * tabs: nothing in it is rewritten, a switch to another tab is one more
+ * entry. So the browser's Back and its swipe step back through the visits,
+ * from one tab into the one before it.
+ *
+ * Each tab also keeps its own history: the pages opened in it, one from the
+ * other. The app's own ways back (Back in the header, Telegram's back
+ * button, the edge swipe in Telegram) follow that one and never leave the
+ * tab. A page opened from a tab stays in it, whichever tab its address
+ * would open in by itself: only the bar switches tabs.
+ *
+ * A page has an id, under which its view stays in the page cache, and every
+ * entry of the browser's history has one, under which its state is kept
+ * (entry-state.ts). The same address opened twice is two pages. A tab
+ * brought back by the bar, or a page the app's Back returns to, is the same
+ * page shown again in a new entry, which starts with a copy of the state
+ * the page was left with.
  */
-export interface Entry {
+export interface Page {
+  id: string
+  /** Its address as last shown. */
   path: string
-  /** The media item the viewer showed when the page was left. */
-  viewer?: string
+  /** The tab's own root page, rather than one opened from it. */
+  root?: true
 }
-export interface TabState {
-  /** The tab's root as last shown, with its filters. */
-  root: string
-  /**
-   * The tab's history entries, oldest first, ending with the one shown or
-   * left on. Each one's Back leads to the one before it.
-   */
-  stack: Entry[]
-  /** How far the last page was scrolled when it was left. */
-  scroll: number
-}
-export type TabStates = Record<Tab, TabState>
+/** Each tab's own history, oldest first, ending with the page it shows. */
+export type TabStacks = Record<Tab, Page[]>
 
-/** A switch writes back no more than this many of a tab's entries. */
+/** A tab's history goes no further back than this many pages. */
 const DEPTH = 30
 
-export function emptyStates(): TabStates {
+const plainRoot = (tab: Tab) => tabs.find((t) => t.value === tab)!.path
+
+/** A tab's root with nothing in its address, as a page not shown before. */
+export function rootPage(tab: Tab): Page {
+  return { id: newEntryId(), path: plainRoot(tab), root: true }
+}
+
+export function emptyStacks(): TabStacks {
   return Object.fromEntries(
-    tabs.map((tab) => [
-      tab.value,
-      { root: tab.path, stack: [{ path: tab.path }], scroll: 0 },
-    ]),
-  ) as TabStates
+    tabs.map((tab) => [tab.value, [rootPage(tab.value)]]),
+  ) as TabStacks
 }
 
-/**
- * The tab states once `path` shows as the tab's entry at `depth`: a new
- * page pushed, one replaced, or one gone back or forward to. The entries
- * after it go; the same page at the same place keeps what it kept.
- */
-export function enter(
-  states: TabStates,
-  tab: Tab,
-  depth: number,
-  path: string,
-  root = false,
-): TabStates {
-  const state = states[tab]
-  const at = Math.min(depth, state.stack.length)
-  const same = state.stack[at]?.path === path
-  const top = state.stack.at(-1)
-  const stack = [
-    ...state.stack.slice(0, at),
-    same ? state.stack[at]! : { path },
-  ]
-  return {
-    ...states,
-    [tab]: {
-      root: root ? path : state.root,
-      stack,
-      scroll: same && at === state.stack.length - 1 && top ? state.scroll : 0,
-    },
-  }
-}
-
-/**
- * Record how the page a tab shows was left: its scroll, and the viewer
- * open over it, if any.
- */
-export function leave(
-  states: TabStates,
-  tab: Tab,
-  path: string,
-  scroll: number,
-  viewer?: string,
-): TabStates {
-  const state = states[tab]
-  const top = state.stack.at(-1)
-  if (top?.path !== path) return states
-  if (state.scroll === scroll && top.viewer === viewer) return states
-  const entry: Entry = viewer ? { path, viewer } : { path }
-  return {
-    ...states,
-    [tab]: { ...state, stack: [...state.stack.slice(0, -1), entry], scroll },
-  }
+/** A tab's history once `page` is opened from its last page. */
+export function opened(stack: Page[], page: Page): Page[] {
+  return [...stack, page].slice(-DEPTH)
 }
 
 /** Forget pages that no longer exist, such as a deleted collection's. */
 export function forget(
-  states: TabStates,
+  stacks: TabStacks,
   gone: (path: string) => boolean,
-): TabStates {
-  let next = states
+): { stacks: TabStacks; ids: string[] } {
+  let next = stacks
+  const ids: string[] = []
   for (const tab of tabs) {
-    const state = states[tab.value]
-    const stack = state.stack.filter((entry) => !gone(entry.path))
-    if (stack.length === state.stack.length) continue
-    const root = gone(state.root) ? tab.path : state.root
+    const stack = stacks[tab.value]
+    const kept = stack.filter((page) => !gone(page.path))
+    if (kept.length === stack.length) continue
+    ids.push(...stack.filter((page) => gone(page.path)).map((page) => page.id))
     next = {
       ...next,
-      [tab.value]: {
-        root,
-        stack: stack.length ? stack : [{ path: root }],
-        scroll: stack.at(-1) === state.stack.at(-1) ? state.scroll : 0,
-      },
+      [tab.value]: kept.length ? kept : [rootPage(tab.value)],
     }
   }
-  return next
-}
-
-/** Where Back on a tab's last page leads: the page before it, or the root. */
-export function backTarget(states: TabStates, tab: Tab) {
-  const { stack, root } = states[tab]
-  return stack.length > 1 ? stack.at(-2)!.path : root
+  return { stacks: next, ids }
 }
 
 /** The page a tab was left on. */
-export function lastPage(states: TabStates, tab: Tab) {
-  return states[tab].stack.at(-1)!.path
+export function lastPage(stacks: TabStacks, tab: Tab) {
+  return stacks[tab].at(-1)!.path
 }
 
-/** The scroll to restore for `path`, if it is where its tab was left. */
-export function leftScroll(states: TabStates, tab: Tab, path: string) {
-  return lastPage(states, tab) === path ? states[tab].scroll : undefined
+/**
+ * What a tap on the open tab does, given the tab's history:
+ * - on a page opened from the tab's root (`root`): return to that root page
+ *   as it was left, with its filters and its scroll;
+ * - on the root page with anything in its address, a search, filters or a
+ *   page of its own such as Scheduled Updates (`reset`): the plain root, at
+ *   the top;
+ * - on the plain root (`top`): scroll to the top.
+ */
+export type Tap = 'root' | 'reset' | 'top'
+export function tapOn(stack: Page[], tab: Tab): Tap {
+  const page = stack.at(-1)
+  if (!page?.root) return 'root'
+  return page.path === plainRoot(tab) ? 'top' : 'reset'
+}
+
+/**
+ * A tab's history cut back to the last root page under the page shown, or
+ * to a new plain root when there is none (a page opened directly).
+ */
+export function backToRoot(stack: Page[], tab: Tab): Page[] {
+  const at = stack.findLastIndex(
+    (page, index) => page.root && index < stack.length - 1,
+  )
+  return at === -1 ? [rootPage(tab)] : stack.slice(0, at + 1)
 }
 
 // Kept for the browser tab's session: a reload returns to the same places,
@@ -144,115 +122,198 @@ export function leftScroll(states: TabStates, tab: Tab, path: string) {
 const KEY = 'midden.tabs'
 
 interface Saved {
-  tabs: TabStates
-  /** Which writing of the browser's history its entries are from. */
-  epoch: number
+  tabs: TabStacks
+  /**
+   * Which page each entry of the browser's history shows, by the entry's
+   * position: what the app's Back needs to know about the entry behind.
+   */
+  places: [number, string][]
+  /** The pages by id: see `Known`. */
+  pages: [string, Known][]
+}
+/**
+ * A page as it was last shown: its address then, and the entry of history
+ * it was shown in, whose state is the page's as it was left.
+ */
+interface Known {
+  path: string
+  entry: string
 }
 
-const isEntry = (value: unknown): value is Entry =>
+const isPage = (value: unknown): value is Page =>
   !!value &&
-  typeof (value as Entry).path === 'string' &&
-  ['string', 'undefined'].includes(typeof (value as Entry).viewer)
+  typeof (value as Page).id === 'string' &&
+  typeof (value as Page).path === 'string'
 
 export function readStates(): Saved {
-  const states = emptyStates()
-  let epoch = 0
+  const stacks = emptyStacks()
+  let places: [number, string][] = []
+  let pages: [string, Known][] = []
   try {
     const saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as {
-      tabs?: Record<string, Partial<TabState>>
-      epoch?: unknown
+      tabs?: Record<string, unknown>
+      places?: unknown
+      pages?: unknown
     } | null
-    if (typeof saved?.epoch === 'number') epoch = saved.epoch
     for (const tab of tabs) {
       const value = saved?.tabs?.[tab.value]
-      if (
-        typeof value?.root === 'string' &&
-        Array.isArray(value.stack) &&
-        value.stack.length &&
-        value.stack.every(isEntry) &&
-        typeof value.scroll === 'number'
-      )
-        states[tab.value] = {
-          root: value.root,
-          stack: value.stack,
-          scroll: value.scroll,
-        }
+      if (Array.isArray(value) && value.length && value.every(isPage))
+        stacks[tab.value] = value
     }
+    if (Array.isArray(saved?.places))
+      places = saved.places.filter(
+        (place): place is [number, string] =>
+          Array.isArray(place) &&
+          typeof place[0] === 'number' &&
+          typeof place[1] === 'string',
+      )
+    if (Array.isArray(saved?.pages))
+      pages = saved.pages.filter(
+        (page): page is [string, Known] =>
+          Array.isArray(page) &&
+          typeof page[0] === 'string' &&
+          typeof (page[1] as Known | null)?.path === 'string' &&
+          typeof (page[1] as Known).entry === 'string',
+      )
   } catch {
     // Unreadable or off: every tab starts at its root.
   }
-  return { tabs: states, epoch }
+  return { tabs: stacks, places, pages }
 }
 
 const saved = readStates()
-export const tabStates = shallowRef<TabStates>(saved.tabs)
-let epoch = saved.epoch
-
-function update(next: TabStates) {
-  if (next === tabStates.value) return
-  tabStates.value = next
-  write()
-}
+export const tabStacks = shallowRef<TabStacks>(saved.tabs)
+let places = new Map(saved.places)
+/** As many positions around the one shown are remembered. */
+const PLACES = 200
+/** Oldest shown first: a Map keeps the order its keys were last set in. */
+let known = new Map(saved.pages)
+/** As many pages are remembered, the least recently shown going first. */
+const PAGES = 200
 
 function write() {
   try {
     sessionStorage.setItem(
       KEY,
-      JSON.stringify({ tabs: tabStates.value, epoch } satisfies Saved),
+      JSON.stringify({
+        tabs: tabStacks.value,
+        places: [...places],
+        pages: [...known],
+      } satisfies Saved),
     )
   } catch {
     // Storage can be off; the tabs are then remembered until a reload.
   }
 }
 
+/** For tests: every tab at its root, nothing remembered. */
+export function resetTabs() {
+  tabStacks.value = emptyStacks()
+  places = new Map()
+  known = new Map()
+  activeTab.value = undefined
+  position = 0
+}
+
 /** The tab shown, which the bar lights; none on a public or setup page. */
 export const activeTab = shallowRef<Tab>()
 
 /**
- * Where the shown entry sits in its tab's history, kept in the entry's own
- * state so that going back or forward, or a reload, knows it.
+ * What an entry of the browser's history shows, kept in the entry's own
+ * state so that going back or forward to it, or a reload, knows it: its own
+ * id, the page, its tab, and the tab's history under it as it was then.
  */
-interface TabEntry {
-  tab: Tab
-  depth: number
-  epoch: number
+interface Mark {
+  id: string
+  page: string
+  tab?: Tab
+  behind?: Page[]
 }
-const ENTRY = 'tabEntry'
+const MARK = 'entry'
+/** On a navigation that says itself what it shows (`show`). */
+const PLANNED = 'entryPlanned'
 
-function entryOf(state: Record<string, unknown>): TabEntry | undefined {
-  const value = state[ENTRY] as Partial<TabEntry> | undefined
+function markOf(state: Record<string, unknown>): Mark | undefined {
+  const value = state[MARK] as Partial<Mark> | undefined
+  if (!value || typeof value.id !== 'string' || typeof value.page !== 'string')
+    return undefined
+  if (value.tab === undefined) return { id: value.id, page: value.page }
   if (
-    value &&
     tabs.some((tab) => tab.value === value.tab) &&
-    typeof value.depth === 'number' &&
-    typeof value.epoch === 'number'
+    Array.isArray(value.behind) &&
+    value.behind.every(isPage)
   )
-    return value as TabEntry
+    return value as Mark
   return undefined
 }
 
-/** The shown entry's place in its tab's history. */
-let depth = 0
-
-/** The history entry state of an explicit tab reset. */
-export const RESET_STATE = { tabReset: true }
-
-/** A newly pushed page or a reset tab starts at the top, even if cached. */
-let topOnArrival = false
-export const startsAtTop = () => topOnArrival
+/** The position in the browser's history of the entry shown. */
+let position = 0
 
 /**
- * Where Back leads from the page shown: the page before it in its tab, or
- * the tab's root when it is the tab's first. Behind a public link, the page
- * before it in history while that is the share's, else none (the share's
- * first page, see `homeRoute`).
+ * A page with the address it has now: an entry gone back to remembers the
+ * pages under it as they were, and their filters may have changed since.
  */
+const latest = (page: Page): Page => ({
+  ...page,
+  path: known.get(page.id)?.path ?? page.path,
+})
+
+/**
+ * Show a tab on the last page of `stack`, as its history: in a new entry of
+ * the browser's history, or in place of the one shown.
+ */
+function show(router: Router, tab: Tab, stack: Page[], replace = false) {
+  const page = latest(stack.at(-1)!)
+  const { path, query, hash } = router.resolve(page.path)
+  const mark: Mark = {
+    id: newEntryId(),
+    page: page.id,
+    tab,
+    behind: stack.slice(0, -1),
+  }
+  return router[replace ? 'replace' : 'push']({
+    path,
+    query,
+    hash,
+    // The address may be the one shown, in another tab or as another page.
+    force: true,
+    state: { [MARK]: mark as unknown as HistoryState, [PLANNED]: true },
+  })
+}
+
+/** Switch to `tab`, on the page it was left on with its history behind it. */
+export function switchTab(router: Router, tab: Tab) {
+  return show(router, tab, tabStacks.value[tab])
+}
+
+/** A tab at its plain root (no query, filters, folder or sort), at the top. */
+export function resetTab(router: Router, tab: Tab) {
+  return show(router, tab, [rootPage(tab)])
+}
+
+/** A tab's root page as it was left, from a page opened from it. */
+export function returnToRoot(router: Router, tab: Tab) {
+  return show(router, tab, backToRoot(tabStacks.value[tab], tab))
+}
+
 /** What may follow a share's address in one of its pages: nothing or `/?#`. */
 const AFTER_SLUG = /^(?:[/?#]|$)/
 
+/**
+ * Where the app's Back leads from the page shown: the page before it in its
+ * tab, or the tab's plain root from a page opened directly; none on the
+ * tab's root. Behind a public link, the page before it in history while
+ * that is the share's, else none (the share's first page, see `homeRoute`).
+ */
 export function backPath(router: Router): string | undefined {
-  const tab = activeTab.value ?? tabOf(router.currentRoute?.value.name)
-  if (tab) return backTarget(tabStates.value, tab)
+  const tab = activeTab.value
+  if (tab) {
+    const stack = tabStacks.value[tab]
+    const under = stack.at(-2)
+    if (under) return latest(under).path
+    return stack.at(-1)?.root ? undefined : plainRoot(tab)
+  }
   const back = router.options.history.state.back
   if (typeof back !== 'string') return undefined
   // Behind a public link, only a page of the same share: the share is the
@@ -268,118 +329,44 @@ export function backPath(router: Router): string | undefined {
 }
 
 /**
- * Whether Back from the page shown is a step back through history: the entry
- * behind it is the page before it in its tab, as it is unless that page was
- * forgotten meanwhile.
+ * The app's Back inside a tab: to the page before this one in the tab's own
+ * history, never into another tab. A step back through the browser's
+ * history when the entry behind is that page; otherwise (another tab's page
+ * is behind, since the bar brought this one back) that page takes this
+ * entry's place, and the browser's Back still returns to the other tab. A
+ * page opened directly gives way to the tab's plain root; the root itself
+ * has nowhere to go. Returns whether a tab is shown at all.
+ */
+export function backInTab(router: Router) {
+  const tab = activeTab.value
+  if (!tab) return false
+  const stack = tabStacks.value[tab]
+  const under = stack.at(-2)
+  if (under && places.get(position - 1) === under.id) router.back()
+  else if (under) void show(router, tab, stack.slice(0, -1), true)
+  else if (!stack.at(-1)?.root) void show(router, tab, [rootPage(tab)], true)
+  return true
+}
+
+/**
+ * Whether Back from a page without a tab (a public link's) is a step back
+ * through history: the entry behind it is where Back leads.
  */
 export function backIsHistory(router: Router) {
   const back = router.options.history.state.back
-  return (
-    typeof back === 'string' &&
-    (!activeTab.value || depth > 0) &&
-    backPath(router) === back
-  )
+  return typeof back === 'string' && backPath(router) === back
 }
 
 export function forgetPages(gone: (path: string) => boolean) {
-  update(forget(tabStates.value, gone))
+  const { stacks, ids } = forget(tabStacks.value, gone)
+  if (stacks === tabStacks.value) return
+  tabStacks.value = stacks
+  // The state they were left with; entries that showed them earlier go as
+  // the least recently shown do.
+  forgetEntries(ids.flatMap((id) => known.get(id)?.entry ?? []))
+  for (const id of ids) known.delete(id)
+  write()
 }
-
-/** The tab whose root `to` is, if it is one. */
-const rootTab = (to: Pick<RouteLocationNormalized, 'name'>) =>
-  isTabRoot(to.name) ? tabOf(to.name) : undefined
-
-/**
- * The final navigation of a switch or reset (see `rewrite`), which ends at
- * a known place rather than one past the page before it.
- */
-let rewriting: { tab: Tab; depth: number } | undefined
-let busy = false
-
-/** Move through history without the router following, as `rewrite` needs. */
-function quietly(router: Router, delta: number) {
-  const target = Number(router.options.history.state.position) + delta
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(timer)
-      removeEventListener('popstate', arrive)
-      resolve()
-    }
-    // Only the step asked for: another may still be on its way.
-    const arrive = (event: PopStateEvent) => {
-      if ((event.state as { position?: unknown } | null)?.position === target)
-        done()
-    }
-    const timer = setTimeout(done, 1000)
-    addEventListener('popstate', arrive)
-    router.options.history.go(delta, false)
-  })
-}
-
-/**
- * Make the browser's history the tab's `entries` and show the last of
- * them: back to the shown tab's first entry, which the first of them takes
- * the place of, then the others after it. The entries left after it in the
- * browser (forward) are from before, which going forward to does not reach
- * (see `trackTabs`).
- */
-async function rewrite(
-  router: Router,
-  tab: Tab,
-  entries: Entry[],
-  isReset = false,
-) {
-  if (busy) return
-  busy = true
-  const history = router.options.history
-  try {
-    epoch++
-    const list = entries.slice(-DEPTH)
-    update({
-      ...tabStates.value,
-      [tab]: { ...tabStates.value[tab], stack: list },
-    })
-    if (depth > 0) await quietly(router, -depth)
-    list.slice(0, -1).forEach((entry, at) => {
-      const data = { [ENTRY]: { tab, depth: at, epoch } satisfies TabEntry }
-      if (at) history.push(entry.path, data)
-      else history.replace(entry.path, data)
-    })
-    rewriting = { tab, depth: list.length - 1 }
-    const { path, query, hash } = router.resolve(list.at(-1)!.path)
-    const to: RouteLocationRaw = {
-      path,
-      query,
-      hash,
-      force: true,
-      state: isReset ? RESET_STATE : {},
-    }
-    await (list.length > 1 ? router.push(to) : router.replace(to))
-  } finally {
-    rewriting = undefined
-    busy = false
-  }
-}
-
-/**
- * Switch to `tab`, on the page it was left on with its history behind it;
- * or, given `path` (a link to the tab's root), there alone.
- */
-export function switchTab(router: Router, tab: Tab, path?: string) {
-  return rewrite(router, tab, path ? [{ path }] : tabStates.value[tab].stack)
-}
-
-/**
- * The open tab tapped again: its plain root alone (no query, filters,
- * folder or sort), at the top.
- */
-export function resetTab(router: Router, tab: Tab) {
-  const root = tabs.find((t) => t.value === tab)!.path
-  return rewrite(router, tab, [{ path: root }], true)
-}
-
-/** Whether the open tab shows its first entry. */
-export const atTabStart = () => depth === 0
 
 const IOS = /iP(?:hone|ad|od)/
 // An iPad asks for desktop sites as a Mac, one with a touch screen.
@@ -417,147 +404,119 @@ function holdRestoration() {
     history.scrollRestoration = restoration
 }
 
+/** Whether two routes are one page, said another way (its query). */
+const samePage = (a: RouteLocationNormalized, b: RouteLocationNormalized) =>
+  a.name === b.name && JSON.stringify(a.params) === JSON.stringify(b.params)
+
 /**
- * Follow the owner's navigation into the tab states, from the first page
- * on. Call once, after `loadHost`, before the router's first navigation.
+ * Follow the navigation into the tabs' histories, from the first page on.
+ * Call once, after `loadHost`, before the router's first navigation.
  */
 export function trackTabs(router: Router) {
   const history = router.options.history
   // The views put back their own scroll when shown (CollectionLibrary,
-  // PublicShare). The browser's own would also move the page left as a
-  // switch goes back through history. Except where the browser swipes back
-  // itself (`swipesBack`). On every entry the app shows or leaves: the one
-  // shown first, each one gone back or forward to (also by `rewrite`, which
-  // the router does not follow), the one left by a navigation (pushed from,
-  // and where a swipe back goes) and the one arrived at.
+  // PublicShare), from the page's state. Except where the browser swipes
+  // back itself (`swipesBack`). On every entry the app shows or leaves: the
+  // one shown first, each one gone back or forward to, the one left by a
+  // navigation (pushed from, and where a swipe back goes) and the one
+  // arrived at.
   restoration = swipesBack() ? 'auto' : 'manual'
   holdRestoration()
   addEventListener('popstate', holdRestoration)
   router.beforeEach(holdRestoration)
   router.afterEach(holdRestoration)
+  keepViewer()
   let popped = false
   history.listen(() => {
     popped = true
   })
-  // Which address `router.replace` was last asked for: replacing a tab's
-  // first entry needs no history written, see below.
-  let replacing: string | undefined
-  const replace = router.replace.bind(router)
-  router.replace = (to) => {
-    replacing = router.resolve(to).fullPath
-    return replace(to)
-  }
-  /** Another tab's root shown in place of a tab's first entry. */
-  let crossing: Tab | undefined
-  let position = 0
-  const saveScroll = (route: RouteLocationNormalized) => {
-    const tab = activeTab.value
-    if (tab)
-      update(
-        leave(
-          tabStates.value,
-          tab,
-          route.fullPath,
-          window.scrollY,
-          viewerShown.value,
-        ),
-      )
-  }
-  router.beforeEach((to, from) => {
-    if (!from.matched.length) return
-    saveScroll(from)
-    if (popped) {
-      // An entry from before the tab's history was last written, left
-      // after it in the browser: going forward stops where it was.
-      const entry = entryOf(history.state)
-      if (entry && entry.epoch !== epoch) return false
-      return
-    }
-    if (rewriting) return
-    // A link to another tab's root switches to that tab.
-    const owner = rootTab(to)
-    const replaced = replacing === to.fullPath
-    replacing = undefined
-    if (!activeTab.value || !owner || owner === activeTab.value) return
-    // In place of the tab's first entry (a page the user may not open, led
-    // away from at once): that tab's first entry now, with nothing behind
-    // it, and without the page left showing a moment longer.
-    if (replaced && depth === 0) {
-      crossing = owner
-      return
-    }
-    setTimeout(switchTab, 0, router, owner, to.fullPath)
-    return false
+  router.beforeEach((_to, from) => {
+    // While the page left is still on screen: what it keeps (entry-state).
+    if (from.matched.length) leaveEntry()
   })
   router.afterEach((to, from, failure) => {
     const pop = popped
     popped = false
-    const state = history.state
-    const done = rewriting
-    rewriting = undefined
-    const crossed = crossing
-    crossing = undefined
     if (failure) return
-    const reset = !pop && state.tabReset === true
-    const first = !from.matched.length
-    const entry = entryOf(state)
+    const state = history.state
     const at = typeof state.position === 'number' ? state.position : 0
-    topOnArrival = reset || (!first && !pop && !done && at > position)
+    const first = !from.matched.length
+    const mark = markOf(state)
+    const planned = !pop && state[PLANNED] === true
+    /** The tab the address opens in by itself; none on a public or setup page. */
+    const owner = tabOf(to.name)
+    const open = activeTab.value
+    /** The history of the tab left, ending with the page left. */
+    const left = open ? tabStacks.value[open] : []
+    /** The entry, and the page it shows: a new page has its entry's id. */
+    let id = newEntryId()
+    let shown = id
     let tab: Tab | undefined
-    if (to.meta.public || to.meta.setup) tab = undefined
-    else if (crossed) {
-      tab = crossed
-      depth = 0
-      // The entries after it in the browser were the other tab's.
-      epoch++
-    } else if (done) {
-      tab = done.tab
-      depth = done.depth
-    } else if ((first || pop) && entry && entry.epoch === epoch) {
-      tab = entry.tab
-      depth = entry.depth
-    } else if (first || !activeTab.value) {
-      tab = tabOf(to.name)
-      depth = 0
+    let behind: Page[] = []
+    let arrival: Arrival = 'new'
+    if (mark && (planned || first || pop)) {
+      // A page shown before: gone back or forward to, reloaded, or brought
+      // back by its tab or by the app's Back.
+      ;({ id, tab } = mark)
+      shown = mark.page
+      behind = (mark.behind ?? []).map(latest)
+      arrival = 'return'
+      // Brought back in a new entry, it starts as the page was left.
+      if (planned) copyEntryState(known.get(shown)?.entry, id)
+    } else if (first || pop) {
+      // An entry the app knows nothing of: a page of the address's tab.
+      tab = owner
+    } else if (at > position) {
+      // A link followed: a new page of the open tab, whichever tab the
+      // address would open in by itself.
+      tab = owner && (open ?? owner)
+      if (tab === open) behind = left
+    } else if (mark && samePage(to, from)) {
+      // The page shown, said another way in place: its filters, its query.
+      id = mark.id
+      shown = mark.page
+      tab = owner && open
+      behind = left.slice(0, -1)
+      arrival = 'same'
     } else {
-      tab = activeTab.value
-      // A new entry after the last, or the last one replaced; an entry of
-      // unknown place gone back or forward to, by how far.
-      depth = Math.max(0, depth + (pop ? at - position : at > position ? 1 : 0))
+      // Another page in place of the one shown. In place of a tab's first
+      // page (one the user may not open, led away from at once) it is a
+      // page of its own tab.
+      tab = owner && (open && left.length > 1 ? open : owner)
+      if (tab === open) behind = left.slice(0, -1)
     }
+    const page: Page = { id: shown, path: to.fullPath }
+    if (tab && isTabRoot(to.name) && owner === tab) page.root = true
+    const stack = opened(behind, page)
+    if (at > position)
+      for (const key of places.keys()) if (key > at) places.delete(key)
+    for (const key of places.keys())
+      if (key < at - PLACES || key > at + PLACES) places.delete(key)
+    places.set(at, shown)
     position = at
     activeTab.value = tab
-    if (!tab) return
-    if (
-      reset ||
-      entry?.tab !== tab ||
-      entry.depth !== depth ||
-      entry.epoch !== epoch
-    )
+    // As it is shown now: its address, and the entry that has its state.
+    known.delete(shown)
+    known.set(shown, { path: to.fullPath, entry: id })
+    for (const key of known.keys()) {
+      if (known.size <= PAGES) break
+      known.delete(key)
+    }
+    const next: Mark = tab
+      ? { id, page: shown, tab, behind: stack.slice(0, -1) }
+      : { id, page: shown }
+    if (planned || JSON.stringify(mark) !== JSON.stringify(next))
       history.replace(to.fullPath, {
-        [ENTRY]: { tab, depth, epoch } satisfies TabEntry,
-        // A reset is once: the entry replaced later is not one.
-        tabReset: undefined,
+        [MARK]: next as unknown as HistoryState,
+        [PLANNED]: undefined,
       })
-    const next = enter(
-      tabStates.value,
-      tab,
-      depth,
-      to.fullPath,
-      rootTab(to) === tab,
-    )
-    update(next)
-    // Back where the viewer was open: it opens again (viewer-restore).
-    const viewer = next[tab].stack.at(-1)!.viewer
-    viewerToReopen.value = pop ? viewer : undefined
-    // A reset starts at the top. A view that puts back its own position
-    // when shown (the library) asks `startsAtTop` instead.
-    if (reset) window.scrollTo(0, 0)
+    if (tab) tabStacks.value = { ...tabStacks.value, [tab]: stack }
+    arriveAt(id, arrival, shown)
+    write()
   })
-  // A reload or a closed tab: keep how far the page was scrolled.
-  const hide = () => saveScroll(router.currentRoute.value)
-  window.addEventListener('pagehide', hide)
+  // A reload or a closed tab: keep the page shown as it is.
+  addEventListener('pagehide', leaveEntry)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') hide()
+    if (document.visibilityState === 'hidden') leaveEntry()
   })
 }

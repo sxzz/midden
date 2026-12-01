@@ -155,3 +155,27 @@ test('Android has its own back gesture: none here', async ({ page }) => {
   await drag(page, path(120, 500, 16, 12))
   await expect(page.locator('h1')).toHaveText('帖子')
 })
+
+test('a swipe back stays in the tab, and a tab’s first page has none', async ({
+  page,
+}) => {
+  await telegram(page)
+  const bar = page.getByRole('navigation', { name: '主导航' })
+  const tab = (name: string) => bar.getByRole('link', { name, exact: true })
+  // To Settings and back to Explore: Settings is behind the post in the
+  // browser's history now.
+  await tab('设置').click()
+  await expect(page).toHaveURL(/\/settings$/)
+  // A tab's own root has no way back: the swipe does nothing.
+  await drag(page, path(40, 300, 12, 20))
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page.locator('.edge-arrow')).toHaveCount(0)
+  await tab('探索').click()
+  await expect(page).toHaveURL(new RegExp(`/collection/${POST_ID}$`))
+  // The swipe goes to Explore's list, never to Settings.
+  await drag(page, path(40, 300, 12, 20))
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await expect(tab('探索')).toHaveAttribute('aria-current', 'page')
+})

@@ -219,7 +219,9 @@ test('the list and a profile each return to their own scroll position', async ({
     .dispatchEvent('click')
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
   await expect.poll(() => scrollY(page)).toBe(0)
-  expect(counts.detailLoads(profileId)).toBe(1)
+  // Opened anew it is another page of history, with a view of its own: read
+  // again, where going back and forward to the first read nothing.
+  expect(counts.detailLoads(profileId)).toBe(2)
 })
 
 test('back from a post opened from the viewer: the list as it was, the viewer on the same item', async ({
