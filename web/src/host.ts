@@ -71,18 +71,26 @@ const SDK = 'https://telegram.org/js/telegram-web-app.js'
 let loading: Promise<void> | undefined
 /** Whether an address (a path) is a public link, read by visitors. */
 export const isPublicAddress = (path: string) => path.startsWith(appHref('/s/'))
-/** A /passkey link, opened in a browser to add a passkey. */
-const isPasskeyAddress = (path: string) =>
-  path === appHref('/passkey') || path.startsWith(appHref('/passkey/'))
+/**
+ * A /passkey or /login link, opened in a browser with its token in the
+ * fragment. Telegram's script reads the fragment as launch parameters and
+ * keeps what it finds in `sessionStorage` for as long as the tab lives:
+ * a token there outlasts the page that used it. An invite or a bind link
+ * (`/invite`, `/bind`) is opened in the Mini App too, and needs the script.
+ */
+const isLinkAddress = (path: string) =>
+  ['/passkey', '/login'].some(
+    (page) => path === appHref(page) || path.startsWith(appHref(`${page}/`)),
+  )
 /**
  * Load Telegram's Mini App script once, for the owner's app only: a public
- * page or a /passkey link never asks telegram.org for anything. Settles
- * either way, since a browser signs in without it. Call it before the
- * router first reads the address, as the script takes the launch data
- * (`tgWebAppData`) from it.
+ * page, a /passkey link or a /login link never asks telegram.org for
+ * anything. Settles either way, since a browser signs in without it. Call
+ * it before the router first reads the address, as the script takes the
+ * launch data (`tgWebAppData`) from it.
  */
 export function loadHost(path = location.pathname): Promise<void> {
-  if (host() || isPublicAddress(path) || isPasskeyAddress(path))
+  if (host() || isPublicAddress(path) || isLinkAddress(path))
     return Promise.resolve()
   loading ??= new Promise((resolve) => {
     const script = document.createElement('script')

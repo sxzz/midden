@@ -216,7 +216,11 @@ test('a link that no longer works says so', async ({ page }) => {
 test('a /login link signs this browser in once pressed; a dead one says so', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  const scripts: string[] = []
+  await page.route('https://telegram.org/**', (r) => {
+    scripts.push(r.request().url())
+    return r.fulfill({ body: '', contentType: 'text/javascript' })
+  })
   let session = false
   let good = true
   const used: unknown[] = []
@@ -244,8 +248,13 @@ test('a /login link signs this browser in once pressed; a dead one says so', asy
   good = false
   await page.goto(`${APP}login#${TOKEN}`)
   await expect(page.locator('h1')).toHaveText('登录Midden')
-  // Opening the page spends nothing.
+  // Opening the page spends nothing, and asks telegram.org for nothing:
+  // its script would read the token from the address and keep it.
   expect(used).toEqual([])
+  expect(scripts).toEqual([])
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...sessionStorage })),
+  ).not.toContain(TOKEN)
   await page.screenshot({ path: 'test-results/login-link.png' })
   await page.getByRole('button', { name: '在这个浏览器中登录' }).click()
   await expect(page.getByRole('alert')).toHaveText(

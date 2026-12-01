@@ -22,6 +22,22 @@ it('never loads the Telegram script for a /passkey link', async () => {
   expect(scripts()).toEqual([])
 })
 
+it('never loads the Telegram script for a /login link, whose token it would keep', async () => {
+  const { loadHost } = await import('./host')
+  await loadHost('/login')
+  expect(scripts()).toEqual([])
+})
+
+it('loads the Telegram script for an invite and a bind link, opened in the Mini App too', async () => {
+  for (const path of ['/invite', '/bind', '/logins']) {
+    const { loadHost } = await import('./host')
+    void loadHost(path)
+    expect([path, scripts()]).toEqual([path, [SDK]])
+    document.head.replaceChildren()
+    vi.resetModules()
+  }
+})
+
 it('loads the Telegram script once for the owner, settling even if it fails', async () => {
   const { loadHost } = await import('./host')
   let settled = false
