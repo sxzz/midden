@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, createVaporApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { router } from '../router'
 import { collection, mockApi, type Request } from '../testing/api'
 import CollectionLibrary from './CollectionLibrary.vue'
@@ -74,10 +74,13 @@ it('multi-select shows a bar to update or delete the selection', async () => {
   await router.push('/')
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(CollectionLibrary).use(vaporInteropPlugin).use(router)
+  const app = createVaporApp(CollectionLibrary).use(router)
   await router.isReady()
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   await vi.waitFor(() => expect(el.textContent).toContain('第 3 条'))
 
   button(el, '多选')!.click()
@@ -140,7 +143,10 @@ it('a single post offers no option for posts', async () => {
     onDeleted: () => (withPosts: boolean) => deleted.push(withPosts),
   })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   await vi.waitFor(() => expect(el.textContent).toContain('将删除1条帖子'))
   expect(el.querySelector('input[type="checkbox"]')).toBeNull()
   button(el, '删除')!.click()

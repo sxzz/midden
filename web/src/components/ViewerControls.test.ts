@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createApp,
-  createVaporApp,
-  h,
-  nextTick,
-  shallowRef,
-  vaporInteropPlugin,
-} from 'vue'
+import { createVaporApp, nextTick, shallowRef } from 'vue'
 import { redirectFor } from '../access'
 import { shownSections } from '../settings-sections'
 import { shownTabs } from '../tabbar'
@@ -69,11 +62,13 @@ afterEach(() => {
 function mount(component: object, props: Record<string, unknown> = {}) {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({ render: () => h(component, props) }).use(
-    vaporInteropPlugin,
-  )
+  // A Vapor app's props are getters: a function is read, not passed.
+  const app = createVaporApp(component, props)
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const settle = async () => {
@@ -180,7 +175,10 @@ describe("a collection's page", () => {
     document.body.append(el)
     const app = createVaporApp(CollectionDetail, { id: 'profile' })
     app.mount(el)
-    unmount = () => app.unmount()
+    unmount = () => {
+      unmount = () => {}
+      app.unmount()
+    }
     await vi.waitFor(() => expect(el.textContent).toContain('合成账号'))
     await settle()
     return { el, asked }
@@ -278,9 +276,9 @@ describe('menus and forms', () => {
     const submitted = vi.fn()
     // Opened after mounting, as the tokens page opens it.
     const open = shallowRef(false)
-    const shown = mount({
-      setup: () => () =>
-        h(TokenFormSheet, { open: open.value, onSubmit: submitted }),
+    const shown = mount(TokenFormSheet, {
+      open: () => open.value,
+      onSubmit: () => submitted,
     })
     open.value = true
     await settle()
@@ -310,12 +308,9 @@ describe('their own nickname', () => {
       }
     })
     const open = shallowRef(false)
-    const el = mount({
-      setup: () => () =>
-        h(NicknameSheet, {
-          open: open.value,
-          onDone: () => (open.value = false),
-        }),
+    const el = mount(NicknameSheet, {
+      open: () => open.value,
+      onDone: () => () => (open.value = false),
     })
     open.value = true
     await settle()

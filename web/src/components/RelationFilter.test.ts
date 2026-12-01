@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { shareSlug } from '../share'
 import { mockApi } from '../testing/api'
 import CollectionFilters from './CollectionFilters.vue'
@@ -55,11 +55,15 @@ async function mount(query: string) {
   const search = vi.fn()
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(CollectionFilters, { query, onSearch: search }).use(
-    vaporInteropPlugin,
-  )
+  const app = createVaporApp(CollectionFilters, {
+    query,
+    onSearch: () => search,
+  })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   await nextTick()
   return { el, search }
 }

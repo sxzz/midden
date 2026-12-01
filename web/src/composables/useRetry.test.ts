@@ -1,30 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h, KeepAlive, nextTick, shallowRef } from 'vue'
+import { createVaporApp, defineVaporComponent, nextTick, shallowRef } from 'vue'
 import { serverDown } from '../api'
+import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import { useRetry } from './useRetry'
 
 const failed = shallowRef(false)
 const retry = vi.fn()
-const Part = {
-  setup() {
-    useRetry(() => failed.value, retry)
-    return () => h('p')
-  },
-}
-const Other = { render: () => h('p') }
+const Part = defineVaporComponent(() => {
+  useRetry(() => failed.value, retry)
+  return document.createElement('p')
+})
+const Other = defineVaporComponent(() => document.createElement('p'))
 const shown = shallowRef<'part' | 'other'>('part')
 let unmount = () => {}
 function mount() {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({
-    setup: () => () =>
-      h(KeepAlive, null, [
-        shown.value === 'part' ? h(Part, { key: 'part' }) : h(Other),
-      ]),
+  const app = createVaporApp(KeepAliveHost, {
+    is: () => (shown.value === 'part' ? Part : Other),
+    viewKey: () => shown.value,
   })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
 }
 const visibility = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', {

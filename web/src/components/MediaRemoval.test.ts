@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, createVaporApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { toastState } from '../composables/useToast'
 import { mediaRemovals, mediaRemoved } from '../media-removals'
 import { removalEffectText } from '../presentation'
@@ -61,9 +61,12 @@ const post = collection({
 function mountVue(component: object, props: Record<string, unknown>) {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(component, props).use(vaporInteropPlugin)
+  const app = createVaporApp(component, props)
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 
@@ -316,7 +319,10 @@ async function mountDetail(shown: Collection | (() => Collection)) {
   document.body.append(el)
   const app = createVaporApp(CollectionDetail, { id: 'post' })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   await vi.waitFor(() => expect(el.textContent).toContain('合成帖子'))
   return {
     el,
@@ -455,7 +461,10 @@ describe('the profile detail', () => {
     document.body.append(el)
     const app = createVaporApp(CollectionDetail, { id: 'profile' })
     app.mount(el)
-    unmount = () => app.unmount()
+    unmount = () => {
+      unmount = () => {}
+      app.unmount()
+    }
     await vi.waitFor(() =>
       expect(el.querySelector('button.frame')).not.toBeNull(),
     )
@@ -501,7 +510,10 @@ describe('the profile detail', () => {
     document.body.append(el)
     const app = createVaporApp(CollectionDetail, { id: 'profile' })
     app.mount(el)
-    unmount = () => app.unmount()
+    unmount = () => {
+      unmount = () => {}
+      app.unmount()
+    }
     const cover = await vi.waitFor(() => {
       const found = el.querySelector('.cover-kept')
       expect(found).not.toBeNull()
@@ -560,7 +572,10 @@ describe('the profile detail', () => {
     document.body.append(el)
     const app = createVaporApp(CollectionDetail, { id: 'profile' })
     app.mount(el)
-    unmount = () => app.unmount()
+    unmount = () => {
+      unmount = () => {}
+      app.unmount()
+    }
     await vi.waitFor(() => expect(buttons(el, '删除所有视频')).toHaveLength(1))
     buttons(el, '删除所有视频')[0]!.click()
     const sheet = await vi.waitFor(() => {
@@ -617,7 +632,7 @@ describe('the batch bar', () => {
     const el = mountVue(BatchRefresh, {
       selected: ['a', 'b'],
       listed: ['a', 'b'],
-      onMediaRemoved: removed,
+      onMediaRemoved: () => removed,
     })
     el.querySelector<HTMLButtonElement>('[aria-label="更多操作"]')!.click()
     await nextTick()

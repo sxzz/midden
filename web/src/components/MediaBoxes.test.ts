@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { asset as build } from '../testing/api'
 import MediaGallery from './MediaGallery.vue'
 import MediaThumbs from './MediaThumbs.vue'
@@ -25,9 +25,12 @@ function mount(
 ) {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(component, { assets }).use(vaporInteropPlugin)
+  const app = createVaporApp(component, { assets })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const photo = (

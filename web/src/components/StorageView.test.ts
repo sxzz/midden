@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createApp,
-  h,
-  KeepAlive,
-  nextTick,
-  vaporInteropPlugin,
-  type Component,
-} from 'vue'
+import { createVaporApp, nextTick, type Component } from 'vue'
 import { mockApi } from '../testing/api'
+import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import StorageView from './StorageView.vue'
 import type { StorageReport } from '../api'
 
@@ -38,11 +32,14 @@ afterEach(() => {
 function mount(component: Component) {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({
-    render: () => h(KeepAlive, null, [h(component)]),
-  }).use(vaporInteropPlugin)
+  const app = createVaporApp(KeepAliveHost, {
+    is: () => component,
+  })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const settle = async () => {

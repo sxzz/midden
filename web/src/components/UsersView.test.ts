@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { mockApi } from '../testing/api'
 import { deleteEffect, inviteLeft, revokeEffect } from '../users'
 import UsersView from './UsersView.vue'
@@ -61,9 +61,12 @@ afterEach(() => {
 function mount() {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({ render: () => h(UsersView) }).use(vaporInteropPlugin)
+  const app = createVaporApp(UsersView)
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const settle = async () => {

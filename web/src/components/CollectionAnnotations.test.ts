@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { mockApi } from '../testing/api'
 import CollectionAnnotations from './CollectionAnnotations.vue'
 import CollectionFilters from './CollectionFilters.vue'
@@ -22,14 +22,17 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 function mount(
-  component: Parameters<typeof createApp>[0],
+  component: Parameters<typeof createVaporApp>[0],
   props: Record<string, unknown>,
 ) {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(component, props).use(vaporInteropPlugin)
+  const app = createVaporApp(component, props)
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 async function input(
@@ -92,7 +95,10 @@ it('saves the note by itself once typing pauses, writing nothing else', async ()
     note: '原备注',
     tags: [{ id: 'old', name: '原标签' }],
   })
-  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  const el = mount(CollectionAnnotations, {
+    id: 'collection',
+    onSaved: () => saved,
+  })
   await vi.waitFor(() =>
     expect(el.querySelector('textarea')?.value).toBe('原备注'),
   )
@@ -232,7 +238,10 @@ it('applies tag edits at once and keeps the list in place while they save', asyn
     }
     return { note: '', tags: stored }
   })
-  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  const el = mount(CollectionAnnotations, {
+    id: 'collection',
+    onSaved: () => saved,
+  })
   await vi.waitFor(() => expect(checked(el, '甲')).toBe(true))
   const before = request.mock.calls.length
   press(el, 'label', '甲')
@@ -322,7 +331,10 @@ it('coalesces a burst of tag edits into the last one', async () => {
     }
     return { note: '', tags: stored }
   })
-  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  const el = mount(CollectionAnnotations, {
+    id: 'collection',
+    onSaved: () => saved,
+  })
   await vi.waitFor(() => expect(el.textContent).toContain('甲'))
   press(el, 'label', '甲')
   await vi.waitFor(() => expect(sent).toEqual([['甲']]))
@@ -361,7 +373,10 @@ it('restores a tag reselected while its removal was still in flight', async () =
     return { note: '', tags: stored }
   })
   const saved = vi.fn()
-  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  const el = mount(CollectionAnnotations, {
+    id: 'collection',
+    onSaved: () => saved,
+  })
   await vi.waitFor(() => expect(checked(el, '甲')).toBe(true))
   press(el, 'label', '甲')
   await vi.waitFor(() => expect(sent).toEqual([[]]))
@@ -402,7 +417,10 @@ it('lets a note save and a tag autosave finish without overwriting each other', 
     return stale
   })
   const saved = vi.fn()
-  const el = mount(CollectionAnnotations, { id: 'collection', onSaved: saved })
+  const el = mount(CollectionAnnotations, {
+    id: 'collection',
+    onSaved: () => saved,
+  })
   await vi.waitFor(() =>
     expect(el.querySelector('textarea')?.value).toBe('原备注'),
   )
@@ -457,7 +475,10 @@ it('submits and clears a tag filter together with the existing filters', async (
     path === '/tags' ? [{ id: 'tag', name: '研究' }] : { items: [] },
   )
   const search = vi.fn()
-  const el = mount(CollectionFilters, { query: 'q=test', onSearch: search })
+  const el = mount(CollectionFilters, {
+    query: 'q=test',
+    onSearch: () => search,
+  })
   el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
   await vi.waitFor(() => expect(el.textContent).toContain('研究'))
   press(el, 'button', '研究')

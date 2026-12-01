@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineVaporComponent } from 'vue'
 import { createRouter, createWebHashHistory, type Router } from 'vue-router'
 import {
   entryId,
@@ -126,7 +126,7 @@ describe('the session', () => {
 })
 
 describe('following the router', () => {
-  const view = defineComponent({ render: () => null })
+  const view = defineVaporComponent(() => [])
   let router: Router
   afterEach(() => router.options.history.destroy())
   async function start(path: string) {

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  createApp,
-  defineComponent,
-  h,
+  createVaporApp,
+  defineVaporComponent,
   nextTick,
   shallowRef,
   type ShallowRef,
@@ -16,7 +15,6 @@ import {
   MAX_ENTRIES,
   onEntryArrive,
   onEntryLeave,
-  provideEntry,
   readEntryState,
   reloadEntries,
   resetEntries,
@@ -26,6 +24,7 @@ import {
   writeEntryState,
   type Arrival,
 } from './entry-state'
+import EntryHost from './testing/EntryHost.vue'
 
 beforeEach(() => resetEntries())
 let unmount = () => {}
@@ -36,22 +35,21 @@ afterEach(() => {
 /** Mount a component's setup, as a view of the page shown or of `entry`. */
 function mount<T>(setup: () => T, entry?: string | (() => string)) {
   let result!: T
-  const inner = defineComponent({
-    setup() {
-      result = setup()
-      return () => null
-    },
+  const inner = defineVaporComponent(() => {
+    result = setup()
+    return []
   })
-  const app = createApp(
-    defineComponent({
-      setup() {
-        if (entry) provideEntry(typeof entry === 'string' ? () => entry : entry)
-        return () => h(inner)
-      },
-    }),
-  )
+  const id = typeof entry === 'string' ? () => entry : entry
+  // A Vapor app's props are getters, hence a getter of each function.
+  const app = createVaporApp(EntryHost, {
+    is: () => inner,
+    ...(id && { entry: () => id }),
+  })
   app.mount(document.createElement('div'))
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return result
 }
 

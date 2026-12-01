@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { APIError, type Tag } from '../api'
 import { mockApi, type Request } from '../testing/api'
 import CollectionFilters from './CollectionFilters.vue'
@@ -63,13 +63,16 @@ async function mount(query: string) {
   const changed = vi.fn()
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(CollectionFilters, {
+  const app = createVaporApp(CollectionFilters, {
     query,
-    onSearch: search,
-    onTagsChanged: changed,
-  }).use(vaporInteropPlugin)
+    onSearch: () => search,
+    onTagsChanged: () => changed,
+  })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   await vi.waitFor(() => expect(el.textContent).toContain('甲'))
   return { el, search, changed }
 }

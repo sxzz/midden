@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createApp,
-  h,
-  KeepAlive,
-  nextTick,
-  vaporInteropPlugin,
-  type Component,
-} from 'vue'
+import { createVaporApp, nextTick, type Component } from 'vue'
 import { mockApi } from '../testing/api'
+import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import AdminView from './AdminView.vue'
 import SettingsView from './SettingsView.vue'
 
@@ -45,11 +39,15 @@ function mount(component: Component, props: Record<string, unknown> = {}) {
   const el = document.createElement('div')
   document.body.append(el)
   // Settings pages live in the library's KeepAlive, which loads them.
-  const app = createApp({
-    render: () => h(KeepAlive, null, [h(component, props)]),
-  }).use(vaporInteropPlugin)
+  const app = createVaporApp(KeepAliveHost, {
+    is: () => component,
+    viewProps: () => props,
+  })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const settle = async () => {

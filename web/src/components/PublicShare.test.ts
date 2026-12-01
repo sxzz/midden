@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { APIError } from '../api'
 import App from '../App.vue'
 import { router } from '../router'
@@ -122,10 +122,13 @@ async function mount(path: string) {
   await router.push(path)
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(App).use(vaporInteropPlugin).use(router)
+  const app = createVaporApp(App).use(router)
   await router.isReady()
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const buttons = (el: HTMLElement) =>

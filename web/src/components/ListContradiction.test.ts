@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, vaporInteropPlugin } from 'vue'
+import { createVaporApp } from 'vue'
 import { router } from '../router'
 import { mockApi } from '../testing/api'
 import CollectionLibrary from './CollectionLibrary.vue'
@@ -39,10 +39,13 @@ async function mount(query: string) {
   await router.push(`/?q=${encodeURIComponent(query)}`)
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(CollectionLibrary).use(vaporInteropPlugin).use(router)
+  const app = createVaporApp(CollectionLibrary).use(router)
   await router.isReady()
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 

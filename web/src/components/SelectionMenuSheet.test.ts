@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, reactive, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick, reactive } from 'vue'
 import { mockApi } from '../testing/api'
 import SelectionMenuSheet from './SelectionMenuSheet.vue'
 
@@ -44,11 +44,18 @@ async function open(profiles: string[], withData: string[]) {
   const navigate = vi.fn()
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({
-    render: () => h(SelectionMenuSheet, { ...state, onNavigate: navigate }),
-  }).use(vaporInteropPlugin)
+  // A Vapor app's props are getters, which keep them reactive.
+  const app = createVaporApp(SelectionMenuSheet, {
+    open: () => state.open,
+    count: () => state.count,
+    profiles: () => state.profiles,
+    onNavigate: () => navigate,
+  })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   state.open = true
   await nextTick()
   return { el, navigate }

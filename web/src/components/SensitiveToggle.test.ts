@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { router } from '../router'
 import { showSensitive } from '../sensitive'
 import { mockApi } from '../testing/api'
@@ -43,10 +43,13 @@ it('toggles sensitive media across the collection and detail without losing the 
   const el = document.createElement('div')
   document.body.append(el)
   await router.push('/')
-  const app = createApp(CollectionLibrary).use(vaporInteropPlugin).use(router)
+  const app = createVaporApp(CollectionLibrary).use(router)
   await router.isReady()
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   // Settings' switch.
   const toggle = () => (showSensitive.value = !showSensitive.value)
   const image = () =>

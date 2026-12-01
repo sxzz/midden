@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { APIError, type Folder } from '../api'
 import { toastState } from '../composables/useToast'
 import { router } from '../router'
@@ -120,10 +120,13 @@ async function mount(path: string) {
   await router.push(path)
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp(CollectionLibrary).use(vaporInteropPlugin).use(router)
+  const app = createVaporApp(CollectionLibrary).use(router)
   await router.isReady()
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const button = (el: HTMLElement, text: string) =>

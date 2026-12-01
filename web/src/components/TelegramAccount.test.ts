@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, vaporInteropPlugin } from 'vue'
+import { createVaporApp, nextTick } from 'vue'
 import { mockApi } from '../testing/api'
 import TelegramAccount from './TelegramAccount.vue'
 import type { TelegramState } from '../api'
@@ -33,11 +33,12 @@ afterEach(() => {
 function mount() {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({ render: () => h(TelegramAccount) }).use(
-    vaporInteropPlugin,
-  )
+  const app = createVaporApp(TelegramAccount)
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 const settle = async () => {

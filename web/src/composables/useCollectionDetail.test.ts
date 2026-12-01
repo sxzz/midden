@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, KeepAlive, nextTick, shallowRef } from 'vue'
+import {
+  createVaporApp,
+  defineVaporComponent,
+  nextTick,
+  shallowRef,
+  watchEffect,
+} from 'vue'
 import { collection as fixture, mockApi } from '../testing/api'
+import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import { useCollectionDetail } from './useCollectionDetail'
 import { toastState } from './useToast'
 import type { Collection, HistoryPoint } from '../api'
@@ -65,7 +72,7 @@ function hold(path: string) {
     },
   }
 }
-const Detail = {
+const Detail = defineVaporComponent({
   props: { id: { type: String, required: true } },
   setup(props: { id: string }) {
     const used = useCollectionDetail(
@@ -76,22 +83,28 @@ const Detail = {
       refresh = () => used.update()
       detail = used
     }
-    return () => [h('p', { class: 'error' }, used.error.value)]
+    const error = document.createElement('p')
+    error.className = 'error'
+    watchEffect(() => (error.textContent = used.error.value ?? ''))
+    return error
   },
-}
+})
 const shown = shallowRef('kept')
 let unmount = () => {}
 function mount() {
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createApp({
-    setup: () => () =>
-      h(KeepAlive, { max: 4 }, [
-        h(Detail, { key: shown.value, id: shown.value }),
-      ]),
+  const app = createVaporApp(KeepAliveHost, {
+    is: () => Detail,
+    viewKey: () => shown.value,
+    viewProps: () => ({ id: shown.value }),
+    max: 4,
   })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return { error: () => el.querySelector('.error')?.textContent }
 }
 /** Put the shown detail into the cache, or bring a cached one back. */

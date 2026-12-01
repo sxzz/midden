@@ -1,15 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  createApp,
-  createVaporApp,
-  h,
-  KeepAlive,
-  nextTick,
-  shallowRef,
-  vaporInteropPlugin,
-} from 'vue'
+import { createVaporApp, nextTick, shallowRef } from 'vue'
 import { APIError, type Watch, type WatchTarget } from '../api'
 import { mockApi, type Request } from '../testing/api'
+import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import WatchesView from './WatchesView.vue'
 import WatchSheet from './WatchSheet.vue'
 vi.mock('vue-router', async () => {
@@ -87,7 +80,10 @@ async function mountSheet(target: WatchTarget, existing?: Watch) {
     onChanged: () => (w: Watch | undefined) => changed.push(w),
   })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   open.value = true
   await nextTick()
   await vi.waitFor(() =>
@@ -210,11 +206,12 @@ function mountView() {
   const el = document.createElement('div')
   document.body.append(el)
   // The settings page lives in the library's KeepAlive, which loads it.
-  const app = createApp({
-    render: () => h(KeepAlive, null, [h(WatchesView)]),
-  }).use(vaporInteropPlugin)
+  const app = createVaporApp(KeepAliveHost, { is: () => WatchesView })
   app.mount(el)
-  unmount = () => app.unmount()
+  unmount = () => {
+    unmount = () => {}
+    app.unmount()
+  }
   return el
 }
 
