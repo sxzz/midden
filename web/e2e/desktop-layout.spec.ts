@@ -198,6 +198,14 @@ test.describe('from 1280px', () => {
     const captures = sidebar(page).getByRole('region', { name: '采集信息' })
     await expect(captures).toContainText('3次')
     await expect(captures).toContainText('173.6 MB')
+    // When it was last captured, once, in the sidebar and not on the card.
+    await expect(
+      captures
+        .locator('div')
+        .filter({ hasText: /^最后抓取/ })
+        .locator('time'),
+    ).toHaveAttribute('datetime', '2026-11-25T10:00:00Z')
+    await expect(page.locator('main.page')).not.toContainText('最后抓取')
     await expect(captures).toContainText(/定期更新\s*每天 · 下次/)
     // A graph has the sidebar's room instead, so the rail stays put.
     const railAt = (await rail(page).boundingBox())!.x

@@ -218,14 +218,17 @@ it('a post opens the sheet with its references alone', async () => {
   })
 })
 
-it('puts the date of the version under the card, once', async () => {
+it('says when it was last captured among the card’s details, with no footnote', async () => {
   const { el } = await mount()
   await vi.waitFor(() => expect(groups(el)).toContainEqual(['定期更新']))
-  const footnotes = [...el.querySelectorAll('.section-footnote')]
-  expect(footnotes).toHaveLength(1)
-  expect(footnotes[0]!.textContent).toMatch(/^最新版本抓取于\d{4}年/)
-  expect(footnotes[0]!.parentElement?.querySelector('.card-actions')).not.toBe(
-    null,
+  expect(el.querySelector('.section-footnote')).toBeNull()
+  expect(el.textContent).not.toContain('版本抓取于')
+  const captured = [...el.querySelectorAll('.post .detail')].filter((detail) =>
+    detail.textContent?.startsWith('最后抓取'),
+  )
+  expect(captured).toHaveLength(1)
+  expect(captured[0]!.querySelector('time')?.getAttribute('datetime')).toBe(
+    '2026-01-01T00:00:00.000Z',
   )
 })
 
@@ -290,9 +293,11 @@ it('shows no update behind a public link, only open original and copy link on th
   expect(el.querySelector('.update')).toBeNull()
   expect(el.textContent).not.toContain('查看进度')
   expect(corner(el)).toEqual(['打开原文', '更多操作'])
-  // The date of the version stays, under the card.
-  const footnote = el.querySelector('.section-footnote')
-  expect(footnote?.textContent).toMatch(/^最新版本抓取于\d{4}年/)
+  // When it was last captured stays, among the card's details.
+  expect(el.querySelector('.section-footnote')).toBeNull()
+  expect(el.querySelector('.post .details')?.textContent).toMatch(
+    /最后抓取\d{4}年/,
+  )
 })
 
 it('links each follow count to the library under the relations filter', async () => {

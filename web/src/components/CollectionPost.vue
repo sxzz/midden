@@ -27,6 +27,11 @@ const props = defineProps<{
   collection: Collection
   /** When the viewer already knows it, so revisions never drop the date. */
   savedAt?: string
+  /**
+   * When it was last captured successfully: the newest capture's time, not
+   * the shown revision's, since a capture that changed nothing makes none.
+   */
+  lastCaptured?: string
   showSensitive?: boolean
   /** The owner's page: removed media can be restored. */
   editable?: boolean
@@ -54,8 +59,9 @@ const notice = computed(() =>
 const bodyParts = computed(() =>
   richText(view.value.body, richContext(props.collection)),
 )
-/** "Saved at" belongs with the other timestamps, right after the source's
-    own publication date, rather than in a separate footnote. */
+/** "Saved at" and "last captured" belong with the other timestamps, right
+    after the source's own publication date, rather than in a separate
+    footnote. */
 const details = computed(() => {
   if (props.history || props.factsAside) return []
   const list = [...view.value.details]
@@ -66,17 +72,18 @@ const details = computed(() => {
       value: storageSize(props.collection.storage_bytes),
     })
   const savedAt = props.savedAt || props.collection.saved_at
-  const value = longTime(savedAt)
-  if (!value || list.some((detail) => detail.key === 'saved')) return list
-  const published = list.findIndex((detail) => detail.key === 'published')
-  const merged = [...list]
-  merged.splice(published + 1, 0, {
-    key: 'saved',
-    label: '保存于',
-    value,
-    datetime: savedAt,
+  const times = [
+    { key: 'saved', label: '保存于', datetime: savedAt },
+    { key: 'captured', label: '最后抓取', datetime: props.lastCaptured },
+  ].flatMap((time) => {
+    const value = longTime(time.datetime)
+    return value && !list.some((detail) => detail.key === time.key)
+      ? [{ ...time, value }]
+      : []
   })
-  return merged
+  const published = list.findIndex((detail) => detail.key === 'published')
+  list.splice(published + 1, 0, ...times)
+  return list
 })
 const previewAvatar = shallowRef(false)
 const avatarAssets = computed(() =>
@@ -547,10 +554,11 @@ const warnings = computed(() =>
   line-height: 1.6;
   color: var(--subtle);
 }
-/* One fact per line: fixed label column on the left, value on the right. */
+/* One fact per line: fixed label column on the left, value on the right,
+   as wide as the longest label (「最后抓取」, four characters at 13px). */
 .detail {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
   column-gap: 8px;
   align-items: baseline;
 }

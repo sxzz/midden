@@ -197,6 +197,38 @@ describe('Vapor collection rendering', () => {
     expect(el.querySelector('.record')?.textContent).toContain('1.0 KB')
     expect(el.querySelector('.author')?.textContent).not.toContain('占用')
   })
+  it('lists the last capture right after the save date, unless a sidebar has the facts', () => {
+    const post = (props: Record<string, unknown>) => {
+      const el = document.createElement('div')
+      document.body.append(el)
+      const app = createVaporApp(CollectionPost, {
+        collection: {
+          ...fixture,
+          assets: [],
+          published_at: '2026-09-01T00:00:00Z',
+        },
+        lastCaptured: '2026-11-30T03:29:00Z',
+        ...props,
+      })
+      app.mount(el)
+      unmount = () => app.unmount()
+      return el
+    }
+    let el = post({})
+    const details = [...el.querySelectorAll('.record .detail')]
+    const labels = details.map((d) => d.querySelector('.label')?.textContent)
+    expect(labels.indexOf('最后抓取')).toBe(labels.indexOf('保存于') + 1)
+    expect(
+      details[labels.indexOf('最后抓取')]!.querySelector('time')?.dateTime,
+    ).toBe('2026-11-30T03:29:00Z')
+    unmount()
+    el = post({ factsAside: true })
+    expect(el.textContent).not.toContain('最后抓取')
+    unmount()
+    // Without the time, nothing is guessed from the shown revision.
+    el = post({ lastCaptured: undefined })
+    expect(el.textContent).not.toContain('最后抓取')
+  })
   it('offers the captured profile only when it looks different', async () => {
     const post = (current: Entity['current']) =>
       mount(CollectionPost, {

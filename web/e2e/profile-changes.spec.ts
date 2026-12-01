@@ -144,12 +144,13 @@ test('lists a profile’s changes from its detail and returns to it', async ({
   // page of changes.
   await expect(page.locator('.post .name')).toHaveText('合成账号')
   await expect(page.getByRole('slider')).toHaveCount(0)
-  // Scheduled updates come before the pages about the profile; the date of the
-  // version is under the card.
+  // Scheduled updates come before the pages about the profile; when it was
+  // last captured is among the card's details, with no footnote under it.
   const update = page.locator('.section.update')
-  await expect(page.locator('.section-footnote')).toHaveText(
-    /^最新版本抓取于\d{4}年/,
-  )
+  await expect(
+    page.locator('.post .detail').filter({ hasText: /^最后抓取\d{4}年/ }),
+  ).toHaveCount(1)
+  await expect(page.locator('.section-footnote')).toHaveCount(0)
   await expect(
     update.locator('xpath=following-sibling::section[1]'),
   ).toContainText('历史')

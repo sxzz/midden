@@ -278,6 +278,10 @@ const progressText = computed(() =>
           <dt>保存于</dt>
           <dd><TimeText :at="detail.savedAt" form="long" /></dd>
         </div>
+        <div v-if="detail.lastCaptured">
+          <dt>最后抓取</dt>
+          <dd><TimeText :at="detail.lastCaptured" form="long" /></dd>
+        </div>
         <div v-if="captures">
           <dt>采集次数</dt>
           <dd>{{ captures }}</dd>

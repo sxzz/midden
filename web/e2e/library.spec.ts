@@ -129,7 +129,17 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   await timeline.focus()
   await page.keyboard.press('Home')
   await expect(page.getByText('历史正文')).toBeVisible()
-  await expect(page.getByText(/历史版本抓取于/)).toBeVisible()
+  // The last capture is still the newest one, not the version's.
+  const captured = page.locator('.post .detail').filter({ hasText: '最后抓取' })
+  await expect(captured.locator('time')).toHaveAttribute(
+    'datetime',
+    collection.observed_at,
+  )
+  // Its label stays on one line beside the time.
+  const label = (await captured.locator('.label').boundingBox())!
+  const time = (await captured.locator('time').boundingBox())!
+  expect(label.height).toBeLessThan(time.height * 1.5)
+  await expect(page.getByText(/版本抓取于/)).toHaveCount(0)
   await expect(page.locator('.timeline .when')).toContainText('2026年9月27日')
   await page.keyboard.press('End')
   await expect(page.getByText(collection.text)).toBeVisible()

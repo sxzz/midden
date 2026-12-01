@@ -322,10 +322,13 @@ it('steps through points, each its own view even on one revision', async () => {
   expect(d.historical.value).toBe(false)
   expect(d.isSeen('c3')).toBe(true)
   expect(d.isSeen('c2')).toBe(false)
+  expect(d.lastCaptured.value).toBe('2026-10-01T00:00:00Z')
   await d.showPoint('c2')
   expect(d.collection.value?.observed_at).toBe('2026-09-01T00:00:00Z')
   expect(d.shownPoint.value).toBe('c2')
   expect(d.historical.value).toBe(true)
+  // The last capture is the collection's, whichever point is shown.
+  expect(d.lastCaptured.value).toBe('2026-10-01T00:00:00Z')
   // c1 has c2's revision but not its counts: fetched, not taken from c2.
   await d.showPoint('c1')
   expect(d.collection.value?.observed_at).toBe('2026-08-01T00:00:00Z')

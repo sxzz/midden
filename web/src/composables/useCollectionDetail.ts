@@ -353,6 +353,7 @@ export function useCollectionDetail(
     latestPoint: history.latestPoint,
     shownPoint: history.shownPoint,
     latestRevision: history.latestRevision,
+    lastCaptured: history.lastCaptured,
     historyLoading: history.historyLoading,
     loadingPoint: history.loadingPoint,
     confirmDelete,

@@ -9,6 +9,8 @@ export interface DetailAside {
   id: string
   collection?: Collection
   savedAt?: string
+  /** When it was last captured successfully, whichever version is shown. */
+  lastCaptured?: string
   follows?: FollowCounts
   /** The newest captures, as the timeline loaded them. */
   points: HistoryPoint[]

@@ -24,6 +24,12 @@ export function useHistory(
   const next = shallowRef('')
   /** The newest revision, whichever point is on screen. */
   const latestRevision = shallowRef('')
+  /**
+   * When it was last captured successfully, whichever point is on screen:
+   * the current state's `observed_at`, which every successful capture moves
+   * on, a capture that changed nothing (and so made no revision) too.
+   */
+  const lastCaptured = shallowRef('')
   const loadingPoint = shallowRef(false)
   const historyLoading = shallowRef(false)
   /** The newest point is the collection as it is now. */
@@ -56,6 +62,7 @@ export function useHistory(
     selected.value = ''
     points.value = []
     latestRevision.value = ''
+    lastCaptured.value = ''
     loadingPoint.value = false
     historyLoading.value = false
     next.value = ''
@@ -69,6 +76,7 @@ export function useHistory(
     selected.value = ''
     collection.value = result
     latestRevision.value = result.revision_id
+    lastCaptured.value = result.observed_at
   }
   async function historyPage(more = false) {
     if (historyLoading.value || (more && !next.value)) return
@@ -126,7 +134,10 @@ export function useHistory(
       if (request !== pointRequest) return
       selected.value = target
       collection.value = result
-      if (!target) latestRevision.value = result.revision_id
+      if (!target) {
+        latestRevision.value = result.revision_id
+        lastCaptured.value = result.observed_at
+      }
     } catch (e) {
       if (!signal.aborted && request === pointRequest) options.report(e)
     } finally {
@@ -147,6 +158,7 @@ export function useHistory(
     latestPoint,
     shownPoint,
     latestRevision,
+    lastCaptured,
     historyLoading,
     loadingPoint,
     reset,

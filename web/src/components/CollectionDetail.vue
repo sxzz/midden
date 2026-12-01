@@ -46,7 +46,6 @@ import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
 import Spinner from './ui/Spinner.vue'
-import TimeText from './ui/TimeText.vue'
 import UpdateSheet from './UpdateSheet.vue'
 import VideoRemovalSheet from './VideoRemovalSheet.vue'
 import WatchSheet from './WatchSheet.vue'
@@ -71,10 +70,10 @@ const {
   record,
   points,
   next,
-  historical,
   latestPoint,
   shownPoint,
   latestRevision,
+  lastCaptured,
   historyLoading,
   loadingPoint,
   confirmDelete,
@@ -283,6 +282,7 @@ useAside(() => ({
   id: props.id,
   collection: collection.value,
   savedAt: savedAt.value,
+  lastCaptured: lastCaptured.value || undefined,
   follows: follows.value,
   points: points.value,
   morePoints: !!next.value,
@@ -409,6 +409,7 @@ async function restore(asset: Asset) {
         :class="{ fetching: loadingPoint }"
         :collection="collection"
         :saved-at="savedAt"
+        :last-captured="lastCaptured"
         :show-sensitive="showSensitive"
         :editable="updatable"
         :facts-aside="sidebarShown"
@@ -504,11 +505,6 @@ async function restore(asset: Asset) {
           </button>
         </template>
       </CollectionPost>
-      <template #footnote
-        >{{ historical ? '历史' : '最新' }}版本抓取于<TimeText
-          :at="collection.observed_at"
-          form="long"
-      /></template>
     </ListSection>
     <ListSection v-if="follows && !aside" title="关系网">
       <!-- What stored follows say, not the profile's own counts. -->
