@@ -283,17 +283,18 @@ test.describe('on a touch screen', () => {
         .locator('.row', { hasText: name })
         .evaluate((el) => getComputedStyle(el).backgroundColor)
     const clear = 'rgba(0, 0, 0, 0)'
-    // A row that leads away, and back: nothing left on it.
+    // A row that leads away, and back: nothing left on it once the press
+    // (`:active`, the same colour) has let go.
     await list(page).getByRole('link', { name: /界面/ }).tap()
     await expect(page).toHaveURL(/\/settings\/interface$/)
     await page.getByRole('link', { name: '返回', exact: true }).tap()
     await expect(page).toHaveURL(/\/settings$/)
-    expect(await shade(/界面/)).toBe(clear)
+    await expect.poll(() => shade(/界面/)).toBe(clear)
     // A row that stays: its switch flips, the row stays clear.
     const sensitive = page.getByRole('switch', { name: '显示敏感内容' })
     await list(page).locator('.row', { hasText: '显示敏感内容' }).tap()
     await expect(sensitive).toBeChecked()
-    expect(await shade(/显示敏感内容/)).toBe(clear)
+    await expect.poll(() => shade(/显示敏感内容/)).toBe(clear)
     await sensitive.tap()
     await expect(sensitive).not.toBeChecked()
   })
