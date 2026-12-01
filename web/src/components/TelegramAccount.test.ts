@@ -151,6 +151,78 @@ it('shows a link still good again rather than making another', async () => {
   expect(sent).toEqual([])
 })
 
+it('never shows a link that expired: the sheet closes, and the next one is new', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  const second = LINK.replace('A'.repeat(43), 'C'.repeat(43))
+  let state: TelegramState = {
+    bot: 'MiddenBot',
+    owner: false,
+    binding: null,
+    pending: null,
+  }
+  let made = 0
+  mockApi((path, request) => {
+    if (path === '/login-methods/telegram' && request.method === 'POST') {
+      const link = {
+        url: made++ ? second : LINK,
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }
+      state = { ...state, pending: link }
+      return link
+    }
+    return methods(state)
+  })
+  const el = mount()
+  await vi.waitFor(() => expect(button(el, '绑定Telegram')).toBeDefined())
+  button(el, '绑定Telegram')!.click()
+  await vi.waitFor(() =>
+    expect(openSheet()?.querySelector('input')?.value).toBe(LINK),
+  )
+  // The list read again has it.
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(openSheet()?.querySelector('input')?.value).toBe(LINK)
+  // Ten minutes on the server has dropped it: the sheet goes with it.
+  state = { ...state, pending: null }
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  await vi.waitFor(() => expect(openSheet()).toBeNull())
+  expect(made).toBe(1)
+  button(el, '绑定Telegram')!.click()
+  await vi.waitFor(() =>
+    expect(openSheet()?.querySelector('input')?.value).toBe(second),
+  )
+  expect(made).toBe(2)
+})
+
+it('makes a new link when the one it read has run out since', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const second = LINK.replace('A'.repeat(43), 'C'.repeat(43))
+  const sent: string[] = []
+  mockApi((path, request) => {
+    if (request.method === 'POST') {
+      sent.push(`POST ${path}`)
+      return { url: second, expires_at: soon() }
+    }
+    // Read once, with a minute left; the page then stays open.
+    return methods({
+      bot: 'MiddenBot',
+      owner: false,
+      binding: null,
+      pending: {
+        url: LINK,
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+      },
+    })
+  })
+  const el = mount()
+  await vi.waitFor(() => expect(button(el, '绑定Telegram')).toBeDefined())
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  button(el, '绑定Telegram')!.click()
+  await vi.waitFor(() =>
+    expect(openSheet()?.querySelector('input')?.value).toBe(second),
+  )
+  expect(sent).toEqual(['POST /login-methods/telegram'])
+})
+
 it('unbinds once confirmed', async () => {
   let state: TelegramState = {
     bot: 'MiddenBot',

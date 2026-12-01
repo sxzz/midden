@@ -35,8 +35,11 @@ const props = defineProps<{
 const busy = shallowRef(false)
 const linkOpen = shallowRef(false)
 const unbinding = shallowRef(false)
+type Link = NonNullable<TelegramState['pending']>
 /** The link just made, until the list read again has it. */
-const made = shallowRef<TelegramState['pending']>(null)
+const made = shallowRef<Link | null>(null)
+const expired = (link: Link) =>
+  new Date(link.expires_at).getTime() <= Date.now()
 const field = useTemplateRef<HTMLInputElement>('field')
 
 // While the link shows, the binding may happen in Telegram at any moment.
@@ -60,7 +63,15 @@ const label = computed(() => {
   if (!b) return ''
   return b.username ? `@${b.username}` : b.name
 })
-const link = computed(() => props.state.pending ?? made.value)
+const link = computed(() => made.value ?? props.state.pending)
+// The list read again has the link: from then on it alone says whether
+// one is still good, so a link the server let expire is not kept here.
+watch(
+  () => props.state.pending,
+  (pending) => {
+    if (pending) made.value = null
+  },
+)
 // Bound meanwhile, from the link in Telegram.
 watch(bound, (now) => {
   if (!now) return
@@ -68,6 +79,10 @@ watch(bound, (now) => {
   if (!linkOpen.value) return
   closeLink()
   toast('已绑定Telegram')
+})
+// The link shown ran out: nothing to show, nothing to wait for.
+watch(link, (now) => {
+  if (!now && linkOpen.value) closeLink()
 })
 const LOGIN = '在浏览器中登录时，向Bot发送 /login。'
 const footnote = computed(() => {
@@ -79,7 +94,8 @@ const footnote = computed(() => {
 
 async function bind() {
   if (busy.value) return
-  if (!link.value) {
+  // None, or one read a while ago that has run out since: a new one.
+  if (!link.value || expired(link.value)) {
     busy.value = true
     try {
       made.value = await call(client['login-methods'].telegram.$post())
