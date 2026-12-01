@@ -1,4 +1,4 @@
-import { expect, test } from './test'
+import { expect, test, type Page } from './test'
 import { swipeImage } from './touch'
 import { thumb } from './viewer'
 
@@ -43,7 +43,8 @@ const collection = {
   })),
 }
 
-test.beforeEach(async ({ page }) => {
+/** Answers the API with `item` as the one saved collection. */
+async function serve(page: Page, item: typeof collection) {
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
@@ -65,170 +66,202 @@ test.beforeEach(async ({ page }) => {
                 items: [
                   {
                     capture_id: 'c1',
-                    observed_at: collection.observed_at,
+                    observed_at: item.observed_at,
                     revision_id: 'r1',
                   },
                 ],
               }
-            : path === `/v1/collections/${collection.id}`
-              ? collection
-              : { items: [collection] }
+            : path === `/v1/collections/${item.id}`
+              ? item
+              : { items: [item] }
     return r.fulfill({ json: body })
   })
-  await page.goto('/')
-  await page.locator('.head').filter({ hasText: '相册测试' }).click()
-  await page.getByRole('button', { name: '放大图片' }).first().click()
-})
+}
 
-test('icon controls, keyboard navigation and native image context menu', async ({
-  page,
-}) => {
-  const dialog = page.getByRole('dialog')
-  await expect(
-    dialog.getByRole('link', { name: '查看帖子', exact: true }),
-  ).toBeVisible()
-  await expect(
-    dialog.getByRole('button', { name: '关闭图片' }).locator('svg'),
-  ).toBeVisible()
-  const img = dialog.getByAltText('风景 1')
-  await expect(img).toHaveCSS('opacity', '1')
-  const nativeMenuAllowed = await img.evaluate((element) =>
-    element.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
-    ),
-  )
-  expect(nativeMenuAllowed).toBe(true)
-  await thumb(page, 2).click()
-  await expect(dialog.getByRole('status').first()).toHaveText('2 / 3')
-  await page.keyboard.press('ArrowRight')
-  await expect(dialog.getByRole('status').first()).toHaveText('3 / 3')
-  await expect(thumb(page, 3)).toHaveAttribute('aria-current', 'true')
-  await page.keyboard.press('ArrowLeft')
-  await expect(dialog.getByRole('status').first()).toHaveText('2 / 3')
-  await expect(thumb(page, 2)).toHaveAttribute('aria-current', 'true')
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: '放大图片' }).first(),
-  ).toBeFocused()
-})
-
-test('touch swipe animates and long press keeps the current image', async ({
-  page,
-}) => {
-  await expect(page.locator('.pswp')).toHaveCSS('opacity', '1')
-  const client = await page.context().newCDPSession(page)
-  await client.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ x: 200, y: 350 }],
+test.describe('from a post', () => {
+  test.beforeEach(async ({ page }) => {
+    await serve(page, collection)
+    await page.goto('/')
+    await page.locator('.head').filter({ hasText: '相册测试' }).click()
+    await page.getByRole('button', { name: '放大图片' }).first().click()
   })
-  await page.waitForTimeout(600) // Real long-press duration without movement.
-  await client.send('Input.dispatchTouchEvent', {
-    type: 'touchEnd',
-    touchPoints: [],
+
+  test('icon controls, keyboard navigation and native image context menu', async ({
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog')
+    await expect(
+      dialog.getByRole('link', { name: '查看帖子', exact: true }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: '关闭图片' }).locator('svg'),
+    ).toBeVisible()
+    const img = dialog.getByAltText('风景 1')
+    await expect(img).toHaveCSS('opacity', '1')
+    const nativeMenuAllowed = await img.evaluate((element) =>
+      element.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      ),
+    )
+    expect(nativeMenuAllowed).toBe(true)
+    await thumb(page, 2).click()
+    await expect(dialog.getByRole('status').first()).toHaveText('2 / 3')
+    await page.keyboard.press('ArrowRight')
+    await expect(dialog.getByRole('status').first()).toHaveText('3 / 3')
+    await expect(thumb(page, 3)).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.press('ArrowLeft')
+    await expect(dialog.getByRole('status').first()).toHaveText('2 / 3')
+    await expect(thumb(page, 2)).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: '放大图片' }).first(),
+    ).toBeFocused()
   })
-  await client.detach()
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('1 / 3')
-  await swipeImage(page)
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('2 / 3')
-  await expect(page.getByRole('dialog').getByAltText('风景 2')).toBeVisible()
-  await page.screenshot({ path: 'test-results/glass-viewer-mobile.png' })
-})
 
-test('reduced motion keeps thumbnail navigation immediate', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await thumb(page, 2).click()
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('2 / 3')
-  await expect(thumb(page, 2)).toHaveCSS('transition-property', 'none')
-})
+  test('touch swipe animates and long press keeps the current image', async ({
+    page,
+  }) => {
+    await expect(page.locator('.pswp')).toHaveCSS('opacity', '1')
+    const client = await page.context().newCDPSession(page)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: 200, y: 350 }],
+    })
+    await page.waitForTimeout(600) // Real long-press duration without movement.
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await client.detach()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '1 / 3',
+    )
+    await swipeImage(page)
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '2 / 3',
+    )
+    await expect(page.getByRole('dialog').getByAltText('风景 2')).toBeVisible()
+    await page.screenshot({ path: 'test-results/glass-viewer-mobile.png' })
+  })
 
-test('save sends the selected image to Telegram native download', async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'fixture',
-          isVersionAtLeast: () => true,
-          downloadFile: (params: unknown) => {
-            document.body.dataset.download = JSON.stringify(params)
+  test('reduced motion keeps thumbnail navigation immediate', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await thumb(page, 2).click()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '2 / 3',
+    )
+    await expect(thumb(page, 2)).toHaveCSS('transition-property', 'none')
+  })
+
+  test('save sends the selected image to Telegram native download', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      Object.assign(globalThis, {
+        Telegram: {
+          WebApp: {
+            initData: 'fixture',
+            isVersionAtLeast: () => true,
+            downloadFile: (params: unknown) => {
+              document.body.dataset.download = JSON.stringify(params)
+            },
           },
         },
-      },
+      })
     })
+    await thumb(page, 2).click()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '2 / 3',
+    )
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '下载', exact: true })
+      .click()
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-download',
+      JSON.stringify({
+        url: new URL('/v1/assets/photo-1?download=1', page.url()).href,
+        file_name: 'photo-1.png',
+      }),
+    )
   })
-  await thumb(page, 2).click()
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('2 / 3')
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: '下载', exact: true })
-    .click()
-  await expect(page.locator('body')).toHaveAttribute(
-    'data-download',
-    JSON.stringify({
-      url: new URL('/v1/assets/photo-1?download=1', page.url()).href,
-      file_name: 'photo-1.png',
-    }),
-  )
-})
 
-test('save reports download failures and can retry', async ({ page }) => {
-  await page.evaluate(() => {
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'fixture',
-          isVersionAtLeast: () => true,
-          downloadFile: () => {
-            throw new Error('下载失败')
+  test('save reports download failures and can retry', async ({ page }) => {
+    await page.evaluate(() => {
+      Object.assign(globalThis, {
+        Telegram: {
+          WebApp: {
+            initData: 'fixture',
+            isVersionAtLeast: () => true,
+            downloadFile: () => {
+              throw new Error('下载失败')
+            },
           },
         },
-      },
+      })
     })
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '下载', exact: true })
+      .click()
+    // The page behind the viewer carries alerts of its own; only the one inside
+    // the dialog reports this save.
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+      '下载失败',
+    )
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByRole('button', { name: '下载', exact: true }),
+    ).toBeEnabled()
   })
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: '下载', exact: true })
-    .click()
-  // The page behind the viewer carries alerts of its own; only the one inside
-  // the dialog reports this save.
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
-    '下载失败',
-  )
-  await expect(
-    page.getByRole('dialog').getByRole('button', { name: '下载', exact: true }),
-  ).toBeEnabled()
-})
 
-test('opens the clicked list image without navigating and restores focus', async ({
-  page,
-}) => {
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('link', { name: '返回' }).click()
-  const thumbnail = page.getByRole('button', { name: '放大图片' }).nth(1)
-  const url = page.url()
-  await thumbnail.click()
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('2 / 3')
-  await thumb(page, 3).click()
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('3 / 3')
-  expect(page.url()).toBe(url)
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(thumbnail).toBeFocused()
-  expect(page.url()).toBe(url)
+  test('opens the clicked list image without navigating and restores focus', async ({
+    page,
+  }) => {
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('link', { name: '返回' }).click()
+    const thumbnail = page.getByRole('button', { name: '放大图片' }).nth(1)
+    const url = page.url()
+    await thumbnail.click()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '2 / 3',
+    )
+    await thumb(page, 3).click()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '3 / 3',
+    )
+    expect(page.url()).toBe(url)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(thumbnail).toBeFocused()
+    expect(page.url()).toBe(url)
+  })
+
+  test('opening preview has no automatic close outline but keyboard focus stays visible', async ({
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog')
+    const close = dialog.getByRole('button', { name: '关闭图片' })
+    await expect(close).toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('Tab')
+    const focused = dialog.locator(':focus')
+    await expect(focused).toHaveCount(1)
+    await expect(focused).not.toHaveCSS('outline-style', 'none')
+  })
 })
 
 test('profile avatar opens its own preview and returns focus on close', async ({
   page,
 }) => {
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  const profile = {
+  // A page of its own, opened directly: no post's viewer to close first and
+  // no reload with the mock swapped under it.
+  await serve(page, {
     ...collection,
     graph: {
       ...collection.graph,
@@ -238,11 +271,8 @@ test('profile avatar opens its own preview and returns focus on close', async ({
       ),
       relations: [],
     },
-  }
-  await page.route(`**/v1/collections/${collection.id}`, (route) =>
-    route.fulfill({ json: profile }),
-  )
-  await page.reload()
+  })
+  await page.goto(`/collection/${collection.id}`)
   const url = page.url()
   const avatar = page.getByRole('button', { name: '查看相册测试的头像' })
   await avatar.click()
@@ -256,16 +286,4 @@ test('profile avatar opens its own preview and returns focus on close', async ({
   await expect(dialog).toHaveCount(0)
   await expect(avatar).toBeFocused()
   expect(page.url()).toBe(url)
-})
-
-test('opening preview has no automatic close outline but keyboard focus stays visible', async ({
-  page,
-}) => {
-  const dialog = page.getByRole('dialog')
-  const close = dialog.getByRole('button', { name: '关闭图片' })
-  await expect(close).toHaveCSS('outline-style', 'none')
-  await page.keyboard.press('Tab')
-  const focused = dialog.locator(':focus')
-  await expect(focused).toHaveCount(1)
-  await expect(focused).not.toHaveCSS('outline-style', 'none')
 })
