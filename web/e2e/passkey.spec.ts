@@ -62,6 +62,8 @@ test('a /passkey link adds a passkey, which then signs in', async ({
         ? r.fulfill({ status: 204 })
         : r.fulfill({ status: 401, json: { error: '需要登录' } })
     }
+    if (path === '/v1/auth/telegram' && request.method() === 'GET')
+      return r.fulfill({ json: { bot: 'MiddenBot' } })
     if (path === '/v1/auth/passkey/register/options') {
       expect(request.postDataJSON()).toEqual({ token: TOKEN })
       return r.fulfill({
@@ -146,10 +148,22 @@ test('a /passkey link adds a passkey, which then signs in', async ({
   await expect(
     page.getByRole('button', { name: '使用通行密钥登录' }),
   ).toBeVisible()
-  // Telegram signs a browser in too: the page says how, once asked.
-  await page.getByRole('button', { name: '使用Telegram登录' }).click()
+  // Telegram signs a browser in too: a link to the server's bot, whose
+  // Start asks it for a login link.
+  const telegram = page.getByRole('link', { name: '使用Telegram登录' })
+  await expect(telegram).toHaveAttribute(
+    'href',
+    'https://t.me/MiddenBot?start=login',
+  )
+  await page.context().route('https://t.me/**', (r) => r.fulfill({ body: '' }))
+  const [opened] = await Promise.all([
+    page.waitForEvent('popup'),
+    telegram.click(),
+  ])
+  expect(opened.url()).toBe('https://t.me/MiddenBot?start=login')
+  await opened.close()
   await expect(page.getByRole('region', { name: '登录' })).toContainText(
-    '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。',
+    '在Telegram中点「开始」，再打开Bot回复的链接。',
   )
   await page.screenshot({ path: 'test-results/passkey-login.png' })
   await page.getByRole('button', { name: '使用通行密钥登录' }).click()
@@ -162,6 +176,27 @@ test('a /passkey link adds a passkey, which then signs in', async ({
       'base64url',
     ).toString(),
   ).toBe('midden-owner')
+})
+
+test('without a bot the login page has no Telegram option', async ({
+  page,
+}) => {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  const asked: string[] = []
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/v1/auth/telegram') {
+      asked.push(r.request().method())
+      return r.fulfill({ json: { bot: null } })
+    }
+    return r.fulfill({ status: 401, json: { error: '需要登录' } })
+  })
+  await page.goto(APP)
+  await expect(
+    page.getByRole('button', { name: '使用通行密钥登录' }),
+  ).toBeVisible()
+  await expect.poll(() => asked).toEqual(['GET'])
+  await expect(page.getByText('Telegram')).toHaveCount(0)
 })
 
 test('a link that no longer works says so', async ({ page }) => {

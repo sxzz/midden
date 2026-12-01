@@ -515,9 +515,12 @@ describe('login links', () => {
     ).toEqual(['telegram', 'telegram_link'])
   })
 
-  test('without a bot there is no such sign-in', async () => {
+  test('without a bot there is no such sign-in, and the login page is told of none', async () => {
     const s = setup({ telegram: false })
     const links = linksOf(s, s.admin)
     expect((await open(s, links[MAIN]!)).status).toBe(404)
+    expect(await (await s.call('GET', '/auth/telegram')).json()).toEqual({
+      bot: null,
+    })
   })
 })

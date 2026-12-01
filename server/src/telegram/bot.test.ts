@@ -190,6 +190,27 @@ describe('the bot', () => {
     }
   })
 
+  test('/start login, as the login page’s link sends it, answers with login links', async () => {
+    await start()
+    send(VIEWER, privateChat(VIEWER), '/start login')
+    await until('sendMessage', 1)
+    send(STRANGER, privateChat(STRANGER), '/start login')
+    await until('sendMessage', 2)
+    const [viewer, stranger] = sent()
+    expect(viewer).toMatchObject({
+      chat_id: String(VIEWER),
+      text: '在浏览器中登录，10 分钟内有效，只能用一次。',
+    })
+    const [[button]] = (
+      viewer!.reply_markup as { inline_keyboard: { url: string }[][] }
+    ).inline_keyboard as [[{ url: string }]]
+    expect(button.url).toMatch(/^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/)
+    // Not bound: where to bind, and no link.
+    expect(stranger!.text).toBe(
+      '先在网页的「设置 → 登录方式」中绑定 Telegram。',
+    )
+  })
+
   test('in groups: the admin alone, when addressed; everyone else is ignored', async () => {
     await start()
     send(VIEWER, groupChat, '/help@MiddenBot', true)

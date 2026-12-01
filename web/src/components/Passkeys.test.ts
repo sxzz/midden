@@ -111,16 +111,52 @@ describe('login page', () => {
     await vi.waitFor(() => expect(el.querySelector('[role=alert]')).toBeNull())
   })
 
-  it('says how Telegram signs a browser in, once asked', () => {
-    mockApi()
+  const telegram = (el: HTMLElement) =>
+    [...el.querySelectorAll('a')].find(
+      (a) => a.textContent?.trim() === '使用Telegram登录',
+    )
+
+  it('links to the server’s bot, which answers with a login link', async () => {
+    const api = mockApi((path) =>
+      path === '/auth/telegram' ? { bot: 'MiddenBot' } : undefined,
+    )
     const el = mount(PasskeyLogin)
-    expect(el.textContent).not.toContain('/login')
-    button(el, '使用Telegram登录').click()
-    return vi.waitFor(() =>
+    await vi.waitFor(() => expect(telegram(el)).toBeDefined())
+    expect(api).toHaveBeenCalledWith(
+      '/auth/telegram',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    const link = telegram(el)!
+    expect(link.href).toBe('https://t.me/MiddenBot?start=login')
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener noreferrer')
+    // What to do there shows once the link is followed.
+    expect(el.textContent).not.toContain('开始')
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    await vi.waitFor(() =>
       expect(el.textContent).toContain(
-        '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。',
+        '在Telegram中点「开始」，再打开Bot回复的链接。',
       ),
     )
+  })
+
+  it('has no Telegram option without a bot, or when the server does not say', async () => {
+    const api = mockApi(() => ({ bot: null }))
+    const none = mount(PasskeyLogin)
+    await vi.waitFor(() => expect(api).toHaveBeenCalled())
+    await Promise.resolve()
+    expect(none.textContent).not.toContain('Telegram')
+    expect(button(none, '使用通行密钥登录')).toBeDefined()
+    unmount()
+    const failing = mockApi(() => {
+      throw new APIError(500, '服务暂时不可用')
+    })
+    const el = mount(PasskeyLogin)
+    await vi.waitFor(() => expect(failing).toHaveBeenCalled())
+    await Promise.resolve()
+    expect(el.textContent).not.toContain('Telegram')
+    expect(el.querySelector('[role=alert]')).toBeNull()
   })
 })
 

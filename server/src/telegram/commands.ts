@@ -217,6 +217,10 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
   switch (request.command) {
     case 'start':
     case 'help': {
+      // The login page's link to the bot (`t.me/<bot>?start=login`), whose
+      // Start button sends this: the same as /login.
+      if (request.command === 'start' && request.arg === 'login')
+        return login(c, sender)
       let text = helpText(sender.role, request.group)
       const entities: MessageEntity[] = []
       if (request.command === 'start') {

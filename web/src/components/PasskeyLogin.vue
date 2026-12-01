@@ -1,13 +1,29 @@
 <script setup vapor lang="ts">
-import { shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
+import { call, client } from '../api'
 import { passkeyError, signInWithPasskey } from '../passkey'
 import ListSection from './ui/ListSection.vue'
 const emit = defineEmits<{ done: [] }>()
 const busy = shallowRef(false)
 const error = shallowRef('')
-// Telegram signs a browser in by a link its bot gives (/login): the page
-// only says how, since nothing here knows whether this visitor has one.
-const telegram = shallowRef(false)
+// Telegram signs a browser in by a link its bot gives (/login). The server
+// names its bot to anyone (`GET /v1/auth/telegram`): the link opens it with
+// Start, which sends `/start login`. Without a bot, or while that is not
+// known, there is no Telegram option at all.
+const bot = shallowRef<string>()
+const telegramLink = computed(
+  () =>
+    bot.value && `https://t.me/${encodeURIComponent(bot.value)}?start=login`,
+)
+/** The link was followed: what to do there shows under the buttons. */
+const asked = shallowRef(false)
+onMounted(async () => {
+  try {
+    bot.value = (await call(client.auth.telegram.$get())).bot ?? undefined
+  } catch {
+    // Not offered; the passkey still signs in.
+  }
+})
 async function signIn() {
   if (busy.value) return
   busy.value = true
@@ -28,8 +44,8 @@ async function signIn() {
     <h1>Midden</h1>
     <ListSection
       :footnote="
-        telegram
-          ? '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。'
+        asked && telegramLink
+          ? '在Telegram中点「开始」，再打开Bot回复的链接。'
           : undefined
       "
     >
@@ -41,14 +57,16 @@ async function signIn() {
       >
         使用通行密钥登录
       </button>
-      <button
-        type="button"
+      <a
+        v-if="telegramLink"
         class="action"
-        :aria-expanded="telegram"
-        @click="telegram = !telegram"
+        :href="telegramLink"
+        target="_blank"
+        rel="noopener noreferrer"
+        @click="asked = true"
       >
         使用Telegram登录
-      </button>
+      </a>
     </ListSection>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </section>
@@ -75,6 +93,10 @@ h1 {
 }
 .action + .action {
   box-shadow: inset 0 1px 0 var(--separator);
+}
+a.action {
+  display: grid;
+  place-items: center;
 }
 .action:disabled {
   color: var(--subtle);

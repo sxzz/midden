@@ -388,6 +388,49 @@ describe('telegram commands', () => {
     expect(ctx.db.select().from(loginTokens).all()).toHaveLength(4)
   })
 
+  test('/start login, the login page’s link to the bot, is /login', () => {
+    const { ctx, admin } = setup(0)
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const c = { ctx, version: 'dev', webAppUrl: WEB, miniApp: 'MiddenBot' }
+    for (const sender of [admin, viewer]) {
+      const reply = handle(
+        c,
+        request(sender, { command: 'start', arg: 'login' }),
+      )
+      expect(reply.text).toBe('在浏览器中登录，10 分钟内有效，只能用一次。')
+      const [button] = reply.keyboard!.flat() as { text: string; url: string }[]
+      expect(button!.url).toMatch(
+        /^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/,
+      )
+    }
+    expect(
+      ctx.db
+        .select({ user: loginTokens.userId })
+        .from(loginTokens)
+        .all()
+        .map((row) => row.user)
+        .toSorted(),
+    ).toEqual([admin.userId, viewer.userId].toSorted())
+    // Any other parameter, and none, is the plain /start.
+    for (const arg of ['', 'Login', 'login now', 'x'])
+      expect(
+        handle(c, request(viewer, { command: 'start', arg })).text,
+      ).toContain('/start — 开始使用')
+    // Only /start takes it.
+    expect(
+      handle(c, request(viewer, { command: 'help', arg: 'login' })).text,
+    ).toContain('/help — 查看使用帮助')
+    // Not in a group; and whoever is not bound gets the pointer, no link.
+    expect(
+      handle(c, request(admin, { command: 'start', arg: 'login', group: true }))
+        .text,
+    ).toBe('请在私聊中使用此命令。')
+    expect(
+      handle(c, request(undefined, { command: 'start', arg: 'login' })).text,
+    ).toBe('先在网页的「设置 → 登录方式」中绑定 Telegram。')
+    expect(ctx.db.select().from(loginTokens).all()).toHaveLength(2)
+  })
+
   test('anyone else is pointed to Settings to bind Telegram', () => {
     const { ctx } = setup(0)
     for (const command of ['start', 'save', 'help', 'usage'])

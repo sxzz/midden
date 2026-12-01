@@ -119,6 +119,13 @@ export function telegramAuthRoutes(o: TelegramRouteOptions) {
   }
   return (
     new Hono<Env>()
+      // For the login page, which nobody is signed in to: the bot to ask
+      // for a /login link (`t.me/<bot>?start=login`), and so whether
+      // Telegram signs a browser in here at all. The username alone, which
+      // Telegram shows to anyone who looks the bot up; null without a bot.
+      .get('/', (c) =>
+        c.json({ bot: (o.telegram && o.bot?.username()) || null }),
+      )
       .post('/', json(v.strictObject({ init_data: InitData })), (c) => {
         const { account, owner } = launchAccount(
           o,

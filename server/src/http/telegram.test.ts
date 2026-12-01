@@ -132,6 +132,33 @@ function setup(options: { bot?: boolean } = {}) {
   }
 }
 
+describe('the login page’s bot', () => {
+  const asked = (s: ReturnType<typeof setup>, origin = MAIN) =>
+    s.call('GET', '/auth/telegram', undefined, { origin })
+
+  test('is named to anyone, and nothing else is', async () => {
+    const s = setup()
+    // Nobody signed in, from any site.
+    for (const origin of [MAIN, 'https://evil.test']) {
+      const response = await asked(s, origin)
+      expect([response.status, await response.json()]).toEqual([
+        200,
+        { bot: 'MiddenBot' },
+      ])
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+    }
+    // Another site reads it as anyone may, without credentials.
+    const elsewhere = await asked(s, 'https://evil.test')
+    expect(elsewhere.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    expect(elsewhere.headers.get('Access-Control-Allow-Credentials')).toBeNull()
+  })
+
+  test('is null while the bot is not running', async () => {
+    const s = setup({ bot: false })
+    expect(await (await asked(s)).json()).toEqual({ bot: null })
+  })
+})
+
 describe('Mini App sign-in', () => {
   test('the admin by OWNER_TELEGRAM_ID, a viewer by their bound account, nobody else', async () => {
     const s = setup()

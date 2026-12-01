@@ -844,7 +844,10 @@ describe('passkey management', () => {
 describe('the Telegram Login Widget', () => {
   test('is gone', async () => {
     const { app, post } = setup()
-    expect((await app.request('/auth/telegram')).status).toBe(401)
+    // What is left there names the bot for the login page's link, and no
+    // bot runs here; nothing of the widget's.
+    const named = await app.request('/auth/telegram')
+    expect([named.status, await named.json()]).toEqual([200, { bot: null }])
     expect(
       (
         await post('/auth/telegram', {
