@@ -32,6 +32,26 @@ export function isPermanent(error: unknown): boolean {
   return isProviderFailure(error) && PERMANENT_STATUS.has(error.code)
 }
 
+/**
+ * A failure that passes by itself: a timeout, a source or proxy down for
+ * now (a rate limit is one too, waited out by `rateLimitWait`). What the
+ * source is (gone, protected) or a page past the platform's own limits is
+ * not.
+ */
+export function passingFailure(error: unknown): boolean {
+  if (isSessionProxyError(error)) return true
+  if (
+    error instanceof Error &&
+    (error.name === 'TimeoutError' || error.name === 'AbortError')
+  )
+    return true
+  return (
+    isProviderFailure(error) &&
+    (error.code === status.UNAVAILABLE ||
+      error.code === status.DEADLINE_EXCEEDED)
+  )
+}
+
 /** The message stored on failed captures and assets and shown to users. */
 export function safeError(error: unknown): string {
   if (

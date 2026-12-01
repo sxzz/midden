@@ -121,6 +121,12 @@ test('automatic profile captures skip timeline; timeline failure keeps full prof
         : new Response('{}', { status: 503 }),
   )
   assert.equal(partial.incomplete, true)
+  assert.equal(partial.interrupted, true)
+  // The core reads why: a source down for now is read again later.
+  assert.equal(
+    (partial.interruption as Error).message,
+    '来源平台暂时不可用，请稍后重试',
+  )
   assert.equal(partial.graph?.entities[0].externalId, user.id)
 })
 

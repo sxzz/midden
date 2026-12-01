@@ -37,6 +37,7 @@ import {
 import {
   classifyFailure,
   credentialRequired,
+  passingFailure,
   retryAfter,
   sourceState,
   sourceStateExplicit,
@@ -47,7 +48,7 @@ import { finalizeSettled, loadCapture, validateExecution } from './lifecycle.ts'
 import { cacheKey, isRemoved, mediaKey } from './media-key.ts'
 import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { storedOptions } from './options.ts'
-import { rateGate, rateLimitWait } from './rate-limits.ts'
+import { isRateLimited, rateGate, rateLimitWait } from './rate-limits.ts'
 import { resolveCaptureScope } from './scope.ts'
 import { observeSourceState } from './source-state.ts'
 import { loadStaging, stageResult } from './staging.ts'
@@ -176,24 +177,29 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
     const response = await traceUpstream(
       { logger, classify: (error) => classifyFailure(job, error), gate },
       async () => {
+        let result: FetchResponse
         try {
           if (deferred) {
             // The account is lent only once the platform says it needs it.
             try {
-              return await platform.fetch(
+              result = await platform.fetch(
                 { ...request, credentialDeferred: true },
                 signal,
               )
             } catch (error) {
               if (!credentialRequired(error)) throw error
               take()
-              return await platform.fetch({ ...request, credential }, signal)
+              result = await platform.fetch({ ...request, credential }, signal)
             }
-          }
-          return await platform.fetch({ ...request, credential }, signal)
+          } else
+            result = await platform.fetch({ ...request, credential }, signal)
         } catch (error) {
           throw onFetchError(ctx, capture, revision, error, gate)
         }
+        const cut = readAgain(result, job)
+        if (cut !== undefined)
+          throw onFetchError(ctx, capture, revision, cut, gate)
+        return result
       },
     )
     const staged = stage(response, policy, platform.description.entityTypes, {
@@ -207,6 +213,21 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
   } finally {
     if (holding) release()
   }
+}
+
+/**
+ * The error to fail the call with when a listing was cut short by a failure
+ * that passes, so the job reads it again rather than keep the part read: a
+ * rate limit waits for its end without using an attempt (no bound needed:
+ * a page is a handful of requests, and each wait opens a fresh window); a
+ * timeout or a source down for now is tried again with the queue's backoff,
+ * and the last attempt keeps what it read, as before.
+ */
+function readAgain(response: FetchResponse, job: Job): unknown {
+  if (!response.interrupted) return
+  const error = response.interruption
+  if (isRateLimited(error)) return error
+  if (passingFailure(error) && job.attempt < job.maxAttempts) return error
 }
 
 /** A rejected session needs signing in again before it is used. */

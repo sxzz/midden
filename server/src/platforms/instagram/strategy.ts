@@ -351,6 +351,7 @@ export class CaptureStrategy {
           throw error
         result.incomplete = true
         result.interrupted = true
+        if (error instanceof Error) result.interruption = error
         result.warnings.push(
           error instanceof ProviderError || isSessionProxyError(error)
             ? error.message

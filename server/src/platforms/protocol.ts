@@ -202,6 +202,12 @@ export interface FetchResponse {
    * source is: reading it again may get the rest.
    */
   interrupted: boolean
+  /**
+   * In-process only: the error that cut an `interrupted` listing short. The
+   * core reads it to wait out a rate limit, or to try a passing failure
+   * again, rather than keep the part read (`capture/fetch.ts`).
+   */
+  interruption?: Error
   visibility: Visibility
   graph: EntityGraph | undefined
   sourceResponses: SourceResponse[]
@@ -267,7 +273,7 @@ export interface ObjectRef {
 }
 
 type Builtin =
-  Date | Function | Uint8Array | string | number | boolean | undefined
+  Date | Function | Uint8Array | Error | string | number | boolean | undefined
 
 type DeepPartial<T> = T extends Builtin
   ? T
@@ -594,6 +600,8 @@ export const FetchResponse = {
     message.textSource = object.textSource ?? ''
     message.incomplete = object.incomplete ?? false
     message.interrupted = object.interrupted ?? false
+    if (object.interruption !== undefined)
+      message.interruption = object.interruption
     message.visibility = object.visibility ?? 0
     message.graph =
       object.graph !== undefined && object.graph !== null

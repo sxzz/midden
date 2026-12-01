@@ -345,7 +345,9 @@ export async function collectTimeline(
 
 /**
  * The posts were not read to the end: the capture is incomplete and says
- * why in a few words; the logs get the rest (`recovered`).
+ * why in a few words; the logs get the rest (`recovered`). The core reads
+ * the error (`interruption`) and, when it passes (a rate limit, a timeout),
+ * reads the page again later instead of keeping this part.
  */
 function interrupted(result: FetchResponse, error: unknown): void {
   // A rate limit met before any post was read: waiting loses nothing, so the
@@ -360,6 +362,7 @@ function interrupted(result: FetchResponse, error: unknown): void {
     throw error
   result.incomplete = true
   result.interrupted = true
+  if (error instanceof Error) result.interruption = error
   const why =
     error instanceof ProviderError || isSessionProxyError(error)
       ? error.message.replace(/。$/, '')
