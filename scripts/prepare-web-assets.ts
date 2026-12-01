@@ -40,7 +40,7 @@ await mkdir(target, { recursive: true })
 // handling (wrangler.json) serves from index.html.
 await cp(new URL('../web/dist/', import.meta.url), target, { recursive: true })
 // X's image and video CDNs: post media shows from them first, with ours as
-// the fallback (docs/architecture.md「平台媒体」), as avatars already did.
+// the fallback (platform media in docs/architecture.md), as avatars already did.
 const sources = (...extra: string[]) =>
   [...extra, API].filter(Boolean).join(' ')
 const headers = `  X-Content-Type-Options: nosniff

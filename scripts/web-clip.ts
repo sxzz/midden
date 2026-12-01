@@ -1,7 +1,7 @@
 // The configuration profile that puts the web app on an iPhone's or iPad's
-// home screen (设置 → 账号 → 添加到桌面 in Safari): one Web Clip payload,
-// opening the app's root full screen. The deploy writes it beside the app
-// (scripts/prepare-web-assets.ts); the dev server makes it for the address
+// home screen (Settings -> Account -> Add to Home Screen in Safari): one Web Clip
+// payload, opening the app's root full screen. The deploy writes it beside the
+// app (scripts/prepare-web-assets.ts); the dev server makes it for the address
 // it is opened at (web/vite.config.ts).
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 export const PROFILE_PATH = '/midden.mobileconfig'
 /** What iOS opens a downloaded profile as. */
 export const PROFILE_TYPE = 'application/x-apple-aspen-config'
-/** The home screen icon: the same as Safari's own 添加到主屏幕 takes. */
+/** The home screen icon: the same as Safari's own Add to Home Screen takes. */
 export const PROFILE_ICON = new URL(
   '../web/public/apple-touch-icon.png',
   import.meta.url,

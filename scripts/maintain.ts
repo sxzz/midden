@@ -4,7 +4,7 @@
 // running version and Litestream as a deployment does, run `cli.ts maintain`
 // in that version's image, then start Litestream, the web process and the
 // worker again in a deployment's order. Holds the deploy lock meanwhile.
-// See docs/operations.md, 数据库维护.
+// See docs/operations.md (database maintenance).
 //
 //   node scripts/maintain.ts [--no-vacuum] [--rebuild-search]
 
