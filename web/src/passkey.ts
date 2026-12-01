@@ -76,12 +76,14 @@ export async function checkInvite(
   token: string,
   initData?: string,
 ): Promise<boolean> {
-  const { joined } = await call(
+  // A server not yet updated answers a good invite with 204 and no body:
+  // the web and the server deploy apart, and that is an invite to fill in.
+  const body: { joined?: boolean } | undefined = await call(
     client.auth.invite.check.$post({
       json: { token, ...(initData ? { init_data: initData } : {}) },
     }),
   )
-  return joined
+  return !!body?.joined
 }
 
 /**

@@ -52,6 +52,17 @@ it('asks for a nickname while the invite is good, with Home beside', async () =>
   expect(home(el)).not.toBeNull()
 })
 
+it('takes an older server’s empty answer for an invite still good', async () => {
+  // 204, as the check answered before it said `joined`.
+  mockApi(() => undefined)
+  const { el, done } = mount()
+  await vi.waitFor(() =>
+    expect(el.querySelector('button[type=submit]')).not.toBeNull(),
+  )
+  expect(el.querySelector('[role=alert]')).toBeNull()
+  expect(done).not.toHaveBeenCalled()
+})
+
 it('takes the user of a used invite home', async () => {
   mockApi(() => ({ joined: true }))
   const { done } = mount()
