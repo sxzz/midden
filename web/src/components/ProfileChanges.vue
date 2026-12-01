@@ -308,6 +308,7 @@ useRetry(() => !!error.value && !loading.value, load)
   padding: 14px var(--inset);
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -383,6 +384,7 @@ useRetry(() => !!error.value && !loading.value, load)
 }
 .card {
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   border-radius: var(--radius);
   overflow: hidden;
 }

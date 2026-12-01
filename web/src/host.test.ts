@@ -89,9 +89,11 @@ function fakeMiniApp(state: Record<string, unknown> = {}) {
   const noop = () => {}
   const tg = {
     initData: 'signed',
+    // Telegram's own colours, which the page does not take.
     themeParams: {
-      bg_color: '#ffffff',
-      secondary_bg_color: '#efeff4',
+      bg_color: '#f5f5f5',
+      secondary_bg_color: '#f4f4f5',
+      text_color: '#222222',
     } as Record<string, string>,
     colorScheme: 'light',
     isVersionAtLeast: () => true,
@@ -101,6 +103,7 @@ function fakeMiniApp(state: Record<string, unknown> = {}) {
     disableVerticalSwipes: noop,
     setHeaderColor: (color: string) => calls.push(`header ${color}`),
     setBackgroundColor: (color: string) => calls.push(`background ${color}`),
+    setBottomBarColor: (color: string) => calls.push(`bottom bar ${color}`),
     onEvent: (name: string, fn: () => void) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name)!.add(fn)
@@ -193,36 +196,65 @@ it('follows the insets as Telegram changes them, and lets go', async () => {
     expect(handlers.get(name)?.size).toBe(0)
 })
 
-it('gives Telegram the page colour, black while the viewer is open', async () => {
+const chrome = (color: string) => [
+  `header ${color}`,
+  `background ${color}`,
+  `bottom bar ${color}`,
+]
+const root = document.documentElement
+
+it('keeps the page’s own colours in Telegram, only taking light or dark', async () => {
+  const { setupHost } = await import('./host')
+  const { tg, emit } = fakeMiniApp()
+  root.classList.add('dark')
+  const stop = setupHost()
+  expect(root.classList.contains('dark')).toBe(false)
+  for (const name of ['--page', '--card', '--text', '--fill'])
+    expect(root.style.getPropertyValue(name)).toBe('')
+  tg.themeParams = { bg_color: '#212d3b', secondary_bg_color: '#151e27' }
+  tg.colorScheme = 'dark'
+  emit('themeChanged')
+  expect(root.classList.contains('dark')).toBe(true)
+  expect(root.style.getPropertyValue('--page')).toBe('')
+  stop()
+  root.classList.remove('dark')
+})
+
+it('gives Telegram’s edges the page colour, black while the viewer is open', async () => {
+  // jsdom has no style.css: the tokens as it sets them.
+  const style = document.createElement('style')
+  style.textContent = ':root { --page: #ffffff } :root.dark { --page: #121212 }'
+  document.head.append(style)
   const { calls, tg, emit } = fakeMiniApp()
   const { darkHostChrome, setupHost } = await import('./host')
   const stop = setupHost()
-  // The light theme's page is the recessed secondary colour.
-  expect(calls).toContain('header #efeff4')
-  expect(calls).toContain('background #efeff4')
+  expect(calls).toEqual(expect.arrayContaining(chrome('#ffffff')))
   calls.length = 0
   const release = darkHostChrome()
-  expect(calls).toEqual(['header #000000', 'background #000000'])
+  expect(calls).toEqual(chrome('#000000'))
   calls.length = 0
   release()
   release()
-  expect(calls).toEqual(['header #efeff4', 'background #efeff4'])
+  expect(calls).toEqual(chrome('#ffffff'))
   calls.length = 0
-  tg.themeParams = { bg_color: '#212121', secondary_bg_color: '#181818' }
   tg.colorScheme = 'dark'
   emit('themeChanged')
-  expect(calls).toEqual(['header #181818', 'background #181818'])
+  expect(calls).toEqual(chrome('#121212'))
   stop()
+  root.classList.remove('dark')
 })
 
-it('leaves the header alone on a client that takes only theme keys', async () => {
+it('leaves the header and bottom bar alone on a client too old for them', async () => {
+  const style = document.createElement('style')
+  style.textContent = ':root { --page: #ffffff }'
+  document.head.append(style)
   const { calls } = fakeMiniApp({
-    isVersionAtLeast: (version: string) => version <= '6.1',
+    isVersionAtLeast: (version: string) => version === '6.1',
   })
   const { setupHost } = await import('./host')
   setupHost()()
-  expect(calls.filter((c) => c.startsWith('header'))).toEqual([])
-  expect(calls).toContain('background #efeff4')
+  expect(calls.filter((c) => !c.startsWith('background'))).toEqual(['expand'])
+  expect(calls).toContain('background #ffffff')
 })
 
 it('requests fullscreen on mobile Telegram (Bot API 8.0+) when not already fullscreen', async () => {

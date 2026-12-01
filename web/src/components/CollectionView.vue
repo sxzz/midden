@@ -424,8 +424,8 @@ const toolbar = computed(
 
 <style scoped>
 /* Rows edge to edge without a card's corners, yet on the card's colour
-   rather than the page's (white over light grey, a lighter grey in the
-   dark, Telegram's section colour), a hairline at each end. */
+   rather than the page's (a lighter grey in the dark; in light both are
+   white), a hairline at each end. */
 .feed :deep(.section-body) {
   margin-inline: 0;
   border-block: 1px solid var(--separator);

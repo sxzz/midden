@@ -36,6 +36,7 @@ const emit = defineEmits<{ saveAs: []; save: [] }>()
   padding: 8px 8px 8px 14px;
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   font-size: 14px;
 }
 .folder-status.aside {

@@ -32,6 +32,17 @@ const slots = useSlots()
   margin: 0 var(--gutter);
   overflow: hidden;
 }
+/* Light is one white surface (style.css): a group is a plain list from
+   edge to edge between hairlines, as iOS's plain lists and X's settings,
+   rather than a card. Dark keeps the lighter cards on the darker page, and
+   so does the media viewer, dark whatever the page's theme. */
+:root:not(.dark) .section:not(.dark-theme *) > .section-body:not(.plain) {
+  /* Its rows start where its heading and footnote do. */
+  --inset: calc(var(--gutter) + 4px);
+  margin: 0;
+  border-radius: 0;
+  border-block: 1px solid var(--separator);
+}
 .section-body.plain {
   background: none;
   border-radius: 0;

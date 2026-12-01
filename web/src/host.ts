@@ -20,7 +20,6 @@ interface Telegram {
     user?: { first_name?: string; last_name?: string; username?: string }
   }
   colorScheme: string
-  themeParams: Record<string, string | undefined>
   ready: () => void
   expand: () => void
   /** Bot API 8.0: open fullscreen (mobile Telegram apps). */
@@ -34,6 +33,8 @@ interface Telegram {
   contentSafeAreaInset?: Partial<Insets>
   setHeaderColor?: (color: string) => void
   setBackgroundColor?: (color: string) => void
+  /** Bot API 7.10: the bar below the page, where Telegram's buttons go. */
+  setBottomBarColor?: (color: string) => void
   onEvent: (name: string, fn: () => void) => void
   offEvent: (name: string, fn: () => void) => void
   /** The Telegram app: `ios`, `android`, `macos`, `tdesktop`, `weba`… */
@@ -135,66 +136,14 @@ export function followStartParam() {
 }
 
 const HEX = /^#[\da-f]{6}$/i
-type RGB = [number, number, number]
-function parse(value: string): RGB {
-  const n = Number.parseInt(value.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-function format(c: RGB) {
-  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`
-}
-// Perceived brightness, enough to tell a dark theme from a light one.
-function brightness([r, g, b]: RGB) {
-  return (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255
-}
-// Positive amount lifts the colour toward white, negative toward black.
-function shade(c: RGB, amount: number): RGB {
-  const target = amount > 0 ? 255 : 0
-  return c.map((v) => Math.round(v + (target - v) * Math.abs(amount))) as RGB
-}
-function alpha(c: RGB, value: number) {
-  return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${value})`
-}
-
-/** Maps Telegram theme parameters onto the grouped-list tokens in style.css. */
-export function applyTheme(
-  params: Record<string, string | undefined>,
-  scheme?: string,
-) {
-  const root = document.documentElement
-  const pick = (...keys: string[]) =>
-    keys.map((key) => params[key]).find((value) => HEX.test(value || ''))
-  const set = (name: string, value?: string) => {
-    if (value) root.style.setProperty(name, value)
-    else root.style.removeProperty(name)
-  }
-  const background = pick('bg_color')
-  if (!background && !scheme) return
-  const base = background ? parse(background) : undefined
-  const dark = base ? brightness(base) < 0.5 : scheme === 'dark'
-  root.classList.toggle('dark', dark)
-  const text = pick('text_color')
-  set('--text', text)
-  set('--subtle', pick('subtitle_text_color', 'hint_color'))
-  set('--link', pick('link_color', 'accent_text_color', 'button_color'))
-  set('--destructive', pick('destructive_text_color'))
-  set('--separator', pick('section_separator_color'))
-  if (!params.section_separator_color && text)
-    set('--separator', alpha(parse(text), dark ? 0.08 : 0.11))
-  if (!background || !base) return
-  // Telegram's own grouped lists sit on a recessed page with raised cards.
-  const secondary = pick('secondary_bg_color')
-  const page =
-    secondary && brightness(parse(secondary)) < brightness(base)
-      ? secondary
-      : dark
-        ? background
-        : format(shade(base, -0.05))
-  const card =
-    pick('section_bg_color') || (dark ? format(shade(base, 0.06)) : background)
-  set('--page', page)
-  set('--card', card)
-  set('--fill', format(shade(parse(card), dark ? 0.07 : -0.06)))
+/**
+ * Light or dark, as Telegram's client is. Only the scheme: the colours stay
+ * the page's own (style.css), since Telegram's (`themeParams`) differ from
+ * client to client and look dirty next to the page's cards and sheets.
+ */
+export function applyScheme(scheme?: string) {
+  if (scheme === 'dark' || scheme === 'light')
+    document.documentElement.classList.toggle('dark', scheme === 'dark')
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
@@ -249,9 +198,10 @@ function clearInsets() {
 /** Open media viewers, which are black whatever the theme. */
 let darkViews = 0
 /**
- * Telegram's header (in fullscreen, the status bar's backdrop) and the
- * colour around the page take the page's own, or black under the viewer,
- * so the status bar's text reads on what is behind it.
+ * Telegram's header (in fullscreen, the status bar's backdrop), the colour
+ * around the page (overscroll) and the bar below it take the page's own, or
+ * black under the viewer, so no edge shows Telegram's colour and the status
+ * bar's text reads on what is behind it.
  */
 function paintChrome(tg: Telegram) {
   const page = getComputedStyle(document.documentElement)
@@ -263,6 +213,7 @@ function paintChrome(tg: Telegram) {
     // Before 6.9 the header takes only the theme's own two colours.
     if (tg.isVersionAtLeast?.('6.9')) tg.setHeaderColor?.(color)
     if (tg.isVersionAtLeast?.('6.1')) tg.setBackgroundColor?.(color)
+    if (tg.isVersionAtLeast?.('7.10')) tg.setBottomBarColor?.(color)
   } catch {}
 }
 /** The media viewer is open until the returned function is called. */
@@ -291,7 +242,7 @@ const INSET_EVENTS = [
 export function setupHost(back: () => void = () => history.back()) {
   // Lets the collection be reviewed in both schemes outside Telegram.
   const forced = new URLSearchParams(location.search).get('theme')
-  if (forced === 'dark' || forced === 'light') applyTheme({}, forced)
+  if (forced === 'dark' || forced === 'light') applyScheme(forced)
   const tg = host()
   if (!tg?.initData) {
     // A browser: the reader's own choice, unless a review forces one.
@@ -313,7 +264,7 @@ export function setupHost(back: () => void = () => history.back()) {
   const stopZoom = (event: Event) => event.preventDefault()
   document.addEventListener('gesturestart', stopZoom)
   const theme = () => {
-    applyTheme(tg.themeParams, tg.colorScheme)
+    applyScheme(tg.colorScheme)
     paintChrome(tg)
   }
   const insets = () => applyInsets(tg)

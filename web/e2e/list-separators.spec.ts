@@ -93,7 +93,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [390, 1280]) {
-    test(`the feed's rows stand apart from the page, a hairline at each end (${scheme}, ${width}px)`, async ({
+    test(`the feed's rows have a hairline at each end, lighter than the page only in the dark (${scheme}, ${width}px)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -122,7 +122,13 @@ for (const scheme of ['light', 'dark'] as const) {
         }
       })
       expect(look.background).toBe(look.card)
-      expect(look.background).not.toBe(look.page)
+      // Light is one white surface; the dark's rows are lighter than the page.
+      if (scheme === 'light') {
+        expect(look.background).toBe('rgb(255, 255, 255)')
+        expect(look.page).toBe(look.background)
+      } else {
+        expect(look.background).not.toBe(look.page)
+      }
       expect(look.top).toBe('1px')
       expect(look.bottom).toBe('1px')
     })

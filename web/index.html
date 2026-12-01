@@ -10,11 +10,11 @@
     <!-- As the Worker's Referrer-Policy header: media from a platform's CDN
          (X's videos refuse a foreign referrer) is asked for with none. -->
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#efeff4" />
+    <meta name="theme-color" content="#ffffff" />
     <script>
       // Before the first paint, so a dark page never flashes light: the
       // theme chosen in this browser (theme.ts, as useDark stores it), else
-      // the system's. Telegram's own theme is applied over it (host.ts).
+      // the system's. Telegram's scheme is applied over it (host.ts).
       try {
         var chosen = localStorage.getItem('midden.theme')
         var dark =

@@ -20,6 +20,15 @@ test.describe('on a desktop', () => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('收藏库')
     await expect(html(page)).not.toHaveClass(/\bdark\b/)
+    // Light is one white surface, the browser's bar included.
+    await expect(page.locator('body')).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    )
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      'rgb(255, 255, 255)',
+    )
     await rail(page).getByRole('button', { name: '切换到深色模式' }).click()
     await expect(html(page)).toHaveClass(/\bdark\b/)
     expect(await stored(page)).toBe('dark')
@@ -101,7 +110,7 @@ test('on a phone Settings has Dark Mode', async ({ page }) => {
   await expect(page.getByRole('switch', { name: '深色模式' })).toBeChecked()
 })
 
-test('inside Telegram there is no toggle: its theme rules', async ({
+test('inside Telegram there is no toggle: its scheme rules, in the page’s colours', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -114,7 +123,8 @@ test('inside Telegram there is no toggle: its theme rules', async ({
         const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''
         const noop = () => {}
         window.Telegram = { WebApp: {
-          initData: data, themeParams: {}, colorScheme: 'dark',
+          initData: data, colorScheme: 'dark',
+          themeParams: { bg_color: '#212d3b', secondary_bg_color: '#151e27' },
           ready: noop, expand: noop, onEvent: noop, offEvent: noop,
           BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
         } }
@@ -125,6 +135,10 @@ test('inside Telegram there is no toggle: its theme rules', async ({
   await page.goto('/#tgWebAppData=user%3D42%26hash%3Dabc')
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(html(page)).toHaveClass(/\bdark\b/)
+  await expect(page.locator('body')).toHaveCSS(
+    'background-color',
+    'rgb(18, 18, 18)',
+  )
   await expect(page.getByRole('button', { name: /^切换到/ })).toHaveCount(0)
   await page.goto('/settings#tgWebAppData=user%3D42%26hash%3Dabc')
   await expect(page.getByRole('switch', { name: '深色模式' })).toHaveCount(0)

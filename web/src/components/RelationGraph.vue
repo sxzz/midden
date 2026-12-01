@@ -477,6 +477,7 @@ h2.mutual .dot {
   min-width: 0;
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 .compare button,
@@ -518,12 +519,14 @@ h2.mutual .dot {
   padding: 12px var(--inset);
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   font-size: 15px;
 }
 .stage {
   position: relative;
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 .surface {

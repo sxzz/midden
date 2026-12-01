@@ -56,6 +56,13 @@ const WIDTHS = ['62%', '44%', '54%', '36%']
   border-radius: var(--radius);
   background: var(--card);
 }
+/* In light a plain list between hairlines, as ListSection's. */
+:root:not(.dark) .card:not(.dark-theme *) {
+  --inset: calc(var(--gutter) + 4px);
+  margin: 0;
+  border-radius: 0;
+  border-block: 1px solid var(--separator);
+}
 .row {
   position: relative;
   display: flex;

@@ -134,13 +134,27 @@ async function serve(page: Page, collection: object, options: Options = {}) {
 const box = async (locator: ReturnType<Page['locator']>) =>
   (await locator.boundingBox())!
 
-/** The banner is 3:1, spans its card, and the avatar sits half on it. */
+/**
+ * The banner is 3:1, spans its card (below the hairline a light group has
+ * at its top), and the avatar sits half on it.
+ */
 async function expectCover(page: Page) {
-  const card = await box(page.locator('.section-body').first())
+  const body = page.locator('.section-body').first()
+  const card = await box(body)
+  const { edge, inset } = await body.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const probe = document.createElement('i')
+    probe.style.width = 'var(--inset)'
+    probe.style.display = 'block'
+    el.append(probe)
+    const inset = probe.getBoundingClientRect().width
+    probe.remove()
+    return { edge: Number(style.borderTopWidth.replace('px', '')), inset }
+  })
   const cover = await box(page.locator('.cover'))
   expect(cover.width).toBeCloseTo(card.width, 0)
   expect(cover.x).toBeCloseTo(card.x, 0)
-  expect(cover.y).toBeCloseTo(card.y, 0)
+  expect(cover.y).toBeCloseTo(card.y + edge, 0)
   expect(cover.width / cover.height).toBeCloseTo(3, 1)
   const avatarBox = await box(page.locator('article.post .author > .avatar'))
   const coverBottom = cover.y + cover.height
@@ -148,7 +162,8 @@ async function expectCover(page: Page) {
   expect(avatarBox.y).toBeLessThan(coverBottom)
   expect(avatarBox.y + avatarBox.height).toBeGreaterThan(coverBottom)
   expect(coverBottom - avatarBox.y).toBeCloseTo(avatarBox.height / 2, 0)
-  expect(avatarBox.x - cover.x).toBeCloseTo(16, 0)
+  // As far in as the card's rows.
+  expect(avatarBox.x - cover.x).toBeCloseTo(inset, 0)
   // The name starts below the banner, as on X.
   const name = await box(page.locator('article.post .identity .name'))
   expect(name.y).toBeGreaterThan(coverBottom)

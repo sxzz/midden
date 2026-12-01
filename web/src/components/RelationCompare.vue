@@ -641,6 +641,7 @@ useRetry(() => !!error.value && !loading.value, load)
   margin-top: 8px;
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 .matrix-wrap {
@@ -648,6 +649,7 @@ useRetry(() => !!error.value && !loading.value, load)
   padding: 8px var(--inset);
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow-x: auto;
 }
 .matrix {
@@ -705,6 +707,7 @@ useRetry(() => !!error.value && !loading.value, load)
   padding: 8px var(--inset);
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   list-style: none;
   font-size: 14px;
   line-height: 1.7;
@@ -842,12 +845,14 @@ button:focus-visible {
   padding: 12px var(--inset);
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   font-size: 15px;
 }
 .stage {
   position: relative;
   border-radius: var(--radius);
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 .surface {

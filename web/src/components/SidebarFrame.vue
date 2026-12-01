@@ -87,6 +87,7 @@ function submit() {
   padding: 0 0 8px;
   border-radius: 16px;
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 /* The box clips what runs edge to edge in it, and the sidebar clips at its

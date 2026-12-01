@@ -58,7 +58,7 @@ export interface GraphTheme {
   viewer: string
 }
 
-/** The page's colours, read from its CSS tokens (Telegram's or ours). */
+/** The page's colours, read from its CSS tokens (style.css). */
 export function readTheme(element: Element = document.documentElement) {
   const style = getComputedStyle(element)
   const token = (name: string, fallback: string) =>
@@ -66,9 +66,9 @@ export function readTheme(element: Element = document.documentElement) {
   const dark = style.colorScheme === 'dark'
   return {
     text: token('--text', '#000'),
-    page: token('--page', '#efeff4'),
+    page: token('--page', '#ffffff'),
     card: token('--card', '#fff'),
-    fill: token('--fill', '#e6e6ec'),
+    fill: token('--fill', '#ececf1'),
     center: token('--link', '#3390ec'),
     following: dark ? '#5aa9f0' : '#2f7fd8',
     followers: dark ? '#f0a35a' : '#d9822b',

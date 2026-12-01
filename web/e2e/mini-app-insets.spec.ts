@@ -35,7 +35,8 @@ async function fullscreen(page: Page, insets: Insets) {
       initData: 'signed',
       initDataUnsafe: {},
       platform: 'ios',
-      themeParams: { bg_color: '#ffffff', secondary_bg_color: '#efeff4' },
+      // Telegram's own colours, which the page does not take.
+      themeParams: { bg_color: '#ffffff', secondary_bg_color: '#f4f4f5' },
       colorScheme: 'light',
       isVersionAtLeast: () => true,
       isFullscreen: true,
@@ -199,7 +200,7 @@ test.describe('fullscreen on a phone', () => {
           (globalThis.Telegram!.WebApp as unknown as { headerColor: string })
             .headerColor,
       ),
-    ).toBe('#efeff4')
+    ).toBe('#ffffff')
   })
 
   test('a page without tabs has its title there, and its actions below', async ({
@@ -258,7 +259,7 @@ test.describe('fullscreen on a phone', () => {
     expect(await header()).toBe('#000000')
     await close.click()
     await expect(viewer).toBeHidden()
-    expect(await header()).toBe('#efeff4')
+    expect(await header()).toBe('#ffffff')
   })
 
   test('the page follows Telegram leaving fullscreen', async ({ page }) => {

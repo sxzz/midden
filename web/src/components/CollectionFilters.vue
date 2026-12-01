@@ -1238,6 +1238,7 @@ provide(FILTER_CARD, {
 }
 .panel {
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   border-radius: var(--radius);
   margin-top: 2px;
   overflow: hidden;

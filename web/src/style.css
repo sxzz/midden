@@ -1,15 +1,23 @@
-/* Telegram grouped-list tokens. host.ts overrides these from themeParams;
-   without Telegram the dark set below applies with the class `dark`
-   (theme.ts), whose palette is neutral grey (no blue tint). */
+/* Colour tokens, in Telegram as in a browser (host.ts takes only light or
+   dark from Telegram, not its colours). The dark set below applies with the
+   class `dark` (theme.ts, host.ts); its palette is neutral grey (no blue
+   tint), lighter cards on a darker page. */
 :root {
-  --page: #efeff4;
+  /* Light is one white surface: rows and areas part by hairlines and
+     spacing, not by a grey page under white cards (Telegram's header and
+     edges take the page's colour, host.ts). */
+  --page: #ffffff;
   --card: #ffffff;
-  --fill: #e6e6ec;
+  --fill: #ececf1;
   --text: #000000;
   --subtle: #707579;
   --link: #3390ec;
   --destructive: #df3f40;
   --separator: rgba(0, 0, 0, 0.11);
+  /* The edge of a card on the page (a banner, a chart, the graph's stage):
+     a hairline on light's white page, none in the dark, where the card is
+     lighter than the page. */
+  --card-edge: var(--separator);
   /* Dialogs from 700px (ui/SheetDialog.vue): a surface raised over the page
      without dimming it, and the filled buttons in them. */
   --raised: #ffffff;
@@ -48,7 +56,7 @@
   -webkit-text-size-adjust: 100%;
 }
 /* Dark: the class theme.ts (the reader's choice, or the system's) or host.ts
-   (Telegram's theme) sets; index.html sets it before the first paint. The
+   (Telegram's scheme) sets; index.html sets it before the first paint. The
    media viewer is dark whatever the page's theme (`dark-theme`), so what it
    opens (its sheets and menus) is dark too, never a light surface under its
    light text. */
@@ -62,6 +70,7 @@
   --link: #6ab7ff;
   --destructive: #ff6a6a;
   --separator: rgba(255, 255, 255, 0.1);
+  --card-edge: transparent;
   --raised: #2a2a2d;
   --raised-fill: #3a3a3e;
   --raised-border: rgba(255, 255, 255, 0.16);
@@ -69,8 +78,7 @@
     0 24px 64px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.5);
   --media-edge: rgba(255, 255, 255, 0.14);
   /* A sheet on a phone is a surface raised over the dimmed page, as iOS
-     has it in the dark: lighter than the page, its groups lighter still,
-     whatever palette (ours, Telegram's) the page has. */
+     has it in the dark: lighter than the page, its groups lighter still. */
   --sheet-page: color-mix(in srgb, var(--card) 60%, var(--page));
   --sheet-card: color-mix(in srgb, var(--card), #fff 6%);
   --sheet-fill: color-mix(in srgb, var(--fill), #fff 6%);

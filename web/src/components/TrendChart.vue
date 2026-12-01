@@ -179,6 +179,7 @@ function key(event: KeyboardEvent) {
   --series: #2a78d6;
   padding: 12px var(--inset) 8px;
   background: var(--card);
+  box-shadow: 0 0 0 1px var(--card-edge);
   border-radius: var(--radius);
   min-width: 0;
 }

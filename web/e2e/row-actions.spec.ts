@@ -193,7 +193,7 @@ test('the header wraps within the row and the body aligns with the name', async 
   ).toBeLessThan(2)
   expect(more.x).toBeGreaterThan(lines.x + lines.width)
   await expect(head.getByRole('img', { name: '已认证' })).toBeVisible()
-  // No card's corners, but the card's white over the page's grey.
+  // No card's corners: the card's colour, a hairline at each end.
   await expect(item.locator('..')).toHaveCSS(
     'background-color',
     'rgb(255, 255, 255)',
