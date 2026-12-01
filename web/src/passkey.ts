@@ -61,9 +61,21 @@ export async function createPasskey(
   return call(client.passkeys.$post({ json: { name, response } }))
 }
 
-/** Throws the server's error when an invite is no longer good. */
-export async function checkInvite(token: string): Promise<void> {
-  await call(client.auth.invite.check.$post({ json: { token } }))
+/**
+ * Whether an invite is the caller's own, used already (they go home); false
+ * for one still good. Throws the server's error for any other. `initData`
+ * is the Mini App's launch data, which says who asks when no cookie does.
+ */
+export async function checkInvite(
+  token: string,
+  initData?: string,
+): Promise<boolean> {
+  const { joined } = await call(
+    client.auth.invite.check.$post({
+      json: { token, ...(initData ? { init_data: initData } : {}) },
+    }),
+  )
+  return joined
 }
 
 /**

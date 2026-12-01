@@ -453,7 +453,11 @@ describe('invites', () => {
     expect(added.status).toBe(200)
     const { id } = (await added.json()) as { id: string }
     expect(
-      (await s.call('DELETE', `/passkeys/${id}`, undefined, { cookie })).status,
+      (
+        await s.call('DELETE', `/passkeys/${id}`, undefined, {
+          cookie,
+        })
+      ).status,
     ).toBe(204)
     expect(s.notices).toEqual(['已添加通行密钥：Mac（midden.test）'])
   })
@@ -613,7 +617,7 @@ describe('invites', () => {
       .where(eq(invites.id, id))
       .run()
     const check = await s.call('POST', '/auth/invite/check', { token: old })
-    expect(check.status).toBe(204)
+    expect(check.status).toBe(200)
     expect((await s.options(old)).status).toBe(200)
   })
 
@@ -621,7 +625,7 @@ describe('invites', () => {
     const s = setup()
     const { token } = await s.invite('只给管理员看的备注')
     const check = await s.call('POST', '/auth/invite/check', { token })
-    expect([check.status, await check.text()]).toEqual([204, ''])
+    expect([check.status, await check.json()]).toEqual([200, { joined: false }])
     // Options need the nickname they chose: the label never stands in.
     expect(
       (await s.call('POST', '/auth/invite/options', { token })).status,
@@ -657,20 +661,72 @@ describe('invites', () => {
     )
   })
 
-  test('done with a week ago, an invite is pruned', async () => {
+  test('a used link opened again takes only the user it made home', async () => {
+    const s = setup()
+    const { token } = await s.invite('小明')
+    const joined = await s.accept(token)
+    const cookie = s.cookieOf(joined.response)!
+    const { user } = (await joined.response.json()) as { user: { id: string } }
+    const check = (
+      init: { cookie?: string; origin?: string } = {},
+      t = token,
+    ) => s.call('POST', '/auth/invite/check', { token: t }, init)
+    const gone = async (response: Response) => {
+      expect([response.status, await response.json()]).toEqual([
+        403,
+        { error: '邀请链接已失效' },
+      ])
+    }
+    // Theirs: signed in as the user it made.
+    const mine = await check({ cookie })
+    expect([mine.status, await mine.json()]).toEqual([200, { joined: true }])
+    // Anyone else gets what any dead link gets: nobody signed in, the
+    // admin who made it, another viewer, a cookie that is no session.
+    await gone(await check())
+    await gone(await check({ cookie: s.adminCookie }))
+    const other = await s.accept((await s.invite('小红')).token)
+    await gone(await check({ cookie: s.cookieOf(other.response)! }))
+    await gone(await check({ cookie: 'f'.repeat(64) }))
+    // Only on WEB_APP_URL's origin, as the rest of the invite.
+    await gone(await check({ cookie, origin: OTHER }))
+    // Their session says nothing of a link that is not theirs.
+    await gone(await check({ cookie }, 'x'.repeat(43)))
+    // It makes nobody: the options and the registration stay refused.
+    expect((await s.options(token)).status).toBe(403)
+    // Kept past the week other invites last, while the user is.
+    pruneInvites(s.ctx.db, s.clock.now() + 60 * 24 * HOUR)
+    expect((await check({ cookie })).status).toBe(200)
+    // Revoked, their session is none; deleted, the invite forgets them.
+    expect((await s.asAdmin('POST', `/users/${user.id}/revoke`)).status).toBe(
+      200,
+    )
+    await gone(await check({ cookie }))
+    expect((await s.asAdmin('DELETE', `/users/${user.id}`)).status).toBe(204)
+    await gone(await check({ cookie }))
+  })
+
+  test('done with a week ago, an invite is pruned; a used one once its user is deleted', async () => {
     const s = setup()
     const now = s.clock.now()
     const used = await s.invite('used')
-    await s.accept(used.token)
+    const joined = await s.accept(used.token)
+    const { user } = (await joined.response.json()) as { user: { id: string } }
     const pending = await s.invite('pending')
     const revoked = await s.invite('revoked')
     await s.asAdmin('DELETE', `/invites/${revoked.id}`)
     pruneInvites(s.ctx.db, now + 7 * 24 * HOUR - 1)
     expect(s.ctx.db.select().from(invites).all()).toHaveLength(3)
-    // A week after the last was done with; the pending one expired by then.
+    // A week after the last was done with; the pending one expired by
+    // then. The used one stays: its user may open the link again.
+    pruneInvites(s.ctx.db, now + 14 * 24 * HOUR + 1)
+    expect(s.ctx.db.select({ id: invites.id }).from(invites).all()).toEqual([
+      { id: used.id },
+    ])
+    expect(pending.id).toBeTruthy()
+    // Their user deleted: nobody to take home.
+    await s.asAdmin('DELETE', `/users/${user.id}`)
     pruneInvites(s.ctx.db, now + 14 * 24 * HOUR + 1)
     expect(s.ctx.db.select().from(invites).all()).toEqual([])
-    expect(pending.id).toBeTruthy()
   })
 })
 

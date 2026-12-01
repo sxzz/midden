@@ -6,7 +6,7 @@
 // admin can show the link again.
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes } from 'node:crypto'
-import { and, asc, eq, gt, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, gt, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import { seal, unseal } from '#crypto.ts'
 import { newId } from '#db/id.ts'
 import { invites } from '#db/schema.ts'
@@ -16,7 +16,10 @@ import type { Database, Executor } from '#db/client.ts'
 const DAY = 24 * 60 * 60 * 1000
 /** How long an invite stays good. */
 export const INVITE_TTL = 7 * DAY
-/** Invites done with (expired, used, revoked) are kept this long, then pruned. */
+/**
+ * Invites done with (expired, revoked, or used by a user since deleted)
+ * are kept this long, then pruned.
+ */
 const KEEP = 7 * DAY
 
 export interface InviteView {
@@ -221,14 +224,31 @@ export function useInvite(
   return !!row
 }
 
-/** Drop invites that expired, were used or were revoked a week ago. */
+/**
+ * Who used the invite a token names, if it was used and they are still a
+ * user: so their own link, opened again, can take them home.
+ */
+export function inviteUser(db: Executor, token: string): string | undefined {
+  const row = db
+    .select({ user: invites.usedBy })
+    .from(invites)
+    .where(and(eq(invites.digest, digestOf(token)), isNotNull(invites.usedAt)))
+    .get()
+  return row?.user ?? undefined
+}
+
+/**
+ * Drop invites that expired or were revoked a week ago. A used one stays
+ * as long as its user does (`inviteUser`), and goes a week after it was
+ * used once they are deleted.
+ */
 export function pruneInvites(db: Database, now = Date.now()): void {
   const before = new Date(now - KEEP)
   db.delete(invites)
     .where(
       or(
-        lt(invites.expiresAt, before),
-        lt(invites.usedAt, before),
+        and(isNull(invites.usedAt), lt(invites.expiresAt, before)),
+        and(isNull(invites.usedBy), lt(invites.usedAt, before)),
         lt(invites.revokedAt, before),
       ),
     )

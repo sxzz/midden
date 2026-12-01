@@ -571,7 +571,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
         : r.fulfill({ status: 401, json: { error: '需要登录' } })
     if (path === '/v1/auth/invite/check') {
       checked.push(request.postDataJSON())
-      return r.fulfill({ status: 204 })
+      return r.fulfill({ json: { joined: false } })
     }
     if (path === '/v1/auth/invite/options') {
       const body = request.postDataJSON()
@@ -614,6 +614,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
 
   await page.goto(`${APP}invite#${TOKEN}`)
   await expect(page.locator('h1')).toHaveText('加入Midden')
+  await expect(page.getByRole('link', { name: '首页' })).toBeVisible()
   // Their own nickname, from nothing: the invite's label is the admin's.
   await expect(page.getByLabel('昵称')).toHaveValue('')
   await expect(
@@ -650,4 +651,35 @@ test("an invite no longer good says the server's reason", async ({ page }) => {
   await expect(page.getByRole('button', { name: '创建通行密钥' })).toHaveCount(
     0,
   )
+  await page.screenshot({ path: 'test-results/invite-gone.png' })
+  // Home is there all the same: here to the login page, nobody being
+  // signed in.
+  await page.getByRole('link', { name: '首页' }).click()
+  await expect(page).toHaveURL(APP)
+  await expect(
+    page.getByRole('button', { name: '使用通行密钥登录' }),
+  ).toBeVisible()
+})
+
+test('a used invite opened again by the user it made goes home', async ({
+  page,
+}) => {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  const checked: object[] = []
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/v1/session') return r.fulfill({ json: VIEWER })
+    if (path === '/v1/auth/invite/check') {
+      checked.push(request.postDataJSON())
+      return r.fulfill({ json: { joined: true } })
+    }
+    if (path === '/v1/collections') return r.fulfill({ json: { items: [] } })
+    if (path === '/v1/folders') return r.fulfill({ json: [] })
+    return r.fulfill({ json: {} })
+  })
+  await page.goto(`${APP}invite#${TOKEN}`)
+  await expect(page).toHaveURL(APP)
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  expect(checked).toEqual([{ token: TOKEN }])
 })

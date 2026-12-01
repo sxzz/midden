@@ -242,7 +242,8 @@ test.describe('a Mini App link', () => {
         return session
           ? r.fulfill({ json: VIEWER })
           : r.fulfill({ status: 401, json: { error: '需要登录' } })
-      if (path === '/v1/auth/invite/check') return r.fulfill({ status: 204 })
+      if (path === '/v1/auth/invite/check')
+        return r.fulfill({ json: { joined: false } })
       if (path === '/v1/auth/invite/telegram') {
         joined.push(request.postDataJSON())
         session = true
@@ -260,6 +261,38 @@ test.describe('a Mini App link', () => {
     await expect(page.locator('h1')).toHaveText('收藏库')
     await expect(page).toHaveURL(/\/$/)
     expect(joined).toEqual([{ token: TOKEN, name: '安', init_data: 'signed' }])
+  })
+
+  test('to an invite they used already signs them in and goes home', async ({
+    page,
+  }) => {
+    await miniApp(page, `i_${TOKEN}`)
+    await mockDesktop(page)
+    // The web view kept no cookie: the launch data says who asks, then
+    // signs them in.
+    let session = false
+    const checked: unknown[] = []
+    await page.route('**/v1/**', (r) => {
+      const request = r.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/v1/session')
+        return session
+          ? r.fulfill({ json: VIEWER })
+          : r.fulfill({ status: 401, json: { error: '需要登录' } })
+      if (path === '/v1/auth/invite/check') {
+        checked.push(request.postDataJSON())
+        return r.fulfill({ json: { joined: true } })
+      }
+      if (path === '/v1/auth/telegram') {
+        session = true
+        return r.fulfill({ json: {} })
+      }
+      return r.fallback()
+    })
+    await page.goto('/')
+    await expect(page.locator('h1')).toHaveText('收藏库')
+    await expect(page).toHaveURL(/\/$/)
+    expect(checked).toEqual([{ token: TOKEN, init_data: 'signed' }])
   })
 
   test('to a bind link binds the account, then signs in', async ({ page }) => {

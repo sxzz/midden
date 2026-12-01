@@ -846,7 +846,7 @@ describe('users', () => {
           body: JSON.stringify({ token }),
         })
       ).status,
-    ).toBe(204)
+    ).toBe(200)
     await ctx.queue.stop()
   })
 

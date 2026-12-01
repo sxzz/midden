@@ -404,6 +404,44 @@ describe('an invite accepted in Telegram', () => {
     expect((await accept(s, token, 78)).status).toBe(403)
   })
 
+  test('opened again in the Mini App, the launch data alone says it is theirs', async () => {
+    const s = setup()
+    const token = await invite(s)
+    expect((await accept(s, token, 77)).status).toBe(200)
+    // No cookie: Telegram's web view may have lost it.
+    const check = (init_data?: string, origin = MAIN) =>
+      s.call(
+        'POST',
+        '/auth/invite/check',
+        { token, ...(init_data === undefined ? {} : { init_data }) },
+        { origin },
+      )
+    const mine = await check(initData(77, s.clock.now()))
+    expect([mine.status, await mine.json()]).toEqual([200, { joined: true }])
+    // Another account, the admin's, none, launch data not signed or old.
+    await s.bind(await s.bindLink(), 99)
+    for (const data of [
+      initData(99, s.clock.now()),
+      initData(OWNER, s.clock.now()),
+      undefined,
+      initData(77, s.clock.now()).replace(/hash=\w{4}/, 'hash=0000'),
+      initData(77, s.clock.now() - 10 * 60_000),
+    ]) {
+      const refused = await check(data)
+      expect([refused.status, await refused.json()]).toEqual([
+        403,
+        { error: '邀请链接已失效' },
+      ])
+    }
+    expect(
+      (await check(initData(77, s.clock.now()), 'https://evil.test')).status,
+    ).toBe(403)
+    // Revoked: the account is nobody's.
+    const user = s.db.select().from(invites).get()!.usedBy!
+    revokeUser(s.db, user)
+    expect((await check(initData(77, s.clock.now()))).status).toBe(403)
+  })
+
   test('refuses the admin’s account, one already bound, another origin; the invite stays', async () => {
     const s = setup()
     const token = await invite(s)

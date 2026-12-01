@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 import { Hono, type Context } from 'hono'
+import { getCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import * as v from 'valibot'
-import { openInvite, useInvite } from '#users/invites.ts'
-import { bindAccount } from '#users/telegram.ts'
+import { inviteUser, openInvite, useInvite } from '#users/invites.ts'
+import { bindAccount, telegramPrincipal } from '#users/telegram.ts'
 import { createViewer, NAME_MAX, userView } from '#users/users.ts'
+import { initDataUser } from './auth.ts'
 import { NAME as PasskeyName, Registration, TOKEN } from './passkey-routes.ts'
 import {
   creationOptions,
@@ -12,7 +14,12 @@ import {
   verifyCreation,
   type PasskeyStore,
 } from './passkeys.ts'
-import { createSession, setSessionCookie } from './sessions.ts'
+import {
+  checkSession,
+  createSession,
+  SESSION_COOKIE,
+  setSessionCookie,
+} from './sessions.ts'
 import { InitData, launchAccount } from './telegram-routes.ts'
 import { json, type Env } from './validate.ts'
 import type { BotLink } from '#telegram/links.ts'
@@ -57,16 +64,45 @@ export function inviteAuthRoutes(o: {
       throw new HTTPException(403, { message: GONE })
     return origin
   }
+  /**
+   * Who asks, as far as the request shows without the login check (this
+   * runs before it): the user of its session cookie, and of the Mini App's
+   * launch data, whose cookie may not have survived to this launch.
+   */
+  const callers = (c: Context, initData: string | undefined): string[] => {
+    const found: string[] = []
+    const cookie = getCookie(c, SESSION_COOKIE)
+    const session = cookie && checkSession(db, cookie, now())
+    if (session) found.push(session.userId)
+    const account =
+      initData && o.telegram
+        ? initDataUser(initData, o.telegram.token, now())
+        : undefined
+    const principal =
+      account && telegramPrincipal(db, account.id, o.telegram!.owner)
+    if (principal) found.push(principal.userId)
+    return found
+  }
   return (
     new Hono<Env>()
       // Whether the link is still good, before anything is filled in. The
-      // invite's label is the admin's note: nothing here says it.
-      .post('/check', json(v.strictObject({ token: TOKEN })), (c) => {
-        originOf(c)
-        if (!openInvite(db, c.req.valid('json').token, now()))
-          throw new HTTPException(403, { message: GONE })
-        return c.body(null, 204)
-      })
+      // invite's label is the admin's note: nothing here says it. A used
+      // link opened again by the user it made (`joined`) takes them home;
+      // to anyone else it is as gone as any other, the same 403.
+      .post(
+        '/check',
+        json(v.strictObject({ token: TOKEN, init_data: v.optional(InitData) })),
+        (c) => {
+          originOf(c)
+          const input = c.req.valid('json')
+          if (openInvite(db, input.token, now()))
+            return c.json({ joined: false })
+          const user = inviteUser(db, input.token)
+          if (!user || !callers(c, input.init_data).includes(user))
+            throw new HTTPException(403, { message: GONE })
+          return c.json({ joined: true })
+        },
+      )
       // `name`: their nickname, which the account picker shows.
       .post(
         '/options',

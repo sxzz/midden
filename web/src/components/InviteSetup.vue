@@ -8,13 +8,16 @@ import {
   joinWithInvite,
   passkeyError,
 } from '../passkey'
+import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
 // An invite's link (`/invite#<token>`, the token from the fragment): a
 // nickname of their own and a passkey make a viewer, who is then signed
 // in. Opened in Telegram (the Mini App link, `startapp=i_<token>`), the
 // nickname alone: the Telegram account opening it is bound to the new
 // viewer and signs them in, a passkey they may add later. The invite's
-// label is the admin's note, never shown here.
+// label is the admin's note, never shown here. A used link shows as any
+// dead one, except to the user it made, who goes home; Home is there in
+// every state.
 const props = defineProps<{ token: string }>()
 const emit = defineEmits<{ done: [] }>()
 const initData = host()?.initData
@@ -28,7 +31,8 @@ const error = shallowRef('')
 const gone = shallowRef(false)
 onMounted(async () => {
   try {
-    await checkInvite(props.token)
+    // Their own invite, used already: nothing to join, they go home.
+    if (await checkInvite(props.token, initData)) emit('done')
   } catch (e) {
     error.value = passkeyError(e)
     gone.value = true
@@ -65,6 +69,23 @@ async function join() {
 
 <template>
   <form class="setup" aria-label="加入Midden" @submit.prevent="join">
+    <AppLink class="home" to="/" replace aria-label="首页" title="首页">
+      <svg
+        viewBox="0 0 24 24"
+        width="22"
+        height="22"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1Z"
+        />
+      </svg>
+    </AppLink>
     <h1>加入Midden</h1>
     <ListSection v-if="!gone">
       <label class="field">
@@ -91,6 +112,23 @@ async function join() {
 .setup {
   width: 100%;
   max-width: 420px;
+}
+/* In the page's corner, clear of the notch and of Telegram's controls. */
+.home {
+  position: fixed;
+  top: calc(var(--app-inset-top) + 8px);
+  left: calc(var(--app-inset-left) + 8px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text);
+}
+@media (hover: hover) {
+  .home:hover {
+    background: var(--fill);
+  }
 }
 h1 {
   margin: 0 0 22px;
