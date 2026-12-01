@@ -108,7 +108,7 @@ function downloadJob(tx: Transaction, assetId: string): number | undefined {
 }
 
 /**
- * Restore one removed media item (恢复) in a collection, with every asset
+ * Restore one removed media item in a collection, with every asset
  * of it there, as the removal took them. Platform media never changes under
  * its key, so a restore wants exactly the removed bytes back: within the
  * grace period, while its file is still stored, the original is linked
@@ -129,7 +129,7 @@ export async function restoreMedia(
   })
   const { asset, mark } = read
   if (asset.state === 'ready') return { state: 'ready' }
-  // Failed media is no removal: 重试 downloads it again.
+  // Failed media is no removal: retrying downloads it again.
   if (asset.state === 'failed') throw new AppError('invalid_request')
   const hash = mark?.blobHash
   if (hash && mark.restore !== 'downloading') {
@@ -169,7 +169,7 @@ export async function restoreMedia(
       restoreError: null,
     }
     // A mark cleared by an earlier restore that left the media to the next
-    // capture (恢复下载 before) gets one again, to follow this download by.
+    // capture (redownload before) gets one again, to follow this download by.
     tx.insert(removedMedia)
       .values({ mediaKey: current.media_key, kind: current.kind, ...restore })
       .onConflictDoUpdate({ target: removedMedia.mediaKey, set: restore })

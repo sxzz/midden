@@ -29,7 +29,7 @@ export function inviteLink(webAppUrl: string, token: string): string {
 }
 
 /**
- * 设置 → 管理员面板 → 用户: the users, the admin's notes on them, revoking
+ * Settings -> Admin Panel -> Users: the users, the admin's notes on them, revoking
  * and deleting them, and invites. The admin's web session alone, like
  * tokens and sessions: a token cannot make a link that registers.
  */

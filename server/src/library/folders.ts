@@ -22,7 +22,7 @@ import { revokeOrphanedShares } from './shares.ts'
 import type { Database, Executor } from '#db/client.ts'
 
 /**
- * A saved query (收藏夹) and how many saved items it selects, as last
+ * A saved query (folder) and how many saved items it selects, as last
  * counted (`folder-counts.ts`): null before the first count.
  */
 export interface Folder {

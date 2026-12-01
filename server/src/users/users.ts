@@ -107,13 +107,13 @@ export function createViewer(
 }
 
 /**
- * A user in the admin's 用户 page: the admin's note on them, how many ways
+ * A user in the admin's Users page: the admin's note on them, how many ways
  * in they have, no activity.
  */
 export interface UserListing extends UserView {
   note: string | null
   created_at: string
-  /** Revoked: shown as 已撤销, with no ways in left. */
+  /** Revoked: shown as revoked, with no ways in left. */
   revoked_at: string | null
   passkeys: number
   /** Signed-in browsers not expired. */

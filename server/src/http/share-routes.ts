@@ -9,7 +9,7 @@ import {
 import { json, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
-/** The owner's public links (分享). */
+/** The owner's public links (shares). */
 export function shareRoutes(ctx: AccountsContext) {
   return (
     new Hono<Env>()

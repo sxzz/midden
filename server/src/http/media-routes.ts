@@ -26,7 +26,7 @@ const Target = v.union([
 
 const Item = v.strictObject({ collection: v.string(), asset: v.string() })
 
-/** Removing media to save space (删除媒体) and taking it back (恢复). */
+/** Removing media to save space and restoring it. */
 export function mediaRoutes(ctx: AccountsContext, read: NamedRead) {
   return (
     new Hono<Env>()
@@ -45,7 +45,7 @@ export function mediaRoutes(ctx: AccountsContext, read: NamedRead) {
         const input = c.req.valid('json')
         return c.json(await restoreMedia(ctx, input.collection, input.asset))
       })
-      // 删除所有视频 of a profile: the dry run, the job, and the newest one
+      // Delete all videos of a profile: the dry run, the job, and the newest one
       // to follow while it runs.
       .post('/collections/:id/video-removal/preview', readOnly, (c) =>
         c.json(previewVideoRemoval(ctx, c.req.param('id'))),

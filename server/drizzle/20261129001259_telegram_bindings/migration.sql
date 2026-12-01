@@ -1,6 +1,6 @@
 -- Viewers bind a Telegram account (`#users/telegram.ts`): the Mini App
 -- signs them in by it and the bot answers them, through a one-time link
--- made in 设置.
+-- made in Settings.
 CREATE TABLE `telegram_bind_tokens` (
 	`user_id` text PRIMARY KEY,
 	`digest` text NOT NULL UNIQUE,

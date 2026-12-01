@@ -547,7 +547,7 @@ describe('api', () => {
       expect(await count.json()).toEqual({ count: 0, types: {} })
     }
     expect((await call('/collections?tag=a&tag=b')).status).toBe(400)
-    // The 关系 filter and the accounts it can look from.
+    // The relations filter and the accounts it can look from.
     expect(
       (await call('/collections?rel_of=x%2Fx.profile%2F1&rel=mutual')).status,
     ).toBe(200)
@@ -758,7 +758,7 @@ describe('api', () => {
     ])
   })
 
-  test('watches a profile or a folder (定期更新)', async () => {
+  test('watches a profile or a folder (scheduled updates)', async () => {
     const { ctx, call } = setup()
     const send = (method: string, path: string, body?: unknown) =>
       call(path, {

@@ -63,7 +63,7 @@ export interface SubmitInput {
    * top-level request without them gets the defaults.
    */
   options?: StoredOptions
-  /** The update (更新) this request is an item of. */
+  /** The update this request is an item of. */
   updateId?: string
   /**
    * The submission's id and time, given by an identity request becoming

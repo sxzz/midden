@@ -108,7 +108,7 @@ function setup() {
   ctx = c
   c.queue.start()
   const saved = new Map<string, string>()
-  // A post captured before is refreshed, as 更新 does.
+  // A post captured before is refreshed, as the update action does.
   const capture = async (id: string) => {
     const refreshId = saved.get(id)
     const job = submit(

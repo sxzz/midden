@@ -28,7 +28,7 @@ export interface Annotations {
 }
 
 /**
- * Notes and tags (我的整理) of saved collections, for whoever may see them:
+ * Notes and tags of saved collections, for whoever may see them:
  * none for a viewer, so their items carry neither.
  */
 export function annotationsOf(

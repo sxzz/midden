@@ -77,7 +77,7 @@ function rateLimitsView(db: Database, now: number) {
 }
 
 /**
- * 管理员面板 → 后台任务: what the worker is doing and how far behind it is,
+ * Admin Panel -> Background Jobs: what the worker is doing and how far behind it is,
  * pausing all of it or some job types, the APIs that rate-limited us, and
  * the web process's latency.
  */
@@ -143,7 +143,7 @@ export function queueRoutes(
           return c.json(view())
         },
       )
-      // End a limit early (解除): its jobs run at once, and a request still
+      // End a limit early (clear action): its jobs run at once, and a request still
       // limited is answered with a new limit.
       .post(
         '/rate-limits/clear',

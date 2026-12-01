@@ -202,14 +202,14 @@ describe('the bot', () => {
     expect(sent()).toHaveLength(2)
   })
 
-  test('only 中止 acts; old buttons and others’ presses do nothing', async () => {
+  test('only the stop button acts; old buttons and others’ presses do nothing', async () => {
     await start()
     for (const data of ['/list', '/more x', '/refresh x', '/usage'])
       press(OWNER, privateChat(OWNER), data)
     press(VIEWER, privateChat(VIEWER), '/collection_stop x')
     press(STRANGER, privateChat(STRANGER), '/collection_stop x')
     await until('answerCallbackQuery', 6)
-    // The admin's 中止 of something unknown: the generic answer.
+    // The admin's stop action on something unknown: the generic answer.
     press(OWNER, privateChat(OWNER), '/collection_stop nope')
     await until('sendMessage', 1)
     expect(sent()).toEqual([

@@ -25,7 +25,7 @@ type ApiSignal = Parameters<Bot['api']['getMe']>[0]
 
 const TEXT_LIMIT = 3500
 const FIELDS = /\s+/
-/** The one button that acts (中止); the rest are links. */
+/** The one button that acts (stop); the rest are links. */
 const STOP = '/collection_stop'
 
 /**
@@ -312,8 +312,8 @@ export async function startBot(
     const message = query.message as Message | undefined
     const chat = usableChat(message, query.from)
     const [first = '', ...rest] = query.data.trim().split(FIELDS)
-    // Only 中止 acts, and only for the admin; buttons of earlier versions
-    // (收藏列表, 更新, 删除…) do nothing now.
+    // Only stop acts, and only for the admin; buttons of earlier versions
+    // (list, update, delete…) do nothing now.
     if (
       !chat ||
       String(query.from.id) !== owner ||

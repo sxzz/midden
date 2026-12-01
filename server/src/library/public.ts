@@ -48,7 +48,7 @@ import type {
 } from './views.ts'
 
 /**
- * Public reads (分享). Every read opens the share and checks that what it
+ * Public reads (shares). Every read opens the share and checks that what it
  * asks for is inside the share's scope as it is now; anything else is
  * `not_found`, the same answer as for what does not exist. What comes back
  * is the private view with the owner's own records taken out, and links
@@ -70,7 +70,7 @@ export interface PublicShare {
  * A public list: a shared folder's, or the attached posts of a profile the
  * share shows. A visitor filters and orders it as the private list, except
  * by tag, which would name the owner's tags, by save date or size, which
- * public views leave out, and by follows (「关系」), whose accounts reach
+ * public views leave out, and by follows (relations), whose accounts reach
  * beyond the share. Their `q` is a query of the query language, read in
  * a share's sight (`PUBLIC`): what reaches beyond the share is refused.
  */

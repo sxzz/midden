@@ -337,6 +337,6 @@ export function progressMessage(
   return { text: body, entities: [], keyboard }
 }
 
-/** 中止 a running profile capture: the bot's one button that acts. */
+/** Stop a running profile capture: the bot's one button that acts. */
 export const stopData = (submissionId: string) =>
   `/collection_stop ${submissionId}`

@@ -46,7 +46,7 @@ function watchJson(w: WatchView) {
   }
 }
 
-/** 定期更新: watches of saved profiles and folders. */
+/** Scheduled updates: watches of saved profiles and folders. */
 export function watchRoutes(ctx: AccountsContext) {
   const one = (id: string) => {
     const [found] = listWatches(ctx.db, { id })

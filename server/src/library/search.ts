@@ -28,7 +28,7 @@ import type { Executor } from '#db/client.ts'
  * characters that are not CJK) are matched the same way; a query of nothing
  * but such terms reads every row's columns.
  *
- * Within a tier the list keeps the order the user chose; under 相关度
+ * Within a tier the list keeps the order the user chose; under relevance
  * (`relevance`) it orders by `score`, lower first: bm25 over both indexes
  * with the columns weighted name > text > quoted > extra in the first three
  * tiers, and minus the number of matching units in the fourth.

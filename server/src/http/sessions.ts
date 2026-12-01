@@ -10,8 +10,8 @@ const DAY = 24 * 60 * 60
 
 /**
  * A web session ends after this long without a request, in seconds. There
- * is no limit on its whole life: the owner revokes sessions in 设置 →
- * 通行密钥 → 已登录的设备 instead.
+ * is no limit on its whole life: the owner revokes sessions in Settings ->
+ * Passkeys -> Signed-in Devices instead.
  */
 export const SESSION_TTL = 30 * DAY
 
@@ -40,7 +40,7 @@ export interface SessionStart {
   userAgent?: string
 }
 
-/** A session as 设置 lists it; never its digest. */
+/** A session as Settings lists it; never its digest. */
 export interface SessionView {
   id: string
   current: boolean
@@ -265,7 +265,7 @@ export function revokeOtherSessions(
 }
 
 /**
- * The browser and system a user agent names, as 设置 shows them: `Safari ·
+ * The browser and system a user agent names, as Settings shows them: `Safari ·
  * macOS`, `Chrome · Android`; Telegram for the Mini App, whose web views
  * name the system and not always a browser. Null when neither is known.
  */

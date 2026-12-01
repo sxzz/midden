@@ -105,7 +105,7 @@ const watchRow = (c: AccountsContext, id: string) =>
 const watchRuns = (c: AccountsContext) =>
   c.db.select().from(updates).where(eq(updates.origin, 'watch')).all()
 
-describe('定期更新', () => {
+describe('watches (scheduled updates)', () => {
   test('a profile or a folder; one watch per target', async () => {
     const { ctx } = setup()
     const profile = await save(ctx, 'https://fake.test/u/100')

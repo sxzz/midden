@@ -340,7 +340,7 @@ export function libraryRoutes(ctx: AccountsContext) {
         })
       })
 
-      // Accounts the 「关系」 filter can look from; signed in only, since it
+      // Accounts the relations filter can look from; signed in only, since it
       // names accounts no share reaches.
       .get(
         '/collections/perspectives',
@@ -377,7 +377,7 @@ export function libraryRoutes(ctx: AccountsContext) {
         )
       })
 
-      // 关系 opens on an account, saved or not; owner only, like the
+      // Relations opens on an account, saved or not; owner only, like the
       // perspectives it is picked from.
       .get('/collections/graph', viewers, query(AccountGraphQuery), (c) => {
         const { of, viewer, ...input } = c.req.valid('query')

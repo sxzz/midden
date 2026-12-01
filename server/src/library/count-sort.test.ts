@@ -253,7 +253,7 @@ describe('account count orders', () => {
     const slug = createShare(c.db, { target: 'folder', id: folder.id }).slug
     const app = createApi({ ctx: c as AccountsContext })
     const read = async (query: string) => {
-      // The visitor's 账号 tab.
+      // The visitor's accounts tab.
       const response = await app.request(
         `/public/${slug}/collections?entity_type=fake.profile${query}`,
       )

@@ -1,6 +1,6 @@
 // Telegram accounts on the web (#users/telegram.ts): the Mini App signs in
 // as the admin or a bound viewer; a viewer binds an account with a one-time
-// link from 设置, or by accepting an invite in the Mini App.
+// link from Settings, or by accepting an invite in the Mini App.
 import { createHmac } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'

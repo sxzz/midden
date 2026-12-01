@@ -113,7 +113,7 @@ async function setup() {
 const author = (id: string) =>
   `author=${encodeURIComponent(`fake/fake.profile/${id}`)}`
 
-describe('更新收藏夹', () => {
+describe('folder updates', () => {
   test('a tag on accounts updates the accounts, which read their posts', async () => {
     const { c, tag, covers } = await setup()
     const id = tag('账号', '100', '200')
@@ -148,7 +148,7 @@ describe('更新收藏夹', () => {
     // folder; post 1 is there only through account 100.
     expect(covers(`tag=${id}`)).toMatchObject({ posts: 2, profiles: 1 })
     // Asking for every tag, each must be the post's own: post 1 has both,
-    // post 2 has 其他 only through account 100.
+    // post 2 has `other` only through account 100.
     tag('混合', '1')
     const other = tag('其他', '100', '1')
     expect(covers(`tag=${id},${other}&tag_mode=all`)).toMatchObject({
@@ -176,7 +176,7 @@ describe('更新收藏夹', () => {
     })
   })
 
-  test('the 关系 filter updates the accounts, and posts by the unsaved', async () => {
+  test('the relations filter updates the accounts, and posts by the unsaved', async () => {
     const { c, covers } = await setup()
     const entity = (id: string) =>
       c.db.get<{ id: string }>(
@@ -201,7 +201,7 @@ describe('更新收藏夹', () => {
   })
 })
 
-describe('更新收藏夹, planned on a read thread', () => {
+describe('folder updates, planned on a read thread', () => {
   /** The update's row, without what tells two apart. */
   const row = (c: AccountsContext, id: string) => {
     const {

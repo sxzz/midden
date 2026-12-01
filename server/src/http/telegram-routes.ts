@@ -1,6 +1,6 @@
 // Telegram on the web (#users/telegram.ts): the Mini App signs in with the
 // launch data Telegram signed, as the admin (OWNER_TELEGRAM_ID) or as the
-// viewer whose account it is; a viewer binds their account from 设置 → 账号
+// viewer whose account it is; a viewer binds their account from Settings -> Account
 // with a one-time link the Mini App opens.
 import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'

@@ -62,18 +62,18 @@ export interface AssetView {
   /** `image` or `video`, kept when the media is removed. */
   kind: string
   /**
-   * Removed (`state` is `removed`, 已移除) and no longer marked so: the
+   * Removed (`state` is `removed`) and no longer marked so: the
    * next capture downloads it again. Marks are cleared so only by restores
    * before they downloaded the media themselves.
    */
   download_again?: true
   /**
    * Removed, and its original still stored (within the grace period after
-   * the removal): a restore (恢复) links it back without a download.
+   * the removal): a restore links it back without a download.
    */
   recoverable?: true
   /**
-   * Restored and its original downloading again (恢复下载): `state` is
+   * Restored and its original downloading again: `state` is
    * `pending` (or `removed` for the collection's other captures listing it)
    * and the removal's thumbnail stands in until it is in.
    */
@@ -91,7 +91,7 @@ export interface AssetView {
    * Post media's addresses on the platform's CDN, which the web shows
    * where this server has no file (downloading, failed, removed), where
    * its file fails to load, and for a video's smaller renditions
-   * (docs/architecture.md「平台媒体」). Only for `PLATFORM_MEDIA`.
+   * (platform media in docs/architecture.md). Only for `PLATFORM_MEDIA`.
    */
   platform?: PlatformMedia
 }

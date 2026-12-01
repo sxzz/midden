@@ -392,7 +392,7 @@ describe('what viewers read', () => {
     )
   })
 
-  test('全站统计: a viewer reads the same counts as the admin, today’s captures and updates included', async () => {
+  test('archive stats: a viewer reads the same counts as the admin, today’s captures and updates included', async () => {
     const w = await canaries()
     const route = '/library/stats?tz=Asia%2FTokyo'
     const asViewer = await w.web(route)

@@ -73,7 +73,7 @@ const NAME_MAX = 64
 const SIGNED_IN = '只能在网页中登录后进行此操作'
 
 /**
- * Routes that delete (收藏, 媒体, 所有视频, 标签, 收藏夹, 定期更新), add or
+ * Routes that delete (collections, media, all videos, tags, folders, watches), add or
  * remove a domain, or manage users and invites: the admin's web session
  * only, never an API token, whatever its permission. `createApi` decides
  * what is a session.

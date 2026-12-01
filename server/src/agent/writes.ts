@@ -208,7 +208,7 @@ export function writeRoutes(
       return c.json(await reads.run(principal, 'status', { id }))
     })
 
-  // All background work, or some job types (管理员面板 → 后台任务).
+  // All background work, or some job types (Admin Panel -> Background Jobs).
   app.patch('/jobs', writes, async (c) => {
     const input = await parse(
       c,
@@ -225,7 +225,7 @@ export function writeRoutes(
     return c.json(runRead(as(c), 'queue', {}))
   })
 
-  // --- 定期更新 -----------------------------------------------------------
+  // --- Scheduled updates --------------------------------------------------
   // Watching an account or a folder: one watch per target, so a second
   // PUT changes it. Turning one off is `enabled: false`; deleting is the
   // owner's, in the web app.

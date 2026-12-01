@@ -1,4 +1,4 @@
-// A folder (收藏夹) is a saved query of the query language (`#query/`), kept
+// A folder is a saved query of the query language (`#query/`), kept
 // in canonical form with tags and folders named by id, so that renaming them
 // changes nothing. Everything that reads a folder compiles its query here:
 // the list and its counts, public shares, updates and watches of a folder,

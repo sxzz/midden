@@ -395,7 +395,7 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       failCapture(ctx, tx, capture.id, '采集被中断')
       return
     }
-    // Removed media (已移除) was left out on purpose: still content, and
+    // Removed media was left out on purpose: still content, and
     // nothing missing.
     const kept = (a: AssetState) => a.state === 'ready' || a.state === 'removed'
     const ready = states.filter((a) => kept(a) && !a.purpose).length

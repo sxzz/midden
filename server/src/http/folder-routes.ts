@@ -27,7 +27,7 @@ const FolderBody = {
 }
 
 /**
- * Saved queries (收藏夹). The list answers the counts the worker stored
+ * Saved queries (folders). The list answers the counts the worker stored
  * (`library/folder-counts.ts`); a folder made or given a new query is
  * counted once on a read thread before the write answers.
  */

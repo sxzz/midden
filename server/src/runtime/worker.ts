@@ -245,7 +245,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       logger.warn({ err: error }, 'writing down finished records failed')
     }
   })
-  // 定期更新: start the runs of watches that are due. Not while held: a
+  // Scheduled updates: start the runs of watches that are due. Not while held: a
   // newer version owns the database.
   every('watches', WATCH_INTERVAL, () => {
     if (ctx.queue.status().held) return

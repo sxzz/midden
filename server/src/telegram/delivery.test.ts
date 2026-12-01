@@ -205,7 +205,7 @@ describe('telegram delivery', () => {
 describe('telegram commands', () => {
   const START_REVISION = '0123456789abcdef0123456789abcdef01234567'
 
-  test('/start and /help list what the sender may use, with 打开 alone', () => {
+  test('/start and /help list what the sender may use, with the Open button alone', () => {
     const { ctx, admin } = setup(0)
     const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
     const c = { ctx, version: 'abc', miniApp: 'MiddenBot' }
@@ -349,7 +349,7 @@ describe('telegram commands', () => {
     )
   })
 
-  test('anyone else is pointed to 设置 to bind Telegram', () => {
+  test('anyone else is pointed to Settings to bind Telegram', () => {
     const { ctx } = setup(0)
     for (const command of ['start', 'save', 'help', 'usage'])
       expect(

@@ -389,7 +389,7 @@ describe('media in R2', () => {
     expect(await c.blobs.stat(blob.hash)).toBeUndefined()
   })
 
-  test('删除媒体 deletes the object and purges its URL', async () => {
+  test('media removal deletes the object and purges its URL', async () => {
     const { c, clock, media, capture } = setup()
     media['1'] = [
       { url: 'https://m.test/v.mp4', kind: 'video', immutableKey: 'x:v:1' },

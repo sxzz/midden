@@ -95,7 +95,7 @@ export function activeRateLimits(db: Executor, now: number): RateLimit[] {
 }
 
 /**
- * End a limit now (the owner's 解除): its jobs are due at once. Returns
+ * End a limit now (the owner's clear action): its jobs are due at once. Returns
  * whether it was limited.
  */
 export function clearRateLimit(

@@ -504,13 +504,13 @@ export interface UpdateInfo {
   handle: string
   posts: number
   profiles: number
-  /** Profiles read on from their last page (抓取更早的帖子). */
+  /** Profiles read on from their last page (fetch older posts). */
   older: boolean
   /** Items not submitted yet. */
   queued: number
   /** Items that could not be captured when their turn came. */
   skipped: number
-  /** Started by a watch (定期更新) rather than by hand. */
+  /** Started by a watch (scheduled update) rather than by hand. */
   watch: boolean
 }
 
@@ -1177,7 +1177,7 @@ export function recordProfiles(
       jobId: row.capture.id,
       retryable: record.mediaRetryable,
       ...(options.posts !== 'none' && progress
-        ? // The record reads on itself (its 继续抓取), not its part.
+        ? // The record reads on itself (its continue capture action), not its part.
           { posts: postsPart(progress, record.id, false) }
         : {}),
       ...(record.relations ? { relations: record.relations } : {}),

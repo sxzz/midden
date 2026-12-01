@@ -201,7 +201,7 @@ function media(c: CaptureContext, id: string): string[] {
 const key = (name: string) =>
   mediaKey('fake', { immutableKey: `fake:media:v:${name}`, url: '' })
 
-describe('removing a profile’s videos (删除所有视频)', () => {
+describe('removing a profile’s videos', () => {
   test('takes the videos of the posts deleting the profile with its posts would take', async () => {
     const { c, requests } = setup(
       {

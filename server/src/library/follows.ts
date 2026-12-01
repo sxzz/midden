@@ -19,8 +19,8 @@ export interface FollowCounts {
 }
 
 /**
- * 新关注 and 取关 are the account's own follows starting and ending; 新粉丝 and
- * 掉粉 are others' follows of it.
+ * `followed` and `unfollowed` are the account's own follows starting and
+ * ending; `gained_follower` and `lost_follower` are others' follows of it.
  */
 export type FollowChangeType =
   'follow' | 'unfollow' | 'followed_by' | 'unfollowed_by'
@@ -58,7 +58,7 @@ export interface FollowChanges {
 
 export const FOLLOW_CHANGES_LIMIT = 1000
 
-/** Which of an account's current follows a filter takes (「关系」). */
+/** Which of an account's current follows the relations filter takes. */
 export const FOLLOW_SETS = ['following', 'followers', 'mutual']
 
 export type FollowSet = 'following' | 'followers' | 'mutual'

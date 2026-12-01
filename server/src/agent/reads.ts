@@ -593,7 +593,7 @@ function queue(r: AgentReader) {
   }
 }
 
-/** 定期更新: scheduled updates of an account or a folder. */
+/** Scheduled updates of an account or a folder. */
 function watchJson(w: WatchView) {
   return {
     id: w.id,
@@ -631,7 +631,7 @@ function watchesOf(r: AgentReader, input: { id?: string } = {}) {
 }
 
 /**
- * Public links (公开分享), all of them or those that make a post or account
+ * Public links, all of them or those that make a post or account
  * public (`of`): its own, a folder holding it, a shared account listing it.
  */
 function sharesOf(
@@ -667,7 +667,7 @@ function sharesOf(
   }
 }
 
-/** The owner's capture accounts (采集账号), without their credentials. */
+/** The owner's capture accounts, without their credentials. */
 function captureAccountsOf(r: AgentReader) {
   const selected = new Set(
     r.db

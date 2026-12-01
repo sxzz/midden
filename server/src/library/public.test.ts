@@ -855,7 +855,7 @@ describe('public lists', () => {
       filter: 'entity_type=fake.profile&sort=saved&order=asc',
     })
     const slug = share(c, 'folder', folder.id)
-    // The visitor's 账号 tab.
+    // The visitor's accounts tab.
     const list = async (query = '') =>
       (
         (await read(slug, `/collections?entity_type=fake.profile${query}`))
@@ -969,7 +969,7 @@ describe('public lists', () => {
     ).toBe(400)
   })
 
-  test('the 关系 filter is refused, and its accounts are not listed', async () => {
+  test('the relations filter is refused, and its accounts are not listed', async () => {
     const { ids, read, slug, c } = await tagged('a1')
     const pat = encodeURIComponent('fake/fake.profile/5')
     for (const path of [

@@ -27,7 +27,7 @@ import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 
 /**
- * 定期更新: a saved profile or a folder updated on a schedule. A run is an
+ * Scheduled updates: a saved profile or a folder updated on a schedule. A run is an
  * ordinary update with the watch's options, marked as the watch's, so it is
  * one capture record like any other and its jobs rank below manual work.
  *

@@ -71,7 +71,7 @@ export interface JobHandler {
 /**
  * Where work comes from, added to the handler's priority: what the owner
  * asked for runs first, then an update started by hand, then a watch's
- * (定期更新), then maintenance.
+ * (scheduled updates), then maintenance.
  */
 export const RANK = { manual: 0, update: 1, watch: 2, maintenance: 3 } as const
 export type Rank = (typeof RANK)[keyof typeof RANK]
@@ -79,7 +79,7 @@ const RANKS: Rank[] = Object.values(RANK)
 
 /** What jobs enqueued here belong to; jobs inherit it from the job running. */
 export interface JobOrigin {
-  /** The update (更新) the work is part of. */
+  /** The update the work is part of. */
   updateId?: string | null
   rank?: Rank
 }

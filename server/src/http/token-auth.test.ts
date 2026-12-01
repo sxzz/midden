@@ -271,7 +271,7 @@ describe('API tokens on /v1', () => {
   })
 })
 
-describe('设置 → API 令牌', () => {
+describe('Settings -> API Tokens', () => {
   test('makes, lists, edits, rolls and revokes tokens', async () => {
     const { request, usage } = setup()
     const owner = { session: true }

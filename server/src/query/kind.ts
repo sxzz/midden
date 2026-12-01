@@ -1,5 +1,5 @@
 // Posts or accounts (`type:post`, `type:profile`): a folder holds both and
-// never keeps which, and the web's 帖子/账号 tab says it instead of the
+// never keeps which, and the web's posts/accounts tab says it instead of the
 // query. Plain tree work, so the web reads queries the same way.
 import type { QueryNode } from './ast.ts'
 

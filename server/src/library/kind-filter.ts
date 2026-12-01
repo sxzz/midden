@@ -1,5 +1,5 @@
-// A list of accounts leaves out what only posts have (docs/architecture.md
-// 「收藏夹」, the 帖子/账号 tab): the web's posts and accounts are one set of
+// A list of accounts leaves out what only posts have (folders and the
+// posts/accounts tabs in docs/architecture.md): the web's posts and accounts are one set of
 // filters on two tabs, and a condition an account cannot meet (an author,
 // media, a post type) would otherwise make the accounts tab empty. The
 // list's own parameters are left out here, the query's terms by the

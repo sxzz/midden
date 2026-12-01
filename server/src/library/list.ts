@@ -51,7 +51,7 @@ export interface CollectionFilter {
   sensitive?: string
   /**
    * `deleted` or `suspended`: what the platform is confirmed to say of it
-   * now (原站已删除, 账号已被封禁); its archived content stays.
+   * now (deleted on source, account suspended); its archived content stays.
    */
   sourceState?: string
   /**
@@ -372,7 +372,7 @@ function decodeCursor(
  * The catalog column an account count order reads, the one kept for its
  * direction, when the list can only hold accounts: the filter or its
  * narrowing names account types alone.
- * Anywhere else (a 帖子 tab of a folder saved with this order) it is ignored,
+ * Anywhere else (a posts tab of a folder saved with this order) it is ignored,
  * as a folder keeps one order for both of its tabs.
  */
 function countColumn(checked: Checked, asc: boolean): string | undefined {
@@ -903,7 +903,7 @@ export function selectedAmong(
 /**
  * Whether `k` meets the filter on its own, not through its author. Two
  * conditions reach a post through its author: a wanted tag the author's
- * saved profile carries, and the 关系 filter, whose set is accounts and
+ * saved profile carries, and the relations filter, whose set is accounts and
  * which selects posts by their author. Everything else (search, media,
  * dates, the author filter, visibility, `related_to`, the post type) is
  * about the item itself; an excluded tag only takes items out.

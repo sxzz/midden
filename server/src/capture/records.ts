@@ -645,7 +645,7 @@ export interface CaptureRecord {
   stopped?: boolean
   /** An update the owner paused (`pauseUpdate`). */
   paused?: boolean
-  /** Unfinished while all background work is paused (管理员面板). */
+  /** Unfinished while all background work is paused in the admin panel. */
   pausedAll?: boolean
   /** `capped`: the post cap stopped `until_existing`; it can continue. */
   pages?: {
@@ -658,7 +658,7 @@ export interface CaptureRecord {
   retryable: number
   /** Its own capture is missing media a retry would download. */
   mediaRetryable: boolean
-  /** The following and followers lists it asked for (抓关系网). */
+  /** The following and followers lists it asked for. */
   relations?: RelationProgress[]
   /** The options it ran with; none on rows from before they were kept. */
   options?: CaptureOptions
@@ -807,7 +807,7 @@ export function toRecords(db: Executor, rows: RecordRow[]): CaptureRecord[] {
           more: !!next,
           more1000: !!next && maxBatch >= 1000,
           capped: !!pages.at(-1)?.submission.timelineCapped,
-          // 重试本页 also reads again a page that came with a note (a
+          // The retry page action also reads again a page that came with a note (a
           // protected account's posts it may not see), once it may.
           failed:
             error === 'partial_pages' ||

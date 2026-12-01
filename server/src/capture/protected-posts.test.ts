@@ -194,7 +194,7 @@ describe('a protected account whose posts the capture account may not see', () =
       { purpose: 'banner', state: 'ready' },
     ])
 
-    // The record: complete, no posts, nothing failed; 重试本页 stays.
+    // The record: complete, no posts, nothing failed; retry page stays.
     const record = recordDetail(ctx.db, job.submissionId)
     expect(record).toMatchObject({
       state: 'complete',

@@ -1,6 +1,6 @@
 // The first passkey of a fresh install: while the admin has none, nobody can
 // sign in on the web, so the web process logs a link that adds one
-// (docs/architecture.md, 认证). It opens the same page as a /passkey link and
+// (authentication in docs/architecture.md). It opens the same page as a /passkey link and
 // goes through the same registration. It has no expiry and is good once: a
 // passkey of the admin's, made through it or any other way, ends it for good.
 import { Buffer } from 'node:buffer'
@@ -60,7 +60,7 @@ export function forgetInitLink(db: Executor): void {
  * The init link's token while the admin has no passkey, made the first
  * time and the same after; none once they have one, and then forgotten.
  * It writes only when that changes anything: at startup the write lock may
- * be someone else's (docs/architecture.md, 启动顺序).
+ * be someone else's (startup order in docs/architecture.md).
  */
 export function initLinkToken(db: Database, key: Buffer): string | undefined {
   const salt = saltOf(db)

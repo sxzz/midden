@@ -157,7 +157,7 @@ for (const name of VIEWS)
       view = name
     })
 
-    describe('the 关系 filter', () => {
+    describe('the relations filter', () => {
       test('selects current follows, both tabs, each way', async () => {
         const { list } = await setup()
         const of = (rel: string, entityType: string) =>
@@ -465,7 +465,7 @@ for (const name of VIEWS)
       return made
     }
 
-    describe('the 关系 filter with several perspectives', () => {
+    describe('the relations filter with several perspectives', () => {
       test('selects accounts related to at least k of them', async () => {
         const { list } = await several()
         const of = (handles: string[], rel: string, relMin?: string) =>

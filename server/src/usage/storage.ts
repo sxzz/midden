@@ -98,7 +98,7 @@ export interface StorageReport {
 }
 
 /**
- * 存储用量: R2 from Cloudflare's analytics, the server's own disk, the
+ * Storage usage: R2 from Cloudflare's analytics, the server's own disk, the
  * database's composition, a daily history and the alerts on them. `tick`
  * runs from the server's minute timer and does its work every 15 minutes;
  * the composition is read in a worker thread: once a day, soon after a

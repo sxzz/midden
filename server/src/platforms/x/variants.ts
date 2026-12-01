@@ -2,7 +2,7 @@ import type { VideoVariant } from '../protocol.ts'
 
 // X serves each video as a few progressive MP4s of different sizes and an
 // HLS playlist. The web plays the MP4s straight from video.twimg.com (see
-// docs/architecture.md「平台媒体」); the playlist needs a player library,
+// platform media in docs/architecture.md); the playlist needs a player library,
 // so it is left out. FxTwitter lists the MP4s with their bitrate only: the
 // size is in the path (`/vid/avc1/1280x720/…`, older `/vid/1280x720/…`).
 const SIZE = /\/(\d{2,5})x(\d{2,5})\//

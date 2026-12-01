@@ -14,7 +14,7 @@ import type { Database, Executor, Transaction } from '#db/client.ts'
 export const REMOVAL_MAX = 500
 
 /**
- * What to remove (删除媒体): every media item of some collections, or one
+ * What to remove: every media item of some collections, or one
  * media item of one collection, named by any of its assets.
  */
 export type RemovalTarget =
@@ -172,7 +172,7 @@ function rowsOf(
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
 
 /**
- * Remove media to save space (删除媒体): drop the collections' references
+ * Remove media to save space: drop the collections' references
  * to it in every capture and revision, mark it so no capture of any
  * collection downloads it again, and keep its thumbnail to show it by.
  * The files go with media garbage once nothing else uses them.

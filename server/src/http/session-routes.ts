@@ -12,7 +12,7 @@ import type { Database } from '#db/client.ts'
 import type { Env } from './validate.ts'
 
 /**
- * 设置 → 通行密钥 → 已登录的设备: the browsers a user signed in, and signing
+ * Settings -> Passkeys -> Signed-in Devices: the browsers a user signed in, and signing
  * them out. Each user's own, viewers' too; only a web session sees or ends
  * sessions, no API token does.
  */

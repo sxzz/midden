@@ -49,7 +49,7 @@ import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Job } from '#capture/submit.ts'
 import type { Principal } from '#users/principal.ts'
 
-/** What an update (更新) covers: a collection, a folder or a selection. */
+/** What an update covers: a collection, a folder or a selection. */
 const UpdateTargetBody = v.union([
   v.strictObject({
     target: v.picklist(['collection', 'folder']),
@@ -453,7 +453,7 @@ export function captureRoutes(
           v.strictObject({
             target: UpdateTargetBody,
             options: v.optional(OptionsBody),
-            /** Read profiles on from their last page (抓取更早的帖子). */
+            /** Read profiles on from their last page (fetch older posts). */
             older: v.optional(v.boolean()),
           }),
         ),
@@ -542,7 +542,7 @@ export function captureRoutes(
 
       .get('/library', (c) => c.json(librarySize(ctx.db)))
 
-      // The archive as a whole, for the library's sidebar (全站统计), with
+      // The archive as a whole, for the library's sidebar (archive stats), with
       // today and this week in the asker's time zone; kept for a minute.
       // Viewers see all of it: site-wide counts, nobody's records.
       .get(

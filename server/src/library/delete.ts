@@ -56,7 +56,7 @@ const RELATED = 'temp.delete_related'
 /**
  * Whether the owner saved collection `column` on its own: a request of its
  * own (a capture record) asked for it, and that request was not a refresh.
- * Items of an update (更新) are no records of their own. Older refreshes
+ * Items of an update are no records of their own. Older refreshes
  * are told by their key in a refresh batch, or by being the first request of
  * a capture made to refresh; one that joined a capture already running, or
  * a save that did, counts as a save. A collection no request reached at all

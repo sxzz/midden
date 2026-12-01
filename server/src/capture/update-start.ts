@@ -1,4 +1,4 @@
-// Starting an update (更新): what a target holds, the sheet's preview of it,
+// Starting an update: what a target holds, the sheet's preview of it,
 // and the update's row. A folder's members take one read of the library, so
 // the web process plans an update on a read thread (`planUpdate`) and only
 // writes it here, checking that the plan still holds (`startUpdate`).
@@ -53,7 +53,7 @@ export interface UpdateOptions {
   older?: boolean
   /** Idempotency key: a repeat returns the update it started. */
   key?: string
-  /** The watch (定期更新) starting it; its work ranks below manual work. */
+  /** The watch (scheduled update) starting it; its work ranks below manual work. */
   watchId?: string
   /** What the target holds, read beforehand (`planUpdate`). */
   plan?: UpdatePlan
@@ -249,7 +249,7 @@ function profileCounts(
 export interface UpdatePreview {
   posts: number
   profiles: number
-  /** Profiles whose platform can list who they follow (抓关系网). */
+  /** Profiles whose platform can list who they follow. */
   listable: number
   /** The folder's name. */
   name: string

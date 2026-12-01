@@ -281,7 +281,7 @@ describe('what a share’s visitor reads with the query language', () => {
   test('a negation and several post types select as they say, within the share', async () => {
     const w = await canaries()
     const { ids } = w
-    // On the posts, as the web's 帖子 tab asks.
+    // On the posts, as the web's posts tab asks.
     const list = (search: string) =>
       w
         .read(`/public/${w.slug}/collections?entity_type=fake.post&${search}`)

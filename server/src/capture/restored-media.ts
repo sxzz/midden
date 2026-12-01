@@ -8,7 +8,7 @@ import {
 import { catalogCollections } from '#library/catalog.ts'
 import type { Transaction } from '#db/client.ts'
 
-// The end of a restore (恢复) that downloads the original again (see
+// The end of a restore that downloads the original again (see
 // `library/media-restore.ts`): the download job (`download.ts`) settles the
 // removal mark it left standing, `restore` set, as the placeholder.
 
@@ -131,7 +131,7 @@ export function settleRestored(
 
 /**
  * The download restoring a media item failed for good: the asset is removed
- * again, shown by the kept thumbnail, and the mark records why (无法重新下载)
+ * again, shown by the kept thumbnail, and the mark records why it failed
  * and skips the media again until the next restore. Returns whether the
  * asset was one a restore downloads.
  */

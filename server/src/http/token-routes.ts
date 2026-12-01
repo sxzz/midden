@@ -26,7 +26,7 @@ const Expiry = v.nullable(
 )
 
 /**
- * 设置 → API 令牌: a user's own tokens, viewers' too, with when each was
+ * Settings -> API Tokens: a user's own tokens, viewers' too, with when each was
  * last used and its requests over the last 30 days. Only a web session
  * manages them.
  */

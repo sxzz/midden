@@ -13,7 +13,7 @@ import type { CaptureContext } from './context.ts'
 export const postModes = ['none', 'latest', 'until_existing', 'max'] as const
 export type PostMode = (typeof postModes)[number]
 
-/** Relative date ranges (发帖日期), in days. */
+/** Relative post date ranges, in days. */
 export const sinceDays = [1, 7, 30, 90, 365] as const
 
 export const MAX_POSTS = 100_000
@@ -39,7 +39,7 @@ export interface CaptureOptions {
   includeShared: boolean
   /** Capture the posts quotes and reposts refer to. */
   captureReferences: boolean
-  /** Also fetch the following and followers lists (抓关系网). */
+  /** Also fetch the following and followers lists. */
   relations: boolean
 }
 

@@ -21,8 +21,8 @@ import type { Page } from './records.ts'
  * - a following or followers list that failed or fell short: fetched again,
  *   from where it stopped when it can.
  *
- * A record's own failed capture is not among them: `重试` captures its
- * target again as a new record. Nothing stopped (中止) is retried.
+ * A record's own failed capture is not among them: retrying captures its
+ * target again as a new record. Nothing stopped is retried.
  */
 
 const finished = (state: string) => state === 'complete' || state === 'partial'

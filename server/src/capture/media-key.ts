@@ -43,8 +43,8 @@ export function cacheKey(
 }
 
 /**
- * Whether the owner removed this media (已移除), so it is not fetched: not
- * while a restore downloads it again (恢复下载), and again once that failed.
+ * Whether the owner removed this media, so it is not fetched: not while a
+ * restore redownloads it, and again once that fails.
  */
 export function isRemoved(db: Executor, key: string): boolean {
   return !!db

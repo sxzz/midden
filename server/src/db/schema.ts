@@ -55,7 +55,7 @@ export const jobs = sqliteTable(
     leaseUntil: timestamp(),
     lastError: text().notNull().default(''),
     createdAt: timestamp().notNull(),
-    // The update (更新) whose work this is, inherited from the job that
+    // The update whose work this is, inherited from the job that
     // enqueued it; pausing the update pauses these.
     updateId: text(),
     // The rate limit (`rate_limits.scope`) the job waits for, its `run_at`
@@ -115,7 +115,7 @@ export const collections = sqliteTable(
     createdAt: createdAt(),
     observedAt: createdAt(),
     // The confirmed state on the platform (see `collectionStates`), and
-    // since when: 原帖已删除, 账号已被封禁, 账号已不存在.
+    // since when: deleted post, suspended account, or nonexistent account.
     sourceState: text({ enum: sourceStates }),
     sourceStateAt: timestamp(),
   },
@@ -674,7 +674,7 @@ export type RelationFetchState = (typeof relationFetchStates)[number]
 
 /**
  * One fetch of an account's following or followers list, asked for by a
- * profile capture (抓关系网). Only a `complete` one may end follows; the
+ * profile capture. Only a `complete` one may end follows; the
  * newest complete one per account and list tells how fresh that list is.
  */
 export const relationFetches = sqliteTable(
@@ -755,7 +755,7 @@ export const assets = sqliteTable(
     // `capture/media-key.ts`): what a removal mark names.
     mediaKey: text().notNull().default(''),
     kind: text({ enum: ['image', 'video'] }).notNull(),
-    // `removed`: the owner removed the media (已移除); no blob, never fetched.
+    // `removed`: the owner removed the media; no blob, never fetched.
     state: text({ enum: ['pending', 'ready', 'failed', 'removed'] })
       .notNull()
       .default('pending'),
@@ -789,9 +789,9 @@ export const assets = sqliteTable(
 )
 
 /**
- * Media the owner removed to save space (已移除), by media identity: every
+ * Media the owner removed to save space, by media identity: every
  * capture that lists it, of any collection, skips downloading it until it
- * is restored (恢复). The mark holds the removed media's thumbnail so posts
+ * is restored. The mark holds the removed media's thumbnail so posts
  * still show it; media garbage spares a key still named here. It also
  * remembers the original's blob, so a restore within the grace period links
  * the file back without a download (`library/media-restore.ts`). A restore
@@ -808,7 +808,7 @@ export const removedMedia = sqliteTable(
     // The thumbnail's pixel size, as in `blobThumbnails`.
     thumbnailWidth: integer(),
     thumbnailHeight: integer(),
-    // Its bytes, so 存储用量 still counts it; unknown for older marks.
+    // Its bytes, so storage usage still counts it; unknown for older marks.
     thumbnailSize: integer(),
     // When the thumbnail's upload to the remote store was confirmed, as in
     // `blobThumbnails`.
@@ -838,7 +838,7 @@ export const removedMedia = sqliteTable(
 )
 
 /**
- * 删除所有视频 of a profile: a job removes the videos of the posts that
+ * Delete all videos of a profile: a job removes the videos of the posts that
  * deleting the profile with its posts would take (`library/video-removal.ts`).
  */
 export const videoRemovals = sqliteTable(
@@ -1022,11 +1022,11 @@ export const submissions = sqliteTable(
     // read as the defaults.
     captureOptions: text({ mode: 'json' }).$type<StoredOptions>(),
     // Whether the target had no saved content in the library when this
-    // submission was made, i.e. it is 新增 rather than 更新. Recorded at
+    // submission was made, i.e. it is new rather than updated. Recorded at
     // submit time because the library row it inserts makes that unknowable
     // later; null for submissions older than the column.
     libraryAdded: bool(),
-    // The update (更新) this submission is an item of; its record is the
+    // The update this submission is an item of; its record is the
     // update's, not one of its own.
     updateId: text(),
     // A timeline page where `until_existing` ran into its post cap before
@@ -1087,7 +1087,7 @@ export const identityRequests = sqliteTable(
 export const updateTargets = ['collection', 'folder', 'many'] as const
 export type UpdateTarget = (typeof updateTargets)[number]
 /**
- * One 更新: a saved collection, a folder or a selection, captured again as
+ * One update: a saved collection, a folder or a selection, captured again as
  * a single record. Its captures are the submissions that name it.
  */
 export const updates = sqliteTable(
@@ -1103,7 +1103,7 @@ export const updates = sqliteTable(
     collectionIds: text({ mode: 'json' }).$type<string[]>().notNull(),
     // What each item captures, as a link submission would.
     options: text({ mode: 'json' }).$type<CaptureOptions>().notNull(),
-    // Profiles read on from the page after their last one (抓取更早的帖子).
+    // Profiles read on from the page after their last one (fetch older posts).
     older: bool().notNull().default(false),
     // Items submitted (or skipped) so far, in order.
     position: integer().notNull().default(0),
@@ -1117,7 +1117,7 @@ export const updates = sqliteTable(
     pausedAt: timestamp(),
     // A repeat of the same request starts nothing new.
     idemKey: text().unique(),
-    // The watch (定期更新) that started it; its jobs rank below manual work.
+    // The watch (scheduled update) that started it; its jobs rank below manual work.
     // `origin` stays when the watch is removed.
     origin: text({ enum: ['manual', 'watch'] })
       .notNull()
@@ -1220,7 +1220,7 @@ export const updateSkipReasons = [
   'unsupported',
   // No usable account to capture it with.
   'account',
-  // 抓取更早的帖子: the profile has no older posts.
+  // Fetch older posts: the profile has no older posts.
   'no_more_pages',
   // Skipped before reasons were kept.
   'unknown',
@@ -1258,7 +1258,7 @@ export const intervalUnits = [
 export type IntervalUnit = (typeof intervalUnits)[number]
 
 /**
- * 定期更新: a saved profile or a folder updated on a schedule, with options
+ * Scheduled updates: a saved profile or a folder updated on a schedule, with options
  * of its own. Exactly one target; removing it removes the watch.
  */
 export const watches = sqliteTable(
@@ -1319,7 +1319,7 @@ export const collectionTags = sqliteTable(
 )
 
 /**
- * Saved queries (收藏夹): a query of the query language (`#query/`) in its
+ * Saved queries (folders): a query of the query language (`#query/`) in its
  * canonical form, naming tags and folders by id so that renaming them
  * changes nothing (`library/folders.ts`); empty selects everything. With
  * the order its list keeps and the zone its relative dates count in.
@@ -1353,7 +1353,7 @@ export const folderCounts = sqliteTable('folder_counts', {
 })
 
 /**
- * Public links (分享). The slug is random unless the owner sets one; whoever
+ * Public links (shares). The slug is random unless the owner sets one; whoever
  * has it reads what the target holds at that moment, a folder by its filter
  * or one saved collection. A slug is unique among live links only: once its
  * link is revoked, or moved to another slug, it may name a new link.
@@ -1491,7 +1491,7 @@ const userId = () =>
 
 /**
  * Browser sessions, by the SHA-256 of the cookie value. `id` names one in
- * 设置 and the API, so the digest never leaves the server. The expiry
+ * Settings and the API, so the digest never leaves the server. The expiry
  * slides (`#http/sessions.ts`): a request more than a day after the last
  * renewal pushes it and `lastUsedAt` forward, so `lastUsedAt` is a day
  * coarse. Sessions from before the device list have no method, origin or
@@ -1520,7 +1520,7 @@ export const webSessions = sqliteTable(
 )
 
 /**
- * API tokens (API 令牌), by the SHA-256 of the secret, which is shown once.
+ * API tokens, by the SHA-256 of the secret, which is shown once.
  * Rolling one replaces the digest and keeps the row, so its label,
  * permission and usage stay.
  */
@@ -1667,7 +1667,7 @@ export const passkeyTokens = sqliteTable(
 )
 
 /**
- * A viewer's Telegram account (设置 → 账号): the Mini App signs them in by
+ * A viewer's Telegram account (Settings -> Account): the Mini App signs them in by
  * it, and the bot answers them. One per user and one user per Telegram
  * account. The admin has none: OWNER_TELEGRAM_ID is theirs.
  */
@@ -1676,7 +1676,7 @@ export const telegramBindings = sqliteTable('telegram_bindings', {
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
   telegramId: text().notNull().unique(),
-  /** Their name and @username as Telegram last gave them, for 设置. */
+  /** Their name and @username as Telegram last gave them, for Settings. */
   name: text().notNull(),
   username: text(),
   createdAt: createdAt(),
@@ -1685,7 +1685,7 @@ export const telegramBindings = sqliteTable('telegram_bindings', {
 /**
  * A viewer's one-time link that binds the Telegram account opening it
  * (`t.me/<bot>?startapp=b_<token>`), by the SHA-256 of its token, good for
- * 10 minutes. The token is kept sealed as invites' are, so 设置 shows the
+ * 10 minutes. The token is kept sealed as invites' are, so Settings shows the
  * link again; one per user, a new one replaces it, using it deletes it.
  */
 export const telegramBindTokens = sqliteTable(

@@ -5,7 +5,7 @@ import { authorKey, parseAuthorKey } from './list.ts'
 import { iso, list, type Page, type Reader } from './views.ts'
 
 /**
- * How far one list (关注 or 粉丝) of an account was read: the newest complete
+ * How far one list (following or followers) of an account was read: the newest complete
  * fetch, or failing that the newest partial one. Neither means it was never
  * read, and what is known of it comes from other accounts' lists.
  */
@@ -14,7 +14,7 @@ export interface ListFetch {
   partial_at?: string
 }
 
-/** An account the 「关系」 filter can look from. */
+/** An account the relations filter can look from. */
 export interface Perspective {
   /** The account key, as `rel_of` takes it. */
   id: string

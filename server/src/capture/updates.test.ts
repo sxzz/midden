@@ -54,7 +54,7 @@ const jobsOf = (c: AccountsContext, update: string) =>
     .where(eq(jobs.updateId, update))
     .all()
 
-describe('更新', () => {
+describe('updates', () => {
   test('a post updates as one record of its own', async () => {
     const { ctx } = setup()
     const id = await save(ctx, 'https://fake.test/p/1')

@@ -19,7 +19,7 @@ const threshold = (name: AlertName) =>
     ),
   )
 
-/** 设置 → 管理员面板 → 存储用量. */
+/** Settings -> Admin Panel -> Storage Usage. */
 export function storageRoutes(storage: StorageUsage | undefined) {
   return (
     new Hono<Env>()

@@ -122,7 +122,7 @@ function setup() {
   }
   const cookieOf = (response: Response) =>
     response.headers.get('set-cookie')?.split(';', 1)[0]?.split('=', 2)[1]
-  /** The pending invites as the admin's 用户 page lists them. */
+  /** The pending invites as the admin's Users page lists them. */
   const listed = async () =>
     (await (await asAdmin('GET', '/invites')).json()) as {
       id: string

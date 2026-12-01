@@ -1,6 +1,6 @@
 // The web process's side of slow queries (`slow.ts`): each one is logged
 // (`slow query`) and kept in `slow_queries`, the last `KEEP`, which
-// 管理员面板 → 后台任务 lists. Only slow ones are written, a few at a time
+// Admin Panel -> Background Jobs lists. Only slow ones are written, a few at a time
 // a second later, without waiting for the write lock: a database busy
 // enough to make queries slow should not also stall the web process. What
 // cannot be written now is tried again with the next.
@@ -101,7 +101,7 @@ export class SlowQueryLog {
   }
 }
 
-/** The newest slow queries, for 管理员面板 → 后台任务. */
+/** The newest slow queries, for Admin Panel -> Background Jobs. */
 export function listSlowQueries(db: Database, limit = 100) {
   return db
     .select()

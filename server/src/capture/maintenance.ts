@@ -328,7 +328,7 @@ function keyUsed(tx: Transaction, key: string): boolean {
       .from(blobThumbnails)
       .where(eq(blobThumbnails.key, key))
       .get() ??
-    // The thumbnail a removed media item (已移除) is still shown by.
+    // The thumbnail a removed media item is still shown by.
     tx
       .select({ id: removedMedia.mediaKey })
       .from(removedMedia)

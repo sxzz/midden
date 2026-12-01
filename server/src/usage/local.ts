@@ -71,7 +71,7 @@ export interface ThumbnailUsage {
 }
 
 export function thumbnailUsage(db: Database): ThumbnailUsage {
-  // Removed media (已移除) keeps its thumbnail once the blob, and with it
+  // Removed media keeps its thumbnail once the blob, and with it
   // its `blob_thumbnails` row, is gone; each file once.
   const files = sql`
     SELECT ${blobThumbnails.size} AS size,

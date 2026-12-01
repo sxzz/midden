@@ -55,8 +55,8 @@ export interface PinnedChange {
 }
 
 /**
- * The account found suspended (封禁) or gone (已不存在) on its platform, from
- * `since`, or that state over (`ended`): 解封, 恢复.
+ * The account found suspended or gone on its platform, from `since`, or that
+ * state over (`ended`): unsuspended, restored.
  */
 export interface StateChange {
   field: 'state'

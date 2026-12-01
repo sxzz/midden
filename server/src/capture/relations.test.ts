@@ -215,7 +215,7 @@ const subjectCollection = (c: AccountsContext) =>
     .where(eq(collections.externalId, '100'))
     .get()!.id
 
-describe('抓关系网', () => {
+describe('fetching relations', () => {
   test('pages through both lists, saving every listed account as a profile', async () => {
     const following = [
       '1',
@@ -696,7 +696,7 @@ describe('抓关系网', () => {
   })
 })
 
-describe('关系图谱', () => {
+describe('relation graph', () => {
   /**
    * 100 follows 1, 2 and 3; 2 and 4 follow it. 1 follows 2, which only 1's
    * own list tells.

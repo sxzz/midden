@@ -3,7 +3,7 @@ import { settings } from '#db/schema.ts'
 import type { Executor } from '#db/client.ts'
 
 /**
- * The owner's pause of background work (管理员面板 → 后台任务), kept in the
+ * The owner's pause of background work (Admin Panel -> Background Jobs), kept in the
  * database so it outlasts restarts and deploys. The worker reads it every
  * time it looks for jobs.
  */

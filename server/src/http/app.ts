@@ -90,9 +90,9 @@ export interface HttpOptions {
   litestream?: LitestreamWatch
   /** The Telegram bot's state; absent without a bot. */
   botState?: () => BotState
-  /** 存储用量; the routes answer 404 without it. */
+  /** Storage usage; the routes answer 404 without it. */
   storage?: StorageUsage
-  /** 后台任务: the worker's and this process's state. */
+  /** Background jobs: the worker's and this process's state. */
   queue?: QueueInfo
   /** Counts requests per API token; one is made when absent (tests). */
   tokenUsage?: TokenUsage

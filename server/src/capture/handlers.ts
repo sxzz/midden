@@ -131,7 +131,7 @@ export function captureHandlers(
       },
       fail: failCaptureJob,
     },
-    // 删除所有视频 of a profile, a batch of videos per write transaction.
+    // Delete all videos of a profile, a batch of videos per write transaction.
     'video-removal': {
       queue: 'control',
       run: (job) => runVideoRemoval(context(), job),

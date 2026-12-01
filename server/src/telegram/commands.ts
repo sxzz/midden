@@ -91,13 +91,13 @@ function requireId(arg: string): string {
   return arg
 }
 
-/** 「打开」: the Mini App's start. */
+/** The Open button: the Mini App's start. */
 const openButton = (c: CommandContext): Keyboard =>
   c.miniApp ? [[{ text: '打开', url: miniAppLink(c.miniApp) }]] : []
 
 /**
  * For anyone neither the admin nor bound, in private: where to bind their
- * Telegram account, 设置 → 账号 on the web.
+ * Telegram account, Settings -> Account on the web.
  */
 function stranger(c: CommandContext): Reply {
   let settings: URL | undefined
@@ -175,7 +175,7 @@ function passkey(c: CommandContext, sender: Sender): Reply {
 }
 
 /**
- * The library as a whole, as the web's 全站统计 has it without what is
+ * The library as a whole, as the web's archive stats have it without what is
  * by time.
  */
 function usage(c: CommandContext): Reply {
@@ -212,7 +212,7 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
       return passkey(c, sender)
     case 'usage':
       return usage(c)
-    // 中止 on a running profile capture's message: a button, no command.
+    // Stop button on a running profile capture's message: a button, no command.
     case 'collection_stop':
       if (sender.role !== 'admin') throw new AppError('unsupported')
       stopCollection(c.ctx, requireId(request.arg))

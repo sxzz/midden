@@ -10,7 +10,7 @@ import type { Executor, Transaction } from '#db/client.ts'
 import type { Job } from '#jobs/queue.ts'
 
 /**
- * What 删除所有视频 of a profile does, the same in its preview and when the
+ * What deleting all videos of a profile does, the same in its preview and when the
  * job plans it.
  */
 export interface VideoRemovalEffect {
@@ -152,7 +152,7 @@ function plan(tx: Transaction, profileId: string): Plan {
   }
 }
 
-/** What 删除所有视频 would do now, changing nothing. */
+/** What deleting all videos would do now, changing nothing. */
 export function previewVideoRemoval(
   ctx: Pick<CaptureContext, 'db'>,
   profileId: string,
@@ -175,7 +175,7 @@ function toJson(row: typeof videoRemovals.$inferSelect): VideoRemovalJson {
 }
 
 /**
- * Start removing the videos of a saved profile's posts (删除所有视频) as a
+ * Start removing the videos of a saved profile's posts as a
  * job; one already queued or running for it is the answer instead.
  */
 export function startVideoRemoval(
@@ -249,7 +249,7 @@ function removeBatch(
 }
 
 /**
- * The job of 删除所有视频: plan once (the plan is recorded and the page
+ * The job for deleting all videos: plan once (the plan is recorded and the page
  * states it), then remove a batch of media items per write transaction,
  * all assets of one item in the same batch, pausing between batches so
  * the web process gets the write lock. Run again after a restart, it

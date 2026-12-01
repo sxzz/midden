@@ -1,4 +1,4 @@
-// Telegram accounts (设置 → 账号 → Telegram): the admin is OWNER_TELEGRAM_ID
+// Telegram accounts (Settings -> Account -> Telegram): the admin is OWNER_TELEGRAM_ID
 // and needs no row; a viewer binds one account of their own, through a
 // one-time link (`t.me/<bot>?startapp=b_<token>`) opened in the Mini App, or
 // by accepting an invite there. A bound account signs its viewer in to the
@@ -29,7 +29,7 @@ export interface TelegramUser {
   username?: string
 }
 
-/** A bound account as 设置 shows it. */
+/** A bound account as Settings shows it. */
 export interface BindingView {
   name: string
   username: string | null

@@ -1,5 +1,5 @@
 // `GET /v1/library/stats`: the archive as a whole, for the library's
-// sidebar (全站统计): posts and accounts, how many posts carry images or
+// sidebar (archive stats): posts and accounts, how many posts carry images or
 // videos, the space used, what was saved today and this week, and the
 // captures and updates started today. Only counts of the whole archive,
 // nobody's tags, notes or capture accounts, so a viewer gets them all, as
