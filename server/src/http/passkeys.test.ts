@@ -418,6 +418,22 @@ describe('passkey login', () => {
   })
 })
 
+/** The passkeys in a caller's login methods. */
+async function passkeysOf(
+  call: (path: string) => Promise<Response> | Response,
+) {
+  const body = (await (await call('/login-methods')).json()) as {
+    passkeys: {
+      id: string
+      name: string
+      rp_id: string
+      created_at: string
+      last_used_at?: string
+    }[]
+  }
+  return body.passkeys
+}
+
 describe('passkey management', () => {
   async function signedIn() {
     const s = setup()
@@ -439,7 +455,7 @@ describe('passkey management', () => {
 
   test('lists, renames and deletes, telling the owner', async () => {
     const { call, notices, signIn, authenticator, clock } = await signedIn()
-    const list = (await (await call('/passkeys')).json()) as {
+    const list = (await passkeysOf(call)) as {
       id: string
       name: string
       rp_id: string
@@ -456,14 +472,14 @@ describe('passkey management', () => {
       },
     ])
     const id = list[0]!.id
-    const renamed = await call(`/passkeys/${id}`, {
+    const renamed = await call(`/login-methods/passkeys/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ name: '  笔记本  ' }),
     })
     expect(await renamed.json()).toMatchObject({ name: '笔记本' })
     expect(
       (
-        await call(`/passkeys/${id}`, {
+        await call(`/login-methods/passkeys/${id}`, {
           method: 'PATCH',
           body: JSON.stringify({ name: ' ' }),
         })
@@ -471,14 +487,16 @@ describe('passkey management', () => {
     ).toBe(400)
     expect(notices).toEqual([])
     // Deleting the last one is allowed; it no longer signs in.
-    expect((await call(`/passkeys/${id}`, { method: 'DELETE' })).status).toBe(
-      204,
-    )
+    expect(
+      (await call(`/login-methods/passkeys/${id}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(204)
     expect(notices).toEqual(['已删除通行密钥：笔记本（midden.test）'])
-    expect(await (await call('/passkeys')).json()).toEqual([])
-    expect((await call(`/passkeys/${id}`, { method: 'DELETE' })).status).toBe(
-      404,
-    )
+    expect(await passkeysOf(call)).toEqual([])
+    expect(
+      (await call(`/login-methods/passkeys/${id}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(404)
     expect((await signIn(authenticator)).status).toBe(400)
   })
 
@@ -492,21 +510,27 @@ describe('passkey management', () => {
     const second = cookieOf(await signIn(authenticator))!
     cookieOf(await signIn(authenticator))
     expect(await sessionsOf()).toBe(4)
-    const [passkey] = (await (await call('/passkeys')).json()) as {
+    const [passkey] = (await passkeysOf(call)) as {
       id: string
     }[]
     expect(
       (
-        await call(`/passkeys/${passkey!.id}?sign_out_others=yes`, {
-          method: 'DELETE',
-        })
+        await call(
+          `/login-methods/passkeys/${passkey!.id}?sign_out_others=yes`,
+          {
+            method: 'DELETE',
+          },
+        )
       ).status,
     ).toBe(400)
     expect(
       (
-        await call(`/passkeys/${passkey!.id}?sign_out_others=true`, {
-          method: 'DELETE',
-        })
+        await call(
+          `/login-methods/passkeys/${passkey!.id}?sign_out_others=true`,
+          {
+            method: 'DELETE',
+          },
+        )
       ).status,
     ).toBe(204)
     const left = (await (await call('/sessions')).json()) as {
@@ -522,10 +546,10 @@ describe('passkey management', () => {
     // Without the option, other sessions stay.
     const other = softAuthenticator()
     const options = (await (
-      await call('/passkeys/options', { method: 'POST' })
+      await call('/login-methods/passkeys/options', { method: 'POST' })
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     const added = (await (
-      await call('/passkeys', {
+      await call('/login-methods/passkeys', {
         method: 'POST',
         body: JSON.stringify({
           name: '手机',
@@ -535,7 +559,7 @@ describe('passkey management', () => {
     ).json()) as { id: string }
     cookieOf(await signIn(other))
     expect(await sessionsOf()).toBe(2)
-    await call(`/passkeys/${added.id}`, { method: 'DELETE' })
+    await call(`/login-methods/passkeys/${added.id}`, { method: 'DELETE' })
     expect(await sessionsOf()).toBe(2)
   })
 
@@ -543,11 +567,11 @@ describe('passkey management', () => {
     const { call, notices } = await signedIn()
     const authenticator = softAuthenticator()
     const options = (await (
-      await call('/passkeys/options', { method: 'POST' }, OTHER)
+      await call('/login-methods/passkeys/options', { method: 'POST' }, OTHER)
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     expect(options.rp.id).toBe('archive.example')
     const added = await call(
-      '/passkeys',
+      '/login-methods/passkeys',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -561,7 +585,7 @@ describe('passkey management', () => {
     expect(notices).toEqual(['已添加通行密钥：手机（archive.example）'])
     // The same authenticator is not offered twice on that domain.
     const next = (await (
-      await call('/passkeys/options', { method: 'POST' }, OTHER)
+      await call('/login-methods/passkeys/options', { method: 'POST' }, OTHER)
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     expect(next.excludeCredentials?.map((c) => c.id)).toEqual([
       authenticator.id,
@@ -572,7 +596,7 @@ describe('passkey management', () => {
     const { call, post, links, app, signIn, authenticator, cookieOf } =
       await signedIn()
     const signedInOptions = (await (
-      await call('/passkeys/options', { method: 'POST' })
+      await call('/login-methods/passkeys/options', { method: 'POST' })
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     const token = links().tokens[MAIN]!
     expect(
@@ -589,7 +613,7 @@ describe('passkey management', () => {
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     expect(
       (
-        await call('/passkeys', {
+        await call('/login-methods/passkeys', {
           method: 'POST',
           body: JSON.stringify({
             name: 'x',
@@ -600,7 +624,7 @@ describe('passkey management', () => {
     ).toBe(400)
     // Nor through another session.
     const other = cookieOf(await signIn(authenticator))!
-    const response = await app.request('/passkeys', {
+    const response = await app.request('/login-methods/passkeys', {
       method: 'POST',
       headers: {
         Cookie: other,
@@ -617,7 +641,7 @@ describe('passkey management', () => {
 
   test('needs the web session: no API token adds a passkey to sign in with', async () => {
     const { app, ctx, links, registerWithLink, signIn } = setup()
-    expect((await app.request('/passkeys')).status).toBe(401)
+    expect((await app.request('/login-methods')).status).toBe(401)
     const attacker = softAuthenticator()
     for (const permission of ['rw', 'ro'] as const) {
       const as = (path: string, method = 'GET', body?: unknown) =>
@@ -630,8 +654,8 @@ describe('passkey management', () => {
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         })
-      expect((await as('/passkeys')).status).toBe(403)
-      const options = await as('/passkeys/options', 'POST')
+      expect((await as('/login-methods')).status).toBe(403)
+      const options = await as('/login-methods/passkeys/options', 'POST')
       expect(options.status).toBe(403)
       expect(await options.json()).toEqual({
         error:
@@ -650,11 +674,17 @@ describe('passkey management', () => {
         MAIN,
       )
       expect(
-        (await as('/passkeys', 'POST', { name: 'x', response: made })).status,
+        (
+          await as('/login-methods/passkeys', 'POST', {
+            name: 'x',
+            response: made,
+          })
+        ).status,
       ).toBe(403)
-      expect((await as('/passkeys/nope', 'PATCH', { name: 'x' })).status).toBe(
-        403,
-      )
+      expect(
+        (await as('/login-methods/passkeys/nope', 'PATCH', { name: 'x' }))
+          .status,
+      ).toBe(403)
     }
     expect(ctx.db.select().from(passkeys).all()).toEqual([])
     expect((await signIn(attacker)).status).toBe(400)
@@ -764,9 +794,7 @@ describe('passkey management', () => {
       '已删除域名：archive.example，同时删除了 1 个通行密钥',
     ])
     expect(
-      ((await (await call('/passkeys')).json()) as { rp_id: string }[]).map(
-        (p) => p.rp_id,
-      ),
+      ((await passkeysOf(call)) as { rp_id: string }[]).map((p) => p.rp_id),
     ).toEqual(['midden.test'])
     expect((await signIn(authenticator, OTHER)).status).toBe(403)
     expect(

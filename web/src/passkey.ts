@@ -56,9 +56,15 @@ export async function createPasskey(
       client.auth.passkey.register.$post({ json: { token, name, response } }),
     )
   }
-  const options = await call(client.passkeys.options.$post())
+  const methods = client['login-methods'].passkeys
+  const options = await call(methods.options.$post())
   const response = await startRegistration({ optionsJSON: creation(options) })
-  return call(client.passkeys.$post({ json: { name, response } }))
+  return call(methods.$post({ json: { name, response } }))
+}
+
+/** Sign in with a /login link's token (the bot's); the server sets the cookie. */
+export async function signInWithLink(token: string) {
+  await call(client.auth.telegram.link.$post({ json: { token } }))
 }
 
 /**

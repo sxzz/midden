@@ -39,8 +39,7 @@ const FOR_VIEWERS = [
   /^GET \/(folders|library\/stats)$/,
   /^GET \/collections\/[\w-]+(\/history(\/[\w-]+)?|\/counts|\/profile-changes|\/follows|\/follow-changes|\/graph)?$/,
   /^GET \/entities\/[\w-]+$/,
-  /^(GET|POST|PATCH|DELETE) \/(passkeys|sessions|tokens)(\/.*)?$/,
-  /^(GET|DELETE) \/telegram$|^POST \/telegram\/bind$/,
+  /^(GET|POST|PATCH|DELETE) \/(login-methods|sessions|tokens)(\/.*)?$/,
   /^GET \/assets\//,
 ]
 
@@ -76,8 +75,6 @@ async function asViewer(page: Page) {
         })),
       })
     if (path === '/tokens') return r.fulfill({ json: [] })
-    if (path === '/telegram')
-      return r.fulfill({ json: { bot: null, binding: null, pending: null } })
     // The archive's counts, today's captures and updates too.
     if (path === '/library/stats')
       return r.fulfill({
@@ -123,7 +120,7 @@ test.describe('a viewer', () => {
     '/relations',
     '/settings',
     '/settings/account',
-    '/settings/passkeys',
+    '/settings/login',
     '/settings/tokens',
   ])
     test(`sees no control they cannot use on ${path}`, async ({ page }) => {
@@ -157,7 +154,7 @@ test.describe('a viewer', () => {
     await page.goto('/settings')
     await expect(
       page.getByRole('navigation', { name: '设置的分区' }).getByRole('link'),
-    ).toHaveText([/^账号/, /^通行密钥/, /^API令牌/, /^界面/, /^关于/])
+    ).toHaveText([/^账号/, /^登录方式/, /^API令牌/, /^界面/, /^关于/])
     // The folder's list starts from the folder on the server, without its
     // filter in the address.
     const asked: string[] = []

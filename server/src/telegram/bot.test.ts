@@ -119,7 +119,14 @@ describe('the bot', () => {
     // The admin's chat, then no commands in the wider scopes.
     const [admin] = calls('setMyCommands')
     expect(scopeOf(admin!)).toEqual({ type: 'chat', chat_id: OWNER })
-    expect(names(admin!)).toEqual(['start', 'save', 'usage', 'passkey', 'help'])
+    expect(names(admin!)).toEqual([
+      'start',
+      'save',
+      'usage',
+      'passkey',
+      'login',
+      'help',
+    ])
     expect(calls('deleteMyCommands').map(scopeOf)).toEqual([
       { type: 'default' },
       { type: 'all_private_chats' },
@@ -129,7 +136,7 @@ describe('the bot', () => {
     await until('setMyCommands', 2)
     const viewer = calls('setMyCommands')[1]!
     expect(scopeOf(viewer)).toEqual({ type: 'chat', chat_id: VIEWER })
-    expect(names(viewer)).toEqual(['start', 'passkey', 'help'])
+    expect(names(viewer)).toEqual(['start', 'passkey', 'login', 'help'])
     // The admin in a group, once they write there.
     send(OWNER, groupChat, '/help@MiddenBot', true)
     await until('setMyCommands', 3)
@@ -161,20 +168,20 @@ describe('the bot', () => {
       ],
     })
     expect(viewer!.text).toBe(
-      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/help — 查看使用帮助',
+      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(save!.text).toBe('只有管理员可以保存。')
     expect(stranger).toHaveLength(2)
     for (const reply of stranger) {
       expect(reply).toMatchObject({
         chat_id: String(STRANGER),
-        text: '先在网页的「设置 → 账号」中绑定 Telegram。',
+        text: '先在网页的「设置 → 登录方式」中绑定 Telegram。',
         reply_markup: {
           inline_keyboard: [
             [
               {
                 text: '打开设置',
-                url: 'https://midden.test/settings/account',
+                url: 'https://midden.test/settings/login',
               },
             ],
           ],

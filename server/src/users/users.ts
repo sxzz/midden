@@ -7,6 +7,7 @@ import { HTTPException } from 'hono/http-exception'
 import { newId } from '#db/id.ts'
 import {
   apiTokens,
+  loginTokens,
   passkeys,
   passkeyTokens,
   telegramBindings,
@@ -194,8 +195,8 @@ export function setNickname(db: Executor, id: string, name: string): UserView {
 
 /**
  * Revoke a user: their passkeys, sessions and tokens (and the tokens'
- * usage), /passkey links and bound Telegram account go at once, in one
- * transaction; the row stays, marked revoked. A
+ * usage), /passkey and /login links and bound Telegram account go at once,
+ * in one transaction; the row stays, marked revoked. A
  * revoked user can still be deleted, never restored: they are invited anew.
  */
 export function revokeUser(
@@ -209,6 +210,7 @@ export function revokeUser(
     tx.delete(webSessions).where(eq(webSessions.userId, id)).run()
     tx.delete(apiTokens).where(eq(apiTokens.userId, id)).run()
     tx.delete(passkeyTokens).where(eq(passkeyTokens.userId, id)).run()
+    tx.delete(loginTokens).where(eq(loginTokens.userId, id)).run()
     tx.delete(telegramBindings).where(eq(telegramBindings.userId, id)).run()
     tx.delete(telegramBindTokens).where(eq(telegramBindTokens.userId, id)).run()
     if (!row.revokedAt)

@@ -7,7 +7,7 @@ it('gives a line only where the name alone does not say it', () => {
   )
   expect(hints).toEqual({
     account: undefined,
-    passkeys: '在浏览器中登录用的通行密钥。',
+    login: undefined,
     tokens: '脚本与AI代理读写收藏用的令牌。',
     admin: undefined,
     interface: undefined,
@@ -35,6 +35,8 @@ it('finds a section by what it holds, Haptics only where the device has it', () 
       (s) => s.value,
     )
   expect(found('昵称')).toEqual(['account'])
+  expect(found('通行密钥')).toEqual(['login'])
+  expect(found('telegram')).toEqual(['login'])
   expect(found('字号')).toEqual(['interface'])
   expect(found('源代码')).toEqual(['about'])
   expect(found('触感')).toEqual(['interface'])

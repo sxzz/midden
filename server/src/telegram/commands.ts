@@ -6,6 +6,7 @@ import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
 import { createPasskeyTokens } from '#http/passkeys.ts'
 import { libraryStats } from '#library/stats.ts'
+import { createLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
 import { appURL, miniAppLink } from './links.ts'
 import {
@@ -97,17 +98,15 @@ const openButton = (c: CommandContext): Keyboard =>
 
 /**
  * For anyone neither the admin nor bound, in private: where to bind their
- * Telegram account, Settings -> Account on the web.
+ * Telegram account, Settings -> Login Methods on the web.
  */
 function stranger(c: CommandContext): Reply {
   let settings: URL | undefined
   try {
-    settings = c.webAppUrl
-      ? appURL(c.webAppUrl, '/settings/account')
-      : undefined
+    settings = c.webAppUrl ? appURL(c.webAppUrl, '/settings/login') : undefined
   } catch {}
   return {
-    text: '先在网页的「设置 → 账号」中绑定 Telegram。',
+    text: '先在网页的「设置 → 登录方式」中绑定 Telegram。',
     // Telegram takes no button to a plain http or local address.
     keyboard:
       settings?.protocol === 'https:'
@@ -175,6 +174,28 @@ function passkey(c: CommandContext, sender: Sender): Reply {
 }
 
 /**
+ * Links that sign a browser in as the sender, one per domain, for a new
+ * device or one with no passkey: Telegram is their login method there too.
+ * Good once; the token sits in the fragment, as a /passkey link's does.
+ */
+function login(c: CommandContext, sender: Sender): Reply {
+  const origins = allowedOrigins(c.ctx.db, c.webAppUrl)
+  if (origins.length === 0) return { text: '服务器未配置网页地址。' }
+  const links = createLoginTokens(
+    c.ctx.db,
+    sender.userId,
+    origins,
+    (c.now ?? Date.now)(),
+  )
+  return {
+    text: '在浏览器中登录，10 分钟内有效，只能用一次。',
+    keyboard: links.map(({ origin, token }) => [
+      { text: new URL(origin).host, url: `${origin}/login#${token}` },
+    ]),
+  }
+}
+
+/**
  * The library as a whole, as the web's archive stats have it without what is
  * by time.
  */
@@ -210,6 +231,8 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
       return save(c, request)
     case 'passkey':
       return passkey(c, sender)
+    case 'login':
+      return login(c, sender)
     case 'usage':
       return usage(c)
     // Stop button on a running profile capture's message: a button, no command.

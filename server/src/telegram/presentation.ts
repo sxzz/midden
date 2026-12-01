@@ -43,6 +43,12 @@ export const COMMANDS: CommandInfo[] = [
     viewers: true,
     groups: false,
   },
+  {
+    name: 'login',
+    description: '在浏览器中登录',
+    viewers: true,
+    groups: false,
+  },
   { name: 'help', description: '查看使用帮助', viewers: true, groups: true },
 ]
 

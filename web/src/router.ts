@@ -9,6 +9,7 @@ import CollectionDetail from './components/CollectionDetail.vue'
 import CollectionHistory from './components/CollectionHistory.vue'
 import CollectionView from './components/CollectionView.vue'
 import InviteSetup from './components/InviteSetup.vue'
+import LinkLogin from './components/LinkLogin.vue'
 import PasskeySetup from './components/PasskeySetup.vue'
 import PublicHome from './components/PublicHome.vue'
 import SettingsView from './components/SettingsView.vue'
@@ -95,6 +96,12 @@ export const router = createRouter({
     // with its entries, an entry. On a wide window one view shows the list
     // beside what is chosen; on a narrow one each is a page below the last.
     { path: '/settings', name: 'settings', component: SettingsView },
+    // Passkeys had a section of their own before Login Methods held them.
+    { path: '/settings/passkeys', redirect: '/settings/login' },
+    {
+      path: '/settings/passkeys/sessions',
+      redirect: '/settings/login/sessions',
+    },
     {
       path: `/settings/:section(${SECTIONS})`,
       name: 'settings-section',
@@ -188,6 +195,14 @@ export const router = createRouter({
       name: 'bind',
       component: TelegramBind,
       meta: { setup: 'bind' },
+    },
+    // A /login link from the bot: signs this browser in as whoever asked
+    // for it, once. The token is in the fragment, as above.
+    {
+      path: '/login',
+      name: 'login',
+      component: LinkLogin,
+      meta: { setup: 'login' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

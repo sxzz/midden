@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVaporApp, type Component } from 'vue'
-import { APIError, type Passkey, type WebOrigin } from '../api'
+import {
+  APIError,
+  type LoginMethods as LoginMethodsState,
+  type Passkey,
+  type WebOrigin,
+} from '../api'
 import { defaultPasskeyName } from '../passkey'
 import { mockApi } from '../testing/api'
 import KeepAliveHost from '../testing/KeepAliveHost.vue'
+import LinkLogin from './LinkLogin.vue'
+import LoginMethods from './LoginMethods.vue'
 import OriginList from './OriginList.vue'
-import PasskeyList from './PasskeyList.vue'
 import PasskeyLogin from './PasskeyLogin.vue'
 import PasskeySetup from './PasskeySetup.vue'
 
@@ -104,6 +110,49 @@ describe('login page', () => {
     button(el, '使用通行密钥登录').click()
     await vi.waitFor(() => expect(el.querySelector('[role=alert]')).toBeNull())
   })
+
+  it('says how Telegram signs a browser in, once asked', () => {
+    mockApi()
+    const el = mount(PasskeyLogin)
+    expect(el.textContent).not.toContain('/login')
+    button(el, '使用Telegram登录').click()
+    return vi.waitFor(() =>
+      expect(el.textContent).toContain(
+        '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。',
+      ),
+    )
+  })
+})
+
+describe('login link page', () => {
+  it('signs in with the link’s token only when pressed', async () => {
+    const api = mockApi()
+    const done = vi.fn()
+    const el = mount(LinkLogin, { token: 'T'.repeat(43), onDone: done })
+    await Promise.resolve()
+    // Opening the page spends nothing: the link is good once.
+    expect(api).not.toHaveBeenCalled()
+    button(el, '在这个浏览器中登录').click()
+    await vi.waitFor(() => expect(done).toHaveBeenCalled())
+    expect(bodies(api, '/auth/telegram/link')).toEqual([
+      { token: 'T'.repeat(43) },
+    ])
+  })
+
+  it('says when the link is no longer good', async () => {
+    mockApi(() => {
+      throw new APIError(403, '链接已失效，请在Telegram中重新发送 /login')
+    })
+    const done = vi.fn()
+    const el = mount(LinkLogin, { token: 'T'.repeat(43), onDone: done })
+    button(el, '在这个浏览器中登录').click()
+    await vi.waitFor(() =>
+      expect(el.querySelector('[role=alert]')?.textContent).toBe(
+        '链接已失效，请在Telegram中重新发送 /login',
+      ),
+    )
+    expect(done).not.toHaveBeenCalled()
+  })
 })
 
 describe('registration page', () => {
@@ -150,7 +199,23 @@ describe('registration page', () => {
 
 describe('passkey management', () => {
   let passkeys: Passkey[]
+  /** Whether Telegram signs them in too: then even the last passkey may go. */
+  let telegram: boolean
   let api: ReturnType<typeof mockApi>
+  /** The login methods as the server lists them. */
+  const methods = (): LoginMethodsState => ({
+    passkeys,
+    telegram: {
+      bot: telegram ? 'MiddenBot' : null,
+      owner: telegram,
+      binding: null,
+      pending: null,
+    },
+    can: {
+      remove_passkey: passkeys.length > 1 || telegram,
+      unbind_telegram: false,
+    },
+  })
   beforeEach(() => {
     passkeys = [
       {
@@ -167,16 +232,17 @@ describe('passkey management', () => {
         created_at: '2026-11-02T08:00:00.000Z',
       },
     ]
+    telegram = true
     api = mockApi((path, request) => {
-      if (path === '/passkeys' && request.method === 'GET') return passkeys
-      if (path === '/passkeys/options') return { challenge: 'c' }
-      if (path === '/passkeys') {
+      if (path === '/login-methods') return methods()
+      if (path === '/login-methods/passkeys/options') return { challenge: 'c' }
+      if (path === '/login-methods/passkeys') {
         const { name } = JSON.parse(request.body!) as { name: string }
         const added = { id: 'c', name, rp_id: 'localhost', created_at: '' }
         passkeys = [...passkeys, added]
         return added
       }
-      const id = path.slice('/passkeys/'.length).split('?', 1)[0]
+      const id = path.slice('/login-methods/passkeys/'.length).split('?', 1)[0]
       if (request.method === 'DELETE') {
         passkeys = passkeys.filter((p) => p.id !== id)
         return
@@ -188,7 +254,7 @@ describe('passkey management', () => {
   })
 
   it('lists name, domain, created and last used', async () => {
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
     const rows = [...el.querySelectorAll('.passkey')].map((r) => r.textContent)
     expect(rows[0]).toContain('midden.test')
@@ -199,26 +265,27 @@ describe('passkey management', () => {
   })
 
   it('adds one for this domain without Telegram', async () => {
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
     button(el, '添加通行密钥').click()
     await vi.waitFor(() =>
       expect(el.querySelectorAll('.passkey')).toHaveLength(3),
     )
-    expect(bodies(api, '/passkeys')).toEqual([
+    expect(bodies(api, '/login-methods/passkeys')).toEqual([
       { name: defaultPasskeyName(), response: { id: 'attestation' } },
     ])
   })
 
   it('has no add button where passkeys do not work', async () => {
     browser.supported = false
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
-    expect(el.textContent).not.toContain('添加通行密钥')
+    expect(() => button(el, '添加通行密钥')).toThrow()
+    expect(el.textContent).toContain('这个浏览器不能添加通行密钥。')
   })
 
   it('renames', async () => {
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
     button(el, '重命名 iPhone').click()
     await vi.waitFor(() =>
@@ -230,11 +297,13 @@ describe('passkey management', () => {
     input.dispatchEvent(new Event('input'))
     button(el, '保存').click()
     await vi.waitFor(() => expect(el.textContent).toContain('旧手机'))
-    expect(bodies(api, '/passkeys/b')).toEqual([{ name: '旧手机' }])
+    expect(bodies(api, '/login-methods/passkeys/b')).toEqual([
+      { name: '旧手机' },
+    ])
   })
 
   it('confirms before deleting, and notes /passkey for the last one', async () => {
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
     button(el, '删除 iPhone').click()
     const sheet = () => el.querySelector('dialog[open]')
@@ -248,7 +317,7 @@ describe('passkey management', () => {
     button(el, '删除 Mac Safari · midden.test').click()
     await vi.waitFor(() => expect(sheet()?.textContent).toContain('/passkey'))
     expect(sheet()!.textContent).toContain(
-      '可以在Telegram中发送 /passkey 添加新的通行密钥。',
+      '之后只能用Telegram登录；可向Bot发送 /passkey 添加新的通行密钥。',
     )
     button(el, '删除通行密钥').click()
     await vi.waitFor(() =>
@@ -256,8 +325,47 @@ describe('passkey management', () => {
     )
   })
 
+  it('offers no delete for the last login method, and says why', async () => {
+    telegram = false
+    passkeys = passkeys.slice(0, 1)
+    const el = mount(LoginMethods)
+    await vi.waitFor(() => expect(el.textContent).toContain('Mac Safari'))
+    expect(el.textContent).toContain('唯一的登录方式，不能删除。')
+    expect(el.textContent).toContain('重命名')
+    expect(() => button(el, '删除 Mac Safari · midden.test')).toThrow()
+    // With a second passkey either may go, and nothing says otherwise.
+    button(el, '添加通行密钥').click()
+    await vi.waitFor(() =>
+      expect(el.querySelectorAll('.passkey')).toHaveLength(2),
+    )
+    expect(el.textContent).not.toContain('唯一的登录方式')
+    expect(button(el, '删除 Mac Safari · midden.test')).toBeDefined()
+  })
+
+  it('reads the list again when the server refuses the last one', async () => {
+    const el = mount(LoginMethods)
+    await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
+    button(el, '删除 iPhone').click()
+    await vi.waitFor(() =>
+      expect(el.querySelector('dialog[open]')).not.toBeNull(),
+    )
+    // Telegram went meanwhile, and the other passkey from another browser.
+    telegram = false
+    passkeys = passkeys.slice(1)
+    api.mockImplementation((path, request) => {
+      if (request.method === 'DELETE')
+        throw new APIError(409, '不能移除最后一种登录方式')
+      return methods()
+    })
+    button(el, '删除通行密钥').click()
+    await vi.waitFor(() =>
+      expect(el.textContent).toContain('唯一的登录方式，不能删除。'),
+    )
+    expect(el.querySelectorAll('.passkey')).toHaveLength(1)
+  })
+
   it('signs the other devices out too, unless unchecked', async () => {
-    const el = mount(PasskeyList)
+    const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
     const sheet = () => el.querySelector('dialog[open]')
     const option = () =>
@@ -282,8 +390,8 @@ describe('passkey management', () => {
     button(el, '删除通行密钥').click()
     await vi.waitFor(() => expect(deleted()).toHaveLength(2))
     expect(deleted()).toEqual([
-      '/passkeys/b?sign_out_others=true',
-      '/passkeys/a',
+      '/login-methods/passkeys/b?sign_out_others=true',
+      '/login-methods/passkeys/a',
     ])
   })
 })

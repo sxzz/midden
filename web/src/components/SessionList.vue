@@ -12,7 +12,7 @@ import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 
-// Settings -> Passkeys -> Signed-in Devices: every browser and Mini App signed in,
+// Settings -> Login Methods -> Signed-in Devices: every browser and Mini App signed in,
 // this one first, and signing the others out.
 const {
   data: items,

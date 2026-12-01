@@ -236,8 +236,10 @@ export type SessionInfo = Ok<typeof client.session.$get>
 export type AppUser = Ok<typeof client.users.$get>[number]
 /** An invite still good. */
 export type Invite = Ok<typeof client.invites.$get>[number]
-export type TelegramState = Ok<typeof client.telegram.$get>
-export type Passkey = Ok<typeof client.passkeys.$get>[number]
+/** A user's login methods: their passkeys and their Telegram account. */
+export type LoginMethods = Ok<(typeof client)['login-methods']['$get']>
+export type TelegramState = LoginMethods['telegram']
+export type Passkey = LoginMethods['passkeys'][number]
 /** A browser or Mini App signed in (Signed-in Devices). */
 export type WebSession = Ok<typeof client.sessions.$get>[number]
 /** An API token, with its use over the last 30 days. */

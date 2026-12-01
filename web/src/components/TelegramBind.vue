@@ -6,7 +6,7 @@ import { host } from '../host'
 import Spinner from './ui/Spinner.vue'
 // A viewer's bind link (`/bind#<token>`), which the Mini App opens from
 // `startapp=b_<token>`: the Telegram account opening it is bound to them
-// and signed in as them, in one step. Made in Settings -> Account.
+// and signed in as them, in one step. Made in Settings -> Login Methods.
 const props = defineProps<{ token: string }>()
 const emit = defineEmits<{ done: [] }>()
 const error = shallowRef('')

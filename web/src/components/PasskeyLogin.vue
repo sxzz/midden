@@ -5,6 +5,9 @@ import ListSection from './ui/ListSection.vue'
 const emit = defineEmits<{ done: [] }>()
 const busy = shallowRef(false)
 const error = shallowRef('')
+// Telegram signs a browser in by a link its bot gives (/login): the page
+// only says how, since nothing here knows whether this visitor has one.
+const telegram = shallowRef(false)
 async function signIn() {
   if (busy.value) return
   busy.value = true
@@ -23,7 +26,13 @@ async function signIn() {
 <template>
   <section class="login" aria-label="登录">
     <h1>Midden</h1>
-    <ListSection>
+    <ListSection
+      :footnote="
+        telegram
+          ? '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。'
+          : undefined
+      "
+    >
       <button
         type="button"
         class="action strong"
@@ -31,6 +40,14 @@ async function signIn() {
         @click="signIn"
       >
         使用通行密钥登录
+      </button>
+      <button
+        type="button"
+        class="action"
+        :aria-expanded="telegram"
+        @click="telegram = !telegram"
+      >
+        使用Telegram登录
       </button>
     </ListSection>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -55,6 +72,9 @@ h1 {
   font-size: 17px;
   text-align: center;
   color: var(--link);
+}
+.action + .action {
+  box-shadow: inset 0 1px 0 var(--separator);
 }
 .action:disabled {
   color: var(--subtle);

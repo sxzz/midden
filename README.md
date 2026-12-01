@@ -56,7 +56,7 @@ docker compose up -d
 
 5. 在 BotFather 中为 Bot 设置 Main Mini App（Bot Settings → Configure Mini App），地址为 `WEB_APP_URL`：消息中「打开」「在小程序中打开」等按钮都是 `https://t.me/<Bot>?startapp=…` 链接，打开的就是它。
 
-Bot 只用来保存、登录和通知，查看与管理都在网页中。所有者在私聊中直接发送链接或命令（`/start`、`/save`、`/usage`、`/passkey`、`/help`）；群聊中需 @Bot 或使用 `/命令@Bot`，只回应所有者。查看者在网页「设置 → 账号」绑定 Telegram 后，可以在私聊中使用 `/start`、`/passkey`、`/help` 并登录 Mini App；其他人私聊时只得到去网页绑定的提示。每个人的命令菜单只有他能用的，`/help` 查看说明。
+Bot 只用来保存、登录和通知，查看与管理都在网页中。所有者在私聊中直接发送链接或命令（`/start`、`/save`、`/usage`、`/passkey`、`/login`、`/help`）；群聊中需 @Bot 或使用 `/命令@Bot`，只回应所有者。查看者在网页「设置 → 登录方式」绑定 Telegram 后，可以在私聊中使用 `/start`、`/passkey`、`/login`、`/help` 并登录 Mini App；其他人私聊时只得到去网页绑定的提示。每个人的命令菜单只有他能用的，`/help` 查看说明。
 
 ### REST API
 

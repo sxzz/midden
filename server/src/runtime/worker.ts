@@ -15,6 +15,7 @@ import { currentTask, withTask } from '#jobs/task.ts'
 import { FolderCountSweep } from '#library/folder-counts.ts'
 import { StorageUsage } from '#usage/storage.ts'
 import { pruneInvites } from '#users/invites.ts'
+import { pruneLoginTokens } from '#users/login-links.ts'
 import { pruneBindTokens } from '#users/telegram.ts'
 import { writeStatus, type WorkerReport } from './status-file.ts'
 import type { WebLoadSignal } from '#jobs/throttle.ts'
@@ -181,6 +182,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
         prunePasskeys(db)
         pruneInvites(db)
         pruneBindTokens(db)
+        pruneLoginTokens(db)
       } catch (error) {
         logger.error({ err: error }, 'pruning sessions failed')
       }

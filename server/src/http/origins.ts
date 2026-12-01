@@ -1,7 +1,7 @@
 import { asc, count, eq } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { newId } from '#db/id.ts'
-import { passkeys, passkeyTokens, webOrigins } from '#db/schema.ts'
+import { loginTokens, passkeys, passkeyTokens, webOrigins } from '#db/schema.ts'
 import type { Database } from '#db/client.ts'
 
 export interface OriginView {
@@ -112,8 +112,8 @@ export function addOrigin(
 }
 
 /**
- * Stop serving an origin: its passkeys are deleted and its /passkey links
- * stop working. Passkeys stay when another allowed origin has the same host.
+ * Stop serving an origin: its passkeys are deleted and its /passkey and
+ * /login links stop working. Passkeys stay when another allowed origin has the same host.
  */
 export function removeOrigin(
   db: Database,
@@ -128,6 +128,7 @@ export function removeOrigin(
       .get()
     if (!row) return
     tx.delete(passkeyTokens).where(eq(passkeyTokens.origin, row.origin)).run()
+    tx.delete(loginTokens).where(eq(loginTokens.origin, row.origin)).run()
     const host = hostOf(row.origin)
     const remaining = tx
       .select({ origin: webOrigins.origin })

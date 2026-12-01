@@ -136,14 +136,20 @@ describe('commands', () => {
       'save',
       'usage',
       'passkey',
+      'login',
       'help',
     ])
     expect(names('admin', true)).toEqual(['save', 'help'])
-    expect(names('viewer', false)).toEqual(['start', 'passkey', 'help'])
+    expect(names('viewer', false)).toEqual([
+      'start',
+      'passkey',
+      'login',
+      'help',
+    ])
     // In groups the bot answers the admin alone.
     expect(names('viewer', true)).toEqual([])
     expect(helpText('viewer', false)).toBe(
-      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/help — 查看使用帮助',
+      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(helpText('admin', true)).toBe(
       '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',

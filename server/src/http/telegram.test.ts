@@ -11,7 +11,7 @@ import {
   webSessions,
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
-import { addViewer } from '#testing/users.ts'
+import { addPasskey, addViewer } from '#testing/users.ts'
 import { BIND_TTL } from '#users/telegram.ts'
 import { adminId, revokeUser } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
@@ -94,9 +94,18 @@ function setup(options: { bot?: boolean } = {}) {
         user: { id: string; role: string }
       }
     ).user
+  /** The Telegram part of a user's login methods. */
+  const telegramOf = async (cookie: string) =>
+    (
+      (await (
+        await call('GET', '/login-methods', undefined, { cookie })
+      ).json()) as { telegram: Record<string, unknown> }
+    ).telegram
   /** A viewer's bind link: its token. */
   async function bindLink(cookie = cookies.viewer) {
-    const made = await call('POST', '/telegram/bind', undefined, { cookie })
+    const made = await call('POST', '/login-methods/telegram', undefined, {
+      cookie,
+    })
     expect(made.status).toBe(200)
     const { url } = (await made.json()) as { url: string }
     expect(url).toMatch(/^https:\/\/t\.me\/MiddenBot\?startapp=b_[A-Z\d]{43}$/i)
@@ -117,6 +126,7 @@ function setup(options: { bot?: boolean } = {}) {
     call,
     cookieOf,
     whoami,
+    telegramOf,
     bindLink,
     bind,
   }
@@ -178,9 +188,7 @@ describe('Mini App sign-in', () => {
         username: 'ann_lee',
       }),
     })
-    const shown = (await (
-      await s.call('GET', '/telegram', undefined, { cookie: s.cookies.viewer })
-    ).json()) as { binding: unknown }
+    const shown = (await s.telegramOf(s.cookies.viewer)) as { binding: unknown }
     expect(shown.binding).toEqual({
       name: 'Ann Lee',
       username: 'ann_lee',
@@ -192,18 +200,16 @@ describe('Mini App sign-in', () => {
 describe('binding a viewer’s Telegram', () => {
   test('a link of 10 minutes, shown again, used once, signing the Mini App in', async () => {
     const s = setup()
-    const empty = await s.call('GET', '/telegram', undefined, {
-      cookie: s.cookies.viewer,
-    })
-    expect(await empty.json()).toEqual({
+    expect(await s.telegramOf(s.cookies.viewer)).toEqual({
       bot: 'MiddenBot',
+      owner: false,
       binding: null,
       pending: null,
     })
     const token = await s.bindLink()
-    const pending = (await (
-      await s.call('GET', '/telegram', undefined, { cookie: s.cookies.viewer })
-    ).json()) as { pending: { url: string; expires_at: string } }
+    const pending = (await s.telegramOf(s.cookies.viewer)) as {
+      pending: { url: string; expires_at: string }
+    }
     expect(pending.pending).toEqual({
       url: `https://t.me/MiddenBot?startapp=b_${token}`,
       expires_at: new Date(s.clock.now() + BIND_TTL).toISOString(),
@@ -218,11 +224,13 @@ describe('binding a viewer’s Telegram', () => {
     expect(used.status).toBe(200)
     expect(await s.whoami(s.cookieOf(used))).toMatchObject({ id: s.viewer })
     expect(s.changed).toEqual(['99'])
-    const shown = (await (
-      await s.call('GET', '/telegram', undefined, { cookie: s.cookies.viewer })
-    ).json()) as Record<string, unknown>
+    const shown = (await s.telegramOf(s.cookies.viewer)) as Record<
+      string,
+      unknown
+    >
     expect(shown).toEqual({
       bot: 'MiddenBot',
+      owner: false,
       binding: { name: 'Ann', username: 'ann', created_at: expect.any(String) },
       pending: null,
     })
@@ -233,7 +241,7 @@ describe('binding a viewer’s Telegram', () => {
     // Bound: nothing more to bind until unbound.
     expect(
       (
-        await s.call('POST', '/telegram/bind', undefined, {
+        await s.call('POST', '/login-methods/telegram', undefined, {
           cookie: s.cookies.viewer,
         })
       ).status,
@@ -247,9 +255,9 @@ describe('binding a viewer’s Telegram', () => {
     expect((await s.bind(first, 99)).status).toBe(403)
     s.clock.advance(BIND_TTL)
     expect((await s.bind(second, 99)).status).toBe(403)
-    const pending = (await (
-      await s.call('GET', '/telegram', undefined, { cookie: s.cookies.viewer })
-    ).json()) as { pending: unknown }
+    const pending = (await s.telegramOf(s.cookies.viewer)) as {
+      pending: unknown
+    }
     expect(pending.pending).toBeNull()
     expect(s.db.select().from(telegramBindings).all()).toEqual([])
   })
@@ -277,21 +285,24 @@ describe('binding a viewer’s Telegram', () => {
         .all(),
     ).toEqual([{ user: s.viewer }])
     // The admin has nothing to bind.
-    const asAdmin = await s.call('POST', '/telegram/bind', undefined, {
+    const asAdmin = await s.call('POST', '/login-methods/telegram', undefined, {
       cookie: s.cookies.admin,
     })
     expect(asAdmin.status).toBe(409)
-    expect(
-      await (
-        await s.call('GET', '/telegram', undefined, { cookie: s.cookies.admin })
-      ).json(),
-    ).toEqual({ bot: 'MiddenBot', binding: null, pending: null })
+    expect(await s.telegramOf(s.cookies.admin)).toEqual({
+      bot: 'MiddenBot',
+      owner: true,
+      binding: null,
+      pending: null,
+    })
   })
 
   test('unbinding, revoking and deleting free the account', async () => {
     const s = setup()
+    // A passkey too: Telegram alone is their last method, and stays.
+    addPasskey(s.db, s.viewer)
     await s.bind(await s.bindLink(), 99)
-    const gone = await s.call('DELETE', '/telegram', undefined, {
+    const gone = await s.call('DELETE', '/login-methods/telegram', undefined, {
       cookie: s.cookies.viewer,
     })
     expect(gone.status).toBe(204)
@@ -312,16 +323,15 @@ describe('binding a viewer’s Telegram', () => {
 
   test('without a running bot there is nothing to bind', async () => {
     const s = setup({ bot: false })
-    expect(
-      await (
-        await s.call('GET', '/telegram', undefined, {
-          cookie: s.cookies.viewer,
-        })
-      ).json(),
-    ).toEqual({ bot: null, binding: null, pending: null })
+    expect(await s.telegramOf(s.cookies.viewer)).toEqual({
+      bot: null,
+      owner: false,
+      binding: null,
+      pending: null,
+    })
     expect(
       (
-        await s.call('POST', '/telegram/bind', undefined, {
+        await s.call('POST', '/login-methods/telegram', undefined, {
           cookie: s.cookies.viewer,
         })
       ).status,

@@ -14,10 +14,9 @@ import { darkTheme } from '../theme'
 import { can, currentUser } from '../user'
 import AdminView from './AdminView.vue'
 import ApiTokens from './ApiTokens.vue'
+import LoginMethods from './LoginMethods.vue'
 import NicknameSheet from './NicknameSheet.vue'
-import PasskeyList from './PasskeyList.vue'
 import SessionList from './SessionList.vue'
-import TelegramAccount from './TelegramAccount.vue'
 import TextSizeSlider from './TextSizeSlider.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
@@ -349,18 +348,14 @@ async function logout() {
             <span class="chevron" aria-hidden="true">›</span>
           </AppLink>
         </nav>
-        <template v-if="section.value === 'account'">
-          <ListSection>
-            <button type="button" class="fact" @click="naming = true">
-              <span class="name">昵称</span>
-              <span class="value">{{ currentUser().name }}</span>
-              <span class="chevron" aria-hidden="true">›</span>
-            </button>
-          </ListSection>
-          <!-- The admin's Telegram is OWNER_TELEGRAM_ID: nothing to bind. -->
-          <TelegramAccount v-if="!can.admin" />
-        </template>
-        <PasskeyList v-else-if="section.value === 'passkeys'" bare />
+        <ListSection v-if="section.value === 'account'">
+          <button type="button" class="fact" @click="naming = true">
+            <span class="name">昵称</span>
+            <span class="value">{{ currentUser().name }}</span>
+            <span class="chevron" aria-hidden="true">›</span>
+          </button>
+        </ListSection>
+        <LoginMethods v-else-if="section.value === 'login'" />
         <ApiTokens v-else-if="section.value === 'tokens'" bare />
         <AdminView
           v-else-if="section.value === 'admin'"

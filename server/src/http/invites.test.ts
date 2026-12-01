@@ -417,14 +417,14 @@ describe('invites', () => {
     const cookie = s.cookieOf(joined.response)!
     // Adding another, signed in: their handle, their passkey excluded, not the admin's.
     const more = (await (
-      await s.call('POST', '/passkeys/options', {}, { cookie })
+      await s.call('POST', '/login-methods/passkeys/options', {}, { cookie })
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     expect(more.user.id).toBe(joined.authenticator.handle)
     expect(more.excludeCredentials?.map((c) => c.id)).toEqual([
       joined.authenticator.id,
     ])
     const ownerMore = (await (
-      await s.asAdmin('POST', '/passkeys/options', {})
+      await s.asAdmin('POST', '/login-methods/passkeys/options', {})
     ).json()) as PublicKeyCredentialCreationOptionsJSON
     expect(ownerMore.user.id).toBe('bWlkZGVuLW93bmVy')
     expect(ownerMore.excludeCredentials?.map((c) => c.id)).toEqual([owner.id])
@@ -446,7 +446,7 @@ describe('invites', () => {
     const second = softAuthenticator()
     const added = await s.call(
       'POST',
-      '/passkeys',
+      '/login-methods/passkeys',
       { name: 'iPad', response: second.create(more, MAIN) },
       { cookie },
     )
@@ -454,7 +454,7 @@ describe('invites', () => {
     const { id } = (await added.json()) as { id: string }
     expect(
       (
-        await s.call('DELETE', `/passkeys/${id}`, undefined, {
+        await s.call('DELETE', `/login-methods/passkeys/${id}`, undefined, {
           cookie,
         })
       ).status,

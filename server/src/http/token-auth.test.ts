@@ -69,8 +69,8 @@ const ADMIN_SESSION: [string, string, unknown?][] = [
 ]
 
 /**
- * Every route that makes or changes a way in (tokens, sessions, passkeys,
- * a bound Telegram account): a session alone, each user's for their own
+ * Every route that makes or changes a way in (tokens, sessions, login
+ * methods: passkeys and a bound Telegram account): a session alone, each user's for their own
  * (`sessionOnly`).
  */
 const SESSION_ONLY: [string, string, unknown?][] = [
@@ -85,27 +85,31 @@ const SESSION_ONLY: [string, string, unknown?][] = [
   ['DELETE', `/sessions/${ID}`],
   // A token that could add a passkey could sign in with it, and so make
   // itself a session.
-  ['GET', '/passkeys'],
-  ['POST', '/passkeys/options'],
-  ['POST', '/passkeys', { name: 'x', response: { id: 'x', response: {} } }],
-  ['PATCH', `/passkeys/${ID}`, { name: 'x' }],
-  ['DELETE', `/passkeys/${ID}`],
+  // Login methods, listed too: a bind link in the list binds an account.
+  ['GET', '/login-methods'],
+  ['POST', '/login-methods/passkeys/options'],
+  [
+    'POST',
+    '/login-methods/passkeys',
+    { name: 'x', response: { id: 'x', response: {} } },
+  ],
+  ['PATCH', `/login-methods/passkeys/${ID}`, { name: 'x' }],
+  ['DELETE', `/login-methods/passkeys/${ID}`],
   // A bound Telegram account signs in to the Mini App.
-  ['GET', '/telegram'],
-  ['POST', '/telegram/bind'],
-  ['DELETE', '/telegram'],
+  ['POST', '/login-methods/telegram'],
+  ['DELETE', '/login-methods/telegram'],
 ]
 
 /** No token gets past either. */
 const SESSION_ALONE = [...ADMIN_SESSION, ...SESSION_ONLY]
 
 /**
- * Where tokens, sessions, passkeys, Telegram accounts, domains, users and
- * invites are managed. A new route here must join `ADMIN_SESSION` or
+ * Where tokens, sessions, login methods (passkeys, Telegram accounts),
+ * domains, users and invites are managed. A new route here must join `ADMIN_SESSION` or
  * `SESSION_ONLY`.
  */
 const CREDENTIALS =
-  /^\/(?:tokens|sessions|passkeys|origins|users|invites|telegram)(?:\/|$)/
+  /^\/(?:tokens|sessions|login-methods|origins|users|invites)(?:\/|$)/
 /** The one such route a token may call: it changes nothing, shows no secret. */
 const TOKEN_ALLOWED = new Set(['GET /origins'])
 
@@ -227,7 +231,7 @@ describe('API tokens on /v1', () => {
     const rw = tokenSecret(ctx!.db, 'rw')
     const ro = tokenSecret(ctx!.db, 'ro')
     expect((await request('/tokens', { token: rw })).status).toBe(200)
-    expect((await request('/passkeys', { token: rw })).status).toBe(200)
+    expect((await request('/login-methods', { token: rw })).status).toBe(200)
     expect(
       (
         await request(

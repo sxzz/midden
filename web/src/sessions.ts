@@ -1,10 +1,11 @@
-// Settings -> Passkeys -> Signed-in Devices: how a session reads.
+// Settings -> Login Methods -> Signed-in Devices: how a session reads.
 import { shortDay, shortTime } from './time'
 import type { WebSession } from './api'
 
 export const signInLabels: Record<NonNullable<WebSession['method']>, string> = {
   passkey: '通行密钥',
   telegram: 'Telegram Mini App',
+  telegram_link: 'Telegram登录链接',
 }
 
 /** The device it signed in on, as the server read its user agent. */

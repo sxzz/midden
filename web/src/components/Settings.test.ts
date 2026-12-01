@@ -72,7 +72,7 @@ describe('Settings', () => {
     const el = mount(SettingsView)
     expect(links(el)).toEqual({
       '账号›': '/settings/account',
-      '通行密钥›': '/settings/passkeys',
+      '登录方式›': '/settings/login',
       'API令牌›': '/settings/tokens',
       '管理员面板›': '/settings/admin',
       '界面›': '/settings/interface',
@@ -115,10 +115,15 @@ describe('Settings', () => {
     })
   })
 
-  it('has Signed-in Devices under Passkeys', async () => {
-    route.params = { section: 'passkeys' }
+  it('has Signed-in Devices under Login Methods', async () => {
+    route.params = { section: 'login' }
     mockApi((path) => {
-      if (path === '/passkeys') return []
+      if (path === '/login-methods')
+        return {
+          passkeys: [],
+          telegram: { bot: null, owner: false, binding: null, pending: null },
+          can: { remove_passkey: false, unbind_telegram: false },
+        }
       if (path === '/sessions')
         return [
           {
@@ -137,13 +142,12 @@ describe('Settings', () => {
     const el = mount(SettingsView)
     await settle()
     expect(links(el)).toMatchObject({
-      '已登录的设备›': '/settings/passkeys/sessions',
+      '已登录的设备›': '/settings/login/sessions',
     })
-    expect(el.querySelector('.pane-hint')?.textContent?.trim()).toBe(
-      '在浏览器中登录用的通行密钥。',
-    )
+    // Its name and the groups below say what it holds: no line of its own.
+    expect(el.querySelector('.pane-hint')).toBeNull()
     unmount()
-    route.params = { section: 'passkeys', entry: 'sessions' }
+    route.params = { section: 'login', entry: 'sessions' }
     const entry = mount(SettingsView)
     await vi.waitFor(() => expect(entry.textContent).toContain('当前设备'))
     expect(entry.textContent).toContain('Safari · macOS')

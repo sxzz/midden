@@ -1,32 +1,33 @@
 // Telegram on the web (#users/telegram.ts): the Mini App signs in with the
 // launch data Telegram signed, as the admin (OWNER_TELEGRAM_ID) or as the
-// viewer whose account it is; a viewer binds their account from Settings -> Account
-// with a one-time link the Mini App opens.
+// viewer whose account it is; a viewer binds their account with a one-time
+// link the Mini App opens (made in Settings -> Login Methods,
+// `login-method-routes.ts`); a browser signs in with a one-time link the
+// bot's /login gave (#users/login-links.ts).
 import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import * as v from 'valibot'
-import { miniAppLink, startParam, type BotLink } from '#telegram/links.ts'
+import { useLoginToken } from '#users/login-links.ts'
 import {
-  bindingOf,
-  createBindToken,
-  pendingBind,
   renameAccount,
   telegramPrincipal,
-  unbindAccount,
   useBindToken,
   type TelegramUser,
 } from '#users/telegram.ts'
-import { initDataUser, sessionOnly, viewers } from './auth.ts'
-import { inline } from './offload.ts'
+import { adminId } from '#users/users.ts'
+import { initDataUser } from './auth.ts'
 import { TOKEN } from './passkey-routes.ts'
 import {
+  deviceOf,
   replaceMiniAppSession,
   SESSION_COOKIE,
   setSessionCookie,
+  startSession,
 } from './sessions.ts'
 import { json, type Env } from './validate.ts'
 import type { Database } from '#db/client.ts'
+import type { BotLink } from '#telegram/links.ts'
 
 export interface TelegramRouteOptions {
   db: Database
@@ -39,8 +40,13 @@ export interface TelegramRouteOptions {
   bot?: BotLink
   /** Whether an Origin is one of the web app's. */
   fromWeb: (origin: string | undefined) => boolean
+  /** Tell the owner a login link signed a browser in as them. */
+  notify?: (text: string) => void
   now: () => number
 }
+
+// The same for every link, so a refusal tells none from another.
+const LINK_GONE = '链接已失效，请在Telegram中重新发送 /login'
 
 export const InitData = v.pipe(v.string(), v.maxLength(16_384))
 
@@ -101,7 +107,10 @@ function signIn(c: Context, db: Database, user: string, now: number) {
   )
 }
 
-/** Signing the Mini App in, and binding a viewer's account; no session. */
+/**
+ * Signing the Mini App in, binding a viewer's account, and signing a
+ * browser in with a /login link; no session.
+ */
 export function telegramAuthRoutes(o: TelegramRouteOptions) {
   const { db, now } = o
   const fromApp = (c: Context) => () => {
@@ -142,64 +151,33 @@ export function telegramAuthRoutes(o: TelegramRouteOptions) {
           return c.json({})
         },
       )
-  )
-}
-
-/**
- * A user's own Telegram account, signed in on the web (`sessionOnly`: a
- * bound account signs in, so a token may not bind one): whether it is
- * bound, the bind link still good, making one, unbinding. The admin's is
- * OWNER_TELEGRAM_ID: nothing to bind.
- */
-export function telegramRoutes(o: TelegramRouteOptions) {
-  const { db, now } = o
-  const linkOf = (bot: string, token: string) =>
-    miniAppLink(bot, startParam.bind(token))
-  return (
-    new Hono<Env>()
-      .use(sessionOnly)
-      // Here: only this process has the key and the bot.
-      .get('/', inline, viewers, (c) => {
-        const { userId, role } = c.get('principal')
-        const bot = miniAppBot(o) ?? null
-        if (role === 'admin')
-          return c.json({ bot, binding: null, pending: null })
-        const bound = bindingOf(db, userId)
-        const pending = bot ? pendingBind(db, o.bindKey, userId, now()) : null
-        return c.json({
-          bot,
-          binding: bound
-            ? {
-                name: bound.name,
-                username: bound.username,
-                created_at: bound.created_at,
-              }
-            : null,
-          pending: pending
-            ? {
-                url: linkOf(bot!, pending.token),
-                expires_at: pending.expiresAt.toISOString(),
-              }
-            : null,
-        })
-      })
-      .post('/bind', viewers, (c) => {
-        const { userId, role } = c.get('principal')
-        if (role === 'admin')
-          return c.json({ error: '管理员不用绑定Telegram' }, 409)
-        const bot = miniAppBot(o)
-        if (!bot) return c.json({ error: '服务器未配置 Telegram Bot' }, 404)
-        if (bindingOf(db, userId))
-          return c.json({ error: '已绑定Telegram' }, 409)
-        const made = createBindToken(db, o.bindKey, userId, now())
-        return c.json({
-          url: linkOf(bot, made.token),
-          expires_at: made.expiresAt.toISOString(),
-        })
-      })
-      .delete('/', viewers, (c) => {
-        const account = unbindAccount(db, c.get('principal').userId)
-        if (account) o.bot?.accountChanged(account)
+      // A /login link opened in a browser (`/login#<token>`): signs it in as
+      // whoever asked the bot for the link, once, on the link's own origin.
+      // A browser's session, not the Mini App's: it is never replaced by a
+      // later launch.
+      .post('/link', json(v.strictObject({ token: TOKEN })), (c) => {
+        if (!o.telegram)
+          throw new HTTPException(404, {
+            message: '服务器未配置 Telegram 登录',
+          })
+        fromApp(c)()
+        const origin = c.req.header('Origin')!
+        const at = now()
+        const user = useLoginToken(db, c.req.valid('json').token, origin, at)
+        if (!user) throw new HTTPException(403, { message: LINK_GONE })
+        const userAgent = c.req.header('User-Agent')
+        startSession(
+          c,
+          db,
+          user,
+          { method: 'telegram_link', origin, userAgent },
+          at,
+        )
+        // The bot tells the admin of their own sign-ins only.
+        if (user === adminId(db))
+          o.notify?.(
+            `已用登录链接登录：${deviceOf(userAgent) ?? '未知设备'}（${new URL(origin).host}）`,
+          )
         return c.body(null, 204)
       })
   )

@@ -1,8 +1,14 @@
 <script setup vapor lang="ts">
 import { useClipboard } from '@vueuse/core'
-import { computed, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import {
+  computed,
+  onDeactivated,
+  onUnmounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { call, client, type TelegramState } from '../api'
-import { onShown } from '../composables/useShown'
 import { toast, toastFailure } from '../composables/useToast'
 import { inviteLeft } from '../users'
 import ConfirmSheet from './ConfirmSheet.vue'
@@ -10,59 +16,73 @@ import AppLink from './ui/AppLink.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SheetDialog from './ui/SheetDialog.vue'
+import TimeText from './ui/TimeText.vue'
 
-// Settings -> Account -> Telegram, a viewer's: the Telegram account bound to them,
-// which signs them in to the Mini App and gets the bot's commands, and
-// Unbind; or Bind Telegram, a one-time link for 10 minutes that the Mini App
-// opens (`startapp=b_<token>`). The admin's account is OWNER_TELEGRAM_ID:
-// nothing here. Nothing either without a running bot.
-const state = shallowRef<TelegramState>()
+// Telegram among a user's login methods (LoginMethods, which reads it): the
+// account bound to them, which signs them in to the Mini App, gets the
+// bot's commands and its /login links, and Unbind; or Bind Telegram, a
+// one-time link for 10 minutes that the Mini App opens
+// (`startapp=b_<token>`). The admin's account is OWNER_TELEGRAM_ID, set on
+// the server: shown, with nothing to bind or unbind. Nothing at all
+// without a running bot and no account bound.
+const props = defineProps<{
+  state: TelegramState
+  /** Whether it may be unbound: not when it is their last login method. */
+  removable: boolean
+  /** Read the login methods again, after a change. */
+  load: () => Promise<void>
+}>()
 const busy = shallowRef(false)
 const linkOpen = shallowRef(false)
 const unbinding = shallowRef(false)
+/** The link just made, until the list read again has it. */
+const made = shallowRef<TelegramState['pending']>(null)
 const field = useTemplateRef<HTMLInputElement>('field')
 
-async function load() {
-  try {
-    const next = await call(client.telegram.$get())
-    // Bound meanwhile, from the link in Telegram.
-    if (linkOpen.value && next.binding) {
-      linkOpen.value = false
-      toast('已绑定Telegram')
-    }
-    state.value = next
-  } catch {
-    // Shown as it was; read again when shown again.
-  }
-}
 // While the link shows, the binding may happen in Telegram at any moment.
 let timer: ReturnType<typeof setInterval> | undefined
 const stopPolling = () => clearInterval(timer)
 function poll() {
   stopPolling()
   timer = setInterval(() => {
-    void load()
+    void props.load()
   }, 3000)
 }
-onShown(load, stopPolling)
+onDeactivated(stopPolling)
 onUnmounted(stopPolling)
 
-const bound = computed(() => state.value?.binding)
-const shown = computed(() => !!bound.value || !!state.value?.bot)
+const bound = computed(() => props.state.binding)
+const shown = computed(
+  () => props.state.owner || !!bound.value || !!props.state.bot,
+)
 const label = computed(() => {
   const b = bound.value
   if (!b) return ''
   return b.username ? `@${b.username}` : b.name
 })
-const link = computed(() => state.value?.pending)
+const link = computed(() => props.state.pending ?? made.value)
+// Bound meanwhile, from the link in Telegram.
+watch(bound, (now) => {
+  if (!now) return
+  made.value = null
+  if (!linkOpen.value) return
+  closeLink()
+  toast('已绑定Telegram')
+})
+const LOGIN = '在浏览器中登录时，向Bot发送 /login。'
+const footnote = computed(() => {
+  if (props.state.owner)
+    return `由服务器的OWNER_TELEGRAM_ID指定，不能解绑。${LOGIN}`
+  if (!bound.value) return undefined
+  return props.removable ? LOGIN : `唯一的登录方式，不能解绑。${LOGIN}`
+})
 
 async function bind() {
   if (busy.value) return
   if (!link.value) {
     busy.value = true
     try {
-      const made = await call(client.telegram.bind.$post())
-      state.value = { ...state.value!, pending: made }
+      made.value = await call(client['login-methods'].telegram.$post())
     } catch (e) {
       toastFailure(e)
       return
@@ -92,29 +112,38 @@ async function unbind() {
   if (busy.value) return
   busy.value = true
   try {
-    await call(client.telegram.$delete())
+    await call(client['login-methods'].telegram.$delete())
     unbinding.value = false
     toast('已解绑Telegram')
-    await load()
   } catch (e) {
     unbinding.value = false
     toastFailure(e)
   } finally {
+    // Refused too: what may be removed has changed since it was read.
+    await props.load()
     busy.value = false
   }
 }
 </script>
 
 <template>
-  <ListSection v-if="shown" title="Telegram">
-    <template v-if="bound">
+  <ListSection v-if="shown" title="Telegram" :footnote="footnote">
+    <div v-if="state.owner" class="account">
+      <span class="name">管理员账号</span>
+      <span class="value">服务器配置</span>
+    </div>
+    <template v-else-if="bound">
       <div class="account">
-        <span class="name">{{ label }}</span>
-        <span v-if="bound.username && bound.name" class="value">{{
-          bound.name
-        }}</span>
+        <span class="name"
+          >{{ label
+          }}<small class="hint"
+            ><template v-if="bound.username && bound.name"
+              >{{ bound.name }} · </template
+            >绑定于<TimeText :at="bound.created_at" /></small
+        ></span>
       </div>
       <ListButton
+        v-if="removable"
         label="解绑"
         variant="destructive"
         :disabled="busy"
@@ -152,7 +181,7 @@ async function unbind() {
   <ConfirmSheet
     :open="unbinding"
     title="解绑Telegram？"
-    :description="`${label}将不能登录Mini App。`"
+    :description="`${label}将不能再登录这个Midden。`"
     confirm-label="解绑"
     :busy="busy"
     @confirm="unbind"
@@ -187,6 +216,12 @@ async function unbind() {
   flex-shrink: 0;
   color: var(--subtle);
   font-size: 15px;
+}
+.hint {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--subtle);
 }
 .field {
   display: block;

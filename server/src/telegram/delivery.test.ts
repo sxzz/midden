@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
 import { submit } from '#capture/submit.ts'
-import { passkeyTokens, telegramDeliveries } from '#db/schema.ts'
+import { loginTokens, passkeyTokens, telegramDeliveries } from '#db/schema.ts'
 import { addOrigin } from '#http/origins.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
@@ -218,6 +218,7 @@ describe('telegram commands', () => {
         '/save — 保存帖子',
         '/usage — 查看收藏库统计',
         '/passkey — 添加网页登录的通行密钥',
+        '/login — 在浏览器中登录',
         '/help — 查看使用帮助',
         '',
         '版本：abc',
@@ -226,7 +227,7 @@ describe('telegram commands', () => {
       keyboard: open,
     })
     expect(handle(c, request(viewer, { command: 'help' }))).toEqual({
-      text: '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/help — 查看使用帮助',
+      text: '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
       entities: [],
       keyboard: open,
     })
@@ -349,6 +350,44 @@ describe('telegram commands', () => {
     )
   })
 
+  test('/login makes one-time links for whoever sent it, in private only', () => {
+    const { ctx, admin } = setup(0)
+    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const c = { ctx, version: 'dev', webAppUrl: WEB }
+    addOrigin(ctx.db, WEB, 'https://other.test')
+    const mine = handle(c, request(viewer, { command: 'login' }))
+    expect(mine.text).toBe('在浏览器中登录，10 分钟内有效，只能用一次。')
+    const buttons = mine.keyboard!.flat() as { text: string; url: string }[]
+    expect(buttons.map((b) => b.text)).toEqual(['midden.test', 'other.test'])
+    for (const button of buttons)
+      expect(button.url).toMatch(
+        new RegExp(String.raw`^https://${button.text}/login#[A-Za-z\d]{43}$`),
+      )
+    // Only digests are kept, each under the sender.
+    const kept = ctx.db.select().from(loginTokens).all()
+    expect(kept.map((row) => row.userId)).toEqual([
+      viewer.userId,
+      viewer.userId,
+    ])
+    for (const button of buttons)
+      expect(JSON.stringify(kept)).not.toContain(button.url.split('#', 2)[1])
+    // The admin's links did not end the viewer's; asking again ends one's own.
+    handle(c, request(admin, { command: 'login' }))
+    handle(c, request(viewer, { command: 'login' }))
+    const after = ctx.db.select().from(loginTokens).all()
+    expect(after).toHaveLength(4)
+    expect(after.map((row) => row.digest)).not.toContain(kept[0]!.digest)
+    // Not in a group, where the link would show to everyone.
+    expect(
+      handle(c, request(admin, { command: 'login', group: true })).text,
+    ).toBe('请在私聊中使用此命令。')
+    // Nobody else gets one.
+    expect(handle(c, request(undefined, { command: 'login' })).text).toBe(
+      '先在网页的「设置 → 登录方式」中绑定 Telegram。',
+    )
+    expect(ctx.db.select().from(loginTokens).all()).toHaveLength(4)
+  })
+
   test('anyone else is pointed to Settings to bind Telegram', () => {
     const { ctx } = setup(0)
     for (const command of ['start', 'save', 'help', 'usage'])
@@ -358,12 +397,12 @@ describe('telegram commands', () => {
           request(undefined, { command }),
         ),
       ).toEqual({
-        text: '先在网页的「设置 → 账号」中绑定 Telegram。',
+        text: '先在网页的「设置 → 登录方式」中绑定 Telegram。',
         keyboard: [
           [
             {
               text: '打开设置',
-              url: 'https://midden.test/settings/account?v=2',
+              url: 'https://midden.test/settings/login?v=2',
             },
           ],
         ],

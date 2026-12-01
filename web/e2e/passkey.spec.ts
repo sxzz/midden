@@ -146,6 +146,11 @@ test('a /passkey link adds a passkey, which then signs in', async ({
   await expect(
     page.getByRole('button', { name: '使用通行密钥登录' }),
   ).toBeVisible()
+  // Telegram signs a browser in too: the page says how, once asked.
+  await page.getByRole('button', { name: '使用Telegram登录' }).click()
+  await expect(page.getByRole('region', { name: '登录' })).toContainText(
+    '在Telegram中向这个Midden的Bot发送 /login，再打开它回复的链接。',
+  )
   await page.screenshot({ path: 'test-results/passkey-login.png' })
   await page.getByRole('button', { name: '使用通行密钥登录' }).click()
   await expect(page.locator('h1')).toHaveText('收藏库')
@@ -173,6 +178,52 @@ test('a link that no longer works says so', async ({ page }) => {
   )
 })
 
+test('a /login link signs this browser in once pressed; a dead one says so', async ({
+  page,
+}) => {
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  let session = false
+  let good = true
+  const used: unknown[] = []
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/v1/session')
+      return session
+        ? r.fulfill({ status: 204 })
+        : r.fulfill({ status: 401, json: { error: '需要登录' } })
+    if (path === '/v1/auth/telegram/link') {
+      used.push(request.postDataJSON())
+      if (!good)
+        return r.fulfill({
+          status: 403,
+          json: { error: '链接已失效，请在Telegram中重新发送 /login' },
+        })
+      session = true
+      return r.fulfill({ status: 204 })
+    }
+    if (path === '/v1/accounts')
+      return r.fulfill({ json: { platforms: [], accounts: [] } })
+    return r.fulfill({ json: { items: [] } })
+  })
+  good = false
+  await page.goto(`${APP}login#${TOKEN}`)
+  await expect(page.locator('h1')).toHaveText('登录Midden')
+  // Opening the page spends nothing.
+  expect(used).toEqual([])
+  await page.screenshot({ path: 'test-results/login-link.png' })
+  await page.getByRole('button', { name: '在这个浏览器中登录' }).click()
+  await expect(page.getByRole('alert')).toHaveText(
+    '链接已失效，请在Telegram中重新发送 /login',
+  )
+  good = true
+  await page.getByRole('button', { name: '在这个浏览器中登录' }).click()
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  // The token leaves the address with the page.
+  await expect(page).toHaveURL(APP)
+  expect(used).toEqual([{ token: TOKEN }, { token: TOKEN }])
+})
+
 test('the settings page lists, adds, renames and deletes passkeys', async ({
   page,
 }) => {
@@ -193,13 +244,19 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
     if (path === '/v1/session') return r.fulfill({ status: 204 })
     if (path === '/v1/accounts')
       return r.fulfill({ json: { platforms: [], accounts: [] } })
-    if (path === '/v1/passkeys' && request.method() === 'GET')
-      return r.fulfill({ json: passkeys })
+    if (path === '/v1/login-methods')
+      return r.fulfill({
+        json: {
+          passkeys,
+          telegram: { bot: null, owner: false, binding: null, pending: null },
+          can: { remove_passkey: passkeys.length > 1, unbind_telegram: false },
+        },
+      })
     if (path === '/v1/origins')
       return r.fulfill({
         json: [{ origin: 'https://midden.test', passkeys: 0 }],
       })
-    if (path === '/v1/passkeys/options')
+    if (path === '/v1/login-methods/passkeys/options')
       return r.fulfill({
         json: {
           rp: { name: 'Midden', id: 'localhost' },
@@ -217,7 +274,7 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
           },
         },
       })
-    if (path === '/v1/passkeys') {
+    if (path === '/v1/login-methods/passkeys') {
       const { name } = request.postDataJSON() as { name: string }
       const added = {
         id: 'b',
@@ -228,7 +285,7 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
       passkeys = [...passkeys, added]
       return r.fulfill({ json: added })
     }
-    const id = path.slice('/v1/passkeys/'.length)
+    const id = path.slice('/v1/login-methods/passkeys/'.length)
     const method = request.method()
     if (method === 'DELETE') {
       passkeys = passkeys.filter((p) => p.id !== id)
@@ -241,11 +298,16 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
     }
     return r.fulfill({ json: { items: [] } })
   })
+  // The old address of the section still opens it.
   await page.goto(`${APP}settings/passkeys`)
-  // Settings' Passkeys section.
-  const section = page.getByRole('region', { name: '通行密钥' })
+  await expect(page).toHaveURL(`${APP}settings/login`)
+  // Settings' Login Methods section.
+  const section = page.getByRole('region', { name: '登录方式' })
   await expect(section).toContainText('Mac Safari · midden.test')
   await expect(section).toContainText('上次使用')
+  // The only login method: it cannot go, and the page says so.
+  await expect(section).toContainText('唯一的登录方式，不能删除。')
+  await expect(section.getByRole('button', { name: /^删除/ })).toHaveCount(0)
 
   await section.getByRole('button', { name: '添加通行密钥' }).click()
   await expect(section).toContainText(HOST)
@@ -261,9 +323,12 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
   await page.getByRole('button', { name: '保存' }).click()
   await expect(section).toContainText('旧电脑')
 
+  await expect(section).not.toContainText('唯一的登录方式')
   await page.getByRole('button', { name: '删除 旧电脑' }).click()
   await page.getByRole('button', { name: '删除通行密钥' }).click()
   await expect(section).not.toContainText('旧电脑')
+  // One left again.
+  await expect(section).toContainText('唯一的登录方式，不能删除。')
   await page.screenshot({ path: 'test-results/passkeys.png' })
 })
 
@@ -292,7 +357,14 @@ test('the settings page adds a domain and removes it with its passkeys', async (
     if (path === '/v1/session') return r.fulfill({ status: 204 })
     if (path === '/v1/accounts')
       return r.fulfill({ json: { platforms: [], accounts: [] } })
-    if (path === '/v1/passkeys') return r.fulfill({ json: passkeys })
+    if (path === '/v1/login-methods')
+      return r.fulfill({
+        json: {
+          passkeys,
+          telegram: { bot: null, owner: true, binding: null, pending: null },
+          can: { remove_passkey: true, unbind_telegram: false },
+        },
+      })
     const method = request.method()
     if (path === '/v1/origins' && method === 'GET')
       return r.fulfill({ json: origins })
@@ -334,9 +406,9 @@ test('the settings page adds a domain and removes it with its passkeys', async (
   await expect(confirm).toContainText('将同时删除此域名的1个通行密钥')
   await confirm.getByRole('button', { name: '删除域名' }).click()
   await expect(domains).not.toContainText('archive.example')
-  // The passkeys page reads them again when it is opened.
-  await page.goto(`${APP}settings/passkeys`)
-  const keys = page.getByRole('region', { name: '通行密钥' })
-  await expect(keys).toBeVisible()
+  // Login Methods reads them again when it is opened.
+  await page.goto(`${APP}settings/login`)
+  const keys = page.getByRole('region', { name: '登录方式' })
+  await expect(keys).toContainText('没有通行密钥')
   await expect(keys).not.toContainText('iPhone')
 })

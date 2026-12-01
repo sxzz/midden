@@ -1,8 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type Passkey } from '../api'
-import { useRetry } from '../composables/useRetry'
-import { onShown } from '../composables/useShown'
 import { toast, toastFailure } from '../composables/useToast'
 import {
   createPasskey,
@@ -10,34 +8,28 @@ import {
   passkeyError,
   passkeysSupported,
 } from '../passkey'
-import { can } from '../user'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
-import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
-/** Under a heading of its own (Settings section), without its title. */
-defineProps<{ bare?: boolean }>()
+// The passkeys among a user's login methods (LoginMethods, which reads
+// them): each with its domain and when it was made and last used, renamed
+// or deleted, and a new one for this domain.
+const props = defineProps<{
+  items: Passkey[]
+  /** Whether one may be deleted: not when it is their last login method. */
+  removable: boolean
+  /** Read the login methods again, after a change. */
+  load: () => Promise<void>
+}>()
 
-const items = shallowRef<Passkey[]>()
-const error = shallowRef('')
 const busy = shallowRef(false)
 const renaming = shallowRef<Passkey>()
 const renameError = shallowRef('')
 const removing = shallowRef<Passkey>()
 const supported = passkeysSupported()
-
-async function load() {
-  try {
-    items.value = await call(client.passkeys.$get())
-    error.value = ''
-  } catch (e) {
-    error.value = errorText(e)
-  }
-}
-onShown(load)
-defineExpose({ load })
+const passkeys = client['login-methods'].passkeys
 
 async function add() {
   if (busy.value) return
@@ -45,7 +37,7 @@ async function add() {
   try {
     const passkey = await createPasskey(defaultPasskeyName())
     toast(`已添加 ${passkey.name}。`)
-    await load()
+    await props.load()
   } catch (e) {
     const message = passkeyError(e)
     if (message) toast(message)
@@ -62,18 +54,27 @@ async function rename(name: string) {
   if (!p || busy.value) return
   busy.value = true
   try {
-    await call(
-      client.passkeys[':id'].$patch({ param: { id: p.id }, json: { name } }),
-    )
+    await call(passkeys[':id'].$patch({ param: { id: p.id }, json: { name } }))
     renaming.value = undefined
-    await load()
+    await props.load()
   } catch (e) {
     renameError.value = errorText(e)
   } finally {
     busy.value = false
   }
 }
-const last = computed(() => items.value?.length === 1)
+const footnote = computed(
+  () =>
+    [
+      props.items.length && !props.removable && '唯一的登录方式，不能删除。',
+      // Plain http, or a browser without WebAuthn.
+      !supported && '这个浏览器不能添加通行密钥。',
+    ]
+      .filter(Boolean)
+      .join('') || undefined,
+)
+/** The only passkey left: deleting it leaves Telegram to sign in with. */
+const last = computed(() => props.items.length === 1)
 // Losing a passkey may mean it was lost: by default the browsers it signed
 // in go too, every one but this.
 const signOutOthers = shallowRef(true)
@@ -87,35 +88,26 @@ async function remove() {
   busy.value = true
   try {
     await call(
-      client.passkeys[':id'].$delete({
+      passkeys[':id'].$delete({
         param: { id: p.id },
         query: signOutOthers.value ? { sign_out_others: 'true' } : {},
       }),
     )
     removing.value = undefined
-    await load()
   } catch (e) {
     removing.value = undefined
     toastFailure(e)
   } finally {
+    // Refused too: what may be removed has changed since it was read.
+    await props.load()
     busy.value = false
   }
 }
-// Not read: read again when it may work now.
-useRetry(() => !!error.value, load)
 </script>
 
 <template>
-  <SkeletonRows
-    v-if="!items && !error"
-    :title="!bare"
-    :rows="2"
-    hint
-    label="正在读取通行密钥"
-  />
-  <ListSection v-if="items || error" :title="bare ? undefined : '通行密钥'">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
-    <ListButton v-if="error" label="重试" @select="load" />
+  <ListSection title="通行密钥" :footnote="footnote">
+    <p v-if="!items.length" class="none">没有通行密钥</p>
     <div v-for="p in items" :key="p.id" class="passkey">
       <span class="label"
         >{{ p.name
@@ -134,6 +126,7 @@ useRetry(() => !!error.value, load)
         重命名
       </button>
       <button
+        v-if="removable"
         type="button"
         class="action remove"
         :aria-label="`删除 ${p.name}`"
@@ -144,7 +137,7 @@ useRetry(() => !!error.value, load)
       </button>
     </div>
     <ListButton
-      v-if="supported && items"
+      v-if="supported"
       label="添加通行密钥"
       :disabled="busy"
       @select="add"
@@ -165,8 +158,8 @@ useRetry(() => !!error.value, load)
     :open="!!removing"
     :title="`删除 ${removing?.name ?? ''}？`"
     :description="
-      last && can.admin
-        ? '可以在Telegram中发送 /passkey 添加新的通行密钥。'
+      last
+        ? '之后只能用Telegram登录；可向Bot发送 /passkey 添加新的通行密钥。'
         : undefined
     "
     confirm-label="删除通行密钥"
@@ -183,11 +176,18 @@ useRetry(() => !!error.value, load)
 </template>
 
 <style scoped>
-.banner {
+.none {
   margin: 0;
   padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 16px;
+  color: var(--subtle);
+}
+.none + :deep(.row)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--inset);
+  height: 1px;
+  background: var(--separator);
 }
 .passkey {
   position: relative;

@@ -1,20 +1,23 @@
-// Telegram accounts (Settings -> Account -> Telegram): the admin is OWNER_TELEGRAM_ID
-// and needs no row; a viewer binds one account of their own, through a
-// one-time link (`t.me/<bot>?startapp=b_<token>`) opened in the Mini App, or
-// by accepting an invite there. A bound account signs its viewer in to the
-// Mini App and gets the bot's commands for them; it never captures.
+// Telegram accounts (Settings -> Login Methods): the admin is
+// OWNER_TELEGRAM_ID and needs no row; a viewer binds one account of their
+// own, through a one-time link (`t.me/<bot>?startapp=b_<token>`) opened in
+// the Mini App, or by accepting an invite there. A bound account signs its
+// viewer in to the Mini App and gets the bot's commands for them; it never
+// captures. It is one of a user's login methods (`./login-methods.ts`).
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { and, eq, gt, isNull, lt } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { seal, unseal } from '#crypto.ts'
 import {
+  passkeyTokens,
   telegramBindings,
   telegramBindTokens,
   users,
   type UserRole,
 } from '#db/schema.ts'
 import { newToken } from './invites.ts'
+import { dropLoginTokens } from './login-links.ts'
 import { adminId } from './users.ts'
 import type { Database, Executor } from '#db/client.ts'
 
@@ -233,11 +236,14 @@ export function renameAccount(
 }
 
 /**
- * Unbind a user's account, and drop their bind link: the account it was,
- * if any.
+ * Unbind a user's account: the account it was, if any. Their bind link
+ * goes, and so do the links the bot gave that account (/passkey, /login):
+ * they were its way in, which it no longer is.
  */
 export function unbindAccount(tx: Executor, user: string): string | undefined {
   tx.delete(telegramBindTokens).where(eq(telegramBindTokens.userId, user)).run()
+  tx.delete(passkeyTokens).where(eq(passkeyTokens.userId, user)).run()
+  dropLoginTokens(tx, user)
   return tx
     .delete(telegramBindings)
     .where(eq(telegramBindings.userId, user))

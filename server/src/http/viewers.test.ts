@@ -48,12 +48,15 @@ const V1_FOR_VIEWERS = [
   'GET /collections/:id/follow-changes',
   'GET /collections/:id/graph',
   'GET /entities/:id',
-  // Their own passkeys, sessions and tokens.
-  'GET /passkeys',
-  'POST /passkeys/options',
-  'POST /passkeys',
-  'PATCH /passkeys/:id',
-  'DELETE /passkeys/:id',
+  // Their own login methods (passkeys, and a Telegram account: its bind
+  // link, unbinding), sessions and tokens.
+  'GET /login-methods',
+  'POST /login-methods/passkeys/options',
+  'POST /login-methods/passkeys',
+  'PATCH /login-methods/passkeys/:id',
+  'DELETE /login-methods/passkeys/:id',
+  'POST /login-methods/telegram',
+  'DELETE /login-methods/telegram',
   'GET /sessions',
   'POST /sessions/revoke-others',
   'DELETE /sessions/:id',
@@ -63,10 +66,6 @@ const V1_FOR_VIEWERS = [
   'POST /tokens/:id/roll',
   'GET /tokens/:id/usage',
   'DELETE /tokens/:id',
-  // Their own Telegram account: bound, a bind link, unbinding.
-  'GET /telegram',
-  'POST /telegram/bind',
-  'DELETE /telegram',
 ]
 
 /** Agent API routes a viewer's token may call: reads, filtered alike. */
@@ -349,8 +348,8 @@ describe('users and their own credentials', () => {
       ['GET', `/tokens/${adminToken.id}/usage`],
       ['DELETE', `/tokens/${adminToken.id}`],
       ['DELETE', `/sessions/${adminSessions[0]!.id}`],
-      ['PATCH', `/passkeys/${ID}`, { name: 'x' }],
-      ['DELETE', `/passkeys/${ID}`],
+      ['PATCH', `/login-methods/passkeys/${ID}`, { name: 'x' }],
+      ['DELETE', `/login-methods/passkeys/${ID}`],
     ] as const) {
       const response = await request(
         method,

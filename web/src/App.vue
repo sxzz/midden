@@ -5,6 +5,7 @@ import { guardPages } from './access'
 import { call, client, errorText } from './api'
 import CollectionLibrary from './components/CollectionLibrary.vue'
 import InviteSetup from './components/InviteSetup.vue'
+import LinkLogin from './components/LinkLogin.vue'
 import PasskeyLogin from './components/PasskeyLogin.vue'
 import PasskeySetup from './components/PasskeySetup.vue'
 import PublicShare from './components/PublicShare.vue'
@@ -22,8 +23,8 @@ const route = useRoute()
 // once one of its own pages is shown.
 const shared = computed(() => !!route.meta.public)
 // A /passkey link adds a passkey first, which also signs in; an invite
-// registers a viewer, and a Telegram bind link binds the Mini App's
-// account, which sign them in too.
+// registers a viewer, a Telegram bind link binds the Mini App's account
+// and a /login link signs this browser in, which sign them in too.
 const setup = computed(() => !!route.meta.setup)
 const ready = shallowRef(false)
 const error = shallowRef('')
@@ -118,6 +119,11 @@ onUnmounted(() => cleanup())
     />
     <TelegramBind
       v-else-if="route.meta.setup === 'bind'"
+      :token="route.hash.slice(1)"
+      @done="passkeyAdded"
+    />
+    <LinkLogin
+      v-else-if="route.meta.setup === 'login'"
       :token="route.hash.slice(1)"
       @done="passkeyAdded"
     />

@@ -12,7 +12,7 @@ import type { Database } from '#db/client.ts'
 import type { Env } from './validate.ts'
 
 /**
- * Settings -> Passkeys -> Signed-in Devices: the browsers a user signed in, and signing
+ * Settings -> Login Methods -> Signed-in Devices: the browsers a user signed in, and signing
  * them out. Each user's own, viewers' too; only a web session sees or ends
  * sessions, no API token does.
  */

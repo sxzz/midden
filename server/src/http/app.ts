@@ -23,6 +23,7 @@ import { errorResponse } from './errors.ts'
 import { folderRoutes } from './folder-routes.ts'
 import { inviteAuthRoutes } from './invite-routes.ts'
 import { libraryRoutes } from './library-routes.ts'
+import { loginMethodRoutes } from './login-method-routes.ts'
 import { mediaRoutes } from './media-routes.ts'
 import {
   inline,
@@ -34,7 +35,7 @@ import {
 } from './offload.ts'
 import { originRoutes } from './origin-routes.ts'
 import { allowedOrigins } from './origins.ts'
-import { passkeyAuthRoutes, passkeyRoutes } from './passkey-routes.ts'
+import { passkeyAuthRoutes } from './passkey-routes.ts'
 import { publicRoutes } from './public-routes.ts'
 import { queueRoutes, type QueueInfo } from './queue-routes.ts'
 import { sessionRoutes } from './session-routes.ts'
@@ -46,7 +47,7 @@ import {
 } from './sessions.ts'
 import { shareRoutes } from './share-routes.ts'
 import { storageRoutes } from './storage-routes.ts'
-import { telegramAuthRoutes, telegramRoutes } from './telegram-routes.ts'
+import { telegramAuthRoutes } from './telegram-routes.ts'
 import { tokenRoutes } from './token-routes.ts'
 import { userRoutes } from './user-routes.ts'
 import { json, type Env } from './validate.ts'
@@ -174,6 +175,7 @@ export function createApi(options: HttpOptions) {
     bindKey: options.bindKey ?? randomBytes(32),
     bot: options.bot,
     fromWeb,
+    notify: options.notify,
     now,
   }
 
@@ -208,7 +210,7 @@ export function createApi(options: HttpOptions) {
         c.header('Cache-Control', 'no-store')
       })
       // The Mini App signs in with the launch data Telegram signed, and
-      // binds a viewer's account.
+      // binds a viewer's account; a browser signs in with a /login link.
       .route('/auth/telegram', telegramAuthRoutes(telegram))
       .route('/auth/passkey', passkeyAuthRoutes(passkeys))
       // A friend's invite registers them as a viewer, on the web or in
@@ -391,12 +393,11 @@ export function createApi(options: HttpOptions) {
       .route('/', folderRoutes(ctx, read))
       .route('/', watchRoutes(ctx))
       .route('/', shareRoutes(ctx))
-      .route('/passkeys', passkeyRoutes(passkeys))
+      .route('/login-methods', loginMethodRoutes(passkeys, telegram))
       .route('/tokens', tokenRoutes(ctx.db, usage, now))
       .route('/sessions', sessionRoutes(ctx.db, now))
       .route('/users', admin.users)
       .route('/invites', admin.invites)
-      .route('/telegram', telegramRoutes(telegram))
       .route(
         '/origins',
         originRoutes({ ctx, webAppUrl, notify: options.notify, now }),

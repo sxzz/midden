@@ -101,7 +101,7 @@ describe('the session', () => {
     expect(shownTabs().map((t) => t.label)).toEqual(['探索', '关系', '设置'])
     expect(shownSections(can.admin).map((s) => s.label)).toEqual([
       '账号',
-      '通行密钥',
+      '登录方式',
       'API令牌',
       '界面',
       '关于',

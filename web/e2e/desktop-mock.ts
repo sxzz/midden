@@ -5,6 +5,13 @@ export const PROFILE_ID = '22222222-2222-4222-8222-222222222222'
 export const POST_ID = '11111111-1111-4111-8111-000000000000'
 export const QUOTED_ID = '33333333-3333-4333-8333-333333333333'
 /** Public links: a folder's, and the account's. */
+/** `GET /v1/login-methods` for a user with nothing listed. */
+export const NO_LOGIN_METHODS = {
+  passkeys: [],
+  telegram: { bot: null, owner: false, binding: null, pending: null },
+  can: { remove_passkey: false, unbind_telegram: false },
+}
+
 export const FOLDER_SLUG = 'FolderShareFolderShare01'
 export const PROFILE_SLUG = 'ProfileShareProfileShar1'
 const PUBLIC = /^\/v1\/public\/([\w-]+)(\/.*)?$/
@@ -294,12 +301,8 @@ export async function mockDesktop(page: Page) {
         web: null,
       })
     if (path === '/v1/shares') return json([])
-    if (
-      path === '/v1/origins' ||
-      path === '/v1/tokens' ||
-      path.endsWith('/passkeys')
-    )
-      return json([])
+    if (path === '/v1/login-methods') return json(NO_LOGIN_METHODS)
+    if (path === '/v1/origins' || path === '/v1/tokens') return json([])
     const item = [...posts, profile].find(
       (i) => path === `/v1/collections/${i.id}`,
     )

@@ -1506,8 +1506,11 @@ export const webSessions = sqliteTable(
     expiresAt: timestamp().notNull(),
     createdAt: createdAt(),
     lastUsedAt: timestamp().notNull(),
-    /** How it signed in. */
-    method: text({ enum: ['passkey', 'telegram'] }),
+    /**
+     * How it signed in: a passkey, the Mini App (`telegram`), or a login
+     * link the bot sent (`telegram_link`), which is a browser's.
+     */
+    method: text({ enum: ['passkey', 'telegram', 'telegram_link'] }),
     /** The web origin it signed in on; the cookie is that host's only. */
     origin: text(),
     /** Browser and system from the user agent, as `Safari · macOS`. */
@@ -1667,9 +1670,29 @@ export const passkeyTokens = sqliteTable(
 )
 
 /**
- * A viewer's Telegram account (Settings -> Account): the Mini App signs them in by
- * it, and the bot answers them. One per user and one user per Telegram
- * account. The admin has none: OWNER_TELEGRAM_ID is theirs.
+ * Links from the bot's /login that sign a browser in, by the SHA-256 of
+ * their token: one per origin for whoever sent it (the admin, or a viewer
+ * whose Telegram is bound), good for 10 minutes and once. They stand for
+ * the sender's Telegram account: unbinding it drops them.
+ */
+export const loginTokens = sqliteTable(
+  'login_tokens',
+  {
+    digest: text().primaryKey(),
+    userId: userId(),
+    origin: text().notNull(),
+    expiresAt: timestamp().notNull(),
+  },
+  (t) => [
+    index('login_tokens_expires').on(t.expiresAt),
+    index('login_tokens_user').on(t.userId),
+  ],
+)
+
+/**
+ * A viewer's Telegram account (Settings -> Login Methods): the Mini App
+ * signs them in by it, and the bot answers them. One per user and one user
+ * per Telegram account. The admin has none: OWNER_TELEGRAM_ID is theirs.
  */
 export const telegramBindings = sqliteTable('telegram_bindings', {
   userId: text()

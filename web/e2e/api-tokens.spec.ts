@@ -82,7 +82,6 @@ async function mock(page: Page) {
       tokens.splice(tokens.indexOf(one), 1)
       return r.fulfill({ status: 204 })
     }
-    if (path === '/v1/passkeys') return r.fulfill({ json: [] })
     return r.fulfill({ json: { items: [] } })
   })
   return sent

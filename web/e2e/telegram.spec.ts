@@ -1,7 +1,7 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// Telegram on the web: a viewer binds their Telegram account in Settings -> Account,
+// Telegram on the web: a viewer binds their Telegram account in Settings -> Login Methods,
 // the admin's invites have a Telegram link too, and the Mini App opens what
 // a link's start parameter names (`t.me/<bot>?startapp=<param>`).
 
@@ -54,7 +54,7 @@ async function miniApp(page: Page, param?: string) {
   }, param)
 }
 
-test.describe('Settings -> Account -> Telegram', () => {
+test.describe('Settings -> Login Methods -> Telegram', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
   test('a viewer binds their account with a link, and unbinds it', async ({
@@ -66,15 +66,31 @@ test.describe('Settings -> Account -> Telegram', () => {
     const sent: string[] = []
     let state = {
       bot: 'MiddenBot',
+      owner: false,
       binding: null as null | Record<string, unknown>,
       pending: null as null | Record<string, unknown>,
     }
+    /** How many passkeys they have beside it. */
+    const passkeys = 1
+    const methods = () => ({
+      passkeys: Array.from({ length: passkeys }, (_, i) => ({
+        id: `p${i}`,
+        name: 'Mac Safari',
+        rp_id: 'midden.test',
+        created_at: '2026-11-01T08:00:00.000Z',
+      })),
+      telegram: state,
+      can: {
+        remove_passkey: passkeys > 1 || !!state.binding,
+        unbind_telegram: !!state.binding && passkeys > 0,
+      },
+    })
     await page.route('**/v1/**', (r) => {
       const request = r.request()
       const path = new URL(request.url()).pathname.replace(/^\/v1/, '')
       if (path === '/session') return r.fulfill({ json: VIEWER })
       const method = request.method()
-      if (path === '/telegram/bind') {
+      if (path === '/login-methods/telegram' && method === 'POST') {
         sent.push(`${method} ${path}`)
         const pending = {
           url: BIND_LINK,
@@ -83,17 +99,20 @@ test.describe('Settings -> Account -> Telegram', () => {
         state = { ...state, pending }
         return r.fulfill({ json: pending })
       }
-      if (path === '/telegram' && method === 'DELETE') {
+      if (path === '/login-methods/telegram' && method === 'DELETE') {
         sent.push(`${method} ${path}`)
         state = { ...state, binding: null }
         return r.fulfill({ status: 204 })
       }
-      if (path === '/telegram') return r.fulfill({ json: state })
+      if (path === '/login-methods') return r.fulfill({ json: methods() })
       return r.fallback()
     })
-    await page.goto('/settings/account')
-    const pane = page.getByRole('region', { name: '账号' })
+    await page.goto('/settings/login')
+    const pane = page.getByRole('region', { name: '登录方式' })
     await expect(pane.getByRole('heading', { name: 'Telegram' })).toBeVisible()
+    // The passkey is all they have yet: it stays, and the page says so.
+    await expect(pane).toContainText('唯一的登录方式，不能删除。')
+    await expect(pane.getByRole('button', { name: /^删除/ })).toHaveCount(0)
     await pane.getByRole('button', { name: '绑定Telegram' }).click()
     const sheet = page.getByRole('dialog', { name: '绑定Telegram' })
     await expect(sheet.getByRole('textbox')).toHaveValue(BIND_LINK)
@@ -108,10 +127,11 @@ test.describe('Settings -> Account -> Telegram', () => {
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe(BIND_LINK)
-    expect(sent).toEqual(['POST /telegram/bind'])
+    expect(sent).toEqual(['POST /login-methods/telegram'])
     // Opened in Telegram: Settings sees it by itself.
     state = {
       bot: 'MiddenBot',
+      owner: false,
       binding: {
         name: 'Ann Lee',
         username: 'ann',
@@ -125,30 +145,97 @@ test.describe('Settings -> Account -> Telegram', () => {
     ).toBeVisible()
     await expect(pane).toContainText('@ann')
     await expect(pane).toContainText('Ann Lee')
+    // Two methods now: either may go.
+    await expect(pane).not.toContainText('唯一的登录方式')
+    await expect(
+      pane.getByRole('button', { name: '删除 Mac Safari' }),
+    ).toBeVisible()
+    await page.screenshot({ path: 'test-results/login-methods.png' })
     await pane.getByRole('button', { name: '解绑' }).click()
     const confirm = page.getByRole('dialog', { name: '解绑Telegram？' })
-    await expect(confirm).toContainText('@ann将不能登录Mini App。')
+    await expect(confirm).toContainText('@ann将不能再登录这个Midden。')
     await confirm.getByRole('button', { name: '解绑' }).click()
     await expect(
       pane.getByRole('button', { name: '绑定Telegram' }),
     ).toBeVisible()
-    expect(sent).toEqual(['POST /telegram/bind', 'DELETE /telegram'])
+    expect(sent).toEqual([
+      'POST /login-methods/telegram',
+      'DELETE /login-methods/telegram',
+    ])
   })
 
-  test('the admin has nothing to bind', async ({ page }) => {
+  test('Telegram alone is the last method: no unbind, and why', async ({
+    page,
+  }) => {
     await mockDesktop(page)
-    const asked: string[] = []
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname.replace(/^\/v1/, '')
+      if (path === '/session') return r.fulfill({ json: VIEWER })
+      if (path === '/login-methods')
+        return r.fulfill({
+          json: {
+            passkeys: [],
+            telegram: {
+              bot: 'MiddenBot',
+              owner: false,
+              binding: {
+                name: 'Ann Lee',
+                username: 'ann',
+                created_at: '2026-11-20T08:00:00.000Z',
+              },
+              pending: null,
+            },
+            can: { remove_passkey: true, unbind_telegram: false },
+          },
+        })
+      return r.fallback()
+    })
+    await page.goto('/settings/login')
+    const pane = page.getByRole('region', { name: '登录方式' })
+    await expect(pane).toContainText('@ann')
+    await expect(pane).toContainText('绑定于')
+    await expect(pane).toContainText('唯一的登录方式，不能解绑。')
+    await expect(pane.getByRole('button', { name: '解绑' })).toHaveCount(0)
+    await expect(pane).toContainText('没有通行密钥')
+  })
+
+  test('the admin’s account is the server’s: shown, with nothing to bind or unbind', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
     await page.route('**/v1/**', (r) => {
       const path = new URL(r.request().url()).pathname.replace(/^\/v1/, '')
       if (path === '/session') return r.fulfill({ json: ADMIN })
-      if (path.startsWith('/telegram')) asked.push(path)
+      if (path === '/login-methods')
+        return r.fulfill({
+          json: {
+            passkeys: [],
+            telegram: {
+              bot: 'MiddenBot',
+              owner: true,
+              binding: null,
+              pending: null,
+            },
+            can: { remove_passkey: true, unbind_telegram: false },
+          },
+        })
       return r.fallback()
     })
+    await page.goto('/settings/login')
+    const pane = page.getByRole('region', { name: '登录方式' })
+    await expect(pane).toContainText('管理员账号')
+    await expect(pane).toContainText(
+      '由服务器的OWNER_TELEGRAM_ID指定，不能解绑。',
+    )
+    await expect(pane.getByRole('button', { name: '解绑' })).toHaveCount(0)
+    await expect(
+      pane.getByRole('button', { name: '绑定Telegram' }),
+    ).toHaveCount(0)
+    // Telegram is no part of Account any more.
     await page.goto('/settings/account')
-    const pane = page.getByRole('region', { name: '账号' })
-    await expect(pane.getByRole('button', { name: /^昵称/ })).toBeVisible()
-    await expect(pane.getByText('Telegram')).toHaveCount(0)
-    expect(asked).toEqual([])
+    const account = page.getByRole('region', { name: '账号' })
+    await expect(account.getByRole('button', { name: /^昵称/ })).toBeVisible()
+    await expect(account.getByText('Telegram')).toHaveCount(0)
   })
 })
 

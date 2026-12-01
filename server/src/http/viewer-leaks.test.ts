@@ -186,7 +186,7 @@ function routes(w: World) {
     '/session',
     '/tokens',
     '/sessions',
-    '/passkeys',
+    '/login-methods',
     `/entities/${entity}`,
     ...Object.values(ids).flatMap((id) => [
       `/collections/${id}`,

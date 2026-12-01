@@ -19,7 +19,7 @@ test.describe('on a wide window', () => {
     ).toBeVisible()
     await expect(list(page).getByRole('link')).toHaveText([
       /账号/,
-      /通行密钥/,
+      /登录方式/,
       /API令牌/,
       /管理员面板/,
       /界面/,
@@ -32,11 +32,12 @@ test.describe('on a wide window', () => {
       pane(page, '账号').getByRole('button', { name: /^昵称/ }),
     ).toBeVisible()
     await list(page)
-      .getByRole('link', { name: /通行密钥/ })
+      .getByRole('link', { name: /登录方式/ })
       .click()
-    await expect(pane(page, '通行密钥')).toContainText(
-      '在浏览器中登录用的通行密钥。',
-    )
+    // Its name says what it is: no line, the methods themselves.
+    await expect(
+      pane(page, '登录方式').getByRole('heading', { name: '通行密钥' }),
+    ).toBeVisible()
     // No sidebar: the chosen section takes its room.
     await expect(page.getByRole('complementary')).toHaveCount(0)
 

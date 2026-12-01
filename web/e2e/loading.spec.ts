@@ -1,4 +1,4 @@
-import { mockDesktop } from './desktop-mock'
+import { mockDesktop, NO_LOGIN_METHODS } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
 // Loading shows as a skeleton of the page, once; reading again keeps the
@@ -83,17 +83,17 @@ test('lists read for the first time show their skeleton, not words', async ({
   await mockDesktop(page)
   let release = () => {}
   const answered = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/v1/passkeys', async (r) => {
+  await page.route('**/v1/login-methods', async (r) => {
     await answered
-    await r.fulfill({ json: [] })
+    await r.fulfill({ json: NO_LOGIN_METHODS })
   })
-  await page.goto('/settings/passkeys')
+  await page.goto('/settings/login')
   await expect(
-    page.getByRole('status', { name: '正在读取通行密钥' }),
+    page.getByRole('status', { name: '正在读取登录方式' }),
   ).toBeVisible()
   await expect(page.getByText(/加载中/)).toHaveCount(0)
   release()
   await expect(
-    page.getByRole('status', { name: '正在读取通行密钥' }),
+    page.getByRole('status', { name: '正在读取登录方式' }),
   ).toHaveCount(0)
 })

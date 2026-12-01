@@ -23,9 +23,9 @@ export interface SettingsSection {
 export const settingsSections: readonly SettingsSection[] = [
   { value: 'account', label: '账号', terms: ['昵称'] },
   {
-    value: 'passkeys',
-    label: '通行密钥',
-    hint: '在浏览器中登录用的通行密钥。',
+    value: 'login',
+    label: '登录方式',
+    terms: ['通行密钥', 'Telegram'],
     entries: [
       {
         value: 'sessions',
