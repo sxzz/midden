@@ -210,9 +210,10 @@ test('a press on the quoted card presses the card alone', async ({ page }) => {
   const quote = row.locator('.quote')
   const colour = (el: typeof row) =>
     el.evaluate((node) => getComputedStyle(node).backgroundColor)
-  const [rowIdle, quoteIdle] = [await colour(row), await colour(quote)]
   const box = (await quote.boundingBox())!
   await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6)
+  // Under the pointer the row has its hover shade, which a press keeps.
+  const [rowIdle, quoteIdle] = [await colour(row), await colour(quote)]
   await page.mouse.down()
   expect(await colour(row)).toBe(rowIdle)
   expect(await colour(quote)).not.toBe(quoteIdle)

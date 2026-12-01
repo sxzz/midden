@@ -134,3 +134,48 @@ for (const scheme of ['light', 'dark'] as const) {
     })
   }
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a row takes a subtle shade under a pointer, lighter than the press (${scheme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.emulateMedia({ colorScheme: scheme })
+    await mockDesktop(page)
+    await page.goto('/')
+    const row = page.locator('.feed .row').first()
+    await expect(row).toBeVisible()
+    const background = () =>
+      row.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const before = await background()
+    await row.locator('.text, .post').first().hover()
+    const hovered = await background()
+    expect(hovered).not.toBe(before)
+    await page.mouse.down()
+    const pressed = await background()
+    await page.mouse.up({ button: 'left' })
+    expect(pressed).not.toBe(hovered)
+  })
+}
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('a tapped row keeps no hover shade', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockDesktop(page)
+    await page.goto('/')
+    const row = page.locator('.feed .row').first()
+    await expect(row).toBeVisible()
+    expect(
+      await page.evaluate(() => matchMedia('(hover: hover)').matches),
+    ).toBe(false)
+    const before = await row.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    )
+    await row.hover()
+    expect(
+      await row.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe(before)
+  })
+})

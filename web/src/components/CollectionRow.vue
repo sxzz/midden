@@ -315,6 +315,14 @@ const storage = computed(() =>
   height: 1px;
   background: var(--separator);
 }
+/* Under a pointer, a shade lighter than the press below, in either theme;
+   only where the device hovers, so it never stays after a tap. A selected
+   row shows its check, not a background, so the two never meet. */
+@media (hover: hover) {
+  .row:hover {
+    background: color-mix(in srgb, var(--text) 3%, var(--card));
+  }
+}
 /* Pressed where a click opens the post: its head, text or empty space.
    Its links, buttons, media, quoted post and viewer answer for themselves. */
 .row:active:not(

@@ -393,12 +393,14 @@ test('only a press on the row’s own surface presses the row', async ({
 }) => {
   await mock(page)
   await page.goto('/')
-  const idle = await background(page, '四张照片')
   const grid = row(page, '四张照片')
+  // Under the pointer the row has its hover shade; a press darkens it.
+  await grid.hover()
+  const hovered = await background(page, '四张照片')
 
   // Its text (before the mention): the row is pressed, and opens the post.
   expect(await pressed(page, '四张照片', grid.locator('.preview'), 4)).not.toBe(
-    idle,
+    hovered,
   )
   await page.mouse.up()
   await expect(page).toHaveURL(`/collection/${gridId}`)
@@ -406,14 +408,14 @@ test('only a press on the row’s own surface presses the row', async ({
 
   // A mention is a link of its own: the row neither presses nor opens.
   const mention = grid.getByRole('link', { name: '@mountain_log', exact: true })
-  expect(await pressed(page, '四张照片', mention)).toBe(idle)
+  expect(await pressed(page, '四张照片', mention)).toBe(hovered)
   await page.mouse.up()
   await expect(page).toHaveURL(`/collection/${profileId}`)
   await page.goBack()
 
   // ⋯ opens its menu; a choice in it leaves the row alone.
   const more = grid.getByRole('button', { name: '更多操作' })
-  expect(await pressed(page, '四张照片', more)).toBe(idle)
+  expect(await pressed(page, '四张照片', more)).toBe(hovered)
   await page.mouse.up()
   const choice = page.getByRole('menuitem', { name: '我的整理' })
   await expect(choice).toBeVisible()
@@ -424,7 +426,7 @@ test('only a press on the row’s own surface presses the row', async ({
 
   // An image opens the viewer, not the post.
   expect(await pressed(page, '四张照片', grid.locator('.tile').first())).toBe(
-    idle,
+    hovered,
   )
   await page.mouse.up()
   const viewer = page.locator('dialog.viewer')
