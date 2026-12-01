@@ -103,12 +103,12 @@ describe('Settings', () => {
     expect(el.textContent).toContain('没有找到「没有这一项」')
   })
 
-  it('shows a section with its line and entries', async () => {
+  it('shows a section with its entries, and a line only where it says more', async () => {
     route.params = { section: 'admin' }
     mockApi()
     const el = mount(SettingsView)
     await settle()
-    expect(el.textContent).toContain('整个服务的设置。')
+    expect(el.querySelector('.pane-hint')).toBeNull()
     expect(links(el)).toMatchObject({
       '用户查看者、邀请与备注›': '/settings/admin/users',
       '域名可以打开网页、用通行密钥登录的地址›': '/settings/admin/origins',
@@ -139,8 +139,11 @@ describe('Settings', () => {
     const el = mount(SettingsView)
     await settle()
     expect(links(el)).toMatchObject({
-      '已登录的设备登录着的浏览器与MiniApp›': '/settings/passkeys/sessions',
+      '已登录的设备›': '/settings/passkeys/sessions',
     })
+    expect(el.querySelector('.pane-hint')?.textContent?.trim()).toBe(
+      '在浏览器中登录用的通行密钥。',
+    )
     unmount()
     route.params = { section: 'passkeys', entry: 'sessions' }
     const entry = mount(SettingsView)

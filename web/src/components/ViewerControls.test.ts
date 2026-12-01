@@ -114,7 +114,7 @@ describe('the session', () => {
     // A viewer's tokens only read: no line about reading and writing.
     expect(
       shownSections(can.admin).find((s) => s.value === 'tokens')?.hint,
-    ).toBe('')
+    ).toBeUndefined()
     expect(redirectFor({ name: 'captures', params: {} })).toBe('/')
     expect(redirectFor({ name: 'capture', params: { id: 'r' } })).toBe('/')
     expect(

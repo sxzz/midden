@@ -1,12 +1,43 @@
 import { expect, it } from 'vitest'
 import { searchSettings, shownSections } from './settings-sections'
 
-it('Appearance names Haptics only where the device has it', () => {
-  const hint = (haptics: boolean) =>
-    shownSections(true, haptics).find((s) => s.value === 'interface')?.hint
-  expect(hint(true)).toBe('字号与触感反馈。')
-  expect(hint(false)).toBe('字号。')
-  expect(searchSettings('触感', shownSections(true, false)).sections).toEqual(
-    [],
+it('gives a line only where the name alone does not say it', () => {
+  const hints = Object.fromEntries(
+    shownSections(true).map((s) => [s.value, s.hint]),
   )
+  expect(hints).toEqual({
+    account: undefined,
+    passkeys: '在浏览器中登录用的通行密钥。',
+    tokens: '脚本与AI代理读写收藏用的令牌。',
+    admin: undefined,
+    interface: undefined,
+    about: undefined,
+  })
+})
+
+it('searches names and the lines there are', () => {
+  expect(
+    searchSettings('界面', shownSections(true)).sections.map((s) => s.value),
+  ).toEqual(['interface'])
+  expect(
+    searchSettings('ai', shownSections(true)).sections.map((s) => s.value),
+  ).toEqual(['tokens'])
+  expect(
+    searchSettings('心跳', shownSections(true)).entries.map(
+      (e) => e.entry.value,
+    ),
+  ).toEqual(['backup'])
+})
+
+it('finds a section by what it holds, Haptics only where the device has it', () => {
+  const found = (query: string, haptics = true) =>
+    searchSettings(query, shownSections(true, haptics)).sections.map(
+      (s) => s.value,
+    )
+  expect(found('昵称')).toEqual(['account'])
+  expect(found('字号')).toEqual(['interface'])
+  expect(found('源代码')).toEqual(['about'])
+  expect(found('触感')).toEqual(['interface'])
+  expect(found('触感', false)).toEqual([])
+  expect(found('字号', false)).toEqual(['interface'])
 })

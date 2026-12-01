@@ -46,8 +46,9 @@ function setDark(event: Event) {
 function setSensitive(event: Event) {
   showSensitive.value = (event.target as HTMLInputElement).checked
 }
-/** This user's sections: a viewer has none of the admin's (user.ts). */
+/** Haptics in Appearance only on a device that has a motor. */
 const haptics = hapticsAvailable()
+/** This user's sections: a viewer has none of the admin's (user.ts). */
 const sections = shownSections(can.admin, haptics)
 const section = computed(() => {
   const value = String(

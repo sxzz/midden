@@ -28,7 +28,6 @@ test.describe('on a wide window', () => {
     await expect(
       list(page).getByRole('link', { name: /账号/ }),
     ).toHaveAttribute('aria-current', 'page')
-    await expect(pane(page, '账号')).toContainText('在这个Midden显示的昵称。')
     await expect(
       pane(page, '账号').getByRole('button', { name: /^昵称/ }),
     ).toBeVisible()
@@ -46,7 +45,6 @@ test.describe('on a wide window', () => {
       .click()
     await expect(page).toHaveURL(/\/settings\/admin$/)
     const admin = pane(page, '管理员面板')
-    await expect(admin).toContainText('整个服务的设置。')
     await expect(admin.getByRole('link', { name: /^后台任务/ })).toContainText(
       '队列、暂停与限流',
     )
@@ -164,9 +162,8 @@ test.describe('text size on a wide window', () => {
   test('sizes the text alone and is remembered', async ({ page }) => {
     await mockDesktop(page)
     await page.goto('/settings/interface')
-    // A computer has no motor: no haptics toggle, and the line under Appearance says so.
+    // A computer has no motor: no haptics toggle.
     await expect(page.getByRole('switch', { name: '触感反馈' })).toHaveCount(0)
-    await expect(pane(page, '界面')).toContainText('字号。')
     const label = page.getByRole('heading', { name: '字号' })
     const row = list(page).getByRole('link', { name: /关于/ })
     const before = await row.boundingBox()

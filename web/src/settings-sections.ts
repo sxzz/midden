@@ -1,25 +1,27 @@
 /**
- * Settings' structure, as X lays out its settings: sections, each with a line
- * that says what it holds, and at most one more level of entries. The
- * address names them: /settings/<section>[/<entry>].
+ * Settings' structure, as X lays out its settings: sections, some with a line
+ * that says what the name alone does not, and at most one more level of
+ * entries. The address names them: /settings/<section>[/<entry>].
  */
 export interface SettingsEntry {
   value: string
   label: string
-  hint: string
+  hint?: string
   icon: 'globe' | 'disk' | 'queue' | 'backup' | 'devices' | 'users'
 }
 export interface SettingsSection {
   value: string
   label: string
-  hint: string
+  hint?: string
+  /** What a search finds it by besides its name and line: what it holds. */
+  terms?: readonly string[]
   entries?: readonly SettingsEntry[]
   /** The admin's alone (`can.admin`): a viewer has no such section. */
   admin?: boolean
 }
 
 export const settingsSections: readonly SettingsSection[] = [
-  { value: 'account', label: '账号', hint: '在这个Midden显示的昵称。' },
+  { value: 'account', label: '账号', terms: ['昵称'] },
   {
     value: 'passkeys',
     label: '通行密钥',
@@ -28,7 +30,6 @@ export const settingsSections: readonly SettingsSection[] = [
       {
         value: 'sessions',
         label: '已登录的设备',
-        hint: '登录着的浏览器与Mini App',
         icon: 'devices',
       },
     ],
@@ -41,7 +42,6 @@ export const settingsSections: readonly SettingsSection[] = [
   {
     value: 'admin',
     label: '管理员面板',
-    hint: '整个服务的设置。',
     admin: true,
     entries: [
       {
@@ -76,8 +76,8 @@ export const settingsSections: readonly SettingsSection[] = [
       },
     ],
   },
-  { value: 'interface', label: '界面', hint: '字号与触感反馈。' },
-  { value: 'about', label: '关于', hint: '这个Midden的版本与源代码。' },
+  { value: 'interface', label: '界面', terms: ['字号', '触感反馈'] },
+  { value: 'about', label: '关于', terms: ['版本', '构建时间', '源代码'] },
 ]
 
 export function findSection(value: string) {
@@ -91,7 +91,8 @@ export function findEntry(section: string, value: string) {
 /**
  * The sections a user has: a viewer (`admin` false) has none of the
  * admin's, and their tokens, which only read, say nothing of reading and
- * writing. Appearance names Haptics only on a device that has it (`haptics`).
+ * writing. Appearance holds Haptics only on a device that has it
+ * (`haptics`), so only there does a search for it find Appearance.
  */
 export function shownSections(
   admin: boolean,
@@ -101,9 +102,9 @@ export function shownSections(
     .filter((s) => admin || !s.admin)
     .map((s) =>
       s.value === 'tokens' && !admin
-        ? { ...s, hint: '' }
+        ? { ...s, hint: undefined }
         : s.value === 'interface' && !haptics
-          ? { ...s, hint: '字号。' }
+          ? { ...s, terms: s.terms?.filter((t) => t !== '触感反馈') }
           : s,
     )
 }
@@ -117,10 +118,15 @@ export function searchSettings(
   sections: readonly SettingsSection[] = settingsSections,
 ) {
   const q = query.trim().toLowerCase()
-  const has = (item: { label: string; hint: string }) =>
+  const has = (item: {
+    label: string
+    hint?: string
+    terms?: readonly string[]
+  }) =>
     !q ||
-    item.label.toLowerCase().includes(q) ||
-    item.hint.toLowerCase().includes(q)
+    [item.label, item.hint, ...(item.terms ?? [])].some((text) =>
+      text?.toLowerCase().includes(q),
+    )
   return {
     sections: sections.filter(has),
     entries: q
