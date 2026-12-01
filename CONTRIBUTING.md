@@ -70,3 +70,4 @@ node scripts/bench-load.ts /tmp/bench all wal=1 profiles=10 count=300 rounds=2
 - `docs/architecture.md`：已实现的结构。
 - `docs/operations.md`：运维。
 - `.ai/`：旧实现的行为规格，供开发参考。
+- `AGENTS.md`：给编码 agent 的约定（语言、提交、公开仓库）。
