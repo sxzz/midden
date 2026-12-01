@@ -75,30 +75,34 @@ const box = async (locator: ReturnType<Page['locator']>) => {
 /** Where the screenshots of this run go, when asked for. */
 const shots = process.env.MEDIA_SHOTS
 
+const sets: [string, unknown[]][] = [
+  ['wide', [image(1, 1200, 200)]],
+  ['square', [image(1, 800, 800)]],
+  ['tall', [image(1, 450, 800)]],
+  ['wide-pair', [image(1, 1200, 200), image(2, 1200, 240)]],
+  ['mixed-pair', [image(1, 800, 800), image(2, 1200, 600)]],
+  ['three', [image(1, 800, 800), image(2, 800, 800), image(3, 1200, 400)]],
+]
+
+// One page load per test: twelve in one test outran the 30 s timeout on a
+// busy machine.
 for (const scheme of ['light', 'dark'] as const)
-  test(`detail boxes follow each media's shape (${scheme})`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: scheme })
-    const sets: [string, unknown[]][] = [
-      ['wide', [image(1, 1200, 200)]],
-      ['square', [image(1, 800, 800)]],
-      ['tall', [image(1, 450, 800)]],
-      ['wide-pair', [image(1, 1200, 200), image(2, 1200, 240)]],
-      ['mixed-pair', [image(1, 800, 800), image(2, 1200, 600)]],
-      ['three', [image(1, 800, 800), image(2, 800, 800), image(3, 1200, 400)]],
-    ]
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
-      for (const [name, assets] of sets) {
+  for (const width of [390, 1280])
+    for (const [name, assets] of sets)
+      test(`detail boxes follow each media's shape: ${name}, ${width}px (${scheme})`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.setViewportSize({
+          width,
+          height: width === 390 ? 844 : 900,
+        })
         await detail(page, assets)
         if (shots)
           await page
             .locator('.media-group')
             .screenshot({ path: `${shots}/${name}-${width}-${scheme}.png` })
-      }
-    }
-  })
+      })
 
 test('a wide single image gets a short box that its image fills', async ({
   page,
