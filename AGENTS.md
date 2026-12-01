@@ -24,5 +24,6 @@ Examples use neutral, made-up values. Deployment domains and hostnames, environm
 
 - The server imports only types from `@midden/shared` (`import type`), since Node in the image runs TypeScript directly and strips types only outside `node_modules`.
 - Comments explain why.
+- Web styling is UnoCSS utilities in rem; follow `web/UNOCSS.md` when touching a component's styles.
 - Changes to behaviour or structure come with updates to `docs/architecture.md` and the relevant tests.
 - Before committing, run `pnpm lint`, `pnpm typecheck` and the relevant tests, and report failures as they are.
