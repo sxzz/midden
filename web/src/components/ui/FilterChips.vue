@@ -86,7 +86,6 @@ const stateNames = { include: '包含', exclude: '排除', '': '不限' }
   margin: -6px -4px;
   padding: 6px 4px;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .chip {
   display: inline-flex;

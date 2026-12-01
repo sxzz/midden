@@ -115,6 +115,11 @@ test('the notes are open from the start, the tags under the note with no heading
   await expect(form.getByRole('textbox', { name: '备注' })).toBeVisible()
   await expect(form.getByRole('checkbox', { name: '甲' })).toBeVisible()
   await expect(form.getByText('标签', { exact: true })).toHaveCount(0)
+  // A scroll at the chips' end carries on to the page.
+  await expect(form.getByRole('group', { name: '选择标签' })).toHaveCSS(
+    'overscroll-behavior-y',
+    'auto',
+  )
   // The note is a row of the section, as the capture link field: no fill or
   // box of its own, its text where the toggle's title and the chips start.
   const note = form.getByRole('textbox', { name: '备注' })

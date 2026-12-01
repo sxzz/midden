@@ -23,6 +23,8 @@ test('tags are wanted, matched together and excluded from the filter panel', asy
   await page.goto('/')
   await page.getByRole('button', { name: /^筛选/ }).click()
   const chips = page.getByRole('group', { name: '标签筛选' })
+  // A scroll at the list's end carries on to the page.
+  await expect(chips).toHaveCSS('overscroll-behavior-y', 'auto')
   const query = () => {
     const q = queries.at(-1)
     return q && ['tag', 'tag_mode', 'not_tag'].map((key) => q.get(key))

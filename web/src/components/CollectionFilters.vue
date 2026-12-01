@@ -1168,7 +1168,6 @@ provide(FILTER_CARD, {
   margin: -6px -4px;
   padding: 6px 4px;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .tag-chip {
   display: inline-flex;

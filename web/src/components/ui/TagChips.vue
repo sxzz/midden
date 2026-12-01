@@ -68,7 +68,6 @@ function pick(id: string) {
   margin: -6px -4px;
   padding: 6px 4px;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .chip {
   position: relative;
