@@ -135,7 +135,9 @@ test('the page behind holds still under a card, an action sheet over it and an a
   // A row's ⋯ by touch is an action sheet too.
   await page.getByRole('button', { name: '完成' }).first().tap()
   await page.getByRole('button', { name: /^筛选/ }).tap()
-  const more = page.getByRole('button', { name: '更多操作' }).nth(1)
+  // The last row's, so the page has to scroll to reach it, however tall
+  // the rows above are.
+  const more = page.getByRole('button', { name: '更多操作' }).last()
   await more.tap()
   const menu = page.locator('dialog.sheet[open]')
   await expect(menu).toBeVisible()
