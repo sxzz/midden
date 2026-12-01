@@ -400,7 +400,13 @@ export function createApi(options: HttpOptions) {
       .route('/invites', admin.invites)
       .route(
         '/origins',
-        originRoutes({ ctx, webAppUrl, notify: options.notify, now }),
+        originRoutes({
+          ctx,
+          webAppUrl,
+          telegram: options.telegram,
+          notify: options.notify,
+          now,
+        }),
       )
       .route('/', mediaRoutes(ctx, read))
   )

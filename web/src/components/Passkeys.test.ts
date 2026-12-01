@@ -437,11 +437,12 @@ describe('domains', () => {
   let api: ReturnType<typeof mockApi>
   beforeEach(() => {
     origins = [
-      { origin: 'https://midden.test', passkeys: 0 },
+      { origin: 'https://midden.test', passkeys: 0, blocked: false },
       {
         id: 'b',
         origin: 'https://archive.example',
         passkeys: 2,
+        blocked: false,
         created_at: '2026-11-02T08:00:00.000Z',
       },
     ]
@@ -455,6 +456,7 @@ describe('domains', () => {
           id: 'c',
           origin: new URL(origin).origin,
           passkeys: 0,
+          blocked: false,
           created_at: '2026-11-03T08:00:00.000Z',
         }
         origins = [...origins, added]
@@ -528,6 +530,58 @@ describe('domains', () => {
       expect(el.querySelectorAll('.origin')).toHaveLength(1),
     )
     expect(removed).toHaveBeenCalledOnce()
+  })
+
+  it('says why a domain with the admin’s last passkey cannot go, and deletes nothing', async () => {
+    origins = origins.map((o) => (o.id ? { ...o, blocked: true } : o))
+    const removed = vi.fn()
+    const el = mount(OriginList, { onRemoved: removed })
+    await vi.waitFor(() =>
+      expect(el.querySelectorAll('.origin')).toHaveLength(2),
+    )
+    button(el, '删除archive.example').click()
+    const sheet = () => el.querySelector('dialog[open]')
+    await vi.waitFor(() => expect(sheet()).not.toBeNull())
+    expect(sheet()!.textContent).toContain(
+      '管理员最后的通行密钥在这个域名上，删除后将无法登录，不能删除。先在其他域名添加通行密钥。',
+    )
+    expect(sheet()!.textContent).not.toContain('将同时删除')
+    const confirm = button(el, '删除域名')
+    expect(confirm.disabled).toBe(true)
+    confirm.click()
+    await Promise.resolve()
+    expect(api.mock.calls.some(([, r]) => r.method === 'DELETE')).toBe(false)
+    expect(removed).not.toHaveBeenCalled()
+  })
+
+  it('reads the list again when the server refuses', async () => {
+    const el = mount(OriginList)
+    await vi.waitFor(() =>
+      expect(el.querySelectorAll('.origin')).toHaveLength(2),
+    )
+    button(el, '删除archive.example').click()
+    await vi.waitFor(() =>
+      expect(el.querySelector('dialog[open]')).not.toBeNull(),
+    )
+    // The admin's other passkeys went meanwhile.
+    origins = origins.map((o) => (o.id ? { ...o, blocked: true } : o))
+    api.mockImplementation((path, request) => {
+      if (request.method === 'DELETE')
+        throw new APIError(
+          409,
+          '管理员最后的通行密钥在这个域名上，删除后将无法登录',
+        )
+      return origins
+    })
+    button(el, '删除域名').click()
+    await vi.waitFor(() => expect(el.querySelector('dialog[open]')).toBeNull())
+    expect(el.querySelectorAll('.origin')).toHaveLength(2)
+    button(el, '删除archive.example').click()
+    await vi.waitFor(() =>
+      expect(el.querySelector('dialog[open]')?.textContent).toContain(
+        '不能删除',
+      ),
+    )
   })
 })
 

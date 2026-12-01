@@ -393,6 +393,85 @@ describe('login methods', () => {
   })
 })
 
+describe('removing a domain', () => {
+  const HOST = new URL(OTHER).hostname
+  const BLOCKED = {
+    error: '管理员最后的通行密钥在这个域名上，删除后将无法登录',
+  }
+  /** The other domain as the admin's list has it. */
+  const listed = async (s: ReturnType<typeof setup>) =>
+    (
+      (await (
+        await s.call('GET', '/origins', undefined, { cookie: s.cookies.admin })
+      ).json()) as { id?: string; origin: string; blocked: boolean }[]
+    ).find((o) => o.origin === OTHER)
+  const remove = async (s: ReturnType<typeof setup>) =>
+    s.call('DELETE', `/origins/${(await listed(s))!.id}`, undefined, {
+      cookie: s.cookies.admin,
+    })
+
+  test('is refused whole when the admin’s last passkey is there and no bot runs', async () => {
+    const s = setup({ telegram: false })
+    const passkey = addPasskey(s.db, s.admin, HOST)
+    const viewers = addPasskey(s.db, s.viewer, HOST)
+    createPasskeyTokens(s.db, s.admin, [OTHER], s.clock.now())
+    expect((await listed(s))!.blocked).toBe(true)
+    const refused = await remove(s)
+    expect([refused.status, await refused.json()]).toEqual([409, BLOCKED])
+    // Nothing went: the domain, its passkeys, its links.
+    expect((await listed(s))!.origin).toBe(OTHER)
+    expect(s.passkeysOf(s.admin)).toEqual([passkey])
+    expect(s.passkeysOf(s.viewer)).toEqual([viewers])
+    expect(s.db.select().from(passkeyTokens).all()).toHaveLength(1)
+    expect(s.notices).toEqual([])
+    // A passkey of theirs on another domain, and it goes as before.
+    const kept = addPasskey(s.db, s.admin)
+    expect((await listed(s))!.blocked).toBe(false)
+    const removed = await remove(s)
+    expect([removed.status, await removed.json()]).toEqual([
+      200,
+      { passkeys: 2 },
+    ])
+    expect(s.passkeysOf(s.admin)).toEqual([kept])
+    expect(await listed(s)).toBeUndefined()
+  })
+
+  test('goes with the admin’s last passkey while a bot runs: Telegram is theirs', async () => {
+    const s = setup()
+    addPasskey(s.db, s.admin, HOST)
+    expect((await listed(s))!.blocked).toBe(false)
+    expect((await remove(s)).status).toBe(200)
+    expect(s.passkeysOf(s.admin)).toEqual([])
+  })
+
+  test('is not bound by a viewer’s last passkey, nor by an admin with none there', async () => {
+    const s = setup({ telegram: false })
+    // The admin signs in elsewhere; the viewer only here.
+    const admins = addPasskey(s.db, s.admin)
+    addPasskey(s.db, s.viewer, HOST)
+    expect((await listed(s))!.blocked).toBe(false)
+    expect((await remove(s)).status).toBe(200)
+    expect(s.passkeysOf(s.viewer)).toEqual([])
+    expect(s.passkeysOf(s.admin)).toEqual([admins])
+  })
+
+  test('is not bound when the admin has no passkey at all', async () => {
+    const s = setup({ telegram: false })
+    addPasskey(s.db, s.viewer, HOST)
+    expect((await listed(s))!.blocked).toBe(false)
+    expect((await remove(s)).status).toBe(200)
+  })
+
+  test('keeps the passkeys of a host another domain still serves', async () => {
+    const s = setup({ telegram: false })
+    const passkey = addPasskey(s.db, s.admin, HOST)
+    addOrigin(s.db, `${MAIN}/`, `${OTHER}:8443`)
+    expect((await listed(s))!.blocked).toBe(false)
+    expect((await remove(s)).status).toBe(200)
+    expect(s.passkeysOf(s.admin)).toEqual([passkey])
+  })
+})
+
 describe('login links', () => {
   const GONE = { error: '链接已失效，请在Telegram中重新发送 /login' }
   const open = (

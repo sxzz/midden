@@ -1,8 +1,9 @@
-import { asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, ne } from 'drizzle-orm'
 import { HTTPException } from 'hono/http-exception'
 import { newId } from '#db/id.ts'
 import { loginTokens, passkeys, passkeyTokens, webOrigins } from '#db/schema.ts'
-import type { Database } from '#db/client.ts'
+import { adminId } from '#users/users.ts'
+import type { Database, Executor } from '#db/client.ts'
 
 export interface OriginView {
   /** Absent for WEB_APP_URL's origin, which cannot be removed. */
@@ -10,8 +11,16 @@ export interface OriginView {
   origin: string
   /** Passkeys that removing this origin deletes. */
   passkeys: number
+  /**
+   * Removing it is refused: the admin's last login method is a passkey of
+   * this origin's (`locksAdminOut`).
+   */
+  blocked: boolean
   created_at?: string
 }
+
+export const LOCKS_ADMIN_OUT =
+  '管理员最后的通行密钥在这个域名上，删除后将无法登录'
 
 const LOCALHOST = /^http:\/\/localhost(?::\d+)?$/
 
@@ -63,9 +72,31 @@ function orphanedPasskeys(db: Database, origin: string, others: string[]) {
     .get()!.n
 }
 
+/**
+ * Whether deleting the passkeys of `host` leaves the admin no login method:
+ * they have one there, none anywhere else, and no Telegram, which is theirs
+ * only while the server has a bot (`telegramOn`). Nobody else could then
+ * let them back in, so an origin that would do this is not removed. A
+ * viewer left with nothing is the admin's to invite again; that is allowed.
+ */
+function locksAdminOut(db: Executor, host: string, telegramOn: boolean) {
+  if (telegramOn) return false
+  const admin = adminId(db)
+  const has = (where: ReturnType<typeof eq>) =>
+    !!db
+      .select({ id: passkeys.id })
+      .from(passkeys)
+      .where(and(eq(passkeys.userId, admin), where))
+      .limit(1)
+      .get()
+  return has(eq(passkeys.rpId, host)) && !has(ne(passkeys.rpId, host))
+}
+
+/** `telegramOn`: whether the server has a bot, so the admin has Telegram. */
 export function listOrigins(
   db: Database,
   webAppUrl: string | undefined,
+  telegramOn: boolean,
 ): OriginView[] {
   const builtin = builtinOf(webAppUrl)
   const all = allowedOrigins(db, webAppUrl)
@@ -77,13 +108,18 @@ export function listOrigins(
     .all()
     .filter((row) => row.origin !== builtin)
   return [
-    ...(builtin ? [{ origin: builtin, passkeys: 0 }] : []),
-    ...rows.map((row) => ({
-      id: row.id,
-      origin: row.origin,
-      passkeys: orphanedPasskeys(db, row.origin, others(row.origin)),
-      created_at: row.createdAt.toISOString(),
-    })),
+    ...(builtin ? [{ origin: builtin, passkeys: 0, blocked: false }] : []),
+    ...rows.map((row) => {
+      const orphaned = orphanedPasskeys(db, row.origin, others(row.origin))
+      return {
+        id: row.id,
+        origin: row.origin,
+        passkeys: orphaned,
+        blocked:
+          orphaned > 0 && locksAdminOut(db, hostOf(row.origin), telegramOn),
+        created_at: row.createdAt.toISOString(),
+      }
+    }),
   ]
 }
 
@@ -107,18 +143,23 @@ export function addOrigin(
     id: row.id,
     origin,
     passkeys: 0,
+    blocked: false,
     created_at: row.createdAt.toISOString(),
   }
 }
 
 /**
  * Stop serving an origin: its passkeys are deleted and its /passkey and
- * /login links stop working. Passkeys stay when another allowed origin has the same host.
+ * /login links stop working. Passkeys stay when another allowed origin has
+ * the same host. Refused (409), with nothing removed, when it would leave
+ * the admin no login method (`locksAdminOut`): checked in this transaction,
+ * before the passkeys go.
  */
 export function removeOrigin(
   db: Database,
   webAppUrl: string | undefined,
   id: string,
+  telegramOn: boolean,
 ): { origin: string; passkeys: number } | undefined {
   return db.transaction((tx) => {
     const row = tx
@@ -139,6 +180,8 @@ export function removeOrigin(
     const shared = [...remaining, ...(builtin ? [builtin] : [])].some(
       (other) => hostOf(other) === host,
     )
+    if (!shared && locksAdminOut(tx, host, telegramOn))
+      throw new HTTPException(409, { message: LOCKS_ADMIN_OUT })
     const deleted = shared
       ? []
       : tx

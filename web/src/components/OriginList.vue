@@ -56,13 +56,20 @@ async function add(origin: string) {
   }
 }
 
+/**
+ * Refused by the server: the admin's last login method is a passkey of
+ * this domain's. The sheet says so in place of deleting.
+ */
+const blocked = computed(() => !!removing.value?.blocked)
 const removal = computed(() => {
+  if (blocked.value)
+    return '管理员最后的通行密钥在这个域名上，删除后将无法登录，不能删除。先在其他域名添加通行密钥。'
   const n = removing.value?.passkeys ?? 0
   return n ? `将同时删除此域名的${n}个通行密钥` : undefined
 })
 async function remove() {
   const o = removing.value
-  if (!o?.id || busy.value) return
+  if (!o?.id || busy.value || o.blocked) return
   busy.value = true
   try {
     await call(client.origins[':id'].$delete({ param: { id: o.id } }))
@@ -72,6 +79,8 @@ async function remove() {
   } catch (e) {
     removing.value = undefined
     toastFailure(e)
+    // Refused: what it would remove has changed since it was read.
+    await load()
   } finally {
     busy.value = false
   }
@@ -138,7 +147,7 @@ useRetry(() => !!error.value, load)
     :title="`删除${removing ? hostOf(removing) : ''}？`"
     :description="removal"
     confirm-label="删除域名"
-    :busy="busy"
+    :busy="busy || blocked"
     @confirm="remove"
     @cancel="removing = undefined"
   />
