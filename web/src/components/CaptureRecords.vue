@@ -191,19 +191,20 @@ async function submit() {
 <template>
   <ListSection title="采集链接">
     <form class="form" @submit.prevent="submit">
-      <label class="field">
-        <span class="field-label">链接</span>
-        <textarea
-          v-model="text"
-          rows="3"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          placeholder="粘贴链接，可多条"
-          @keydown.enter.meta.prevent="submit"
-          @keydown.enter.ctrl.prevent="submit"
-        />
-      </label>
+      <!-- No label above it: the section's title and the placeholder say
+           what goes in; the name is for assistive technology. -->
+      <textarea
+        v-model="text"
+        class="links"
+        aria-label="链接"
+        rows="3"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="粘贴链接，可多条"
+        @keydown.enter.meta.prevent="submit"
+        @keydown.enter.ctrl.prevent="submit"
+      />
       <CaptureOptions v-model="options" collapsible />
       <p
         v-if="notice"
@@ -297,32 +298,31 @@ async function submit() {
 .form {
   margin: 0;
 }
-.field {
-  display: block;
-  padding: 13px var(--inset) 12px;
-}
-.field-label {
-  display: block;
-  margin-bottom: 9px;
-  color: var(--subtle);
-  font-size: 13px;
-  font-weight: 600;
-}
-textarea {
+/* The field is a row of the group, as Capture Options below it: no box of
+   its own, its text where the rows' and the title's start. */
+.links {
   display: block;
   width: 100%;
-  min-height: 82px;
-  padding: 11px 13px;
+  min-height: 96px;
+  margin: 0;
+  padding: 12px var(--inset);
   border: 0;
-  border-radius: 12px;
-  background: var(--fill);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
   line-height: 1.55;
-  font-size: 14px;
+  font-size: 15px;
   resize: vertical;
   word-break: break-all;
 }
-textarea::placeholder {
+.links::placeholder {
   color: var(--subtle);
+}
+/* Ringed inside and as round as the group, as its rows (ListSection): the
+   group clips what goes past its edge. */
+.links:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius);
 }
 .notice {
   margin: 0;

@@ -98,6 +98,25 @@ test('submits links and follows the record until it finishes', async ({
 
   const submit = page.getByRole('button', { name: /^采集/ })
   await expect(submit).toBeDisabled()
+  // No label shown above the field; it keeps its name and placeholder.
+  const field = page.getByRole('textbox', { name: '链接', exact: true })
+  await expect(field).toHaveAttribute('placeholder', '粘贴链接，可多条')
+  await expect(
+    page.locator('form').filter({ has: field }).getByText('链接', {
+      exact: true,
+    }),
+  ).toHaveCount(0)
+  // A row of its own, its text where Capture Options' starts.
+  const textStart = await field.evaluate(
+    (el) =>
+      el.getBoundingClientRect().left +
+      Number(getComputedStyle(el).paddingLeft.replace('px', '')),
+  )
+  const optionsRow = (await page
+    .getByText('采集选项', { exact: true })
+    .boundingBox())!
+  expect(Math.abs(textStart - optionsRow.x)).toBeLessThan(1)
+  await expect(field).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await page
     .getByLabel('链接')
     .fill(
