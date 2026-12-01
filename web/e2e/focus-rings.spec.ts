@@ -96,7 +96,6 @@ test.describe('a composite field', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await mockDesktop(page)
       await page.goto(`/collection/${POST_ID}`)
-      await page.getByRole('button', { name: /我的整理/ }).click()
       const field = page.getByRole('textbox', { name: '新标签名称' })
       await field.focus()
       const pill = field.locator('xpath=..')

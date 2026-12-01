@@ -60,7 +60,7 @@ async function serve(
         if (status !== 200)
           return r.fulfill({
             status,
-            json: { error: { code: 'internal', message: '保存失败' } },
+            json: { error: '保存失败' },
           })
         if (typeof body.note === 'string') stored.note = body.note
         if (Array.isArray(body.tag_names))
@@ -80,9 +80,13 @@ async function serve(
   return sent
 }
 
+/** The page with its notes, which are open from the start. */
 async function openAnnotations(page: Page) {
   await page.goto(`/collection/${id}`)
-  await page.getByRole('button', { name: /我的整理/ }).click()
+  await expect(page.getByRole('button', { name: /我的整理/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
 }
 
 /** The fewest tag chips shown at any moment from now on. */
@@ -101,6 +105,53 @@ async function watchChips(page: Page) {
       () => (globalThis as unknown as { fewestChips: number }).fewestChips,
     )
 }
+
+test('the notes are open from the start, the tags under the note with no heading or line', async ({
+  page,
+}) => {
+  await serve(page, { note: '', tags: [{ id: 'id-甲', name: '甲' }] })
+  await openAnnotations(page)
+  const form = page.locator('form.annotations')
+  await expect(form.getByRole('textbox', { name: '备注' })).toBeVisible()
+  await expect(form.getByRole('checkbox', { name: '甲' })).toBeVisible()
+  await expect(form.getByText('标签', { exact: true })).toHaveCount(0)
+  // The note is a row of the section, as the capture link field: no fill or
+  // box of its own, its text where the toggle's title and the chips start.
+  const note = form.getByRole('textbox', { name: '备注' })
+  await expect(note).toHaveAttribute('placeholder', '备注')
+  await expect(note).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(note).toHaveCSS('border-top-left-radius', '0px')
+  await expect(note).toHaveCSS('padding-top', '12px')
+  await expect(note).toHaveCSS('padding-bottom', '12px')
+  const textStart = await note.evaluate(
+    (el) =>
+      el.getBoundingClientRect().left +
+      Number(getComputedStyle(el).paddingLeft.replace('px', '')),
+  )
+  const title = (await page
+    .getByRole('button', { name: /我的整理/ })
+    .getByText('我的整理', { exact: true })
+    .boundingBox())!
+  const chips = (await form
+    .getByRole('group', { name: '选择标签' })
+    .boundingBox())!
+  expect(Math.abs(textStart - title.x)).toBeLessThan(1)
+  // The chips' list keeps 4px of room for focus rings (TagChips).
+  expect(Math.abs(textStart - (chips.x + 4))).toBeLessThan(1)
+  // Nothing drawn between the note and the chips.
+  const line = await form
+    .locator('.field.tags')
+    .evaluate((el) => getComputedStyle(el, '::before').content)
+  expect(line).toBe('none')
+  // Folding still works, and the page remembers it.
+  await page.getByRole('button', { name: /我的整理/ }).click()
+  await expect(form.getByRole('textbox', { name: '备注' })).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /我的整理/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+})
 
 test('the note saves itself without a button and survives a reload', async ({
   page,
@@ -181,12 +232,61 @@ test('a failed tag save rolls the chips back and says so', async ({ page }) => {
   const first = chips.getByRole('checkbox', { name: '甲' })
   await expect(first).toBeChecked()
   await chips.locator('label', { hasText: '甲' }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
+  // The toast says so; the section keeps no message of its own.
+  await expect(page.locator('.toast')).toHaveText('保存失败')
   await expect(first).toBeChecked()
+  await expect(page.locator('form.annotations')).not.toContainText('保存失败')
   await page.getByRole('textbox', { name: '新标签名称' }).fill('乙')
   await page.getByRole('button', { name: '创建' }).click()
   await expect(chips.getByRole('checkbox', { name: '乙' })).toHaveCount(0)
   await expect(first).toBeChecked()
+})
+
+test('a failed note save rolls the note back with a toast', async ({
+  page,
+}) => {
+  await serve(page, { note: '原备注', tags: [] }, () => 500)
+  await openAnnotations(page)
+  const note = page.getByRole('textbox', { name: '备注' })
+  await expect(note).toHaveValue('原备注')
+  await note.fill('改过的备注')
+  await note.blur()
+  await expect(page.locator('.toast')).toHaveText('保存失败')
+  await expect(note).toHaveValue('原备注')
+})
+
+test('the note and the tags share one save state in the toggle row', async ({
+  page,
+}) => {
+  let release = () => {}
+  await serve(
+    page,
+    { note: '', tags: [{ id: 'id-甲', name: '甲' }] },
+    () => new Promise((resolve) => (release = () => resolve(200))),
+  )
+  await openAnnotations(page)
+  const toggle = page.getByRole('button', { name: /我的整理/ })
+  const state = page.locator('.annotations-block > .state')
+  await page
+    .getByRole('group', { name: '选择标签' })
+    .locator('label', { hasText: '甲' })
+    .click()
+  // One progress for the section, in its toggle row, none inside the parts.
+  await expect(page.getByRole('status', { name: '正在保存' })).toHaveCount(1)
+  await expect(state.getByRole('status', { name: '正在保存' })).toBeVisible()
+  // Between the summary and the chevron, on the toggle's row.
+  const row = (await toggle.boundingBox())!
+  const slot = (await state.boundingBox())!
+  expect(slot.y).toBeGreaterThanOrEqual(row.y)
+  expect(slot.y + slot.height).toBeLessThanOrEqual(row.y + row.height + 1)
+  release()
+  await expect(state).toHaveText('已保存')
+  await page.getByRole('textbox', { name: '备注' }).fill('新的备注')
+  await expect(state).not.toHaveText('已保存')
+  await page.getByRole('textbox', { name: '备注' }).blur()
+  await expect(page.getByRole('status', { name: '正在保存' })).toHaveCount(1)
+  release()
+  await expect(state).toHaveText('已保存')
 })
 
 test('on a phone the update button is a round icon and the name stays on one line', async ({

@@ -52,6 +52,10 @@ async function mock(page: Page) {
       return r.fulfill({ json: { items } })
     const item = items.find((i) => path.endsWith(`/collections/${i.id}`))
     if (item) return r.fulfill({ json: item })
+    // The post's notes, open on its page.
+    if (path.endsWith('/annotation'))
+      return r.fulfill({ json: { note: '', tags: [] } })
+    if (path === '/v1/tags') return r.fulfill({ json: [] })
     return r.fulfill({
       json: path.endsWith('/availability')
         ? { available: true }

@@ -10,6 +10,7 @@ import {
 import { useRouter } from 'vue-router'
 import { call, client, errorText, type Tag } from '../api'
 import { useDelayedFlag } from '../composables/useDelayedFlag'
+import { toastFailure } from '../composables/useToast'
 import { composing } from '../composing'
 import { useEntryState } from '../entry-state'
 import ChevronIcon from './ui/ChevronIcon.vue'
@@ -30,15 +31,14 @@ const name = shallowRef('')
 const loading = shallowRef(true)
 const error = shallowRef('')
 const ready = shallowRef(false)
-/** The note and the tags save themselves, each in its own requests, so each
-    side carries its own progress, failure and confirmed baseline. Neither
-    request may report for the other, and neither answer may overwrite the
-    other's editing state. */
+/** The note and the tags save themselves, each in its own requests and with
+    its own confirmed baseline, so neither answer may overwrite the other's
+    editing state. What the reader sees is one state for the section: both
+    apply at once, show one progress while either saves, and on failure
+    roll back with a toast. */
 const noteSaving = shallowRef(false)
-const noteError = shallowRef('')
 const storedNote = shallowRef('')
 const tagsSaving = shallowRef(false)
-const tagsError = shallowRef('')
 /** Keyed by tag *name*, the only identity both sides agree on: a tag created
     here carries a local draft id until the server answers with a real one. */
 const storedTags = shallowRef('')
@@ -53,29 +53,29 @@ const patch = (json: { note?: string; tag_names?: string[] }) =>
   call(endpoint.$patch({ param: { id: props.id }, json }))
 // Progress shows only for a save that takes a while, and then long enough to
 // read, so a quick one does not flash.
-const noteBusy = useDelayedFlag(() => noteSaving.value)
-const tagsBusy = useDelayedFlag(() => tagsSaving.value)
+const busy = useDelayedFlag(() => noteSaving.value || tagsSaving.value)
 /**
- * Folded by default: the card says what it holds and opens on demand. The
- * page of history keeps how it was left.
+ * Open by default, so the note and tags are there to read and edit; folded,
+ * the toggle still says what it holds. The page of history keeps how it was
+ * left.
  */
-const open = useEntryState(`annotations:${props.id}`, !!props.unfolded)
+const open = useEntryState(`annotations:${props.id}`, true)
 const summary = computed(() => {
   if (loading.value) return ''
   if (!ready.value) return '加载失败'
-  if (noteError.value || tagsError.value) return '保存失败'
   const names = chosen()
   const parts = [storedNote.value.trim() && '有备注', names.join('、')]
   return parts.filter(Boolean).join(' · ') || '添加备注或标签'
 })
-/** A save in this visit confirmed what the box holds; cleared by the next
-    keystroke. */
-const noteSaved = shallowRef(false)
-const noteStatus = computed(() => {
-  if (note.value.length > noteLimit - 500)
-    return `${note.value.length} / ${noteLimit}`
-  return noteSaved.value ? '已保存' : ''
-})
+/** A save in this visit confirmed what the section holds; cleared by the
+    next edit of either. */
+const saved = shallowRef(false)
+/** How much room the note has left, once it nears the limit. */
+const noteCount = computed(() =>
+  note.value.length > noteLimit - 500
+    ? `${note.value.length} / ${noteLimit}`
+    : '',
+)
 const field = useTemplateRef<HTMLTextAreaElement>('noteField')
 /** Grow the note with its content, so reading it back never means scrolling
     a four-line box. CSS keeps both a floor and a ceiling. */
@@ -104,15 +104,13 @@ async function load() {
   ready.value = false
   error.value = ''
   noteSaving.value = false
-  noteError.value = ''
   tagsSaving.value = false
-  tagsError.value = ''
   // Another collection's queued edit must not be written against this one.
   tagsQueued = false
   tagsWriting = false
   clearTimeout(noteTimer)
   noteQueued = false
-  noteSaved.value = false
+  saved.value = false
   try {
     const [annotation, available] = await Promise.all([
       call(endpoint.$get({ param: { id: props.id } })),
@@ -135,6 +133,7 @@ async function load() {
 watch(() => props.id, load, { immediate: true })
 function editTags(ids: string[]) {
   selected.value = ids
+  saved.value = false
   queueTags()
 }
 /** Enter in the name creates it, unless it commits an input method's text. */
@@ -153,6 +152,7 @@ function createTag() {
   if (!tags.value.some((item) => item.id === tag.id)) tags.value.push(tag)
   if (!selected.value.includes(tag.id)) selected.value.push(tag.id)
   name.value = ''
+  saved.value = false
   queueTags()
 }
 /** Record that the chips differ from the server and make sure exactly one
@@ -172,7 +172,6 @@ async function writeTags() {
       tagsQueued = false
       if (tagKey(chosen()) === storedTags.value) break
       tagsSaving.value = true
-      tagsError.value = ''
       try {
         const annotation = await patch({ tag_names: chosen() })
         if (current !== generation) return
@@ -189,6 +188,7 @@ async function writeTags() {
         selected.value = tags.value
           .filter((tag) => names.includes(tag.name))
           .map((tag) => tag.id)
+        saved.value = !noteDirty.value && !noteSaving.value
         emit('saved')
       } catch (e) {
         if (current !== generation) return
@@ -196,7 +196,7 @@ async function writeTags() {
         // edit supersedes it, so keep draining rather than stopping here.
         if (tagsQueued) continue
         rollBack()
-        tagsError.value = errorText(e)
+        toastFailure(e)
         return
       }
     }
@@ -236,7 +236,7 @@ function rollBack() {
 }
 watch(note, () => {
   if (!noteDirty.value) return
-  noteSaved.value = false
+  saved.value = false
   clearTimeout(noteTimer)
   noteTimer = setTimeout(saveNote, noteDelay)
 })
@@ -251,11 +251,12 @@ async function saveNote() {
   }
   const current = generation
   noteSaving.value = true
-  noteError.value = ''
+  let sent = note.value
+  let failed = false
   try {
     while (current === generation) {
       noteQueued = false
-      const sent = note.value
+      sent = note.value
       if (sent === storedNote.value) break
       await patch({ note: sent })
       if (current !== generation) return
@@ -265,12 +266,20 @@ async function saveNote() {
       emit('saved')
       if (!noteQueued) break
     }
-    noteSaved.value = !noteDirty.value
+    saved.value = !noteDirty.value && !tagsSaving.value
   } catch (e) {
-    // The text stays in the box; the next edit, blur or retry writes it again.
-    if (current === generation) noteError.value = errorText(e)
+    if (current !== generation) return
+    failed = true
+    // Back to what the server holds, unless the reader typed on since: that
+    // newer text is written in its turn, and only then can it fail.
+    if (note.value === sent) note.value = storedNote.value
+    toastFailure(e)
   } finally {
     if (current === generation) noteSaving.value = false
+  }
+  if (failed && noteDirty.value) {
+    clearTimeout(noteTimer)
+    noteTimer = setTimeout(saveNote, noteDelay)
   }
 }
 function toggle() {
@@ -297,6 +306,7 @@ onBeforeUnmount(() => {
       v-if="!unfolded"
       type="button"
       class="toggle"
+      :class="{ 'with-state': busy || saved }"
       :aria-expanded="open"
       :aria-controls="`annotations-${id}`"
       @click="toggle"
@@ -305,61 +315,54 @@ onBeforeUnmount(() => {
       <span class="summary">{{ summary }}</span>
       <ChevronIcon :open="open" />
     </button>
+    <!-- The section's one save state, for the note and the tags alike: in
+         the toggle's row, beside it rather than in it, where a button's
+         content would not be announced. -->
+    <p v-if="!unfolded" class="state" role="status">
+      <Spinner v-if="busy" label="正在保存" /><template v-else-if="saved"
+        >已保存</template
+      >
+    </p>
     <form
       v-show="open"
       :id="`annotations-${id}`"
       class="annotations"
       @submit.prevent
     >
+      <!-- One placeholder for the whole section, not one per part. -->
       <div
         v-if="loading"
         class="placeholder skeleton-delayed"
         role="status"
-        aria-label="正在加载备注和标签"
+        aria-label="正在加载我的整理"
         aria-busy="true"
       >
-        <span class="skeleton note-block" aria-hidden="true" />
-        <span class="pills" aria-hidden="true">
-          <span class="skeleton pill" /><span class="skeleton pill wide" /><span
-            class="skeleton pill"
-        /></span>
+        <span class="skeleton section-block" aria-hidden="true" />
       </div>
       <div v-else-if="!ready" class="failed">
         <p class="message bad" role="alert">{{ error }}</p>
         <button type="button" class="retry" @click="load">重试</button>
       </div>
       <div v-else class="fields">
-        <section class="field">
-          <!-- Its state sits in the box's corner, so it never moves the tags. -->
-          <div class="note-box">
-            <textarea
-              :id="`note-${id}`"
-              ref="noteField"
-              v-model="note"
-              aria-label="备注"
-              rows="3"
-              :maxlength="noteLimit"
-              placeholder="备注"
-              @blur="saveNote"
-            />
-            <p class="note-status" role="status">
-              <Spinner v-if="noteBusy" label="正在保存备注" /><template
-                v-else
-                >{{ noteStatus }}</template
-              >
-            </p>
-          </div>
-          <p v-if="noteError" class="message bad" role="alert">
-            {{ noteError
-            }}<button type="button" class="inline-retry" @click="saveNote">
-              重试
-            </button>
-          </p>
-        </section>
-        <section class="field">
-          <span class="field-label"
-            >标签<Spinner v-if="tagsBusy" label="正在保存标签"
-          /></span>
+        <!-- The note is a row of the section itself, as the capture link
+             field is (CaptureRecords): no box of its own. Its count sits in
+             the corner, so it never moves the tags. -->
+        <div class="note-box" :class="{ counted: noteCount }">
+          <textarea
+            :id="`note-${id}`"
+            ref="noteField"
+            v-model="note"
+            class="note"
+            aria-label="备注"
+            rows="3"
+            :maxlength="noteLimit"
+            placeholder="备注"
+            @blur="saveNote"
+          />
+          <p v-if="noteCount" class="note-status">{{ noteCount }}</p>
+        </div>
+        <!-- No heading: the chips and the new tag's pill say what they are. -->
+        <section class="field tags">
           <TagChips
             v-if="tags.length"
             :model-value="selected"
@@ -396,10 +399,13 @@ onBeforeUnmount(() => {
               创建
             </button>
           </div>
-          <p v-if="tagsError" class="message bad" role="alert">
-            {{ tagsError }}
-          </p>
         </section>
+        <!-- In a sheet there is no toggle row to carry the save state. -->
+        <p v-if="unfolded" class="sheet-state" role="status">
+          <Spinner v-if="busy" label="正在保存" /><template v-else-if="saved"
+            >已保存</template
+          >
+        </p>
       </div>
     </form>
   </div>
@@ -463,61 +469,58 @@ onBeforeUnmount(() => {
 .fields {
   min-width: 0;
 }
-/* Note and tags are two stacked rows of one card, parted by the same inset
-   hairline the rest of the app's grouped lists use. Each row carries its own
-   action or autosave notice, so it is clear which one a message belongs to. */
+/* Note and tags are one block under the toggle, with no line between them,
+   and one save state in the toggle row. */
 .field {
   position: relative;
   display: block;
   padding: 13px var(--inset) 16px;
 }
-.field + .field::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
+.field.tags {
+  padding-top: 4px;
 }
-.field-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 9px;
-  color: var(--subtle);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-textarea {
+/* As the capture link field (CaptureRecords): a row of the section, no
+   fill or box of its own, 12px above and below its text and the rows'
+   inset at the sides, so its text lines up with the toggle's title and the
+   chips. Touch screens get 16px from style.css, so iOS does not zoom. */
+.note {
   display: block;
   width: 100%;
-  min-height: 82px;
+  min-height: 96px;
   /* The note grows with its text; beyond half a screen it scrolls instead of
-     pushing the tags and the save action out of reach. */
+     pushing the tags out of reach. */
   max-height: 55vh;
-  padding: 11px 13px;
+  margin: 0;
+  padding: 12px var(--inset);
   border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: inherit;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
   font: inherit;
+  font-size: 15px;
   line-height: 1.55;
   resize: none;
   overflow-y: auto;
 }
-textarea::placeholder {
+.note::placeholder {
   color: var(--subtle);
+}
+/* Ringed inside and as round as the section, as its rows: the section
+   clips what goes past its edge. */
+.note:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius);
 }
 .note-box {
   position: relative;
 }
-/* Room under the last line for the corner's state. */
-.note-box textarea {
+/* Room under the last line for the count in the corner. */
+.note-box.counted .note {
   padding-bottom: 26px;
 }
 .note-status {
   position: absolute;
-  right: 12px;
+  right: var(--inset);
   bottom: 6px;
   display: flex;
   align-items: center;
@@ -527,17 +530,40 @@ textarea::placeholder {
   line-height: 18px;
   pointer-events: none;
 }
-.note-status .spinner {
-  width: 12px;
-  height: 12px;
-  border-width: 1.5px;
-}
-.inline-retry {
-  margin-left: 8px;
-  padding: 0;
-  color: var(--link);
+/* The save state sits over the toggle's row, in a slot the toggle opens
+   between its summary and its chevron while there is something to say. */
+.state {
+  position: absolute;
+  top: 0;
+  right: calc(var(--inset) + 24px + 12px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: 44px;
+  height: 48px;
+  margin: 0;
+  color: var(--subtle);
   font-size: 13px;
-  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.toggle.with-state :deep(.chevron) {
+  margin-left: 56px;
+}
+.sheet-state {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 18px;
+  margin: -8px var(--inset) 12px;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.state .spinner,
+.sheet-state .spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 1.5px;
 }
 /* Creating a tag shares the chips' pill shape, so it reads as the next tag
    rather than a separate form. */
@@ -606,22 +632,10 @@ textarea::placeholder {
 .placeholder {
   padding: 16px var(--inset);
 }
-.note-block {
+.section-block {
   display: block;
-  height: 82px;
+  /* About the note, the chips and the new tag's pill together. */
+  height: 176px;
   border-radius: 12px;
-}
-.pills {
-  display: flex;
-  gap: 8px;
-  margin-top: 18px;
-}
-.pill {
-  width: 74px;
-  height: 34px;
-  border-radius: 999px;
-}
-.pill.wide {
-  width: 108px;
 }
 </style>

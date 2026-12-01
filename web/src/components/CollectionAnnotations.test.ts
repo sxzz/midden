@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
+import { toastState } from '../composables/useToast'
+import { haptic } from '../haptics'
 import { mockApi } from '../testing/api'
 import CollectionAnnotations from './CollectionAnnotations.vue'
 import CollectionFilters from './CollectionFilters.vue'
@@ -15,10 +17,20 @@ vi.mock('vue-router', () => ({
   }),
 }))
 const leave = () => guards.forEach((guard) => guard())
+vi.mock('../haptics', async (original) => ({
+  ...(await original<typeof import('../haptics')>()),
+  haptic: vi.fn(),
+}))
+/** The failure toast's text, and that it came with the error feedback. */
+const failure = () =>
+  vi.mocked(haptic).mock.calls.some(([kind]) => kind === 'error')
+    ? toastState.value?.text
+    : undefined
 let unmount = () => {}
 afterEach(() => {
   unmount()
   document.body.replaceChildren()
+  toastState.value = undefined
   vi.resetAllMocks()
 })
 function mount(
@@ -54,9 +66,8 @@ function press(el: HTMLElement, selector: string, text: string) {
   if (!target) throw new Error(`no ${selector} reading “${text}”`)
   target.click()
 }
-/** The progress a slow save shows, after a short delay. */
-const busy = (el: HTMLElement, what: '备注' | '标签') =>
-  el.querySelector(`[aria-label="正在保存${CSS.escape(what)}"]`)
+/** The section's one progress, shown for a slow save of either part. */
+const busy = (el: HTMLElement) => el.querySelector('[aria-label="正在保存"]')
 const checked = (el: HTMLElement, tag: string) =>
   find(el, 'label', tag)?.querySelector<HTMLInputElement>('input')?.checked
 const chips = (el: HTMLElement) =>
@@ -128,7 +139,7 @@ it('saves the note at once when the box loses focus or the card folds', async ()
   await input(el.querySelector('textarea')!, '甲')
   blur(el)
   await vi.waitFor(() => expect(state.sent).toEqual([{ note: '甲' }]))
-  el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+  // Folding writes it straight away, well inside the pause.
   await input(el.querySelector('textarea')!, '乙')
   el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
   await vi.waitFor(() =>
@@ -187,7 +198,7 @@ it('writes an edit made while a note save is in flight right after it', async ()
   await vi.waitFor(() => expect(sent).toEqual(['一', '一二']))
   await vi.waitFor(() => expect(el.textContent).toContain('已保存'))
 })
-it('keeps the text of a failed note save and saves it on retry', async () => {
+it('rolls a failed note save back, with the failure toast', async () => {
   const { request, state } = server({
     note: '原备注',
     tags: [{ id: 'old', name: '原标签' }],
@@ -199,17 +210,47 @@ it('keeps the text of a failed note save and saves it on retry', async () => {
   await input(el.querySelector('textarea')!, '新备注')
   request.mockRejectedValueOnce(new Error('备注写入失败'))
   blur(el)
-  await vi.waitFor(() => expect(el.textContent).toContain('备注写入失败'))
-  expect(el.querySelector('textarea')?.value).toBe('新备注')
+  await vi.waitFor(() => expect(failure()).toBe('备注写入失败'))
+  expect(el.querySelector('textarea')?.value).toBe('原备注')
+  // No message of its own in the section: the toast says it.
+  expect(el.textContent).not.toContain('备注写入失败')
   expect(el.textContent).not.toContain('已保存')
-  // The failure belongs to the note alone: the tags keep saving themselves,
-  // and their success does not clear the note's message.
+  // The tags still save themselves.
   press(el, 'label', '原标签')
   await vi.waitFor(() => expect(state.annotation.tags).toEqual([]))
-  expect(el.textContent).toContain('备注写入失败')
-  press(el, 'button', '重试')
-  await vi.waitFor(() => expect(state.annotation.note).toBe('新备注'))
-  expect(el.textContent).not.toContain('备注写入失败')
+  expect(state.annotation.note).toBe('原备注')
+})
+it('keeps text typed on during a failed note save, and writes it next', async () => {
+  const request = mockApi()
+  const sent: string[] = []
+  const open = deferred()
+  request.mockImplementation(async (path, options) => {
+    if (path === '/tags') return []
+    if (options.method === 'PATCH') {
+      const { note } = JSON.parse(String(options.body))
+      sent.push(note)
+      if (sent.length === 1) {
+        await open.promise
+        throw new Error('网络故障')
+      }
+      return { note, tags: [] }
+    }
+    return { note: '', tags: [] }
+  })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  await input(el.querySelector('textarea')!, '一')
+  blur(el)
+  await vi.waitFor(() => expect(sent).toEqual(['一']))
+  await input(el.querySelector('textarea')!, '一二')
+  open.release()
+  await vi.waitFor(() => expect(failure()).toBe('网络故障'))
+  // Newer than what failed, so it is not rolled back but written.
+  expect(el.querySelector('textarea')?.value).toBe('一二')
+  await vi.waitFor(() => expect(sent).toEqual(['一', '一二']), {
+    timeout: 2000,
+  })
+  await vi.waitFor(() => expect(el.textContent).toContain('已保存'))
 })
 it('applies tag edits at once and keeps the list in place while they save', async () => {
   const saved = vi.fn()
@@ -297,7 +338,7 @@ it('rolls tag edits back when the save fails', async () => {
   press(el, 'label', '原标签')
   await nextTick()
   expect(checked(el, '原标签')).toBe(false)
-  await vi.waitFor(() => expect(el.textContent).toContain('网络故障'))
+  await vi.waitFor(() => expect(failure()).toBe('网络故障'))
   expect(checked(el, '原标签')).toBe(true)
   // A tag created for a failed save never came to exist.
   request.mockRejectedValueOnce(new Error('网络故障'))
@@ -305,11 +346,10 @@ it('rolls tag edits back when the save fails', async () => {
   press(el, 'button', '创建')
   await nextTick()
   expect(chips(el)).toEqual(['原标签', '新标签'])
-  await vi.waitFor(() => expect(el.textContent).toContain('网络故障'))
   await vi.waitFor(() => expect(chips(el)).toEqual(['原标签']))
-  // The next edit that succeeds clears the message.
-  press(el, 'label', '原标签')
-  await vi.waitFor(() => expect(el.textContent).not.toContain('网络故障'))
+  expect(vi.mocked(haptic)).toHaveBeenCalledTimes(2)
+  // The section keeps no message of its own.
+  expect(el.textContent).not.toContain('网络故障')
 })
 it('coalesces a burst of tag edits into the last one', async () => {
   const saved = vi.fn()
@@ -338,7 +378,7 @@ it('coalesces a burst of tag edits into the last one', async () => {
   await vi.waitFor(() => expect(el.textContent).toContain('甲'))
   press(el, 'label', '甲')
   await vi.waitFor(() => expect(sent).toEqual([['甲']]))
-  await vi.waitFor(() => expect(busy(el, '标签')).not.toBeNull())
+  await vi.waitFor(() => expect(busy(el)).not.toBeNull())
   // Two more edits land while that first write is still open. They must not
   // race it, and the last one must still reach the server.
   press(el, 'label', '乙')
@@ -349,7 +389,7 @@ it('coalesces a burst of tag edits into the last one', async () => {
   await vi.waitFor(() => expect(sent).toEqual([['甲'], ['乙']]))
   // The progress notice goes away once nothing is left to drain.
   await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-  await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
+  await vi.waitFor(() => expect(busy(el)).toBeNull())
   expect(checked(el, '乙')).toBe(true)
   expect(checked(el, '甲')).toBe(false)
   expect(stored).toEqual([{ id: 'b', name: '乙' }])
@@ -387,7 +427,7 @@ it('restores a tag reselected while its removal was still in flight', async () =
   open.release()
   await vi.waitFor(() => expect(sent).toEqual([[], ['甲']]))
   await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-  await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
+  await vi.waitFor(() => expect(busy(el)).toBeNull())
   expect(checked(el, '甲')).toBe(true)
   expect(stored).toEqual(vocabulary)
 })
@@ -430,12 +470,13 @@ it('lets a note save and a tag autosave finish without overwriting each other', 
   // The chips finish their own write while the note is still open.
   press(el, 'label', '原标签')
   await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-  await vi.waitFor(() => expect(busy(el, '标签')).toBeNull())
   expect(sent).toEqual([{ note: '新备注' }, { tag_names: [] }])
   expect(checked(el, '原标签')).toBe(false)
-  await vi.waitFor(() => expect(busy(el, '备注')).not.toBeNull())
+  // One state for both: still saving while the note is in flight.
+  await vi.waitFor(() => expect(busy(el)).not.toBeNull())
+  expect(el.textContent).not.toContain('已保存')
   open.release()
-  await vi.waitFor(() => expect(busy(el, '备注')).toBeNull())
+  await vi.waitFor(() => expect(busy(el)).toBeNull())
   await nextTick()
   // The note's stale answer must not put the removed tag back.
   expect(checked(el, '原标签')).toBe(false)
@@ -492,7 +533,24 @@ it('submits and clears a tag filter together with the existing filters', async (
   expect(find(el, 'button', '全部')!.getAttribute('aria-pressed')).toBe('true')
   expect(find(el, 'button', '研究')!.className).not.toContain('include')
 })
-it('starts folded and says what it holds', async () => {
+it('shows one placeholder for the whole section while it loads', async () => {
+  const open = deferred()
+  mockApi().mockImplementation(async (path) => {
+    await open.promise
+    return path === '/tags' ? [] : { note: '', tags: [] }
+  })
+  const el = mount(CollectionAnnotations, { id: 'collection' })
+  await nextTick()
+  const placeholders = el.querySelectorAll('[aria-busy="true"]')
+  expect(placeholders).toHaveLength(1)
+  expect(placeholders[0]!.getAttribute('aria-label')).toBe('正在加载我的整理')
+  expect(placeholders[0]!.querySelectorAll('.skeleton')).toHaveLength(1)
+  expect(el.querySelector('textarea')).toBeNull()
+  open.release()
+  await vi.waitFor(() => expect(el.querySelector('textarea')).not.toBeNull())
+  expect(el.querySelector('[aria-busy="true"]')).toBeNull()
+})
+it('starts open with no tags heading, and folded says what it holds', async () => {
   mockApi().mockImplementation(async (path) =>
     path === '/tags'
       ? [{ id: 'a', name: '甲' }]
@@ -501,10 +559,14 @@ it('starts folded and says what it holds', async () => {
   const el = mount(CollectionAnnotations, { id: 'collection' })
   const toggle = el.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   await vi.waitFor(() => expect(toggle.textContent).toContain('有备注 · 甲'))
-  expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  expect(el.querySelector<HTMLElement>('form')!.style.display).toBe('none')
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const form = el.querySelector<HTMLElement>('form')!
+  expect(form.style.display).toBe('')
+  // The chips and the new tag's pill say what they are.
+  expect(form.textContent).not.toContain('标签')
   toggle.click()
   await nextTick()
-  expect(toggle.getAttribute('aria-expanded')).toBe('true')
-  expect(el.querySelector<HTMLElement>('form')!.style.display).toBe('')
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(form.style.display).toBe('none')
+  expect(toggle.textContent).toContain('有备注 · 甲')
 })

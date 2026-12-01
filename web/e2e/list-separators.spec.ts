@@ -83,9 +83,11 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.screenshot({
           path: `${process.env.SHOTS}-${scheme}-${width}.png`,
         })
+      // Open from the start; folded, the toggle is the card's only row.
+      await expect(page.getByLabel('备注')).toBeVisible()
       expect(await page.evaluate(firstRowsWithSeparator)).toEqual([])
       await toggle.click()
-      await expect(page.getByLabel('备注')).toBeVisible()
+      await expect(page.getByLabel('备注')).toBeHidden()
       expect(await page.evaluate(firstRowsWithSeparator)).toEqual([])
     })
   }
