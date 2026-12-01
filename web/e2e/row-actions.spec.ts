@@ -271,21 +271,37 @@ test('the header wraps within the row and the body aligns with the name', async 
   expect(text.x).toBe(name.x)
   expect(text.y).toBeGreaterThan(avatar.y + avatar.height)
   await page.setViewportSize({ width: 1280, height: 860 })
+  // Measured together and polled: the page around the row is still taking
+  // its desktop layout for a few frames, and boxes read one call apart
+  // could come from different frames (CI once saw the head 40px below the
+  // avatar).
   await expect
     .poll(() =>
-      head.evaluate((el) => {
-        const name = el.querySelector('.identity')!.getBoundingClientRect()
-        const handle = el.querySelector('.handle')!.getBoundingClientRect()
-        return Math.abs(name.y - handle.y)
+      item.evaluate((el) => {
+        const rect = (selector: string) =>
+          el.querySelector(selector)!.getBoundingClientRect()
+        const [name, handle, head, avatar, text] = [
+          '.identity',
+          '.handle',
+          '.head',
+          '.avatar-link',
+          '.preview',
+        ].map(rect) as DOMRect[]
+        return {
+          // Name and handle on one line.
+          oneLine: Math.abs(name!.y - handle!.y) < 6,
+          headOnAvatar: Math.abs(Math.round(head!.y - avatar!.y)),
+          gapUnderHead: Math.round(text!.y - head!.y - head!.height),
+          textBesideAvatar: text!.y < avatar!.y + avatar!.height,
+        }
       }),
     )
-    .toBeLessThan(6)
-  const desktopHead = await box(head)
-  const desktopAvatar = await box(item.locator('.avatar-link'))
-  const desktopText = await box(item.locator('.preview'))
-  expect(desktopHead.y).toBeCloseTo(desktopAvatar.y, 0)
-  expect(desktopText.y - desktopHead.y - desktopHead.height).toBeCloseTo(4, 0)
-  expect(desktopText.y).toBeLessThan(desktopAvatar.y + desktopAvatar.height)
+    .toEqual({
+      oneLine: true,
+      headOnAvatar: 0,
+      gapUnderHead: 4,
+      textBesideAvatar: true,
+    })
 })
 
 test('a row’s ⋯ offers its page’s actions, and a viewer only what they may', async ({
