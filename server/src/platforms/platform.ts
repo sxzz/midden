@@ -6,6 +6,7 @@ import type {
   FetchRequest,
   FetchResponse,
   ResolveResponse,
+  Resource,
 } from './protocol.ts'
 import type { Metadata, status } from './rpc.ts'
 
@@ -99,6 +100,14 @@ export interface Relations {
   /** Pointers into the profile entity's data at each list's size. */
   counts: Record<RelationList, string>
   list: (req: RelationsRequest, signal: AbortSignal) => Promise<RelationsPage>
+  /**
+   * The rendition of a listed account's image (avatar, banner) to download,
+   * as a capture of the profile itself would keep it, so the two compare
+   * equal: the address, its immutable key and its thumbnail. Given the
+   * resource as the list has it, or as stored (address, kind, purpose)
+   * for images saved before they were downloaded. Absent: as listed.
+   */
+  listedMedia?: (resource: Resource) => Resource
 }
 
 /**

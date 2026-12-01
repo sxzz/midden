@@ -14,6 +14,7 @@ import {
   relationFetches,
   revisions,
 } from '#db/schema.ts'
+import { RANK } from '#jobs/queue.ts'
 import { listProfileChanges } from '#library/changes.ts'
 import { followGraph } from '#library/follow-graph.ts'
 import { followCounts, listFollowChanges } from '#library/follows.ts'
@@ -33,7 +34,6 @@ import { SYSTEM } from '#users/principal.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import { captureURL, recapture, recordDetail } from './records.ts'
-import { LISTED_MEDIA } from './relation-store.ts'
 import type { RelationList, RelationsRequest } from '#platforms/platform.ts'
 
 let ctx: AccountsContext | undefined
@@ -72,6 +72,8 @@ interface World {
   public?: string[]
   /** Make the request for a page fail. */
   fail?: (req: RelationsRequest) => Error | undefined
+  /** How the media server answers; every image downloads by default. */
+  media?: (url: string) => Response | undefined
   requests: RelationsRequest[]
 }
 
@@ -138,7 +140,7 @@ function setup(world: Partial<World> = {}) {
       ),
     ],
     handlers: captureHandlers,
-    fetch: async () => new Response(JPEG),
+    fetch: async (input) => state.media?.(String(input)) ?? new Response(JPEG),
     // Every reading of the clock moves it on, so each fetch is later.
     now: () => (clock += state.step ?? 1000),
   })
@@ -266,7 +268,7 @@ describe('fetching relations', () => {
     )
 
     // Each listed account is a saved profile with a version from the list,
-    // its images recorded as not downloaded rather than missing.
+    // complete once its images are downloaded.
     const saved = ctx.db
       .select({ externalId: collections.externalId })
       .from(library)
@@ -284,10 +286,8 @@ describe('fetching relations', () => {
       .where(eq(revisions.collectionId, listed.id))
       .get()!
     expect(listed.currentRevision).toBe(revision.id)
-    expect(revision.payload).toMatchObject({
-      text: 'Name 21',
-      incomplete: true,
-    })
+    expect(revision.payload).toMatchObject({ text: 'Name 21' })
+    expect(revision.payload).not.toHaveProperty('incomplete')
     expect(
       ctx.db
         .select({ state: assets.state, error: assets.error })
@@ -295,7 +295,14 @@ describe('fetching relations', () => {
         .innerJoin(captures, eq(captures.id, assets.captureId))
         .where(eq(captures.collectionId, listed.id))
         .all(),
-    ).toEqual([{ state: 'failed', error: LISTED_MEDIA }])
+    ).toEqual([{ state: 'ready', error: '' }])
+    expect(
+      ctx.db
+        .select({ state: captures.state })
+        .from(captures)
+        .where(eq(captures.collectionId, listed.id))
+        .all(),
+    ).toEqual([{ state: 'complete' }])
     // The list's counts order the account by them until it is captured.
     const row = (id: string) =>
       ctx.db
@@ -554,6 +561,8 @@ describe('fetching relations', () => {
     const { ctx } = setup({
       counts: { '100': { following: 1, followers: 0 } },
       lists: { '100': { following: ['300'] } },
+      // The same image the list showed, under another address.
+      avatars: true,
     })
     await withAccount(ctx)
     await update(ctx)
@@ -571,17 +580,19 @@ describe('fetching relations', () => {
         .where(eq(revisions.collectionId, listed.id))
         .all(),
     ).toHaveLength(2)
-    // The list's images were never known, so they changed nothing.
+    // The list's image is the same file: nothing changed.
     expect(listProfileChanges(ctx, listed.id).items).toMatchObject([
       { initial: true },
     ])
   })
 
-  test('a listed account shows its avatar from the platform until one is saved', async () => {
+  test('a listed account shows its avatar from the platform until it is downloaded, after all else', async () => {
     const { ctx, state } = setup({
       counts: { '100': { following: 1, followers: 0 } },
       lists: { '100': { following: ['300'] } },
       step: 1,
+      // The media server is busy for now.
+      media: () => new Response(null, { status: 503 }),
     })
     await withAccount(ctx)
     await update(ctx)
@@ -598,29 +609,49 @@ describe('fetching relations', () => {
       listCollections(ctx, { entityType: 'fake.profile' }).items.find(
         (i) => i.id === listed.id,
       )!
+    // The download is the worker's own background work, ranked last.
+    expect(
+      ctx.db
+        .select({ updateId: jobs.updateId, priority: jobs.priority })
+        .from(jobs)
+        .where(eq(jobs.type, 'download'))
+        .all(),
+    ).toEqual([
+      {
+        updateId: null,
+        priority: RANK.maintenance,
+      },
+    ])
     // Like Instagram, whose image addresses expire: nothing to show.
     for (const view of [getCollection(ctx, listed.id), item()])
       expect(avatarOf(view)).not.toHaveProperty('remote_url')
 
-    // Like X: not downloaded, so no signed link, only the platform's address.
+    // Like X: not downloaded yet, so no signed link, the platform's address.
     useRemoteImages()
     const remote = avatarOf(getCollection(ctx, listed.id))
     expect(remote).toMatchObject({
-      state: 'failed',
+      state: 'pending',
       remote_url: 'https://m.test/300.jpg',
     })
     expect(remote).not.toHaveProperty('url')
     expect(avatarOf(item())?.remote_url).toBe('https://m.test/300.jpg')
 
-    // Once fetched for real, the saved copy is shown instead.
-    state.avatars = true
-    captureURL(ctx, 'https://fake.test/u/300')
-    await ctx.queue.drain()
+    // Once downloaded, the saved copy is shown instead, and the version
+    // the list made is complete.
+    state.media = undefined
+    state.step = 1000
+    await settleJobs(ctx)
     const saved = avatarOf(getCollection(ctx, listed.id))
     expect(saved).toMatchObject({ state: 'ready' })
     expect(saved?.url).toBeDefined()
     expect(saved).not.toHaveProperty('remote_url')
-    // The list's image was never known, so the saved one changed nothing.
+    expect(
+      ctx.db
+        .select({ state: captures.state })
+        .from(captures)
+        .where(eq(captures.collectionId, listed.id))
+        .all(),
+    ).toEqual([{ state: 'complete' }])
     expect(listProfileChanges(ctx, listed.id).items).toMatchObject([
       { initial: true },
     ])
@@ -663,10 +694,8 @@ describe('fetching relations', () => {
       expect(change.since! <= change.observed_at).toBe(true)
       expect(change.account).toMatchObject({
         name: `Name ${change.account.external_id}`,
-        // Known only from the lists: shown from the platform.
-        avatar: {
-          remote_url: `https://m.test/${change.account.external_id}.jpg`,
-        },
+        // Known only from the lists, its avatar downloaded all the same.
+        avatar: { url: expect.any(String) },
       })
       expect(change.account.collection_id).toBeDefined()
     }
@@ -741,7 +770,7 @@ describe('relation graph', () => {
     expect(graph.nodes[1]).toMatchObject({
       name: 'Name 2',
       collection_id: expect.any(String),
-      avatar: { remote_url: 'https://m.test/2.jpg' },
+      avatar: { url: expect.any(String) },
     })
     expect(graph.nodes[0]).toMatchObject({ collection_id: id, following: 3 })
     // 1>2 is between two others, seen only in 1's own list.

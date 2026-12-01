@@ -588,7 +588,6 @@ function settleRetriedMedia(
           ),
         )
         .run()
-    catalogCollections(tx, [collection.id])
   }
   tx.update(captures)
     .set({
@@ -598,5 +597,8 @@ function settleRetriedMedia(
     })
     .where(eq(captures.id, capture.id))
     .run()
+  // Once finished: the catalog takes an account's counts from its newest
+  // finished capture, which this one is again.
+  if (own && payload) catalogCollections(tx, [capture.collectionId])
   deliveries(ctx, tx, capture.id)
 }

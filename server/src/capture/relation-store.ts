@@ -1,8 +1,9 @@
 import { Buffer } from 'node:buffer'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import {
   assets,
+  blobs,
   captureMetrics,
   captures,
   collections,
@@ -14,6 +15,7 @@ import {
   revisions,
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
+import { RANK } from '#jobs/queue.ts'
 import { catalogCollections, markRepostedBy } from '#library/catalog.ts'
 import { provider as findProvider } from '#platforms/registry.ts'
 import { stage } from './fetch.ts'
@@ -24,14 +26,19 @@ import {
   revisionDigest,
   type AssetState,
 } from './finalize.ts'
+import { cacheKey, isRemoved, mediaKey } from './media-key.ts'
+import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { endSourceStates } from './source-state.ts'
 import type { Transaction } from '#db/client.ts'
 import type { Platform, RelationList } from '#platforms/platform.ts'
-import type { FetchResponse } from '#platforms/protocol.ts'
+import type { FetchResponse, Resource } from '#platforms/protocol.ts'
 import type { CaptureContext } from './context.ts'
 import type { Payload } from './payload.ts'
 
-/** Why a listed account's images are missing from the version it made. */
+/**
+ * Why a listed account's images were missing from the version it made,
+ * from before they were downloaded: what `listed-media-backfill.ts` finds.
+ */
 export const LISTED_MEDIA = '来自关注列表的资料，未下载图片'
 
 /** Where listed accounts are saved from: the source of the listing profile. */
@@ -204,6 +211,7 @@ export function storeListed(
       })),
       source,
       now,
+      platform.relations?.listedMedia,
     )
   return accountIds
 }
@@ -243,10 +251,54 @@ function upsertEntities(
   return ids
 }
 
+/** A listed account's image, as it is stored and how it settles. */
+interface ListedAsset {
+  resource: Resource
+  mediaKey: string
+  cacheKey: string | null
+  state: 'pending' | 'ready' | 'removed'
+  blob?: { id: string; hash: string }
+}
+
 /**
- * The first version of profiles known only from a list: a finished capture
- * of each, its media recorded as not downloaded (so they count as unknown,
- * never as removed), and a revision, written in batches.
+ * Where each image of a listed account comes from: the rendition a capture
+ * of the profile would keep (`listedMedia`), a blob stored before under
+ * its key, or a download still to make. Media the owner removed is listed
+ * but not fetched, as in any capture.
+ */
+function listedAssets(
+  tx: Transaction,
+  platform: string,
+  resources: Resource[],
+  listed: ((resource: Resource) => Resource) | undefined,
+): ListedAsset[] {
+  return resources.map((original) => {
+    const resource = listed ? listed(original) : original
+    const key = mediaKey(platform, resource)
+    const cache = cacheKey(platform, resource, key)
+    if (isRemoved(tx, key))
+      return { resource, mediaKey: key, cacheKey: cache, state: 'removed' }
+    const blobId = cachedBlob(tx, reuseKey({ cacheKey: cache, mediaKey: key }))
+    const blob = blobId
+      ? tx
+          .select({ id: blobs.id, hash: blobs.hash })
+          .from(blobs)
+          .where(eq(blobs.id, blobId))
+          .get()
+      : undefined
+    return blob
+      ? { resource, mediaKey: key, cacheKey: cache, state: 'ready', blob }
+      : { resource, mediaKey: key, cacheKey: cache, state: 'pending' }
+  })
+}
+
+/**
+ * The first version of profiles known only from a list: a capture of each,
+ * a revision, and its images (avatar, banner) as a capture of the profile
+ * would keep them, written in batches. Images stored before are used at
+ * once; the rest are downloaded as the worker's own background work (no
+ * update's, ranked last), and the capture, `downloading` meanwhile,
+ * settles like one downloading its failed media again (`finalize.ts`).
  */
 function storeVersions(
   ctx: CaptureContext,
@@ -258,6 +310,7 @@ function storeVersions(
   }[],
   source: ListSource,
   now: Date,
+  listed?: (resource: Resource) => Resource,
 ): void {
   const entityIds = upsertEntities(
     tx,
@@ -271,22 +324,22 @@ function storeVersions(
   )
   const prepared = rows.map((row) => {
     const payload: Payload = structuredClone(row.staged.payload)
-    payload.incomplete = true
-    const states: AssetState[] = row.staged.resources.map((resource, i) => ({
+    const media = listedAssets(tx, row.platform, row.staged.resources, listed)
+    const states: AssetState[] = media.map((asset, i) => ({
       position: i,
-      purpose: resource.purpose,
-      hash: '',
-      altText: resource.altText,
-      sensitive: resource.sensitive,
-      state: 'failed',
-      error: LISTED_MEDIA,
+      purpose: asset.resource.purpose,
+      hash: asset.blob?.hash ?? '',
+      altText: asset.resource.altText,
+      sensitive: asset.resource.sensitive,
+      state: asset.state,
+      error: '',
     }))
     const hashOf = entityContentHashes(states)
     const versions = (payload.graph?.entities ?? []).map((entity) => {
       entity.id = entityIds.get(`${entity.type}/${entity.external_id}`)!
       return { entity, contentHash: hashOf(entity) }
     })
-    return { ...row, payload, states, versions }
+    return { ...row, payload, media, states, versions }
   })
 
   const versions = prepared.flatMap((row) => row.versions)
@@ -360,11 +413,17 @@ function storeVersions(
           adapterId: source.adapterId,
           connectionId: source.connectionId,
           scope,
-          state: 'partial' as const,
+          state: row.media.some((asset) => asset.state === 'pending')
+            ? ('downloading' as const)
+            : row.payload.incomplete
+              ? ('partial' as const)
+              : ('complete' as const),
           automatic: true,
           adapterVersion: row.payload.adapter_version,
           createdAt: now,
-          finishedAt: now,
+          finishedAt: row.media.some((asset) => asset.state === 'pending')
+            ? null
+            : now,
           revisionId: row.revisionId,
         })),
       )
@@ -395,7 +454,7 @@ function storeVersions(
       .run()
   }
   const media = made.flatMap((row) =>
-    row.staged.resources.map((resource, position) => ({
+    row.media.map(({ resource, ...asset }, position) => ({
       id: newId(),
       captureId: row.captureId,
       position,
@@ -404,11 +463,23 @@ function storeVersions(
       altText: resource.altText,
       sensitive: resource.sensitive,
       purpose: resource.purpose,
-      state: 'failed' as const,
-      error: LISTED_MEDIA,
+      mediaKey: asset.mediaKey,
+      cacheKey: asset.cacheKey,
+      state: asset.state,
+      blobId: asset.blob?.id ?? null,
+      ...mediaSize(resource),
+      thumbnailUrl: resource.thumbnailUrl || null,
     })),
   )
   for (const batch of chunks(media, 200)) tx.insert(assets).values(batch).run()
+  // The worker's own background work: no update waits for it, and it runs
+  // after what anyone waits for.
+  for (const asset of media)
+    if (asset.state === 'pending' || thumbnailDue(tx, asset))
+      ctx.queue.enqueue(tx, 'download', asset.id, {
+        updateId: null,
+        rank: RANK.maintenance,
+      })
   const links = made.flatMap((row) =>
     (row.payload.graph?.entities ?? []).map((entity) => ({
       revisionId: row.revisionId,

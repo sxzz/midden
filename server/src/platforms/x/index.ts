@@ -1,6 +1,7 @@
 import { guard, type Platform } from '../platform.ts'
 import { ResolveResponse, Visibility, type FetchRequest } from '../protocol.ts'
 import { status } from '../rpc.ts'
+import { listedMedia } from './avatar.ts'
 import { decodeCredential, prepareCredential } from './credential.ts'
 import { entityTypes } from './entity-schemas.ts'
 import { identifyHandle } from './identify.ts'
@@ -123,6 +124,7 @@ export function createXPlatform(
       },
       list: (req, signal) =>
         guard(signal, failure, (signal) => relationsList(req, signal)),
+      listedMedia,
     },
     // Profiles are kept by their numeric user id only.
     identity: {

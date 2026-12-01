@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Visibility } from '../protocol.ts'
-import { preferOriginalAvatars } from './avatar.ts'
+import { listedMedia, preferOriginalAvatars } from './avatar.ts'
 import { normalize } from './provider.ts'
 import {
   avatarThumbnail,
@@ -194,4 +194,37 @@ test('an old GIF avatar keeps its format in its 200 px size', () => {
   expect(
     avatarThumbnail('https://pbs.twimg.com/profile_images/1000/fixture.gif'),
   ).toBe('https://pbs.twimg.com/profile_images/1000/fixture_200x200.gif')
+})
+
+test("a listed account's images are the renditions a capture of its profile keeps", () => {
+  const avatar = 'https://pbs.twimg.com/profile_images/1000/fixture'
+  const banner = 'https://pbs.twimg.com/profile_banners/2000/1700000000'
+  const base = { kind: 'image', altText: '', sensitive: false }
+  expect(
+    listedMedia({
+      ...base,
+      url: `${avatar}_normal.jpg`,
+      purpose: 'avatar',
+      immutableKey: `x:avatar:${avatar}_normal.jpg`,
+    }),
+  ).toEqual({
+    ...base,
+    url: `${avatar}.jpg`,
+    purpose: 'avatar',
+    immutableKey: `x:avatar:${avatar}.jpg`,
+    thumbnailUrl: `${avatar}_200x200.jpg`,
+  })
+  // As stored, with no key: the banner gets the one its profile gives it.
+  expect(
+    listedMedia({ ...base, url: banner, purpose: 'banner', immutableKey: '' }),
+  ).toEqual({
+    ...base,
+    url: banner,
+    purpose: 'banner',
+    immutableKey: `x:banner:${banner}`,
+    thumbnailUrl: `${banner}/600x200`,
+  })
+  // An avatar's upload the CDN refuses falls back to its `_normal`.
+  expect(mediaFallbacks(`${avatar}.jpg`)).toEqual([`${avatar}_normal.jpg`])
+  expect(mediaFallbacks(`${avatar}_normal.jpg`)).toEqual([])
 })

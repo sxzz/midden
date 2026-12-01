@@ -1,6 +1,6 @@
 import { avatarImmutableKey } from './entities.ts'
-import { avatarThumbnail } from './thumbnails.ts'
-import type { FetchResponse } from '../protocol.ts'
+import { avatarThumbnail, bannerThumbnail } from './thumbnails.ts'
+import type { FetchResponse, Resource } from '../protocol.ts'
 
 // Probe only X's image CDN. Keep the upstream metadata and raw response intact.
 // An avatar path names one particular image, so an original found once stays.
@@ -54,4 +54,37 @@ export async function preferOriginalAvatars(
     if (thumbnail) resource.thumbnailUrl = thumbnail
     else delete resource.thumbnailUrl
   }
+}
+
+const NORMAL = /_normal(\.[^/.]+)$/
+
+/**
+ * A listed account's image as a capture of its profile keeps it, without
+ * asking the CDN first: the avatar's upload in place of the list's
+ * `_normal` (which its download falls back to when the upload is refused,
+ * as `preferOriginalAvatars` would, see `mediaFallbacks`), with the
+ * `_200x200` thumbnail; the banner as listed, with its `600x200`.
+ */
+export function listedMedia(resource: Resource): Resource {
+  if (resource.purpose === 'avatar' && avatarImmutableKey(resource.url)) {
+    const url = new URL(resource.url)
+    url.pathname = url.pathname.replace(NORMAL, '$1')
+    const thumbnail = avatarThumbnail(url.href)
+    const { thumbnailUrl: _, ...rest } = resource
+    return {
+      ...rest,
+      url: url.href,
+      immutableKey: avatarImmutableKey(url.href),
+      ...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
+    }
+  }
+  if (resource.purpose === 'banner') {
+    const thumbnail = bannerThumbnail(resource.url)
+    return {
+      ...resource,
+      immutableKey: resource.immutableKey || `x:banner:${resource.url}`,
+      ...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
+    }
+  }
+  return resource
 }

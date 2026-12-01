@@ -81,7 +81,8 @@ export function bannerThumbnail(banner: string): string | undefined {
 const FALLBACK_NAMES = ['4096x4096', 'large']
 
 /**
- * What to download instead when the CDN refuses a post image's `orig`: X
+ * What to download instead when the CDN refuses an avatar's upload, or a
+ * post image's `orig`: X
  * answers 404 for it on some images. The next sizes down, then the address
  * without any query, which serves its default size; on 2026-12-02 one image
  * answered 404 to every `name` (and `format`) and 200 only to the plain
@@ -89,6 +90,13 @@ const FALLBACK_NAMES = ['4096x4096', 'large']
  */
 export function mediaFallbacks(image: string): string[] {
   const url = cdnURL(image)
+  // An avatar's upload, which the CDN does not keep for every account: its
+  // `_normal`, what `preferOriginalAvatars` keeps when it finds none.
+  const avatar = url && AVATAR.exec(url.pathname)
+  if (avatar && !avatar[2]) {
+    url.pathname = `${avatar[1]}_normal${avatar[3] ?? ''}`
+    return [url.href]
+  }
   if (!url || !url.pathname.startsWith('/media/')) return []
   if (url.searchParams.get('name') !== 'orig') return []
   const sized = FALLBACK_NAMES.map((name) => {
