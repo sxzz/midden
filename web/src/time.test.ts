@@ -92,16 +92,21 @@ describe('shortTime', () => {
   it('is relative within ten minutes, the clock beyond', () => {
     expect(shortTime(new Date(+NOW - 3 * MINUTE), { now: NOW })).toBe('3分钟前')
     expect(shortTime(new Date(+NOW + 9 * MINUTE), { now: NOW })).toBe('9分钟后')
-    expect(shortTime(new Date(+NOW - 10 * MINUTE), { now: NOW })).toBe(
-      '今天03:19',
-    )
-    expect(shortTime(new Date(+NOW + 10 * MINUTE), { now: NOW })).toBe(
-      '今天03:39',
-    )
+    expect(shortTime(new Date(+NOW - 10 * MINUTE), { now: NOW })).toBe('03:19')
+    expect(shortTime(new Date(+NOW + 10 * MINUTE), { now: NOW })).toBe('03:39')
+  })
+
+  it('writes only the clock today, and the day before it otherwise', () => {
+    expect(shortTime(local(2026, 10, 29, 0, 0), { now: NOW })).toBe('00:00')
+    expect(shortTime(local(2026, 10, 29, 23, 59), { now: NOW })).toBe('23:59')
+    expect(
+      shortTime(local(2026, 10, 29, 1, 2, 3), { now: NOW, seconds: true }),
+    ).toBe('01:02:03')
+    // A day standing alone still names today.
+    expect(shortDay(local(2026, 10, 29, 1, 2), NOW)).toBe('今天')
   })
 
   it('puts no space after a Chinese day and one between numbers', () => {
-    expect(shortTime(local(2026, 10, 29, 1, 2), { now: NOW })).toBe('今天01:02')
     expect(shortTime(local(2026, 10, 28, 23, 10), { now: NOW })).toBe(
       '昨天23:10',
     )

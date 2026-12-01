@@ -366,7 +366,7 @@ describe('Storage Usage', () => {
     const el = mount(StorageView)
     await settle()
     // Three hours after the reading.
-    expect(text(el)).toMatch(/统计于\s*(今天|昨天)\d\d:\d\d\s*，用时/)
+    expect(text(el)).toMatch(/统计于\s*(昨天)?\d\d:\d\d\s*，用时/)
     expect(button(el, '重新统计').disabled).toBe(false)
 
     button(el, '重新统计').click()

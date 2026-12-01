@@ -1,5 +1,6 @@
 // How the web app writes times, in the browser's time zone. One place so every
-// page reads the same: today clock, MM-DD clock, relative minutes, full date and time.
+// page reads the same: the clock alone today, yesterday or MM-DD with the clock,
+// relative minutes, full date and time.
 // Durations (elapsed or remaining) are a separate thing: `duration`.
 
 /** A time as the API gives it (ISO), as epoch ms, or a Date. */
@@ -56,7 +57,11 @@ function dayOffset(d: Date, now: Date) {
 
 const NEAR_DAYS: Record<number, string> = { [-1]: '昨天', 0: '今天', 1: '明天' }
 
-/** The day alone: today, yesterday, tomorrow, MM-DD, or YYYY-MM-DD in another year. */
+/**
+ * The day alone: today, yesterday, tomorrow, MM-DD, or YYYY-MM-DD in another
+ * year. Standing alone it names today; with a clock (`shortTime`) today goes
+ * without saying.
+ */
 export function shortDay(value: TimeValue, now: Date = new Date()): string {
   const d = toDate(value)
   if (!d) return ''
@@ -104,9 +109,10 @@ export interface ShortTimeOptions {
 const ENDS_IN_DIGIT = /\d$/
 
 /**
- * A compact time: relative within ten minutes, else today/yesterday/tomorrow
- * with HH:MM, MM-DD HH:MM, or YYYY-MM-DD HH:MM. Only two numeric
- * parts get a space between them; the browser spaces Chinese from digits.
+ * A compact time: relative within ten minutes, else HH:MM alone today,
+ * yesterday/tomorrow with HH:MM, MM-DD HH:MM, or YYYY-MM-DD HH:MM. Only two
+ * numeric parts get a space between them; the browser spaces Chinese from
+ * digits.
  */
 export function shortTime(
   value: TimeValue,
@@ -117,7 +123,7 @@ export function shortTime(
   const relative = relativeTime(d, now)
   if (relative) return relative
   const clock = clockTime(d, seconds)
-  if (!day) return clock
+  if (!day || dayOffset(d, now) === 0) return clock
   const date = shortDay(d, now)
   return ENDS_IN_DIGIT.test(date) ? `${date} ${clock}` : `${date}${clock}`
 }

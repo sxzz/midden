@@ -41,9 +41,10 @@ test('background jobs lists rate limits and ends one early', async ({
   })
   await page.goto('/settings/admin/jobs')
   const row = page.getByRole('button', { name: /X @owner · UserTweets/ })
-  // To the second, on Background Jobs; past midnight it is tomorrow's.
+  // To the second, on Background Jobs; today the clock alone, past midnight
+  // tomorrow's.
   const pad = (n: number) => String(n).padStart(2, '0')
-  const day = until.getDate() === new Date().getDate() ? '今天' : '明天'
+  const day = until.getDate() === new Date().getDate() ? '' : '明天'
   const time = `${day}${pad(until.getHours())}:${pad(until.getMinutes())}:${pad(until.getSeconds())}`
   await expect(row).toContainText(`${time}恢复，还有13分钟 · 等待3`)
   await expect(row).toContainText('解除')

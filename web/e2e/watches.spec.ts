@@ -143,7 +143,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   ])
   // The row says how often and when next, in local time.
   await expect(row).toContainText('每6小时')
-  await expect(row).toContainText('下次今天23:05')
+  await expect(row).toContainText('下次23:05')
 
   // Editing keeps what was chosen; the last run links to its record.
   setLastRun({
@@ -157,7 +157,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   await expect(sheet.getByLabel('单位')).toHaveValue('hour')
   await expect(sheet.getByLabel('帖子范围')).toHaveValue('until_existing')
   await expect(sheet.getByLabel('抓关系网')).toBeChecked()
-  await expect(sheet.getByText('下次今天23:05')).toBeVisible()
+  await expect(sheet.getByText('下次23:05')).toBeVisible()
   // Every 2 months; too few minutes would be made 5.
   await sheet.getByLabel('单位').selectOption('minute')
   await sheet.getByLabel('间隔').fill('3')
@@ -174,7 +174,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   })
   await row.click()
   await expect(
-    sheet.getByRole('link', { name: '上次今天09:00 · 已完成' }),
+    sheet.getByRole('link', { name: '上次09:00 · 已完成' }),
   ).toHaveAttribute('href', /\/captures\/run$/)
 })
 
@@ -199,7 +199,7 @@ test('Captures lists the watches; one can be turned off', async ({ page }) => {
   const item = page.locator('.watch')
   await expect(item.getByRole('link', { name: '@owner' })).toBeVisible()
   await expect(item).toContainText('每天 · 最新100条')
-  await expect(item).toContainText('下次今天23:05')
+  await expect(item).toContainText('下次23:05')
   await page.getByRole('switch', { name: '开启 @owner 的定期更新' }).click()
   await expect(item).toContainText('已关闭')
   expect(sent.at(-1)).toEqual({

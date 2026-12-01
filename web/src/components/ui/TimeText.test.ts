@@ -60,7 +60,7 @@ it('moves a relative time on with the shared clock', async () => {
   // Past ten minutes it turns into the clock.
   vi.advanceTimersByTime(40 * NOW_TICK)
   await nextTick()
-  expect(el.textContent).toBe('今天03:28')
+  expect(el.textContent).toBe('03:28')
 })
 
 it('stops the clock while the page is hidden and reads it on return', async () => {

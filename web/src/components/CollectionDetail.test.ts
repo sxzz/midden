@@ -262,7 +262,7 @@ it('a watched profile says how often and when next; the row opens its sheet', as
   const { el } = await mount()
   const update = el.querySelector<HTMLElement>('.update .section-body')!
   await vi.waitFor(() =>
-    expect(update.textContent).toContain('定期更新下次今天23:05每6小时'),
+    expect(update.textContent).toContain('定期更新下次23:05每6小时'),
   )
   ;[...update.querySelectorAll('button')]
     .find((b) => b.textContent?.startsWith('定期更新'))!
