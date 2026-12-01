@@ -8,6 +8,7 @@ import {
 } from './api'
 import {
   collectionTime,
+  contradictionText,
   groupCollections,
   ignoredText,
   listSort,
@@ -585,5 +586,15 @@ it('says what a list of accounts left out, in words', () => {
   expect(ignoredText(['media', 'author'])).toBe('已忽略：媒体、作者')
   expect(ignoredText(['post_type', 'sensitive', 'reposted_by'])).toBe(
     '已忽略：帖子类型、敏感内容、转发者',
+  )
+})
+
+it('says which two conditions exclude each other', () => {
+  expect(contradictionText()).toBe('')
+  expect(
+    contradictionText({ terms: ['platform:x', 'platform:instagram'] }),
+  ).toBe('platform:x 和 platform:instagram 互斥，没有结果')
+  expect(contradictionText({ terms: ['#猫', '-#猫'] })).toBe(
+    '#猫 和 -#猫 互斥，没有结果',
   )
 })

@@ -12,7 +12,7 @@ import {
 import { collectionHref, shareSlug } from './share'
 import { longTime, shortTime } from './time'
 import type { Asset, Collection, Entity } from './api'
-import type { Verification } from '@midden/shared'
+import type { Contradiction, Verification } from '@midden/shared'
 
 const LINE_BREAK = /\r?\n/
 const NUMERIC_ID = /^\d+$/
@@ -326,6 +326,15 @@ const POST_ONLY_NAMES: Record<string, string> = {
 export function ignoredText(names: readonly string[] = []) {
   const words = names.map((name) => POST_ONLY_NAMES[name] ?? name)
   return words.length ? `已忽略：${[...new Set(words)].join('、')}` : ''
+}
+/**
+ * Why a list is empty without being read: two of its conditions exclude
+ * each other. The terms are the reader's own, spaced as inserted text.
+ */
+export function contradictionText(contradiction?: Contradiction) {
+  if (!contradiction) return ''
+  const [a, b] = contradiction.terms
+  return `${a} 和 ${b} 互斥，没有结果`
 }
 /**
  * Whether a list's API query counts accounts: the entity types it asks

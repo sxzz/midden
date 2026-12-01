@@ -577,6 +577,9 @@ export function bothExtras(
     where: sql`${a.where} AND ${b.where}`,
     key: `${a.key}\n${b.key}`,
     ...(a.volatile || b.volatile ? { volatile: true } : {}),
+    ...(a.contradiction || b.contradiction
+      ? { contradiction: (a.contradiction ?? b.contradiction)! }
+      : {}),
   }
 }
 

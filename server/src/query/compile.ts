@@ -48,10 +48,12 @@ import {
   type Limits,
   type QueryNode,
 } from './ast.ts'
+import { filterConditions, withoutContradictions } from './contradiction.ts'
 import { BEYOND_SHARE } from './keys.ts'
 import { dropTerms, orderPostOnly, postOnly, type PostOnly } from './kind.ts'
 import { printQuery } from './print.ts'
 import type { Executor } from '#db/client.ts'
+import type { Contradiction } from '@midden/shared'
 
 const DIGITS = /^\d+$/
 const SPACE = /\s/
@@ -124,6 +126,8 @@ export interface CompiledQuery {
   extra?: QueryExtra
   /** What `ignorePostTerms` left out, in a list's order. */
   ignored?: PostOnly[]
+  /** Two of its conditions exclude each other: it selects nothing. */
+  contradiction?: Contradiction
 }
 
 /**
@@ -1119,6 +1123,34 @@ function compileNode(
     }) ?? { type: 'all', start: node.start, end: node.end }
   }
   const ignored = left.size ? { ignored: orderPostOnly(left) } : {}
+  // What the folders it names say is part of what it is, and so is whether
+  // its words read the admin's notes.
+  const key = () =>
+    [
+      parsed,
+      ...(c.folders.length ? [JSON.stringify(c.folders)] : []),
+      ...(c.notes ? ['notes'] : []),
+      // The same query with terms left out selects something else.
+      ...(left.size ? [`ignored:${[...left].join(',')}`] : []),
+    ].join('\n')
+  const checked = withoutContradictions(
+    expanded,
+    filterConditions(o.filter, o.types),
+    o.types,
+  )
+  if (checked.contradiction && checked.node.type === 'none') {
+    // Nothing to read: the list answers empty without running this.
+    const { contradiction } = checked
+    return {
+      node,
+      parsed,
+      filter,
+      ...ignored,
+      contradiction,
+      extra: { ctes: [], where: sql`0`, key: key(), contradiction },
+    }
+  }
+  expanded = checked.node
   for (const item of conjuncts(expanded)) if (!lower(item)) rest.push(item)
   if (tagsWanted.length) {
     filter.tag = tagsWanted.join(',')
@@ -1154,15 +1186,7 @@ function compileNode(
         parts.toSorted((a, b) => a.cost - b.cost).map(whereOf),
         sql` AND `,
       ),
-      // What the folders it names say is part of what it is, and so is
-      // whether its words read the admin's notes.
-      key: [
-        parsed,
-        ...(c.folders.length ? [JSON.stringify(c.folders)] : []),
-        ...(c.notes ? ['notes'] : []),
-        // The same query with terms left out selects something else.
-        ...(left.size ? [`ignored:${[...left].join(',')}`] : []),
-      ].join('\n'),
+      key: key(),
       ...(c.relative ? { volatile: true } : {}),
     },
   }

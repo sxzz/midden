@@ -51,6 +51,7 @@ import { Cursor, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { ReadContext } from '#library/views.ts'
 import type { PostOnly } from '#query/kind.ts'
+import type { Contradiction } from '@midden/shared'
 
 const text = v.optional(v.string())
 
@@ -265,22 +266,39 @@ function listQuery(
 function selectionTotals(
   r: ReadContext,
   input: v.InferOutput<typeof ListFilters>,
-): FilterCounts & { ignored?: PostOnly[] } {
+): FilterCounts & { ignored?: PostOnly[]; contradiction?: Contradiction } {
   const selection = listQuery(r, input)
   const { ignored } = selection
-  if (ignored.length) return { ...selectionCounts(r.db, selection), ignored }
+  if (ignored.length)
+    return {
+      ...selectionCounts(r.db, selection),
+      ignored,
+      ...noted(selection),
+    }
   const types = r.platforms.types()
   const posts = typesOfKind(input.entity_type, 'post', types)
   const accounts = typesOfKind(input.entity_type, 'profile', types)
   if (posts && accounts) {
     const asAccounts = listQuery(r, { ...input, entity_type: accounts })
-    if (asAccounts.ignored.length)
-      return addCounts(
-        selectionCounts(r.db, listQuery(r, { ...input, entity_type: posts })),
-        selectionCounts(r.db, asAccounts),
-      )
+    if (asAccounts.ignored.length) {
+      const asPosts = listQuery(r, { ...input, entity_type: posts })
+      return {
+        ...addCounts(
+          selectionCounts(r.db, asPosts),
+          selectionCounts(r.db, asAccounts),
+        ),
+        // Empty only when both are.
+        ...(noted(asAccounts).contradiction ? noted(asPosts) : {}),
+      }
+    }
   }
-  return selectionCounts(r.db, selection)
+  return { ...selectionCounts(r.db, selection), ...noted(selection) }
+}
+
+/** Why a selection is empty without being read, if it is. */
+const noted = (selection: Selection): { contradiction?: Contradiction } => {
+  const contradiction = selection.extra?.contradiction
+  return contradiction ? { contradiction } : {}
 }
 
 /** Reading the library: collections, their history, and entities. */
@@ -289,17 +307,18 @@ export function libraryRoutes(ctx: AccountsContext) {
     new Hono<Env>()
       .get('/collections', viewers, query(Filters), (c) => {
         const input = c.req.valid('query')
-        const { filter, extra } = listQuery(readCtx(ctx, c), input)
-        return c.json(
-          listCollections(
+        const selection = listQuery(readCtx(ctx, c), input)
+        return c.json({
+          ...listCollections(
             ctx,
-            filter,
+            selection.filter,
             input.cursor || undefined,
             undefined,
             undefined,
-            extra,
+            selection.extra,
           ),
-        )
+          ...noted(selection),
+        })
       })
 
       // Cached like the folders' counts; the web asks before splitting a

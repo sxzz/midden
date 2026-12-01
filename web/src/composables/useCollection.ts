@@ -5,6 +5,7 @@ import { listSort } from '../presentation'
 import { hasDates } from '../query'
 import { readCount, readList } from '../reads'
 import { toast } from './useToast'
+import type { Contradiction } from '@midden/shared'
 /** The list's API query for a route query. */
 function request(params: string) {
   const q = new URLSearchParams(params)
@@ -47,6 +48,8 @@ export function useCollection() {
    * it (`media`, `author`, …), as the count says.
    */
   const ignored = shallowRef<string[]>([])
+  /** Two of the query's conditions exclude each other: why it is empty. */
+  const contradiction = shallowRef<Contradiction>()
   const loading = shallowRef(false)
   /** A soft refresh is running; the current items stay on screen meanwhile. */
   const refreshing = shallowRef(false)
@@ -94,6 +97,7 @@ export function useCollection() {
       items.value = []
       next.value = ''
       totalStorageBytes.value = undefined
+      contradiction.value = undefined
     }
     query = params
     try {
@@ -105,6 +109,7 @@ export function useCollection() {
       items.value = append ? [...items.value, ...p.items] : p.items
       next.value = p.next_cursor || ''
       totalStorageBytes.value = p.total_storage_bytes
+      if (!append) contradiction.value = p.contradiction
     } catch (e) {
       if (
         version === generation &&
@@ -139,7 +144,10 @@ export function useCollection() {
         if (version !== generation) return
         collected = [...collected, ...p.items]
         cursor = p.next_cursor || ''
-        if (n === 0) storage = p.total_storage_bytes
+        if (n === 0) {
+          storage = p.total_storage_bytes
+          contradiction.value = p.contradiction
+        }
         if (!cursor || collected.length >= wanted) break
       }
       items.value = collected
@@ -169,6 +177,7 @@ export function useCollection() {
     totalStorageBytes,
     total,
     ignored,
+    contradiction,
     next,
     loading,
     refreshing,

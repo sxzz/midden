@@ -46,6 +46,7 @@ import type {
   Page,
   ReadContext,
 } from './views.ts'
+import type { Contradiction } from '@midden/shared'
 
 /**
  * Public reads (shares). Every read opens the share and checks that what it
@@ -319,7 +320,10 @@ function publicSelection(
   const { related_to: relatedTo, cursor, ...params } = query
   const { filter: base, extra } = listedBy(share, relatedTo || undefined)
   const visitor = visitorNarrowing(ctx, params)
+  // Only the visitor's own terms are named: the share's query is not theirs.
+  const contradiction = visitor.extra?.contradiction
   return {
+    ...(contradiction ? { contradiction } : {}),
     base: {
       ...base,
       sort:
@@ -338,13 +342,18 @@ export function listPublicCollections(
   ctx: ReadContext,
   slug: string,
   query: PublicListQuery,
-): Page<CollectionView> {
+): Page<CollectionView> & { contradiction?: Contradiction } {
   const share = open(ctx, slug)
-  const { base, narrow, extra, cursor } = publicSelection(ctx, share, query)
+  const { base, narrow, extra, cursor, contradiction } = publicSelection(
+    ctx,
+    share,
+    query,
+  )
   const page = listCollections(ctx, base, cursor, narrow, undefined, extra)
   return {
     items: publicViews(share, page.items),
     ...(page.next_cursor ? { next_cursor: page.next_cursor } : {}),
+    ...(contradiction ? { contradiction } : {}),
   }
 }
 
@@ -353,12 +362,17 @@ export function countPublicCollections(
   ctx: ReadContext,
   slug: string,
   query: PublicListQuery,
-): FilterCounts & { ignored?: PostOnly[] } {
+): FilterCounts & { ignored?: PostOnly[]; contradiction?: Contradiction } {
   const share = open(ctx, slug)
-  const { base, narrow, extra, ignored } = publicSelection(ctx, share, query)
+  const { base, narrow, extra, ignored, contradiction } = publicSelection(
+    ctx,
+    share,
+    query,
+  )
   return {
     ...narrowedCounts(ctx.db, base, narrow, extra),
     ...(ignored.length ? { ignored } : {}),
+    ...(contradiction ? { contradiction } : {}),
   }
 }
 

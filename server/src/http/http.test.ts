@@ -666,6 +666,57 @@ describe('api', () => {
     })
   })
 
+  test('a list whose conditions exclude each other is empty, and says why', async () => {
+    const { ctx, call } = setup()
+    await call('/captures', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://fake.test/p/1' }),
+    })
+    await ctx.queue.drain()
+    const json = async (path: string) => (await call(path)).json()
+    // The posts tab, as the web asks.
+    const q = (query: string) =>
+      `entity_type=fake.post&q=${encodeURIComponent(query)}`
+    const pair = { terms: ['is:repost', 'is:quote'] }
+    expect(await json(`/collections?${q('is:repost is:quote')}`)).toEqual({
+      items: [],
+      contradiction: pair,
+    })
+    expect(await json(`/collections/count?${q('is:repost is:quote')}`)).toEqual(
+      { count: 0, types: {}, contradiction: pair },
+    )
+    // Both kinds at once: accounts leave out what only posts have, so
+    // their part is no contradiction.
+    expect(
+      await json(
+        `/collections/count?q=${encodeURIComponent('is:repost is:quote')}`,
+      ),
+    ).not.toHaveProperty('contradiction')
+    // With the list's own parameters.
+    expect(
+      await json(`/collections/count?sensitive=contains&${q('sensitive:no')}`),
+    ).toEqual({
+      count: 0,
+      types: {},
+      contradiction: { terms: ['sensitive:yes', 'sensitive:no'] },
+    })
+    // Alternatives are not a contradiction, nor a branch that is one.
+    for (const query of [
+      'is:original OR is:quote',
+      '(is:repost is:quote) OR is:original',
+    ]) {
+      const listed = (await json(`/collections?${q(query)}`)) as {
+        items: unknown[]
+      }
+      expect(listed.items).toHaveLength(1)
+      expect(listed).not.toHaveProperty('contradiction')
+      expect(await json(`/collections/count?${q(query)}`)).toEqual({
+        count: 1,
+        types: { 'fake.post': 1 },
+      })
+    }
+  })
+
   test('saves library filters as folders', async () => {
     const { ctx, call } = setup()
     const send = (method: string, path: string, body: unknown) =>

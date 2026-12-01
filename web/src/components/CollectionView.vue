@@ -12,6 +12,7 @@ import {
 import { useRetry } from '../composables/useRetry'
 import { haptic } from '../haptics'
 import {
+  contradictionText,
   countsProfiles,
   groupCollections,
   ignoredText,
@@ -39,6 +40,7 @@ import LoadError from './ui/LoadError.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import type { MenuOpener } from '../action-menu'
 import type { Collection, TagChange } from '../api'
+import type { Contradiction } from '@midden/shared'
 const props = defineProps<{
   items: Collection[]
   showSensitive?: boolean
@@ -52,6 +54,8 @@ const props = defineProps<{
   total?: number
   /** What a list of accounts left out, only posts having it (its count's). */
   ignored?: string[]
+  /** Two of its conditions exclude each other: why it is empty. */
+  contradiction?: Contradiction
   hideFilters?: boolean
   /** One account's own list: no author or platform to filter by. */
   withinProfile?: boolean
@@ -340,7 +344,9 @@ const toolbar = computed(
         @menu="openRowMenu"
       />
     </ListSection>
-    <p v-if="empty && filtered" class="empty">没有匹配的收藏</p>
+    <p v-if="empty && filtered" class="empty">
+      {{ contradictionText(contradiction) || '没有匹配的收藏' }}
+    </p>
     <ListSection v-if="loading" class="feed" plain
       ><CollectionSkeleton
     /></ListSection>

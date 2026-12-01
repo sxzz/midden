@@ -138,6 +138,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
 
 - `parsed` (with `q`) is the query as it was read, in canonical form (section 6); `applied` is the filter actually used, in canonical form: `q` as parsed, lists sorted, handles resolved to account keys, tags with ids and names, defaults (`sort`, `order`) filled in. Check them against what you meant.
 - `total` comes with the first page only. `next_cursor` comes with `has_more: true` and only works with the same query (the same `parsed`), filter, sort and folder (`size` and `view` may change).
+- `contradiction`, when present, names two conditions that no item can meet together, as query terms: `{"terms": ["is:repost", "is:quote"]}` for `q=is:repost is:quote`, or `["sensitive:yes", "sensitive:no"]` for `sensitive=true&q=sensitive:no`. Such a search returns no items and is not run. It counts values of `platform:`/`type:`, `is:`, `sensitive:`, `protected:` and `state:` that exclude each other, and a term ANDed with its own negation (`#a -#a`); inside an `OR` such a branch is only dropped.
 - `tags` and `note` are the admin's: they come with the admin's tokens only, and a viewer's items have neither.
 - Compact items cut `text` and `note` at 280 characters (`text_truncated: true`), give media as counts, and tags as names.
 - `lang` is the language detected from the text (section 9), as `lang:` takes it; absent when unknown. A quoted or reposted post has one when it is saved.

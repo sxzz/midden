@@ -66,6 +66,7 @@ const {
   next,
   total,
   ignored,
+  contradiction,
   loading,
   refreshing,
   error,
@@ -128,6 +129,7 @@ const pageTabs = computed(() =>
       :next="next"
       :total="total"
       :ignored="ignored"
+      :contradiction="contradiction"
       :show-sensitive="showSensitive"
       :refreshing="refreshing"
       aside-filters

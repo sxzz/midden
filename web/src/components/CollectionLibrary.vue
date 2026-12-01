@@ -727,6 +727,7 @@ function listProps(list: ReturnType<typeof createList>, error = '') {
     next: collection.next.value,
     total: collection.total.value,
     ignored: collection.ignored.value,
+    contradiction: collection.contradiction.value,
     asideFilters: true,
     onSearch: search,
     onRefresh: () => {
@@ -791,6 +792,7 @@ const viewProps = computed(() => {
         next: '',
         total: undefined,
         ignored: [],
+        contradiction: undefined,
         loading: !missing,
       })
     // Reset returns to what the folder saved; a viewer's address holds only

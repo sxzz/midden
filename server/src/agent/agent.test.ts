@@ -216,6 +216,23 @@ describe('posts and accounts', () => {
     ])
     const query = await f.call(`/posts?q=${encodeURIComponent('from:@nobody')}`)
     expect(query.json).toMatchObject({ items: [], total: 0 })
+    // Conditions that exclude each other: nothing, and which two.
+    const clash = await f.call(
+      `/posts?sensitive=true&q=${encodeURIComponent('sensitive:no')}`,
+    )
+    expect(clash.json).toEqual({
+      parsed: 'sensitive:no',
+      applied: expect.any(Object),
+      items: [],
+      total: 0,
+      has_more: false,
+      contradiction: { terms: ['sensitive:yes', 'sensitive:no'] },
+    })
+    const or = await f.call(
+      `/posts?q=${encodeURIComponent('is:quote OR is:repost OR is:original')}`,
+    )
+    expect(or.json.total).toBeGreaterThan(0)
+    expect(or.json).not.toHaveProperty('contradiction')
   })
 
   test('compact cuts and counts; full has everything', async () => {

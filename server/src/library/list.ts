@@ -8,6 +8,7 @@ import { collectionsById, isUUID } from './read.ts'
 import { searchHits, type SearchHits } from './search.ts'
 import { list, type CollectionView, type Page, type Reader } from './views.ts'
 import type { Executor } from '#db/client.ts'
+import type { Contradiction } from '@midden/shared'
 
 /** Library filters, as given in the query string. Empty means unset. */
 export interface CollectionFilter {
@@ -630,6 +631,26 @@ export interface QueryExtra {
    * facets while maintenance still fills them), so they are not kept.
    */
   volatile?: boolean
+  /**
+   * Two of its conditions exclude each other: it selects nothing, and the
+   * list and its counts answer so without reading the library.
+   */
+  contradiction?: Contradiction
+}
+
+/**
+ * Whether what a query adds selects nothing; the filters are still
+ * checked, so one the list refuses is refused all the same.
+ */
+function selectsNothing(
+  input: CollectionFilter,
+  narrow?: Narrowing,
+  extra?: QueryExtra,
+): boolean {
+  if (!extra?.contradiction) return false
+  check(input)
+  if (narrow) check(narrow)
+  return true
 }
 
 interface Selection {
@@ -796,6 +817,7 @@ export function countCollections(
   narrow?: Narrowing,
   extra?: QueryExtra,
 ): FilterCounts {
+  if (selectsNothing(input, narrow, extra)) return { count: 0, types: {} }
   return countSelection(db, select(db, input, narrow, true, extra))
 }
 
@@ -885,7 +907,7 @@ export function selectedAmong(
   ids: readonly string[],
   extra?: QueryExtra,
 ): Set<string> {
-  if (!ids.length) return new Set()
+  if (!ids.length || selectsNothing(input, undefined, extra)) return new Set()
   const { ctes, source, where } = select(db, input, undefined, false, extra)
   return new Set(
     db
@@ -940,6 +962,7 @@ export function updateSelection(
   limit: number,
   extra?: QueryExtra,
 ): string[] {
+  if (selectsNothing(input, undefined, extra)) return []
   const { checked, ctes, source, where } = select(
     db,
     input,
@@ -980,6 +1003,7 @@ export function listCollections(
   size = PAGE,
   extra?: QueryExtra,
 ): Page<CollectionView> {
+  if (selectsNothing(input, narrow, extra)) return { items: [] }
   const { checked, ctes, source, where, ranked } = select(
     ctx.db,
     input,

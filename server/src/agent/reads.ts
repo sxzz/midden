@@ -107,14 +107,17 @@ export interface SearchInput {
 
 function search(r: AgentReader, input: SearchInput) {
   const s = readSearch(r, input.kind, input.params)
-  // Only authors the archive has no account for: nothing to read.
-  if (s.empty)
+  const contradiction = s.extra?.contradiction
+  // Only authors the archive has no account for, or conditions that
+  // exclude each other: nothing to read.
+  if (s.empty || contradiction)
     return {
       ...(s.parsed === undefined ? {} : { parsed: s.parsed }),
       applied: s.applied,
       items: [],
       ...(s.cursor ? {} : { total: 0 }),
       has_more: false,
+      ...(contradiction ? { contradiction } : {}),
     }
   const inner = s.cursor ? decodeCursor(s.bound, s.cursor) : undefined
   const page = listCollections(r, s.filter, inner, undefined, s.size, s.extra)
