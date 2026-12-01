@@ -1,203 +1,47 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import {
-  authoredBy,
-  authorIdentity,
-  isPostEntity,
-  isProfileEntity,
-  type RelationAuthor,
-} from '../relations'
-import { richContext, richText, type RichPart } from '../rich-text'
-import { collectionHref } from '../share'
+import { relationCards } from '../post-relations'
 import MediaThumbs from './MediaThumbs.vue'
 import LockIcon from './ui/LockIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
-import type { Asset, Collection } from '../api'
+import type { Collection } from '../api'
 
-const INSTAGRAM_SHORTCODE = /^[\w-]{1,20}$/
-const INSTAGRAM_HANDLE = /^\w[\w.]{0,29}$/
-const NUMERIC_ID = /^\d+$/
-const X_HANDLE = /^\w{1,15}$/
-/** One account seen twice: the first sighting wins, the second fills gaps. */
-function fillAccount(first?: RelationAuthor, second?: RelationAuthor) {
-  if (!first || !second) return first ?? second
-  return {
-    name: first.name ?? second.name,
-    handle: first.handle ?? second.handle,
-    avatar: first.avatar ?? second.avatar,
-    href: first.href ?? second.href,
-    protected: first.protected || second.protected,
-    lang: first.lang ?? second.lang,
-  }
-}
 const props = defineProps<{
   collection: Collection
+  /** A list row: what the post quotes or reposts, under a context line. */
   compact?: boolean
+  /**
+   * The posts and accounts that quote or repost it, as a list of their own
+   * (the post's page heads it with their counts); otherwise what the post
+   * itself quotes or reposts, embedded under its body as on X.
+   */
+  incoming?: boolean
   showSensitive?: boolean
   /** Show authors as the capture recorded them. */
   captured?: boolean
 }>()
 const relations = computed(() => {
-  const graph = props.collection.graph
-  if (!graph) return []
-  const root = graph.entities.find((entity) => entity.key === graph.root)
-  if (!isPostEntity(root)) return []
-  const candidates = graph.relations.flatMap((relation) => {
-    if (relation.type !== 'quoted' && relation.type !== 'reposted') return []
-    const outgoing = relation.source === graph.root
-    if (!outgoing && (props.compact || relation.target !== graph.root))
-      return []
-    const entity = graph.entities.find(
-      (item) => item.key === (outgoing ? relation.target : relation.source),
-    )
-    // A quoted or reposted post carries its own author inside the graph.
-    return entity
-      ? [
-          {
-            type: relation.type,
-            entity,
-            outgoing,
-            author: authorIdentity(
-              authoredBy(graph, entity.key),
-              props.captured,
-            ),
-          },
-        ]
-      : []
-  })
-  candidates.push(
-    ...(props.compact ? [] : (props.collection.incoming_relations ?? [])).map(
-      (relation) => ({
-        ...relation,
-        outgoing: false,
-        // The live relation is the only place an incoming author is recorded.
-        author: authorIdentity(relation.author, props.captured),
-      }),
-    ),
-  )
-  const cards = new Map<
-    string,
-    {
-      key: string
-      outgoing: boolean
-      assets: Asset[]
-      collectionId?: string
-      icon: string
-      label: string
-      text: string
-      /** A post's text with its links. */
-      parts: RichPart[]
-      /** The text's language, when it is the saved post's own. */
-      lang?: string
-      href: string
-      external: boolean
-      author?: RelationAuthor
-      /** A profile card's own account, shown inside its link. */
-      account?: RelationAuthor
-      published: string
-    }
-  >()
-  for (const { type, entity, outgoing, author } of candidates) {
-    const postLink = isPostEntity(entity)
-    if (type !== 'quoted' && type !== 'reposted') continue
-    if (
-      !postLink &&
-      (!isProfileEntity(entity) || outgoing || type !== 'reposted')
-    )
-      continue
-    const externalId = entity.external_id || ''
-    const handle =
-      typeof entity.data.username === 'string' ? entity.data.username : ''
-    const externalURL = entity.type.startsWith('instagram.')
-      ? postLink &&
-        typeof entity.data.shortcode === 'string' &&
-        INSTAGRAM_SHORTCODE.test(entity.data.shortcode)
-        ? `https://www.instagram.com/p/${entity.data.shortcode}/`
-        : !postLink && INSTAGRAM_HANDLE.test(handle)
-          ? `https://www.instagram.com/${handle}/`
-          : ''
-      : NUMERIC_ID.test(externalId)
-        ? `https://x.com/i/${postLink ? 'web/status' : 'user'}/${externalId}`
-        : !postLink && X_HANDLE.test(handle)
-          ? `https://x.com/${handle}`
-          : ''
-    const href = entity.saved_collection_id
-      ? collectionHref(entity.saved_collection_id)
-      : externalURL
-    if (!href) continue
-    // A quoted or reposted post is kept by reference; its saved collection
-    // says what it is, otherwise only the link remains.
-    const text =
-      (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
-      entity.saved_text?.trim() ||
-      entity.saved_summary?.trim() ||
-      ''
-    const name =
-      typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
-    const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
-    // A profile card is its own account, so it never repeats an attribution.
-    const attribution = postLink ? author : undefined
-    const published =
-      postLink && typeof entity.data.published_at === 'string'
-        ? entity.data.published_at
-        : ''
-    const external = !entity.saved_collection_id
-    const [icon, kind] = !postLink
-      ? ['↻', '转发此帖的账号']
-      : outgoing
-        ? type === 'quoted'
-          ? ['↘', '引用了这条帖子']
-          : ['↻', '转发了这条帖子']
-        : type === 'quoted'
-          ? ['↖', '这条帖子引用了当前帖子']
-          : ['↖', '这条帖子转发了当前帖子']
-    const prior = cards.get(key)
-    const account = postLink
-      ? undefined
-      : authorIdentity(entity, props.captured)
-    // A live incoming relation can supply the saved link missing in an older snapshot.
-    if (prior && (!prior.external || !entity.saved_collection_id)) {
-      prior.author ??= attribution
-      prior.account = fillAccount(prior.account, account)
-      if (!prior.published && published) {
-        prior.published = published
-      }
-      continue
-    }
-    cards.set(key, {
-      outgoing,
-      assets: postLink ? entity.assets || [] : [],
-      collectionId: entity.saved_collection_id,
-      author: attribution ?? prior?.author,
-      account: fillAccount(account, prior?.account),
-      published: published || prior?.published || '',
-      key,
-      icon,
-      // Where the link leads belongs with its kind, not in a footer of its own.
-      label: external
-        ? `${kind} · 在${entity.type.startsWith('instagram.') ? 'Instagram' : 'X'}`
-        : kind,
-      text: postLink
-        ? text || `帖子${externalId}`
-        : name || (handle ? `@${handle}` : `账号${externalId}`),
-      // A placeholder (e.g. post ID fallback) is plain text.
-      parts: postLink
-        ? richText(
-            text || `帖子${externalId}`,
-            text ? richContext(props.collection, entity) : {},
-          )
-        : [],
-      lang: postLink && text ? entity.saved_lang : undefined,
-      href,
-      external,
-    })
-  }
-  return [...cards.values()]
+  const cards = relationCards(props.collection, {
+    compact: props.compact,
+    captured: props.captured,
+  }).filter((card) => card.outgoing !== !!props.incoming)
+  // Quotes first, then reposts, each in the order found.
+  return props.incoming
+    ? [
+        ...cards.filter((card) => card.type === 'quoted'),
+        ...cards.filter((card) => card.type !== 'quoted'),
+      ]
+    : cards
 })
 // Ties each card's link to its text (aria-labelledby).
 const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
-/** Consecutive cards of one kind share a single context line above them. */
+/**
+ * In a list row, consecutive cards of one kind share a single context line
+ * above them. On the post's page the cards stand without one, as on X: the
+ * embedded card is what the post quotes, and the list of quotes and reposts
+ * is headed by its counts.
+ */
 const groups = computed(() => {
   const result: {
     key: string
@@ -207,7 +51,8 @@ const groups = computed(() => {
   }[] = []
   for (const card of relations.value) {
     const last = result.at(-1)
-    if (last && last.label === card.label) last.items.push(card)
+    if (last && (!props.compact || last.label === card.label))
+      last.items.push(card)
     else
       result.push({
         key: card.key,
@@ -224,21 +69,16 @@ const groups = computed(() => {
   <div
     v-if="relations.length"
     class="relations"
-    :class="{ compact }"
-    aria-label="帖子关联"
+    :class="{ compact, incoming }"
+    :aria-label="incoming ? undefined : '帖子关联'"
   >
     <section v-for="group in groups" :key="group.key" class="group">
       <!-- Plain text: the card below stays the only link. -->
-      <p class="context">
+      <p v-if="compact" class="context">
         <span class="icon" aria-hidden="true">{{ group.icon }}</span>
         <span>{{ group.label }}</span>
       </p>
-      <div
-        v-for="relation in group.items"
-        :key="relation.key"
-        class="quote"
-        :class="{ incoming: !relation.outgoing }"
-      >
+      <div v-for="relation in group.items" :key="relation.key" class="quote">
         <!-- The author stands beside the post link, never inside it, so a saved
              profile stays a link of its own. -->
         <div v-if="relation.author || relation.published" class="head">
@@ -384,8 +224,34 @@ a.relation-author,
   position: relative;
   z-index: 1;
 }
-.incoming {
-  border-left: 3px solid var(--link);
+/* The posts and accounts quoting or reposting it: rows of the section
+   under the post, parted by the inset hairline of grouped lists, rather
+   than cards inside a card. */
+.relations.incoming {
+  gap: 0;
+  margin-top: 0;
+}
+.incoming .group {
+  gap: 0;
+}
+.incoming .quote {
+  padding: 12px var(--inset);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.incoming .quote + .quote::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--inset);
+  height: 1px;
+  background: var(--separator);
+}
+.incoming .quote:has(> .relation:active) {
+  background: var(--fill);
+}
+.incoming .relation.cover:focus-visible {
+  border-radius: var(--radius);
 }
 /* Like X's "reposted" header: small, subtle, outside the card. */
 .group {

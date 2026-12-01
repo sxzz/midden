@@ -26,6 +26,7 @@ import {
   mediaRemoved,
   withRemovedMedia,
 } from '../media-removals'
+import { incomingTitle, relationCards } from '../post-relations'
 import { isRemoved, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import { isProfileEntity } from '../relations'
@@ -36,6 +37,7 @@ import CollectionAnnotations from './CollectionAnnotations.vue'
 import CollectionPost from './CollectionPost.vue'
 import DeleteSheet from './DeleteSheet.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
+import PostRelations from './PostRelations.vue'
 import ProfileCollections from './ProfileCollections.vue'
 import RevisionTimeline from './RevisionTimeline.vue'
 import ShareSheet from './ShareSheet.vue'
@@ -146,6 +148,19 @@ const profileName = computed(() =>
   collection.value ? present(collection.value).name : '',
 )
 const link = computed(() => collection.value && safeURL(collection.value.url))
+/**
+ * The posts and accounts quoting or reposting this post, in a section of
+ * their own under it, headed by their counts alone (「3条引用 · 2次转发」).
+ */
+/** Authors as captured or as last seen: the card's choice, for both. */
+const captured = shallowRef(false)
+watch(
+  () => props.id,
+  () => (captured.value = false),
+)
+const quotedBy = computed(() =>
+  collection.value ? incomingTitle(relationCards(collection.value)) : '',
+)
 const handle = computed(() =>
   collection.value
     ? profileHandle(collection.value.url, present(collection.value).handle)
@@ -406,6 +421,7 @@ async function restore(asset: Asset) {
       <!-- The collection stays on screen while the timeline fetches a
            point, so what changed between the two reads as a change. -->
       <CollectionPost
+        v-model:captured="captured"
         :class="{ fetching: loadingPoint }"
         :collection="collection"
         :saved-at="savedAt"
@@ -505,6 +521,14 @@ async function restore(asset: Asset) {
           </button>
         </template>
       </CollectionPost>
+    </ListSection>
+    <ListSection v-if="quotedBy" :title="quotedBy" class="quoted-by">
+      <PostRelations
+        :collection="collection"
+        incoming
+        :captured="captured"
+        :show-sensitive="showSensitive"
+      />
     </ListSection>
     <ListSection v-if="follows && !aside" title="关系网">
       <!-- What stored follows say, not the profile's own counts. -->

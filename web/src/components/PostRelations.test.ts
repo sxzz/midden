@@ -1,7 +1,16 @@
 import { afterEach, expect, it } from 'vitest'
-import { createVaporApp, nextTick } from 'vue'
+import {
+  createApp,
+  createVaporApp,
+  defineComponent,
+  h,
+  nextTick,
+  shallowRef,
+  vaporInteropPlugin,
+} from 'vue'
 import { asset, collection as collectionOf, entity } from '../testing/api'
 import CollectionPost from './CollectionPost.vue'
+import PostRelations from './PostRelations.vue'
 import type { Collection } from '../api'
 /** A card link's name: its own text, or the text it is labelled by. */
 const named = (link: Element) =>
@@ -30,12 +39,36 @@ function mount(
     graph,
     incoming_relations,
   })
+  // As on the post's page: the card, then the posts quoting or reposting it
+  // in a section of their own, both following the card's choice of authors.
+  const page = defineComponent(() => {
+    const captured = shallowRef(false)
+    return () => [
+      h(CollectionPost, {
+        collection,
+        captured: captured.value,
+        'onUpdate:captured': (value: boolean) => (captured.value = value),
+      }),
+      h(PostRelations, {
+        collection,
+        incoming: true,
+        captured: captured.value,
+      }),
+    ]
+  })
   const el = document.createElement('div')
   document.body.append(el)
-  const app = createVaporApp(CollectionPost, { collection })
+  const app = createApp(page).use(vaporInteropPlugin)
   app.mount(el)
   unmount = () => app.unmount()
   return el
+}
+/** The page explains no card: no context line, none of its words. */
+function unexplained(el: Element) {
+  expect(el.querySelector('.context')).toBeNull()
+  expect(el.textContent).not.toMatch(
+    /引用了这条帖子|转发了这条帖子|转发此帖的账号|当前帖子|在X|在Instagram/,
+  )
 }
 const root = { key: 'post', type: 'x.post', external_id: '123', data: {} }
 it('shows the quoted post as an internal collection link with its text', () => {
@@ -54,8 +87,9 @@ it('shows the quoted post as an internal collection link with its text', () => {
     relations: [{ source: 'post', target: 'quote', type: 'quoted' }],
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
-  expect(el.querySelector('.context')?.textContent).toContain('引用了这条帖子')
-  expect(named(link)).not.toContain('引用了这条帖子')
+  // Embedded under the body, as on X, with nothing saying what it is.
+  expect(link.closest('article.post')).not.toBeNull()
+  unexplained(el)
   expect(named(link)).toContain('引用的原帖正文')
   expect(link.getAttribute('href')).toBe('/collection/saved-quote')
   expect(link.getAttribute('target')).toBeNull()
@@ -90,7 +124,7 @@ it('shows a quoted post kept by reference with its saved summary, or as an X lin
   unmount()
   document.body.replaceChildren()
   const unsaved = quote(false)
-  expect(document.querySelector('.context')?.textContent).toContain('在X')
+  unexplained(document.body)
   expect(named(unsaved)).toContain('帖子456')
   expect(unsaved.getAttribute('href')).toBe('https://x.com/i/web/status/456')
 })
@@ -137,10 +171,7 @@ it('links an unsaved repost to its X status without using untrusted payload URLs
     relations: [{ source: 'post', target: 'repost', type: 'reposted' }],
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
-  expect(el.querySelector('.context')?.textContent).toContain(
-    '转发了这条帖子 · 在X',
-  )
-  expect(named(link)).not.toContain('在X')
+  unexplained(el)
   expect(link.getAttribute('href')).toBe('https://x.com/i/web/status/456')
   expect(link.getAttribute('target')).toBe('_blank')
   expect(link.getAttribute('rel')).toBe('noopener noreferrer')
@@ -161,7 +192,10 @@ it('shows profile repost attribution without confusing it with a quoted post', (
     relations: [{ source: 'reposter', target: 'post', type: 'reposted' }],
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
-  expect(el.querySelector('.context')?.textContent).toContain('转发此帖的账号')
+  // Not on the post's card but in the list of those reposting it.
+  expect(link.closest('article.post')).toBeNull()
+  expect(link.closest('.relations.incoming')).not.toBeNull()
+  unexplained(el)
   expect(named(link)).toContain('转发账号')
   expect(link.getAttribute('href')).toBe('/collection/profile')
 })
@@ -321,9 +355,8 @@ it('attributes an incoming quote to the author the relation supplies', () => {
     },
   ])
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
-  expect(el.querySelector('.context')?.textContent).toContain(
-    '这条帖子引用了当前帖子',
-  )
+  expect(link.closest('.relations.incoming')).not.toBeNull()
+  unexplained(el)
   expect(named(link)).toContain('合成引用内容')
   const author = el.querySelector<HTMLAnchorElement>('.relation-author')!
   expect(author.getAttribute('href')).toBe('/collection/saved-author')
@@ -347,7 +380,7 @@ it('keeps an incoming repost account card free of a repeated self attribution', 
   const el = mount({ root: 'post', entities: [root], relations: [] }, [
     { type: 'reposted', entity: profile, author: profile },
   ])
-  expect(el.querySelector('.context')?.textContent).toContain('转发此帖的账号')
+  unexplained(el)
   expect(el.querySelector('.relation-author')).toBeNull()
 })
 it('shows a repost account card with its own saved avatar, never a sensitive one', () => {
@@ -485,15 +518,14 @@ it('shows saved incoming repost accounts and quote/repost posts without duplicat
   )
   const links = [...el.querySelectorAll<HTMLAnchorElement>('.relation')]
   expect(links).toHaveLength(3)
-  const contexts = [...el.querySelectorAll('.context')].map(
-    (c) => c.textContent,
-  )
-  expect(contexts[0]).toContain('转发此帖的账号')
-  expect(contexts[1]).toContain('这条帖子引用了当前帖子')
-  expect(contexts[2]).toContain('这条帖子转发了当前帖子')
-  expect(links[0]?.getAttribute('href')).toBe('/collection/saved-profile')
-  expect(links[1]?.getAttribute('href')).toBe('/collection/saved-quote')
-  expect(links[2]?.getAttribute('href')).toBe('https://x.com/i/web/status/567')
+  unexplained(el)
+  // Quotes first, then reposts by accounts and by posts, in the order found.
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    '/collection/saved-quote',
+    '/collection/saved-profile',
+    'https://x.com/i/web/status/567',
+  ])
+  expect(el.querySelector('article.post .relation')).toBeNull()
 })
 it('shows a quoted post’s author as last seen, with its lock', () => {
   const el = mount({
@@ -554,13 +586,12 @@ it('shows saved quote media inside its card without mixing it into the root gall
     '/v1/assets/quoted-image?inline=1',
   )
   expect(el.querySelector('.post > .media-group')).toBeNull()
-  expect(el.querySelector('.context')?.textContent).toContain('引用了这条帖子')
-  expect(el.querySelector('.quote')?.textContent).not.toContain(
-    '引用了这条帖子',
-  )
+  unexplained(el)
 })
-it('shares one context line between consecutive relations of the same kind', () => {
-  const el = mount({
+it('in a list row, shares one context line between consecutive relations of the same kind', () => {
+  const el = document.createElement('div')
+  document.body.append(el)
+  const graph = {
     root: 'post',
     entities: [
       root,
@@ -581,7 +612,15 @@ it('shares one context line between consecutive relations of the same kind', () 
       { source: 'post', target: 'a', type: 'quoted' },
       { source: 'post', target: 'b', type: 'quoted' },
     ],
+  }
+  const app = createVaporApp(PostRelations, {
+    collection: collectionOf({ id: 'post', assets: [], graph }),
+    compact: true,
   })
-  expect(el.querySelectorAll('.context')).toHaveLength(1)
+  app.mount(el)
+  unmount = () => app.unmount()
+  const contexts = el.querySelectorAll('.context')
+  expect(contexts).toHaveLength(1)
+  expect(contexts[0]!.textContent).toContain('引用了这条帖子')
   expect(el.querySelectorAll('.quote')).toHaveLength(2)
 })

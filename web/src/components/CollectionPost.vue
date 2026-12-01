@@ -49,7 +49,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ restore: [asset: Asset] }>()
 // Authors read as their newest profile unless asked for the captured one.
-const captured = shallowRef(false)
+// The page may hold the choice (v-model), so the posts and accounts quoting
+// or reposting it below the card follow it too.
+const captured = defineModel<boolean>('captured', { default: false })
 const view = computed(() =>
   present(props.collection, { captured: captured.value }),
 )

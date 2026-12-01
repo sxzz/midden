@@ -104,7 +104,10 @@ const labels: Record<string, string> = {
   quoted: '引用',
   reposted: '转发',
 }
-/** The saved posts and accounts this one quotes or reposts, or is quoted by. */
+/**
+ * The saved posts this one quotes or reposts. Those quoting or reposting it
+ * have a section of their own under the post, so they are not repeated here.
+ */
 const related = computed(() => {
   const value = collection.value
   const graph = value?.graph
@@ -124,23 +127,7 @@ const related = computed(() => {
         ]
       : []
   })
-  const incoming = (value.incoming_relations ?? []).flatMap((relation) =>
-    relation.entity.saved_collection_id
-      ? [
-          {
-            key: `in:${relation.type}:${relation.entity.key}`,
-            label: relation.type === 'reposted' ? '转发了它' : '引用了它',
-            id: relation.entity.saved_collection_id,
-            text: line(
-              relation.entity,
-              authorIdentity(relation.entity.saved_author),
-            ),
-            lang: lineLang(relation.entity),
-          },
-        ]
-      : [],
-  )
-  return [...out, ...incoming]
+  return out
 })
 
 /**

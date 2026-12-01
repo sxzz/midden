@@ -281,6 +281,52 @@ it('a watched profile says how often and when next; the row opens its sheet', as
   ).toBe('hour')
 })
 
+it('lists the posts quoting or reposting a post under it, headed by their counts', async () => {
+  const { el } = await mount({
+    ...post,
+    incoming_relations: [
+      {
+        type: 'quoted',
+        entity: {
+          key: 'quoting',
+          type: 'x.post',
+          external_id: '3',
+          saved_collection_id: 'quoting',
+          data: { text: '引用它的帖子' },
+        },
+      },
+      {
+        type: 'reposted',
+        entity: {
+          key: 'reposter',
+          type: 'x.profile',
+          external_id: '4',
+          saved_collection_id: 'reposter',
+          data: { username: 'reposter' },
+        },
+      },
+    ],
+  })
+  const section = await vi.waitFor(() => {
+    const found = el.querySelector('.section.quoted-by')
+    expect(found).not.toBeNull()
+    return found!
+  })
+  expect(section.querySelector('.section-title')?.textContent).toBe(
+    '1条引用 · 1次转发',
+  )
+  expect(section.querySelectorAll('.relation')).toHaveLength(2)
+  expect(section.textContent).toContain('引用它的帖子')
+  // Not on the card, and nothing explains them.
+  expect(el.querySelector('article.post .relation')).toBeNull()
+  expect(el.textContent).not.toContain('当前帖子')
+})
+
+it('has no such section when nothing quotes or reposts it', async () => {
+  const { el } = await mount(post)
+  expect(el.querySelector('.quoted-by')).toBeNull()
+})
+
 it('a post has no scheduled updates', async () => {
   const { el } = await mount(post)
   await vi.waitFor(() => expect(corner(el)[0]).toBe('更新'))
