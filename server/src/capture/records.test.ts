@@ -5,6 +5,7 @@ import { jobs, library } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
+import { plannerStats, plansOf } from '#testing/plans.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import {
@@ -90,6 +91,25 @@ describe('capture records', () => {
       '翻页位置无效，请刷新后重试',
     )
     expect(librarySize(c.db)).toMatchObject({ records: 33, running: 0 })
+  })
+
+  test('why captures fell short is read by capture id, not over whole tables', async () => {
+    const c = setup(new Set(['2']))
+    submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+    await c.queue.drain()
+    const record = listRecords(c.db).items[0]!
+    // Planned as in production, where reading all of assets and captures
+    // took 300 ms.
+    plannerStats(c.db)
+    const plans = plansOf(c.db, 'Saying again what the source', () =>
+      recordDetail(c.db, record.id),
+    )
+    expect(plans).toHaveLength(1)
+    expect(plans[0]).toContain('SEARCH a USING INDEX assets_position')
+    expect(plans[0]).not.toMatch(/^SCAN (a|c)$/m)
+    expect(recordDetail(c.db, record.id).reasons).toEqual([
+      { reason: '帖子不存在或已删除', count: 1 },
+    ])
   })
 
   test('collection records report member progress and retry failures', async () => {

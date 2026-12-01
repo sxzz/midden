@@ -478,17 +478,22 @@ export function failureReasons(
           (SELECT value FROM json_each(${JSON.stringify(pageIds)}))
         AND s.idem_key LIKE 'related:%'
     ),
+    -- Each part starts from the ids (CROSS JOIN keeps them outermost):
+    -- left to choose, SQLite read every row of assets (640,000 in
+    -- production) and of captures to probe the ids, ~300 ms for a record
+    -- of 50 ids that takes under a millisecond this way.
     reasons(reason, capture) AS (
       -- Saying again what the source is known to be is no failure.
-      SELECT c.error, c.id FROM ids JOIN captures c ON c.id = ids.id
+      SELECT c.error, c.id FROM ids CROSS JOIN captures c ON c.id = ids.id
       JOIN collections a ON a.id = c.collection_id
       WHERE c.state = 'failed'
         AND NOT coalesce(${sql.raw(knownGoneSQL('c', 'a'))}, 0)
       UNION ALL
-      SELECT a.error, a.capture_id FROM ids JOIN assets a ON a.capture_id = ids.id
+      SELECT a.error, a.capture_id FROM ids
+      CROSS JOIN assets a ON a.capture_id = ids.id
       WHERE a.state = 'failed'
       UNION ALL
-      SELECT w.value, c.id FROM ids JOIN captures c ON c.id = ids.id
+      SELECT w.value, c.id FROM ids CROSS JOIN captures c ON c.id = ids.id
       JOIN revisions r ON r.id = c.revision_id,
         json_each(r.payload, '$.warnings') w
       WHERE c.state = 'partial'
