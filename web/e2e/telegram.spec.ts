@@ -153,7 +153,9 @@ test.describe('Settings -> Login Methods -> Telegram', () => {
     await page.screenshot({ path: 'test-results/login-methods.png' })
     await pane.getByRole('button', { name: '解绑' }).click()
     const confirm = page.getByRole('dialog', { name: '解绑Telegram？' })
-    await expect(confirm).toContainText('@ann将不能再登录这个Midden。')
+    await expect(confirm).toContainText(
+      '@ann将不能再登录这个Midden，用它登录的其他设备会退出。',
+    )
     await confirm.getByRole('button', { name: '解绑' }).click()
     await expect(
       pane.getByRole('button', { name: '绑定Telegram' }),

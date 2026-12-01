@@ -393,6 +393,88 @@ describe('login methods', () => {
   })
 })
 
+describe('unbinding Telegram', () => {
+  test('ends the sessions Telegram signed in, but the one that asks', async () => {
+    const s = setup()
+    addPasskey(s.db, s.viewer)
+    await s.bind(99)
+    // The Mini App on two devices, a browser by a login link, and the
+    // browser that unbinds, signed in otherwise.
+    const miniApp = async (userAgent: string) =>
+      s.cookieOf(
+        await s.call(
+          'POST',
+          '/auth/telegram',
+          { init_data: initData(99, s.clock.now()) },
+          { userAgent },
+        ),
+      )!
+    const phone = await miniApp('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)')
+    const desktop = await miniApp(CHROME)
+    const [link] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const browser = s.cookieOf(
+      await s.call('POST', '/auth/telegram/link', { token: link!.token }),
+    )!
+    const other = createSession(s.db, s.viewer, {
+      method: 'passkey',
+      origin: MAIN,
+    })
+    for (const cookie of [phone, desktop, browser, other])
+      expect(await s.whoami(cookie)).toBe(s.viewer)
+    // Another user's Telegram session is none of this.
+    const admins = s.cookieOf(
+      await s.call('POST', '/auth/telegram', {
+        init_data: initData(OWNER, s.clock.now()),
+      }),
+    )!
+
+    expect((await s.unbind()).status).toBe(204)
+    for (const cookie of [phone, desktop, browser])
+      expect(
+        (await s.call('GET', '/session', undefined, { cookie })).status,
+      ).toBe(401)
+    // They can make no bind link to take the account back.
+    expect(
+      (
+        await s.call('POST', '/login-methods/telegram', undefined, {
+          cookie: phone,
+        })
+      ).status,
+    ).toBe(401)
+    expect(await s.whoami(other)).toBe(s.viewer)
+    expect(await s.whoami(s.cookies.viewer)).toBe(s.viewer)
+    expect(await s.whoami(admins)).toBe(s.admin)
+  })
+
+  test('from the Mini App keeps that one session; refused, it ends none', async () => {
+    const s = setup()
+    await s.bind(99)
+    const miniApp = s.cookieOf(
+      await s.call('POST', '/auth/telegram', {
+        init_data: initData(99, s.clock.now()),
+      }),
+    )!
+    const [link] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const browser = s.cookieOf(
+      await s.call('POST', '/auth/telegram/link', { token: link!.token }),
+    )!
+    // Telegram is all they have: nothing is unbound, nothing ends.
+    expect((await s.unbind(miniApp)).status).toBe(409)
+    expect(await s.whoami(browser)).toBe(s.viewer)
+    const [again] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    addPasskey(s.db, s.viewer)
+    expect((await s.unbind(miniApp)).status).toBe(204)
+    expect(await s.whoami(miniApp)).toBe(s.viewer)
+    expect(
+      (await s.call('GET', '/session', undefined, { cookie: browser })).status,
+    ).toBe(401)
+    expect(
+      (await s.call('POST', '/auth/telegram/link', { token: again!.token }))
+        .status,
+    ).toBe(403)
+  })
+})
+
 describe('removing a domain', () => {
   const HOST = new URL(OTHER).hostname
   const BLOCKED = {

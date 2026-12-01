@@ -181,7 +181,7 @@ async function unbind() {
   <ConfirmSheet
     :open="unbinding"
     title="解绑Telegram？"
-    :description="`${label}将不能再登录这个Midden。`"
+    :description="`${label}将不能再登录这个Midden，用它登录的其他设备会退出。`"
     confirm-label="解绑"
     :busy="busy"
     @confirm="unbind"

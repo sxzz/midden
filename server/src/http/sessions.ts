@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { and, desc, eq, isNull, lt, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne } from 'drizzle-orm'
 import { setCookie } from 'hono/cookie'
 import { newId } from '#db/id.ts'
 import { users, webSessions, type UserRole } from '#db/schema.ts'
@@ -257,6 +257,30 @@ export function revokeOtherSessions(
       .where(
         and(
           eq(webSessions.userId, user),
+          keep ? ne(webSessions.id, keep) : undefined,
+        ),
+      )
+      .run().changes,
+  )
+}
+
+/**
+ * End the sessions Telegram signed `user` in to, the Mini App's and login
+ * links', but `keep`: with the account unbound they would go on as if it
+ * still signed in. How many ended.
+ */
+export function revokeTelegramSessions(
+  db: Executor,
+  user: string,
+  keep: string | undefined,
+): number {
+  return Number(
+    db
+      .delete(webSessions)
+      .where(
+        and(
+          eq(webSessions.userId, user),
+          inArray(webSessions.method, ['telegram', 'telegram_link']),
           keep ? ne(webSessions.id, keep) : undefined,
         ),
       )

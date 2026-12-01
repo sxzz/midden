@@ -173,7 +173,9 @@ it('unbinds once confirmed', async () => {
   await settle()
   const sheet = openSheet()!
   expect(sheet.textContent).toContain('解绑Telegram？')
-  expect(sheet.textContent).toContain('Ann将不能再登录这个Midden。')
+  expect(sheet.textContent).toContain(
+    'Ann将不能再登录这个Midden，用它登录的其他设备会退出。',
+  )
   button(sheet, '解绑')!.click()
   await vi.waitFor(() =>
     expect(sent).toEqual(['DELETE /login-methods/telegram']),

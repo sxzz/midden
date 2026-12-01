@@ -29,7 +29,7 @@ import {
   registrationOptions,
   renamePasskey,
 } from './passkeys.ts'
-import { revokeOtherSessions } from './sessions.ts'
+import { revokeOtherSessions, revokeTelegramSessions } from './sessions.ts'
 import { miniAppBot, type TelegramRouteOptions } from './telegram-routes.ts'
 import { json, query, type Env } from './validate.ts'
 
@@ -192,7 +192,12 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
         if (role === 'admin') return c.json({ error: OWNER_ACCOUNT }, 409)
         const account = db.transaction((tx) => {
           const unbound = unbindAccount(tx, userId)
-          if (unbound) ensureMethodLeft(tx, userId, telegramOn)
+          if (!unbound) return
+          ensureMethodLeft(tx, userId, telegramOn)
+          // The account signs in no more: nor do the browsers and Mini
+          // Apps it signed in, but the one that asks, which has just shown
+          // it is the user's.
+          revokeTelegramSessions(tx, userId, c.get('sessionId'))
           return unbound
         })
         if (account) t.bot?.accountChanged(account)
