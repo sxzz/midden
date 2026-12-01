@@ -311,9 +311,11 @@ export function savedPosts(
     author_type: string | null
     author_external: string | null
     author_data: string | null
+    author_avatar: string | null
   }>(sql`
     SELECT c.value AS collection, r.payload ->> 'summary' AS summary,
-      r.payload ->> 'text' AS text, r.capture_id, ${sql.raw(AUTHOR_COLUMNS)}
+      r.payload ->> 'text' AS text, r.capture_id, ${sql.raw(AUTHOR_COLUMNS)},
+      ${sql.raw(avatarOf('r', 'author_ref.entity_key'))} AS author_avatar
     FROM json_each(${list(ids)}) c
     JOIN revisions r ON r.id = ${sql.raw(head('c.value'))}
     LEFT JOIN revision_entities root ON root.revision_id = r.id AND root.is_root = 1
@@ -375,11 +377,23 @@ export function savedPosts(
         external_id: row.author_external!,
         data: parseJson(row.author_data),
       }
+      // The avatar this capture kept, for an author with no saved profile.
+      const avatar = media
+        .get(row.capture_id)
+        ?.find((a) => a.id === row.author_avatar)
+      if (avatar) post.author.assets = [avatar]
       authors.entities.push(post.author)
+      // Authorship lets the author read as its current profile.
+      authors.relations.push({
+        source: `saved_post_${row.collection}`,
+        target: post.author.key,
+        type: AUTHORED_BY,
+      })
     }
     out.set(row.collection, post)
   }
-  // Authors and mentions are linked and read like any graph entity.
+  // Authors and mentions are linked and read like any graph entity, so an
+  // author reads its newest saved version (a saved profile, say) as current.
   linkSavedEntities(r, { graph: authors })
   return out
 }

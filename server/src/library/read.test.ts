@@ -824,6 +824,90 @@ describe('entity links', () => {
     expect(unsaved.assets).toBeUndefined()
   })
 
+  test("a referenced post's author shows its saved profile's avatar, else the captured one", async () => {
+    const quotedPost = (id: string, author: string, avatar: boolean) => () => ({
+      text: `quoted ${id}`,
+      resources: avatar ? [image('captured.jpg', { purpose: 'avatar' })] : [],
+      graph: graph(
+        [
+          entity('root', 'fake.post', id),
+          entity(
+            'author',
+            'fake.profile',
+            author,
+            { name: 'Quoted author' },
+            avatar ? [0] : [],
+          ),
+        ],
+        ['root', 'authored_by', 'author'],
+      ),
+    })
+    // A quoting capture that names no author for the quote.
+    const quotingPost = (id: string, quoted: string) => () => ({
+      text: `quoting ${quoted}`,
+      graph: graph(
+        [entity('root', 'fake.post', id), entity('quote', 'fake.post', quoted)],
+        ['root', 'quoted', 'quote'],
+      ),
+    })
+    const { ctx } = setup({
+      2: quotedPost('2', '42', true),
+      1: quotingPost('1', '2'),
+      4: quotedPost('4', '43', false),
+      3: quotingPost('3', '4'),
+      42: () => ({
+        text: 'profile',
+        resources: [image('profile.jpg', { purpose: 'avatar' })],
+        graph: graph([
+          entity('root', 'fake.profile', '42', { name: 'Renamed' }, [0]),
+        ]),
+      }),
+    })
+    // What a card shows: the current version's avatar, else the captured one.
+    const shown = (e: EntityView | undefined) =>
+      (e?.current?.assets?.length ? e.current.assets : e?.assets)?.find(
+        (a) => a.purpose === 'avatar',
+      )?.id
+    const savedAuthor = (collectionId: string) =>
+      find(getCollection(ctx, collectionId), 'quote').saved_author
+
+    // Not saved as a profile: the avatar captured with the quoted post.
+    const quoted = await capture(ctx, post('2'))
+    const quoting = await capture(ctx, post('1'))
+    const captured = avatarOf(
+      find(getCollection(ctx, quoted.collectionId), 'author'),
+    )
+    expect(captured).toBeDefined()
+    expect(savedAuthor(quoting.collectionId)?.data).toEqual({
+      name: 'Quoted author',
+    })
+    expect(shown(savedAuthor(quoting.collectionId))).toBe(captured)
+    const row = listCollections(ctx).items.find(
+      (c) => c.id === quoting.collectionId,
+    )!
+    expect(shown(find(row, 'quote').saved_author)).toBe(captured)
+
+    // Saved as a profile: its current version and avatar.
+    const owner = await capture(ctx, profile('42'))
+    const own = avatarOf(find(getCollection(ctx, owner.collectionId), 'root'))
+    expect(own).toBeDefined()
+    expect(savedAuthor(quoting.collectionId)?.current?.data).toEqual({
+      name: 'Renamed',
+    })
+    expect(shown(savedAuthor(quoting.collectionId))).toBe(own)
+    // The captured version keeps its own avatar.
+    expect(avatarOf(savedAuthor(quoting.collectionId))).toBe(captured)
+
+    // No avatar anywhere: the author still shows, without one.
+    await capture(ctx, post('4'))
+    const bare = await capture(ctx, post('3'))
+    expect(savedAuthor(bare.collectionId)?.data).toEqual({
+      name: 'Quoted author',
+    })
+    expect(savedAuthor(bare.collectionId)?.assets).toBeUndefined()
+    expect(savedAuthor(bare.collectionId)?.current).toBeUndefined()
+  })
+
   test('languages: the collection’s, and saved posts’ and accounts’ it links', async () => {
     const { ctx } = setup({
       7: () => ({
