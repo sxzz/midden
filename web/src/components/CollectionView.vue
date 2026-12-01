@@ -10,6 +10,7 @@ import {
   watch,
 } from 'vue'
 import { useRetry } from '../composables/useRetry'
+import { useEntryId, useEntryState } from '../entry-state'
 import { haptic } from '../haptics'
 import {
   contradictionText,
@@ -115,11 +116,45 @@ function changeLayout(value: 'feed' | 'album') {
 }
 // Selection is a mode of the list, in either layout: rows and tiles toggle
 // instead of opening. The batch bar outlasts it, to link to the batch once
-// started.
-const selecting = shallowRef(false)
-const batch = shallowRef(0)
-const selected = shallowRef<string[]>([])
+// started. The entry of history keeps the mode and what is selected, for
+// each list of the page (posts, accounts, an account's own): leaving and
+// coming back, or a reload, finds them as they were.
+const entry = useEntryId()
+const list = props.withinProfile
+  ? 'within'
+  : listsProfiles(props.query)
+    ? 'profile'
+    : 'post'
+const selecting = useEntryState(`selecting:${list}`, false)
+const selected = useEntryState<string[]>(`selected:${list}`, [])
+const batch = shallowRef(selecting.value ? 1 : 0)
 const listed = computed(() => props.items.map((a) => a.id))
+/**
+ * A selection come back to holds only what the list still has, once the
+ * list is read: an item gone meanwhile is not acted on unseen.
+ */
+let restored = selecting.value
+function keepListed(read: boolean) {
+  if (!restored || props.loading || props.error) return
+  // Nothing listed before the first read is no empty list yet.
+  if (!props.items.length && !read) return
+  restored = false
+  const here = new Set(listed.value)
+  const kept = selected.value.filter((id) => here.has(id))
+  if (kept.length < selected.value.length) selected.value = kept
+}
+watch(
+  () => [props.loading, props.items] as const,
+  (_now, before) => keepListed(!!before?.[0]),
+  { immediate: true },
+)
+// The view shown for another entry of its page takes that entry's mode
+// (useEntryState), and the bar with it; no tick, nothing was started.
+watch(entry, () => {
+  batch.value = selecting.value ? batch.value || 1 : 0
+  restored = selecting.value
+  keepListed(false)
+})
 /** The selected accounts' keys, for comparing their relations. */
 const selectedProfiles = computed(() => {
   const chosen = new Set(selected.value)

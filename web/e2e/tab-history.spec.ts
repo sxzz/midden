@@ -43,8 +43,11 @@ const record = {
   reasons: [],
 }
 
-/** The library in two pages of thirty, one capture record, and Settings. */
-async function mock(page: Page) {
+/**
+ * The library in two pages of thirty, one capture record, and Settings.
+ * Posts put in `gone` are no longer listed.
+ */
+async function mock(page: Page, gone = new Set<string>()) {
   const lists: URL[] = []
   await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
@@ -52,10 +55,12 @@ async function mock(page: Page) {
     const path = url.pathname
     if (path === '/v1/collections') {
       lists.push(url)
+      const listed = (from: number, to: number) =>
+        items.slice(from, to).filter((item) => !gone.has(item.id))
       return r.fulfill({
         json: url.searchParams.has('cursor')
-          ? { items: items.slice(30) }
-          : { items: items.slice(0, 30), next_cursor: 'second' },
+          ? { items: listed(30, 60) }
+          : { items: listed(0, 30), next_cursor: 'second' },
       })
     }
     if (path === '/v1/captures') return r.fulfill({ json: { items: [record] } })
@@ -97,6 +102,16 @@ async function telegram(page: Page) {
           platform: 'android',
           themeParams: {},
           colorScheme: 'light',
+          isVersionAtLeast: () => true,
+          HapticFeedback: {
+            impactOccurred: noop,
+            notificationOccurred: noop,
+            // Each tick is counted on the page, for `ticks`.
+            selectionChanged: () => {
+              const root = document.documentElement
+              root.dataset.ticks = String(Number(root.dataset.ticks ?? 0) + 1)
+            },
+          },
           ready: noop,
           expand: noop,
           onEvent: noop,
@@ -122,6 +137,9 @@ const telegramBack = (page: Page) =>
   )
 const telegramButton = (page: Page) =>
   page.evaluate(() => document.documentElement.dataset.telegramBack)
+/** How many times this document ticked for a selection. */
+const ticks = (page: Page) =>
+  page.evaluate(() => Number(document.documentElement.dataset.ticks ?? 0))
 
 const bar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
 const tab = (page: Page, name: string) =>
@@ -463,4 +481,66 @@ test('a page rebuilt after a reload is as it was left: scroll, pages read, what 
   await lit(page, '探索')
   await expect(rows.nth(0).getByRole('button', { name: '展开' })).toHaveCount(0)
   await expect.poll(() => scrollY(page)).toBe(left)
+})
+
+test('multi-select comes back with its entry: the mode and what is selected, without a tick', async ({
+  page,
+}) => {
+  const gone = new Set<string>()
+  await telegram(page)
+  await mock(page, gone)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(30)
+  // A post ahead in history, to leave the list for and come back from.
+  await open(page, 5)
+  await expect(page).toHaveURL(postURL(5))
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  const bar = page.getByRole('region', { name: '多选' })
+  const checked = page.getByRole('checkbox', { checked: true })
+  await page.getByRole('button', { name: '多选' }).click()
+  await page.getByRole('checkbox').nth(2).click()
+  await page.getByRole('checkbox').nth(3).click()
+  await expect(bar.getByText('已选2项')).toBeVisible()
+  // Starting it ticked once; choosing did not.
+  expect(await ticks(page)).toBe(1)
+  // Forward and back: the list still in multi-select, the same two chosen.
+  await page.goForward()
+  await expect(page).toHaveURL(postURL(5))
+  await expect(bar).toHaveCount(0)
+  await page.goBack()
+  await expect(bar.getByText('已选2项')).toBeVisible()
+  await expect(checked).toHaveCount(2)
+  await expect(page.getByRole('checkbox').nth(2)).toBeChecked()
+  await expect(page.getByRole('checkbox').nth(3)).toBeChecked()
+  expect(await ticks(page)).toBe(1)
+  // A reload rebuilds it from what the entry kept, without a tick; the
+  // bottom bar gives way to its bar as when it was started.
+  await page.reload()
+  await expect(bar.getByText('已选2项')).toBeVisible()
+  await expect(checked).toHaveCount(2)
+  expect(await ticks(page)).toBe(0)
+  await expect
+    .poll(() => page.evaluate(() => document.body.dataset.tabBar))
+    .toBe('hidden')
+  // Left again, and one of the two deleted meanwhile: what is still listed
+  // stays selected.
+  await page.goForward()
+  await expect(page).toHaveURL(postURL(5))
+  gone.add(id(3))
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('帖子')
+  await page.goBack()
+  await expect(bar.getByText('已选1项')).toBeVisible()
+  await expect(checked).toHaveCount(1)
+  await expect(page.getByRole('checkbox').nth(2)).toBeChecked()
+  expect(await ticks(page)).toBe(0)
+  // Cancelled, it stays off: the next visit finds a plain list.
+  await bar.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(bar).toHaveCount(0)
+  await page.goForward()
+  await expect(page).toHaveURL(postURL(5))
+  await page.goBack()
+  await expect(page.getByRole('button', { name: '多选' })).toBeVisible()
+  await expect(bar).toHaveCount(0)
 })
