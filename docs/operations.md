@@ -852,7 +852,7 @@ docker compose up -d --wait midden && docker compose up -d --wait midden-worker
 ## 排查
 
 - 两个进程：`docker compose ps` 中 `midden` 与 `midden-worker` 都应是 healthy。worker 不健康或没在运行时网页照常服务，任务排队；管理员面板「后台任务」显示「后台进程没有响应」。
-- 网页慢：日志 `slow request`（超过 500 毫秒的请求，带路径和毫秒数；`thread: true` 是在读线程上运行的，`waitMs` 是等线程的时间、`runMs` 是执行的时间，它不挡别的请求）和 `event loop lag`（网页进程停顿超过 200 毫秒），各自 10 秒内最多一条，`skipped` 是其间省略的条数；「后台任务」页显示最近一分钟的请求耗时和主线程、读线程各有几个慢请求。worker 的 `slow write transaction`（持有写锁超过 200 毫秒或等锁超过 1 秒，带任务）、`worker slowing down`（节流降低并发，带原因：`web lag`、`slow web requests`、`lock wait`、`write duty`）说明是谁在占用数据库；降低并发时「后台任务」页写出原因。`database is locked` 是等写锁超过 busy timeout（网页进程 2 秒，worker 10 秒）。
+- 网页慢：日志 `slow request`（超过 500 毫秒的请求，带路径和毫秒数；`thread: true` 是在读线程上运行的，`waitMs` 是等线程的时间、`runMs` 是执行的时间，它不挡别的请求）和 `event loop lag`（网页进程停顿超过 200 毫秒），各自 10 秒内最多一条，`skipped` 是其间省略的条数；「后台任务」页显示最近一分钟的请求耗时和主线程、读线程各有几个慢请求。worker 的 `slow write transaction`（持有写锁超过 200 毫秒或等锁超过 1 秒，带任务 `job`，不在任务中时带定时器或维护步骤 `task`）、`worker slowing down`（节流降低并发，带原因：`web lag`、`slow web requests`、`lock wait`、`write duty`）说明是谁在占用数据库；降低并发时「后台任务」页写出原因。`database is locked` 是等写锁超过 busy timeout（网页进程 2 秒，worker 10 秒）。
 - 查询慢：读取线程上 300 毫秒以上的语句记 `slow query`（路由、查询或筛选、SQL、参数、毫秒数、行数，2 秒内最多一条，`skipped` 是其间省略的条数），最新 500 条留在 `slow_queries` 表中，「后台任务」页的「慢查询」列出最新的 100 条。要加索引时先看这里：同一条 SQL 反复出现的，用 `EXPLAIN QUERY PLAN` 和其中的参数在数据库副本上试。
 - `GET /healthz` 返回 `ok` 表示 HTTP 服务与数据库正常，不含 Telegram；Bot 的状态看 `GET /v1/instance` 的 `bot`，或日志中的 `telegram bot started`、`telegram bot start failed; retrying`、`telegram bot could not start`。
 - 日志为 JSON，`job failed` 表示任务最终失败，`delivery rejected` 表示 Telegram 拒绝了某条消息。

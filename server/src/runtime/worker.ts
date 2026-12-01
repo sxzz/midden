@@ -11,6 +11,7 @@ import { optimize, unknownMigrations } from '#db/client.ts'
 import { prunePasskeys } from '#http/passkeys.ts'
 import { pruneSessions } from '#http/sessions.ts'
 import { currentJob, RANK, withOrigin } from '#jobs/queue.ts'
+import { currentTask, withTask } from '#jobs/task.ts'
 import { FolderCountSweep } from '#library/folder-counts.ts'
 import { StorageUsage } from '#usage/storage.ts'
 import { pruneInvites } from '#users/invites.ts'
@@ -68,8 +69,10 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
   const throttle = rt.throttle!
   const startedAt = Date.now()
   const timers: NodeJS.Timeout[] = []
-  const every = (ms: number, fn: () => void) => {
-    const timer = setInterval(fn, ms)
+  // Each timer runs as a named task, which a slow write outside a job
+  // names in its log.
+  const every = (name: string, ms: number, fn: () => void) => {
+    const timer = setInterval(withTask, ms, name, fn)
     timers.push(timer)
     return timer
   }
@@ -93,6 +96,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
         holdMs: Math.round(holdMs),
         waitMs: Math.round(waitMs),
         job: currentJob(),
+        task: currentJob() ? undefined : currentTask(),
         skipped: slowSkipped,
       },
       'slow write transaction',
@@ -105,7 +109,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
   let stepped = performance.now()
   let factor = throttle.state().factor
   db.$writes.take()
-  every(THROTTLE_STEP, () => {
+  every('throttle', THROTTLE_STEP, () => {
     const now = performance.now()
     const state = throttle.step({
       web: options.webSignal(),
@@ -132,7 +136,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
   // runs): stop taking jobs rather than write to a schema this code does not
   // know. The deploy replaces this process shortly.
   let schemaVersion = -1
-  every(SCHEMA_CHECK, () => {
+  every('schema check', SCHEMA_CHECK, () => {
     try {
       const version = Number(
         Object.values(
@@ -167,7 +171,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
     composeWhen: () => ctx.queue.status().idle,
   })
   let maintaining = false
-  every(MAINTENANCE_INTERVAL, () => {
+  every('maintenance', MAINTENANCE_INTERVAL, () => {
     if (maintaining) return
     maintaining = true
     // Jobs maintenance enqueues (raw uploads it sweeps) come last.
@@ -193,7 +197,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       )
   })
   // A reading the page asked for starts within seconds, not at the minute.
-  every(COMPOSITION_POLL, () => {
+  every('storage composition', COMPOSITION_POLL, () => {
     try {
       storage.poll()
     } catch (error) {
@@ -204,7 +208,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
     types: ctx.platforms.types(),
   })
   let counting = false
-  every(FOLDER_POLL, () => {
+  every('folder counts', FOLDER_POLL, () => {
     if (counting || ctx.queue.status().held) return
     counting = true
     folderCounts
@@ -214,7 +218,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       )
       .finally(() => (counting = false))
   })
-  every(PROGRESS_INTERVAL, () => {
+  every('progress', PROGRESS_INTERVAL, () => {
     if (ctx.queue.status().held) return
     try {
       settleProgress(db)
@@ -225,7 +229,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       logger.warn({ err: error }, 'keeping the progress of updates failed')
     }
   })
-  every(PROGRESS_CHECK_INTERVAL, () => {
+  every('progress check', PROGRESS_CHECK_INTERVAL, () => {
     if (ctx.queue.status().held) return
     try {
       checkProgress(ctx)
@@ -233,7 +237,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       logger.warn({ err: error }, 'checking the progress of updates failed')
     }
   })
-  every(SUMMARY_INTERVAL, () => {
+  every('record summaries', SUMMARY_INTERVAL, () => {
     if (ctx.queue.status().held) return
     try {
       refreshSummaries(ctx)
@@ -243,7 +247,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
   })
   // 定期更新: start the runs of watches that are due. Not while held: a
   // newer version owns the database.
-  every(WATCH_INTERVAL, () => {
+  every('watches', WATCH_INTERVAL, () => {
     if (ctx.queue.status().held) return
     try {
       withOrigin({ rank: RANK.watch, updateId: null }, () => runWatches(ctx))
@@ -251,7 +255,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       logger.error({ err: error }, 'starting watch runs failed')
     }
   })
-  every(OPTIMIZE_INTERVAL, () => {
+  every('optimize', OPTIMIZE_INTERVAL, () => {
     try {
       optimize(db)
     } catch (error) {
@@ -269,7 +273,7 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
 
   if (config.role === 'worker') {
     let writing = false
-    every(STATUS_EVERY, () => {
+    every('status', STATUS_EVERY, () => {
       if (writing) return
       writing = true
       writeStatus(config.runDir, 'worker', report())

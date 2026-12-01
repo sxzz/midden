@@ -381,7 +381,7 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
 - busy timeout：网页进程 2 秒，worker 10 秒。node:sqlite 同步地等待，等待中整个进程停住，所以网页进程要短；worker 慢一点只是任务慢一点。
 - 网页进程关闭自动检查点（`wal_autocheckpoint = 0`），由 worker 和 Litestream 做。
 - worker 中一个长任务分批写入时，批之间用 `ctx.pace()` 停一下（平时 2 毫秒，有争用时 120 毫秒，比 SQLite 等锁时最长的一次睡眠 100 毫秒更长），让等着写的网页进程拿到锁：展开时间线一页的帖子（每条一个事务，每 10 条停一下）、维护删除已删除收藏的内容（每批之间）、删除账号的所有视频（每 50 个视频之间）。
-- 写事务持有锁超过 200 毫秒或等锁超过 1 秒时，worker 记 `slow write transaction`（带所属任务，10 秒内最多一条）。
+- 写事务持有锁超过 200 毫秒或等锁超过 1 秒时，worker 记 `slow write transaction`（带所属任务 `job`；不在任务中时带 `task`：哪个定时器，如 `progress check`、`record summaries`，维护中是哪一步，如 `maintenance: raw responses`（`jobs/task.ts`）；10 秒内最多一条）。以前任务以外的慢写事务什么都不带，生产上 12-01 部署后那几条要对着别的日志的时间才认出是维护删原始响应。
 
 ### 读取线程
 

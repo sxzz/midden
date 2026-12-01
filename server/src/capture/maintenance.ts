@@ -31,6 +31,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
+import { withTask } from '#jobs/task.ts'
 import { catalogCollections } from '#library/catalog.ts'
 import { refreshFacetsBatch } from '#library/facets.ts'
 import { deleteSourceResponses } from '#raw/responses.ts'
@@ -89,7 +90,7 @@ export async function runMaintenance(
   const errors: unknown[] = []
   const step = async (name: string, fn: () => unknown) => {
     try {
-      await fn()
+      await withTask(`maintenance: ${name}`, fn)
     } catch (error) {
       ctx.logger.error({ err: error, step: name }, 'maintenance step failed')
       errors.push(error)
