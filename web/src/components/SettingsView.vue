@@ -100,6 +100,8 @@ async function logout() {
 /** A row of the list of sections, shaded under the pointer and by touch. */
 const ROW =
   'row relative flex min-h-13 items-center gap-3.5 py-2.5 pl-heading pr-inset text-left text-15 pressable focus-visible:outline-offset--2'
+/** A row in the text colour: every one but Log Out, in red. */
+const TEXT_ROW = `${ROW} text-text`
 /** The switches and the rows below them, joined as iOS's settings. */
 const ROW_BELOW =
   'mt-2 shadow-[inset_0_1px_0_var(--separator)] [.switch-row+&]:mt-0'
@@ -172,7 +174,7 @@ const ENTRY_ICONS = {
         <AppLink
           v-for="item in found.sections"
           :key="item.value"
-          :class="[ROW, split && section?.value === item.value && ON]"
+          :class="[TEXT_ROW, split && section?.value === item.value && ON]"
           :to="sectionLink(item.value)"
           :aria-current="
             split && section?.value === item.value ? 'page' : undefined
@@ -197,7 +199,7 @@ const ENTRY_ICONS = {
           v-for="{ section: owner, entry: item } in found.entries"
           :key="`${owner.value}/${item.value}`"
           :class="[
-            ROW,
+            TEXT_ROW,
             split &&
               section?.value === owner.value &&
               entry?.value === item.value &&
@@ -230,7 +232,7 @@ const ENTRY_ICONS = {
         <label
           v-if="themeShown && !query"
           class="switch-row cursor-pointer"
-          :class="[ROW, ROW_BELOW]"
+          :class="[TEXT_ROW, ROW_BELOW]"
         >
           <span class="flex-1 gap-0.5 grid min-w-0"
             ><span class="row-label wrap-anywhere">深色模式</span></span
@@ -246,7 +248,7 @@ const ENTRY_ICONS = {
         <label
           v-if="!query"
           class="switch-row cursor-pointer"
-          :class="[ROW, ROW_BELOW]"
+          :class="[TEXT_ROW, ROW_BELOW]"
         >
           <span class="flex-1 gap-0.5 grid min-w-0"
             ><span class="row-label wrap-anywhere">显示敏感内容</span></span
@@ -263,7 +265,7 @@ const ENTRY_ICONS = {
           v-if="installShown && installWay === 'prompt' && !query"
           type="button"
           class="install-row"
-          :class="[ROW, ROW_BELOW]"
+          :class="[TEXT_ROW, ROW_BELOW]"
           @click="install"
         >
           <span class="flex-1 gap-0.5 grid min-w-0"
@@ -273,7 +275,7 @@ const ENTRY_ICONS = {
         <a
           v-else-if="installShown && installWay === 'profile' && !query"
           class="install-row"
-          :class="[ROW, ROW_BELOW]"
+          :class="[TEXT_ROW, ROW_BELOW]"
           :href="PROFILE_PATH"
         >
           <span class="flex-1 gap-0.5 grid min-w-0"
@@ -295,12 +297,14 @@ const ENTRY_ICONS = {
       </nav>
     </section>
 
-    <!-- The chosen section, or one of its entries. -->
+    <!-- The chosen section, or one of its entries. With the list beside it,
+         a line between the two runs the whole height, over both columns'
+         sticky headings, which would otherwise cover its top. -->
     <section
       v-if="section && (split || level !== 'list')"
       :class="
         split
-          ? 'min-w-0 pb-[calc(2rem+var(--app-inset-bottom))] shadow-[-1px_0_0_var(--separator)]'
+          ? 'relative min-w-0 pb-[calc(2rem+var(--app-inset-bottom))] before:(content-empty absolute inset-y-0 left-0 z-10 w-px bg-separator)'
           : ''
       "
       :aria-label="entry?.label ?? section.label"
@@ -341,7 +345,7 @@ const ENTRY_ICONS = {
           <AppLink
             v-for="item in section.entries"
             :key="item.value"
-            :class="ROW"
+            :class="TEXT_ROW"
             :to="entryLink(section.value, item.value)"
           >
             <span

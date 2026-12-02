@@ -166,6 +166,12 @@ export default defineConfig({
     }),
   ],
   transformers: [transformerDirectives(), transformerVariantGroup()],
+  // One rule per utility. Merged, utilities with the same declarations
+  // share a selector list, and a browser drops the whole list for one
+  // pseudo-element it does not know: `[&::-moz-progress-bar]:bg-link`
+  // took `.bg-link` with it in Chrome, `[&::-webkit-scrollbar]:hidden`
+  // would take `.hidden` in Firefox.
+  mergeSelectors: false,
   preprocess: (matcher) =>
     matcher.replace(
       SPACE_UTILITY,
