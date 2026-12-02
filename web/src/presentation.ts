@@ -1,4 +1,5 @@
 import { profileVerification } from '@midden/server/verification'
+import { isEntityType, kindOf, platformOf, profileURL } from './platforms'
 import { searchesWords, wordsOf } from './query'
 import {
   avatarOf,
@@ -15,34 +16,6 @@ import type { Asset, Collection, Entity } from './api'
 import type { Contradiction, Verification } from '@midden/shared'
 
 const LINE_BREAK = /\r?\n/
-const NUMERIC_ID = /^\d+$/
-
-/**
- * An account's own page on its platform: by its handle, or for X without
- * one, by its numeric id. `type` is the entity type, as `x.profile`.
- */
-export function profileURL(account: {
-  type: string
-  username?: string
-  external_id?: string
-}): string | undefined {
-  if (account.type.startsWith('telegram.'))
-    // A channel: by its username, or for a private one by its id.
-    return account.username
-      ? `https://t.me/${encodeURIComponent(account.username)}`
-      : NUMERIC_ID.test(account.external_id || '')
-        ? `https://t.me/c/${account.external_id}`
-        : undefined
-  if (account.username)
-    return account.type.startsWith('instagram.')
-      ? `https://www.instagram.com/${encodeURIComponent(account.username)}/`
-      : `https://x.com/${encodeURIComponent(account.username)}`
-  if (
-    account.type.startsWith('x.') &&
-    NUMERIC_ID.test(account.external_id || '')
-  )
-    return `https://x.com/i/user/${account.external_id}`
-}
 export interface Stat {
   label: string
   value: string
@@ -128,7 +101,6 @@ const count = (value: unknown) =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
     ? value.toLocaleString('zh-CN')
     : undefined
-type Fields = readonly (readonly [key: string, label: string])[]
 function group(
   label: string,
   source: Record<string, unknown>,
@@ -140,43 +112,6 @@ function group(
   })
   return items.length ? { label, items } : undefined
 }
-// X counts these for one post, on the post itself. The two tables share a
-// `likes` key and mean different things, which is why they read different
-// entities: a post's reactions can never come from its author's profile.
-const postCounts: Fields = [
-  ['replies', '回复'],
-  ['reposts', '转发'],
-  ['likes', '点赞'],
-  ['bookmarks', '书签'],
-  ['quotes', '引用'],
-]
-// X keeps these for an account. Here `likes` counts the posts the account
-// liked, so the app labels it as "liked" (past tense).
-const accountCounts: Fields = [
-  ['followers', '关注者'],
-  ['following', '正在关注'],
-  ['statuses', '帖子'],
-  ['media_count', '媒体'],
-  ['likes', '喜欢过'],
-]
-/** The counts each entity type has, in the order the page lists them. */
-const typeCounts: Record<string, Fields> = {
-  'x.post': postCounts,
-  'instagram.post': [
-    ['replies', '评论'],
-    ['likes', '点赞'],
-  ],
-  'x.profile': accountCounts,
-  'instagram.profile': accountCounts.slice(0, 3),
-  // A channel post is seen, forwarded and commented on; its reactions are
-  // shown as themselves (`TelegramPost`), each emoji with its count.
-  'telegram.post': [
-    ['views', '浏览'],
-    ['forwards', '转发'],
-    ['replies', '评论'],
-  ],
-  'telegram.profile': [['followers', '订阅者']],
-}
 export interface CountField {
   key: string
   label: string
@@ -185,9 +120,11 @@ export interface CountField {
 }
 /** The counts shown for an entity of this type, with their names. */
 export function countFields(type = ''): CountField[] {
+  const kind = kindOf(type)
   // Accounts keep their counts under metadata, posts on the post itself.
-  const base = type.endsWith('.profile') ? '/metadata/' : '/'
-  return (typeCounts[type] ?? []).map(([key, label]) => ({
+  const base = kind === 'profile' ? '/metadata/' : '/'
+  const fields = isEntityType(type, kind) ? platformOf(type)?.counts[kind] : []
+  return (fields ?? []).map(([key, label]) => ({
     key,
     label,
     pointer: base + key,
@@ -262,17 +199,11 @@ const social: Presenter = (a, root, options = {}) => {
     ],
   }
 }
-const registry: Record<string, Presenter> = {
-  'x.post': social,
-  'x.profile': social,
-  'instagram.post': social,
-  'instagram.profile': social,
-  'telegram.post': social,
-  'telegram.profile': social,
-}
 export function present(a: Collection, options?: PresentOptions) {
   const root = a.graph?.entities.find((e) => e.key === a.graph?.root)
-  return (registry[root?.type || ''] || generic)(a, root, options)
+  // Every platform's posts and accounts read alike; anything else is generic.
+  const known = isPostEntity(root) || isProfileEntity(root)
+  return (known ? social : generic)(a, root, options)
 }
 /** What a refresh found about the source, for a line of its own. */
 export function sourceStateNotice(a: Collection, now = new Date()): string {
@@ -324,7 +255,7 @@ export function listsProfiles(query: string | URLSearchParams) {
   if (tab === 'post' || tab === 'profile') return tab === 'profile'
   return (q.get('entity_type') || '')
     .split(',')
-    .some((type) => type.endsWith('.profile'))
+    .some((type) => kindOf(type) === 'profile')
 }
 /** What only posts have, by the name the server reports leaving it out. */
 const POST_ONLY_NAMES: Record<string, string> = {
@@ -361,7 +292,7 @@ export function countsProfiles(query: string | URLSearchParams) {
   const types = (new URLSearchParams(query).get('entity_type') || '')
     .split(',')
     .filter(Boolean)
-  return !!types.length && types.every((type) => type.endsWith('.profile'))
+  return !!types.length && types.every((type) => kindOf(type) === 'profile')
 }
 /** Orders by an account's own counts, which only a list of accounts has. */
 const COUNT_SORTS = new Set(['followers', 'following'])

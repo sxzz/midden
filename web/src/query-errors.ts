@@ -1,6 +1,7 @@
 // Why a query cannot be run, in the app's words: by the kind the server's
 // parser and compiler give (`QueryError`), with what the words need. The
 // agent API keeps the English message.
+import { PLATFORM_IDS } from './platforms'
 import type { QueryErrorDetail, QueryErrorKind } from '@midden/server/query'
 
 /** What a key takes, said once for the message of a bad value. */
@@ -14,7 +15,7 @@ const TAKES: Partial<Record<string, string>> = {
   related: '收藏的帖子或账号的id',
   domain: '域名，如x.com',
   lang: '语言代码，如ja、zh、en',
-  platform: 'x或instagram',
+  platform: `${PLATFORM_IDS.slice(0, -1).join('、')}或${PLATFORM_IDS.at(-1)}`,
   since: '日期（YYYY-MM-DD）或时刻',
   until: '日期（YYYY-MM-DD）或时刻',
   'saved-since': '日期（YYYY-MM-DD）或时刻',

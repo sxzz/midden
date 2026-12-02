@@ -5,47 +5,30 @@
 // list's own form of it (local dates, the tab's entity types left out).
 // These convert between the two.
 
+import {
+  ENTITY_TYPES,
+  entityType,
+  kindOf,
+  KINDS,
+  PLATFORM_IDS,
+  platformIdOf,
+  type Kind,
+} from './platforms'
 import { listSort, listsProfiles } from './presentation'
 import { hasDates, takeKind } from './query'
 import { defaultRelMin } from './relation-filter'
 
-/** The list tab a query belongs to. */
-export type ListTab = 'x.post' | 'x.profile'
-
-/** What one list shows: posts or accounts. */
-export type Kind = 'post' | 'profile'
-
-export const KINDS: Kind[] = ['post', 'profile']
-
-/** The platforms whose posts and accounts the lists show. */
-export const PLATFORMS = ['x', 'instagram', 'telegram']
-
-const KIND_TYPES: Record<Kind, string[]> = {
-  post: PLATFORMS.map((p) => `${p}.post`),
-  profile: PLATFORMS.map((p) => `${p}.profile`),
-}
-
 /** Every platform's posts, and every platform's accounts, as a list asks for them. */
-export const POST_TYPES = KIND_TYPES.post.join(',')
-export const PROFILE_TYPES = KIND_TYPES.profile.join(',')
+export const POST_TYPES = ENTITY_TYPES.post.join(',')
+export const PROFILE_TYPES = ENTITY_TYPES.profile.join(',')
 
-const TAB_TYPES: Record<ListTab, string> = {
-  'x.post': POST_TYPES,
-  'x.profile': PROFILE_TYPES,
-}
-
-export const kindOf = (type: string): Kind =>
-  type.endsWith('.profile') ? 'profile' : 'post'
-
-export const tabKind = (tab: ListTab): Kind =>
-  tab === 'x.profile' ? 'profile' : 'post'
-
-export function listTab(query: string | URLSearchParams): ListTab {
+/** The kind of list, and so the home tab, a query belongs to. */
+export function listTab(query: string | URLSearchParams): Kind {
   return (new URLSearchParams(query).get('entity_type') || '')
     .split(',')
-    .some((type) => type.endsWith('.profile'))
-    ? 'x.profile'
-    : 'x.post'
+    .some((type) => kindOf(type) === 'profile')
+    ? 'profile'
+    : 'post'
 }
 
 const typesOf = (q: URLSearchParams) =>
@@ -53,7 +36,7 @@ const typesOf = (q: URLSearchParams) =>
 
 /** The same platforms' types of one kind. */
 const inKind = (types: string[], kind: Kind) => [
-  ...new Set(types.map((type) => `${type.split('.', 1)[0]}.${kind}`)),
+  ...new Set(types.map((type) => entityType(platformIdOf(type), kind))),
 ]
 
 /**
@@ -63,15 +46,15 @@ const inKind = (types: string[], kind: Kind) => [
  */
 export function onKind(raw: string, kind: Kind) {
   const q = new URLSearchParams(raw)
-  const named = PLATFORMS.filter((p) =>
-    typesOf(q).some((type) => type.split('.', 1)[0] === p),
+  const named = PLATFORM_IDS.filter((p) =>
+    typesOf(q).some((type) => platformIdOf(type) === p),
   )
   const types =
-    named.length && named.length < PLATFORMS.length
-      ? named.map((p) => `${p}.${kind}`).join(',')
+    named.length && named.length < PLATFORM_IDS.length
+      ? named.map((p) => entityType(p, kind)).join(',')
       : kind === 'post'
         ? ''
-        : KIND_TYPES.profile.join(',')
+        : PROFILE_TYPES
   if (types) q.set('entity_type', types)
   else q.delete('entity_type')
   return q.toString()
@@ -128,12 +111,12 @@ export function kindlessAddress(raw: string, folder: boolean) {
  * with both kinds. Every platform is no filter at all.
  */
 function platformTypes(types: string[]) {
-  const named = PLATFORMS.filter((p) =>
-    types.some((type) => type.split('.', 1)[0] === p),
+  const named = PLATFORM_IDS.filter((p) =>
+    types.some((type) => platformIdOf(type) === p),
   )
-  return named.length === PLATFORMS.length
+  return named.length === PLATFORM_IDS.length
     ? ''
-    : named.flatMap((p) => KINDS.map((kind) => `${p}.${kind}`)).join(',')
+    : named.flatMap((p) => KINDS.map((kind) => entityType(p, kind))).join(',')
 }
 
 /**
@@ -185,7 +168,7 @@ export function apiQuery(raw: string, kind?: Kind) {
   q.delete('tab')
   const types = typesOf(q)
   if (kind) {
-    const named = types.length ? types : KIND_TYPES[kind]
+    const named = types.length ? types : ENTITY_TYPES[kind]
     const kept = named.filter((type) => kindOf(type) === kind)
     // Never the other kind's types: the platforms named, in this kind.
     q.set('entity_type', (kept.length ? kept : inKind(named, kind)).join(','))
@@ -363,7 +346,7 @@ export function hasFilters(raw: string) {
   const q = new URLSearchParams(raw)
   const types = q.get('entity_type')
   // One platform's entity types are a filter; the tab's own are not.
-  if (types && !Object.values(TAB_TYPES).includes(types)) return true
+  if (types && types !== POST_TYPES && types !== PROFILE_TYPES) return true
   q.delete('entity_type')
   q.delete('layout')
   q.delete('tab')

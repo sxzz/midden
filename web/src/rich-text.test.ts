@@ -1,10 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
+import { xDisplay } from './platforms'
 import {
   markMask,
   partsFrom,
   richContext,
   richText,
-  xDisplay,
   type RichContext,
 } from './rich-text'
 import { shareSlug } from './share'

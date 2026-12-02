@@ -16,6 +16,7 @@ import {
   type QueryKind,
   type QueryNode,
 } from '@midden/server/query'
+import { isPlatformId, PLATFORM_IDS } from './platforms'
 import { queryErrorText } from './query-errors'
 
 export {
@@ -461,11 +462,7 @@ export function splitQuery(
         continue
       }
     }
-    if (
-      atom?.key === 'platform' &&
-      !c.platform &&
-      ['x', 'instagram', 'telegram'].includes(v)
-    ) {
+    if (atom?.key === 'platform' && !c.platform && isPlatformId(v)) {
       c.platform = v
       continue
     }
@@ -664,7 +661,7 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   state: ['deleted', 'suspended'],
   sensitive: ['yes', 'no'],
   protected: ['yes', 'no'],
-  platform: ['x', 'instagram', 'telegram'],
+  platform: PLATFORM_IDS,
   lang: ['ja', 'zh', 'zh-Hans', 'zh-Hant', 'ko', 'en', 'es', 'fr', 'de', 'pt'],
   rel: [
     'following:',

@@ -2,6 +2,7 @@
 // which of their current follows to take (`rel`), and with several, how
 // many of them an account must relate to (`rel_min`, two by default). Only
 // the owner's lists offer it; a share refuses all three parameters.
+import { platformIdOf, RELATION_PROFILE_TYPES } from './platforms'
 import { shortTime } from './time'
 import type { Perspective } from './api'
 
@@ -43,8 +44,7 @@ export function relMinOf(raw: string | null, perspectives: number): number {
  * and the platform's id, each escaped.
  */
 export function accountKey(account: { type: string; external_id: string }) {
-  const platform = account.type.split('.', 1)[0] ?? ''
-  return [platform, account.type, account.external_id]
+  return [platformIdOf(account.type), account.type, account.external_id]
     .map((part) => encodeURIComponent(part))
     .join('/')
 }
@@ -163,7 +163,7 @@ export function relationQuery(
 ): Record<string, string | string[]> {
   const list = typeof keys === 'string' ? [keys] : keys
   return {
-    entity_type: 'x.profile,instagram.profile',
+    entity_type: RELATION_PROFILE_TYPES.join(','),
     rel_of: list.length === 1 ? list[0]! : list,
     rel,
     ...(min !== undefined && min !== defaultRelMin(list.length)

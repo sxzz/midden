@@ -26,6 +26,7 @@ import {
   mediaRemoved,
   withRemovedMedia,
 } from '../media-removals'
+import { DEFAULT_PLATFORM, platformIdOf } from '../platforms'
 import { incomingTitle, relationCards } from '../post-relations'
 import { isRemoved, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
@@ -682,9 +683,11 @@ const CARD_BUTTON =
       :id="id"
       :revision-id="latestRevision"
       :platform="
-        collection?.graph?.entities
-          .find((entity) => entity.key === collection?.graph?.root)
-          ?.type.split('.')[0] || 'x'
+        platformIdOf(
+          collection?.graph?.entities.find(
+            (entity) => entity.key === collection?.graph?.root,
+          )?.type ?? '',
+        ) || DEFAULT_PLATFORM
       "
       :members-version="membersVersion"
       :show-sensitive="showSensitive"

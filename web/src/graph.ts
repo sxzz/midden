@@ -1,7 +1,7 @@
 import { previewURL, type FollowGraph, type GraphNode } from './api'
 import { accountName } from './follows'
 import { byFollowers, ringOrder, type Point } from './graph-layout'
-import { profileURL } from './presentation'
+import { profileURL } from './platforms'
 import { shortTime } from './time'
 
 // The follow graph as the page draws it: what the server sends,

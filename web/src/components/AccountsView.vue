@@ -9,6 +9,7 @@ import {
   type Accounts,
 } from '../api'
 import { toast, toastFailure } from '../composables/useToast'
+import { DEFAULT_PLATFORM } from '../platforms'
 import AddAccountSheet from './AddAccountSheet.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import TelegramLoginSheet from './TelegramLoginSheet.vue'
@@ -38,7 +39,8 @@ async function load() {
   try {
     const accounts = await call(client.accounts.$get())
     accounts.platforms.sort(
-      (a, b) => Number(b.id === 'x') - Number(a.id === 'x'),
+      (a, b) =>
+        Number(b.id === DEFAULT_PLATFORM) - Number(a.id === DEFAULT_PLATFORM),
     )
     data.value = accounts
     error.value = ''

@@ -24,17 +24,19 @@ import { useFold } from '../composables/useFold'
 import { useEntryState } from '../entry-state'
 import { FILTER_CARD, type Condition } from '../filter-card'
 import { FILTER_MODES, filterMode, type FilterMode } from '../filter-mode'
+import { folderFilter, localDay, onTab, PROFILE_TYPES } from '../folders'
+import { hasSidebar } from '../layout'
 import {
-  folderFilter,
+  entityType,
+  isPlatformId,
   kindOf,
   KINDS,
-  localDay,
-  onTab,
+  PLATFORM_IDS,
+  platformIdOf,
+  platformName,
   PLATFORMS,
-  PROFILE_TYPES,
   type Kind,
-} from '../folders'
-import { hasSidebar } from '../layout'
+} from '../platforms'
 import { listSort, listsProfiles, searches } from '../presentation'
 import {
   composeQuery,
@@ -142,7 +144,7 @@ function relMinParam(params: URLSearchParams): number {
 function read(query: string) {
   const params = new URLSearchParams(query)
   const types = (params.get('entity_type') || '').split(',').filter(Boolean)
-  const platform = only(types.map((type) => type.split('.')[0] || ''))
+  const platform = only(types.map(platformIdOf))
   // Excluded media and post types have no parameters: `q` says them.
   const own = takeExclusions(params.get('q') || '')
   return {
@@ -168,7 +170,7 @@ function read(query: string) {
     kind: only(types.map(kindOf)),
     /** The kind a folder holding both shows; it rides along. */
     tab: params.get('tab') || '',
-    platform: platform && PLATFORMS.includes(platform) ? platform : '',
+    platform: platform && isPlatformId(platform) ? platform : '',
     media: (params.get('media_type') || '').split(',').filter(Boolean),
     notMedia: own.notMedia,
     visibility: params.get('visibility') || '',
@@ -222,10 +224,10 @@ const orderNames = computed(() =>
 function entityTypes(f: Form) {
   if (props.folder && !f.platform) return ''
   if (!props.folder && f.kind !== 'profile' && !f.platform) return ''
-  const kinds = props.folder ? KINDS : f.kind ? [f.kind] : ['post']
-  const platforms = f.platform ? [f.platform] : PLATFORMS
+  const kinds: Kind[] = props.folder ? KINDS : f.kind ? [f.kind] : ['post']
+  const platforms = f.platform ? [f.platform] : PLATFORM_IDS
   return kinds
-    .flatMap((kind) => platforms.map((name) => `${name}.${kind}`))
+    .flatMap((kind) => platforms.map((name) => entityType(name, kind)))
     .join(',')
 }
 const postTypeNames: Record<string, string> = {
@@ -340,14 +342,9 @@ const savedSummary = computed(
           ? `${form.to}前`
           : ''),
 )
-const PLATFORM_NAMES: Record<string, string> = {
-  x: 'X',
-  instagram: 'Instagram',
-  telegram: 'Telegram',
-}
 const active = computed(() =>
   [
-    form.platform ? (PLATFORM_NAMES[form.platform] ?? form.platform) : '',
+    form.platform ? platformName(form.platform) : '',
     tagSummary.value,
     relationSummary.value,
     choiceSummary(form.media, form.notMedia, mediaNames),
@@ -424,11 +421,7 @@ const conditions = computed(() => {
     if (label) found.push({ key, label, remove })
   }
   if (form.platform)
-    add(
-      'platform',
-      PLATFORM_NAMES[form.platform] ?? form.platform,
-      () => (form.platform = ''),
-    )
+    add('platform', platformName(form.platform), () => (form.platform = ''))
   // A tag no longer listed has no name to show, as in the summary.
   for (const id of form.tag)
     add(
@@ -1124,9 +1117,9 @@ const MODE_INPUT =
               aria-label="平台"
             >
               <option value="">全部</option>
-              <option value="x">X</option>
-              <option value="instagram">Instagram</option>
-              <option value="telegram">Telegram</option></select
+              <option v-for="p in PLATFORMS" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option></select
             ><ChevronIcon :class="CHEVRON"
           /></span>
         </label>

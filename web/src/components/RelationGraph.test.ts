@@ -86,7 +86,7 @@ const graph = (total = 2): FollowGraph => ({
     },
     {
       entity_id: 'm',
-      key: 'm',
+      key: 'x/x.profile/1',
       external_id: '1',
       name: '小林',
       username: 'kobayashi',
@@ -98,7 +98,7 @@ const graph = (total = 2): FollowGraph => ({
     },
     {
       entity_id: 'o',
-      key: 'o',
+      key: 'x/x.profile/2',
       external_id: '2',
       username: 'outside',
       kind: 'followers',

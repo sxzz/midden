@@ -17,6 +17,7 @@ import {
 import { call, client } from '../api'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
 import { composing } from '../composing'
+import { PLATFORM_NAMES } from '../platforms'
 import {
   completing,
   KEYS,
@@ -130,8 +131,7 @@ const VALUE_TEXT: Record<string, string> = {
   suspended: '被封禁',
   yes: '是',
   no: '否',
-  x: 'X',
-  instagram: 'Instagram',
+  ...PLATFORM_NAMES,
   ja: '日语',
   zh: '中文',
   'zh-Hans': '简体中文',

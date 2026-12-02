@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { present, profileURL } from './presentation'
+import { profileURL } from './platforms'
+import { present } from './presentation'
 import { qrPath } from './qr'
 import { richContext, richText } from './rich-text'
 import {

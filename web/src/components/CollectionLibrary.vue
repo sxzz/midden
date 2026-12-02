@@ -41,14 +41,10 @@ import {
   folderQuery,
   hasFilters,
   kindlessAddress,
-  KINDS,
   listTab,
   onTab,
   PROFILE_TYPES,
   savedFilter,
-  tabKind,
-  type Kind,
-  type ListTab,
 } from '../folders'
 import { headerRefresh } from '../header-actions'
 import { backButton, host } from '../host'
@@ -59,6 +55,7 @@ import {
   withRemovedMedia,
 } from '../media-removals'
 import { goBack } from '../navigation'
+import { KINDS, type Kind } from '../platforms'
 import { countsProfiles, present } from '../presentation'
 import { listQuery } from '../reads'
 import { isProfileEntity } from '../relations'
@@ -109,10 +106,10 @@ onUnmounted(() => {
 // and paging, so going back to a tab whose filters did not change costs
 // nothing.
 const tabs = [
-  { value: 'x.post', label: '帖子' },
-  { value: 'x.profile', label: '账号' },
+  { value: 'post', label: '帖子' },
+  { value: 'profile', label: '账号' },
 ] as const
-type Tab = ListTab
+type Tab = Kind
 const createList = (path: string) => ({
   collection: useCollection(),
   /** Where the list was last shown, filters included. */
@@ -121,8 +118,8 @@ const createList = (path: string) => ({
   loadedQuery: undefined as string | undefined,
 })
 const lists: Record<Tab, ReturnType<typeof createList>> = {
-  'x.post': createList('/'),
-  'x.profile': createList(`/?entity_type=${PROFILE_TYPES}`),
+  post: createList('/'),
+  profile: createList(`/?entity_type=${PROFILE_TYPES}`),
 }
 /** The open folder's list; one at a time, so opening another reloads it. */
 const folderList = createList('')
@@ -404,7 +401,7 @@ async function show(
   list: ReturnType<typeof createList>,
   loaded = 0,
   query = queryOf(route),
-  effectiveQuery = apiQuery(query, tabKind(tab.value)),
+  effectiveQuery = apiQuery(query, tab.value),
 ) {
   listRoute = list.path = route.fullPath
   list.query.value = query
@@ -488,7 +485,7 @@ const homeTabs = computed(() =>
     to:
       tab.value === option.value
         ? route.fullPath
-        : homeLink(tabKind(option.value), queryOf(route)),
+        : homeLink(option.value, queryOf(route)),
     on: tab.value === option.value,
   })),
 )
@@ -684,7 +681,7 @@ async function saveFolder(name: string) {
   busy.value = true
   sheetError.value = ''
   const query = shownQuery.value
-  const kind = folderId.value ? folderKind.value : tabKind(tab.value)
+  const kind = folderId.value ? folderKind.value : tab.value
   try {
     const created = await createFolder(name, folderFilter(query))
     sheet.value = ''

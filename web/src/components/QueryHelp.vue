@@ -5,6 +5,7 @@
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
 import { composing } from '../composing'
+import { PLATFORM_IDS } from '../platforms'
 import { KEYS, SHARE_KEYS } from '../query'
 import { shareSlug } from '../share'
 import { can } from '../user'
@@ -136,7 +137,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
         example: 'platform:x',
         text: '平台',
         insert: 'platform:',
-        more: 'x、instagram',
+        more: PLATFORM_IDS.join('、'),
       },
     ],
   },

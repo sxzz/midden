@@ -1,3 +1,4 @@
+import { PLATFORM_NAMES } from './platforms'
 import { duration, relativeTime } from './time'
 import type { QueueState, SlowQuery } from './api'
 
@@ -61,9 +62,7 @@ export type RateLimit = QueueState['rate_limits'][number]
 
 const PLATFORMS: Record<string, string> = {
   fxtwitter: 'FxTwitter公共接口',
-  x: 'X',
-  instagram: 'Instagram',
-  telegram: 'Telegram',
+  ...PLATFORM_NAMES,
 }
 
 /** Display label for a rate-limited scope (e.g. FxTwitter public API, X @foo · UserTweets, Instagram @foo). */

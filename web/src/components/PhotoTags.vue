@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { profileURL } from '../presentation'
+import { profileURL } from '../platforms'
 import { authorIdentity, isPostEntity } from '../relations'
 import AppLink from './ui/AppLink.vue'
 import type { Collection } from '../api'

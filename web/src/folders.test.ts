@@ -121,8 +121,8 @@ it('splits a folder into the kinds its results hold', () => {
 })
 
 it('knows which tab and which filters a query has', () => {
-  expect(listTab('entity_type=instagram.profile')).toBe('x.profile')
-  expect(listTab('q=a')).toBe('x.post')
+  expect(listTab('entity_type=instagram.profile')).toBe('profile')
+  expect(listTab('q=a')).toBe('post')
   expect(apiQuery('layout=album', 'post')).toBe(
     'entity_type=x.post%2Cinstagram.post%2Ctelegram.post',
   )

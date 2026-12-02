@@ -2,6 +2,7 @@
 import { computed, inject, shallowRef } from 'vue'
 import { FILTER_CARD } from '../filter-card'
 import { FILTER_MODES } from '../filter-mode'
+import { PLATFORM_NAMES } from '../platforms'
 import ConditionChips from './ConditionChips.vue'
 import RelationFilter from './RelationFilter.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
@@ -67,7 +68,7 @@ const all = (options: Record<string, string>) => [
 ]
 const visibilities = all({ public: '公开', private: '私密' })
 const sensitivities = all({ contains: '包含', not_contains: '不含' })
-const platforms = all({ x: 'X', instagram: 'Instagram', telegram: 'Telegram' })
+const platforms = all(PLATFORM_NAMES)
 const sourceStates = computed(() => all(sourceStateNames.value))
 /** More Filters opens by itself when one of its filters is set. */
 const moreSet = () =>

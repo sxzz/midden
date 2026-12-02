@@ -1,5 +1,12 @@
 import { appHref, appPath } from './app-path'
-import { foldChar, profileURL } from './presentation'
+import {
+  isPlatformId,
+  platformIdOf,
+  platform as platformInfo,
+  type PlatformId,
+  type TextRules,
+} from './platforms'
+import { foldChar } from './presentation'
 import { isProfileEntity } from './relations'
 import { collectionHref, shareSlug } from './share'
 import type { Collection, Entity } from './api'
@@ -13,7 +20,7 @@ import type { Collection, Entity } from './api'
  * FxTwitter already put in the post's text in place of the t.co link.
  */
 
-export type Platform = 'x' | 'instagram' | 'telegram'
+export type Platform = PlatformId
 
 /** How a stretch of text is set: Telegram's formatting entities. */
 export type TextStyle =
@@ -91,24 +98,13 @@ const LINK = new RegExp(
 )
 const SCHEME = /^https?:\/\//i
 const WWW = /^www\./i
-/** A link to a site's root, whose `/` X leaves out. */
-const ROOT_SLASH = /^([^/?#]*)\/$/
 const HOST_END = /[/?#:]/
 const HOST = /^[^/?#]*/
 const TRAILING = new Set('.,:;!?\'"*')
 const CLOSERS: Record<string, string> = { ')': '(', ']': '[' }
-// The rules X and Instagram give a handle; an e-mail address is not one.
-const X_MENTION = /(?<![\w@＠./!#$%&*])[@＠](\w{1,15})\b/g
-const INSTAGRAM_MENTION = /(?<![\w@./])@(\w(?:[\w.]{0,28}\w)?)(?!\w|\.\w)/g
-// A Telegram username: a letter, then at least three more characters.
-const TELEGRAM_MENTION = /(?<![\w@./])@([a-z]\w{3,31})\b/gi
 // After a letter, a digit or `&` a # is not a hashtag (`C#`, `&#39;`).
 const HASHTAG = /(?<![\p{L}\p{M}\p{N}_&])[#＃]([\p{L}\p{M}\p{N}_・]+)/gu
 const HAS_LETTER = /[\p{L}\p{M}]/u
-// X's own link to a post's media, left at the end when it was not expanded.
-const TRAILING_TCO = /\s*https?:\/\/t\.co\/\w+\s*$/
-// X shows this much of a link's address, then an ellipsis.
-const X_DISPLAY_LENGTH = 26
 
 const count = (text: string, char: string) => text.split(char).length - 1
 
@@ -126,22 +122,6 @@ function trimLink(url: string) {
 /** A link's host as shown: no scheme or `www.`. */
 const shownHost = (href: string) =>
   HOST.exec(href.replace(SCHEME, '').replace(WWW, ''))![0]
-
-/**
- * A link as X shows it, no scheme or `www.` and about 26 characters, except
- * that the whole host always shows, however long: only the path after it
- * is cut, with an ellipsis.
- */
-export function xDisplay(href: string) {
-  const bare = href
-    .replace(SCHEME, '')
-    .replace(WWW, '')
-    .replace(ROOT_SLASH, '$1')
-  const host = shownHost(href)
-  const path = bare.slice(host.length)
-  if (bare.length <= X_DISPLAY_LENGTH || !path) return bare
-  return `${host}${path.slice(0, Math.max(X_DISPLAY_LENGTH - host.length, 1))}…`
-}
 
 interface Found {
   start: number
@@ -177,38 +157,32 @@ function findLinks(text: string, context: RichContext): Found[] {
       kind: 'url',
       text:
         ownDisplay(context, href) ??
-        (context.platform === 'x' ? xDisplay(href) : source),
+        rulesOf(context)?.linkText?.(href) ??
+        source,
     })
   }
   return found
 }
 
-function hashtagHref(tag: string, platform: Platform) {
-  // A share has no search of its own; the platform's page stands in.
+/** The rules of the text's platform, when it has one. */
+const rulesOf = (context: RichContext) =>
+  context.platform && platformInfo(context.platform)?.text
+
+function hashtagHref(tag: string, rules: TextRules) {
+  // A share has no search of its own; the platform's page, if any, stands in.
   if (!shareSlug.value) return appHref(`/?q=${encodeURIComponent(`#${tag}`)}`)
-  // Telegram has no page for a hashtag.
-  if (platform === 'telegram') return
-  return platform === 'instagram'
-    ? `https://www.instagram.com/explore/tags/${encodeURIComponent(tag)}/`
-    : `https://x.com/hashtag/${encodeURIComponent(tag)}`
+  return rules.hashtagURL?.(tag)
 }
 
 function findTags(text: string, context: RichContext): Found[] {
-  const platform = context.platform
-  if (!platform) return []
+  const info = context.platform && platformInfo(context.platform)
+  if (!info) return []
+  const rules = info.text
   const found: Found[] = []
-  const mentions =
-    platform === 'instagram'
-      ? INSTAGRAM_MENTION
-      : platform === 'telegram'
-        ? TELEGRAM_MENTION
-        : X_MENTION
-  for (const match of text.matchAll(mentions)) {
+  for (const match of text.matchAll(rules.mention)) {
     const handle = match[1]!
     const id = context.profiles?.get(handle.toLowerCase())
-    const href = id
-      ? collectionHref(id)
-      : profileURL({ type: `${platform}.profile`, username: handle })
+    const href = id ? collectionHref(id) : info.profileURL({ username: handle })
     if (href)
       found.push({
         start: match.index,
@@ -220,7 +194,7 @@ function findTags(text: string, context: RichContext): Found[] {
   }
   for (const match of text.matchAll(HASHTAG)) {
     if (!HAS_LETTER.test(match[1]!)) continue
-    const href = hashtagHref(match[1]!, platform)
+    const href = hashtagHref(match[1]!, rules)
     if (!href) continue
     found.push({
       start: match.index,
@@ -351,7 +325,8 @@ export function richText(
   context: RichContext = {},
   terms: string[] = [],
 ): RichPart[] {
-  if (context.platform === 'x') text = text.replace(TRAILING_TCO, '')
+  const trailing = rulesOf(context)?.trailingLink
+  if (trailing) text = text.replace(trailing, '')
   // The text's own formatting, when it is the text it was written for.
   const own =
     context.entities?.text === text ? context.entities.list : undefined
@@ -459,7 +434,7 @@ export function richContext(
   const graph = collection.graph
   const subject =
     entity ?? graph?.entities.find((item) => item.key === graph.root)
-  const type = subject?.type ?? ''
+  const platform = platformIdOf(subject?.type ?? '')
   // The accounts the text's own entity mentions come first: they are who
   // its handles meant when it was written (by id, where X gave one), even
   // if another account in the graph goes by one of them now. A post kept
@@ -493,13 +468,7 @@ export function richContext(
       )
         profiles.set(handle.toLowerCase(), item.saved_collection_id!)
   return {
-    platform: type.startsWith('instagram.')
-      ? 'instagram'
-      : type.startsWith('x.')
-        ? 'x'
-        : type.startsWith('telegram.')
-          ? 'telegram'
-          : undefined,
+    platform: isPlatformId(platform) ? platform : undefined,
     profiles,
     entities: textEntities(subject),
     displays: isProfileEntity(subject) ? bioDisplays(subject) : undefined,

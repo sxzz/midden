@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { useCollection } from '../composables/useCollection'
 import { useEntryState } from '../entry-state'
+import { DEFAULT_PLATFORM, entityType } from '../platforms'
 import { storageSize } from '../presentation'
 import CollectionView from './CollectionView.vue'
 import ListButton from './ui/ListButton.vue'
@@ -37,7 +38,7 @@ const query = computed(() => {
 // reader chose: kept out of `query`, the filters neither show nor clear it.
 const request = computed(() => {
   const q = new URLSearchParams(query.value)
-  q.set('entity_type', `${props.platform || 'x'}.post`)
+  q.set('entity_type', entityType(props.platform || DEFAULT_PLATFORM, 'post'))
   return q.toString()
 })
 const {

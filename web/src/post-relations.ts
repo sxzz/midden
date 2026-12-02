@@ -1,4 +1,5 @@
 import { withoutArticleLink } from './article'
+import { platformOf } from './platforms'
 import {
   authoredBy,
   authorIdentity,
@@ -15,13 +16,6 @@ import type { Asset, Collection, Entity } from './api'
 // (incoming). PostRelations draws them; the post's page heads the incoming
 // ones with their counts (`incomingTitle`). A Telegram post's reply is one
 // too: the post it replies to, drawn above its text.
-
-const INSTAGRAM_SHORTCODE = /^[\w-]{1,20}$/
-const INSTAGRAM_HANDLE = /^\w[\w.]{0,29}$/
-const NUMERIC_ID = /^\d+$/
-const X_HANDLE = /^\w{1,15}$/
-/** A Telegram post's id: its channel's and the message's. */
-const TELEGRAM_POST = /^(\d+):(\d+)$/
 
 export interface RelationCard {
   key: string
@@ -176,26 +170,13 @@ function buildCards(
     const externalId = entity.external_id || ''
     const handle =
       typeof entity.data.username === 'string' ? entity.data.username : ''
-    const telegramPost =
-      entity.type === 'telegram.post' ? TELEGRAM_POST.exec(externalId) : null
-    const externalURL = telegramPost
-      ? `https://t.me/c/${telegramPost[1]}/${telegramPost[2]}`
-      : entity.type.startsWith('instagram.')
-        ? postLink &&
-          typeof entity.data.shortcode === 'string' &&
-          INSTAGRAM_SHORTCODE.test(entity.data.shortcode)
-          ? `https://www.instagram.com/p/${entity.data.shortcode}/`
-          : !postLink && INSTAGRAM_HANDLE.test(handle)
-            ? `https://www.instagram.com/${handle}/`
-            : ''
-        : NUMERIC_ID.test(externalId)
-          ? `https://x.com/${postLink ? 'x/status' : 'i/user'}/${externalId}`
-          : !postLink && X_HANDLE.test(handle)
-            ? `https://x.com/${handle}`
-            : ''
     const href = entity.saved_collection_id
       ? collectionHref(entity.saved_collection_id)
-      : externalURL
+      : platformOf(entity.type)?.referenceURL?.({
+          kind: postLink ? 'post' : 'profile',
+          external_id: externalId,
+          data: entity.data,
+        })
     if (!href) continue
     // A quoted or reposted post is kept by reference; its saved collection
     // says what it is, otherwise only the link remains.
@@ -213,10 +194,9 @@ function buildCards(
     const name =
       typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
-    // A Telegram post not saved yet is named by its number in the channel.
-    const placeholder = telegramPost
-      ? `帖子 #${telegramPost[2]}`
-      : `帖子${externalId}`
+    const placeholder =
+      platformOf(entity.type)?.postPlaceholder?.(externalId) ??
+      `帖子${externalId}`
     // A profile card is its own account, so it never repeats an attribution.
     const attribution = postLink ? author : undefined
     const published =
