@@ -81,6 +81,13 @@ export function resolveCaptureScope(
     },
     capture.providerId,
   )
+  // Saved before under the name it had then: the address is the one the
+  // platform gives now (a renamed channel or account), as when it is
+  // captured by its id.
+  tx.update(collections)
+    .set({ url: canonical.url })
+    .where(and(eq(collections.id, target), ne(collections.url, canonical.url)))
+    .run()
   tx.insert(collectionIdentityAliases)
     .values({
       platform: old.platform,

@@ -622,6 +622,56 @@ describe('entity links', () => {
     expect(link('mention')).toBeUndefined()
   })
 
+  test('a handle that passed to another account links to its new owner, not by the old alias', async () => {
+    const { ctx } = setup({
+      1: () => ({
+        text: '@friend',
+        graph: graph(
+          [
+            entity('root', 'fake.post', '1'),
+            entity('mention', 'fake.profile', 'handle:friend'),
+          ],
+          ['root', 'mentions', 'mention'],
+        ),
+      }),
+      // Saved by its handle, then moved to its id: an alias remains.
+      'handle:friend': () => ({
+        text: 'profile',
+        canonicalTarget: {
+          url: profile('42'),
+          platform: 'fake',
+          kind: 'profile',
+          objectScope: '',
+          externalId: '42',
+          collection: true,
+          refreshOnSubmit: true,
+        },
+        graph: graph([
+          entity('root', 'fake.profile', '42', { username: 'friend' }),
+        ]),
+      }),
+      44: () => ({
+        text: 'profile',
+        graph: graph([
+          entity('root', 'fake.profile', '44', { username: 'friend' }),
+        ]),
+      }),
+    })
+    const { collectionId } = await capture(ctx, post('1'))
+    const link = () =>
+      find(getCollection(ctx, collectionId), 'mention').saved_collection_id
+    const first = await capture(ctx, profile('friend'))
+    expect(link()).toBe(first.collectionId)
+    // The account renames itself and another takes the handle.
+    ctx.db
+      .run(sql`INSERT INTO entity_versions (id, entity_id, content_hash, data, created_at)
+      SELECT ${randomUUIDv7()}, id, 'renamed', '{"username":"newname"}', 9999999999999
+      FROM entities WHERE external_id = '42'`)
+    const next = await capture(ctx, profile('44'))
+    expect(next.collectionId).not.toBe(first.collectionId)
+    expect(link()).toBe(next.collectionId)
+  })
+
   test('a quoted post brings the accounts it mentions, linked like its own', async () => {
     const { ctx } = setup({
       2: () => ({

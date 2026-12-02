@@ -11,7 +11,7 @@ import { postResult, profileResult } from './entities.ts'
 import { ProviderError } from './errors.ts'
 import { resolveTarget, shortcodeFromPk } from './resolve.ts'
 import { CaptureStrategy } from './strategy.ts'
-import { sessionFixture } from './test-fixtures.ts'
+import { fixtureUser, sessionFixture, sessionPage } from './test-fixtures.ts'
 
 const user = {
   pk: '77',
@@ -412,6 +412,59 @@ test('authenticated profiles keep complete pages, retry cursors and renamed stab
       ),
       status.FAILED_PRECONDITION,
     )
+})
+
+test('a profile named by its handle is captured as its pk, whoever holds the handle', async () => {
+  // Who goes by each handle, as Instagram's profile page says; the old
+  // handle passes from 77 to 88 when 77 renames itself.
+  let holders: Record<string, string> = { 'old.name': '77' }
+  const names: Record<string, string> = { '77': 'old.name', '88': 'old.name' }
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (init?.method !== 'POST') {
+      const handle = url.pathname.split('/').find(Boolean) ?? ''
+      return new Response(sessionPage(fixtureUser, holders[handle] ?? '0'))
+    }
+    const id = JSON.parse(
+      new URLSearchParams(init.body as string).get('variables') ?? '{}',
+    ).id
+    return json({
+      data: {
+        user: { ...user, pk: id, id, username: names[id], full_name: id },
+      },
+    })
+  }
+  const strategy = new CaptureStrategy(fetcher)
+  const byHandle = (handle: string) =>
+    strategy.fetch(
+      FetchRequest.fromPartial({
+        ...resolveTarget(`https://www.instagram.com/${handle}/`),
+        providerId: 'instagram-session',
+        connectionId: 'one',
+        accessScope: 'connection:one',
+        automatic: true,
+      }),
+      signal(),
+      session,
+    )
+  const first = await byHandle('old.name')
+  assert.equal(first.externalId, 'handle:old.name')
+  assert.deepEqual(
+    [first.canonicalTarget?.externalId, first.canonicalTarget?.url],
+    ['77', 'https://www.instagram.com/old.name/'],
+  )
+  holders = { 'new.name': '77', 'old.name': '88' }
+  names['77'] = 'new.name'
+  const renamed = await byHandle('new.name')
+  assert.deepEqual(
+    [renamed.canonicalTarget?.externalId, renamed.canonicalTarget?.url],
+    ['77', 'https://www.instagram.com/new.name/'],
+  )
+  const taken = await byHandle('old.name')
+  assert.equal(taken.canonicalTarget?.externalId, '88')
+  // The profile entity is the pk either way, never the handle.
+  for (const result of [first, renamed, taken])
+    assert.ok(/^\d+$/.test(result.graph!.entities[0]!.externalId))
 })
 
 test('a profile timeline stops past the date cutoff, pinned posts aside', async () => {

@@ -198,6 +198,41 @@ describe('submitting a profile by its handle', () => {
     expect(handleKeyed(ctx)).toEqual([])
   })
 
+  test('a renamed account stays one collection; its old handle, taken by another, is that other', async () => {
+    let renamed = false
+    // FxTwitter's answers before and after: 42 renames itself new_name,
+    // and 99 takes old_name.
+    const { ctx } = setup((path) => {
+      if (path === '/id:42')
+        return user('42', renamed ? 'new_name' : 'old_name')
+      if (path === '/new_name')
+        return renamed ? user('42', 'new_name') : notFound
+      if (path === '/old_name') return user(renamed ? '99' : '42', 'old_name')
+      return path === '/id:99' ? user('99', 'old_name') : notFound
+    })
+    submit(ctx, { url: 'https://x.com/old_name' })
+    await ctx.queue.drain()
+    const [first] = ctx.db.select().from(collections).all()
+    expect(first).toMatchObject({ externalId: '42' })
+
+    renamed = true
+    submit(ctx, { url: 'https://x.com/new_name' })
+    await ctx.queue.drain()
+    submit(ctx, { url: 'https://x.com/old_name' })
+    await ctx.queue.drain()
+    expect(
+      ctx.db
+        .select({ id: collections.id, externalId: collections.externalId })
+        .from(collections)
+        .all()
+        .toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
+    ).toEqual([
+      { id: first!.id, externalId: '42' },
+      { id: expect.any(String), externalId: '99' },
+    ])
+    expect(handleKeyed(ctx)).toEqual([])
+  })
+
   test('the handle in lower case, then X with the account, when FxTwitter fails', async () => {
     const lower = setup((path) =>
       path === '/vueuse' || path === `/id:${VUEUSE}`

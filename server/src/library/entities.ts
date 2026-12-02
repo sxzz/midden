@@ -147,8 +147,9 @@ function linkHandles(
 /**
  * Link each entity to the saved collection about it: one whose head
  * revision is rooted at the entity, or else one an alias of the same
- * platform and external id points at, rooted at an entity of the same type.
- * Then add what those links make readable.
+ * platform and external id points at, rooted at an entity of the same type;
+ * an account known by its handle alone, to the account that goes by it
+ * (`linkHandles`). Then add what those links make readable.
  */
 export function linkSavedEntities(
   r: Reader,
@@ -189,7 +190,11 @@ export function linkSavedEntities(
     JOIN entity_versions ev ON ev.id = re.entity_version_id
     JOIN entities target ON target.id = ev.entity_id
       AND target.kind = source.kind AND target.platform = source.platform
-    WHERE source.id IN (SELECT value FROM json_each(${list(ids)}))`)
+    WHERE source.id IN (SELECT value FROM json_each(${list(ids)}))
+      -- An account named by its handle may not own it any more: those are
+      -- linked by who goes by it now (linkHandles), not by an old alias.
+      AND NOT (source.kind LIKE '%.profile'
+        AND source.external_id LIKE ${`${HANDLE}%`})`)
   candidates.sort(
     (a, b) =>
       a.priority - b.priority ||

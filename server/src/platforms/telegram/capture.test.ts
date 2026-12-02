@@ -14,6 +14,7 @@ import {
   captureMetrics,
   captures,
   collections,
+  library,
   rateLimits,
   removedMedia,
   revisions,
@@ -409,6 +410,63 @@ describe('capturing a channel', () => {
     expect(
       ctx.db.select().from(captures).where(eq(captures.id, job.id)).get(),
     ).toMatchObject({ state: 'queued' })
+  })
+
+  test('a renamed channel stays one collection; its old name, taken by another, is that other', async () => {
+    const { ctx, telegram } = setup()
+    const entry = telegram.add({}, [messageFixture(CHANNEL, 1)])
+    const options = resolveOptions({ posts: 'none' })
+    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options)
+    await ctx.queue.drain()
+    const first = collection(ctx, CHANNEL)
+
+    // The channel takes a new username; another channel takes the old one.
+    entry.channel.username = 'harbor_log'
+    telegram.add({ id: '1500000009', title: 'Other Harbor' }, [
+      messageFixture('1500000009', 1),
+    ])
+    captureURL(ctx, 'https://t.me/harbor_log', undefined, options, true)
+    await ctx.queue.drain()
+    expect(collection(ctx, CHANNEL)).toMatchObject({
+      id: first.id,
+      url: 'https://t.me/harbor_log',
+    })
+    // A post by the new name is the same post as by the old one.
+    captureURL(ctx, 'https://t.me/harbor_log/1')
+    await ctx.queue.drain()
+    expect(collection(ctx, `${CHANNEL}:1`).url).toBe(
+      'https://t.me/harbor_log/1',
+    )
+    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options, true)
+    await ctx.queue.drain()
+    expect(collection(ctx, '1500000009')).toMatchObject({
+      url: 'https://t.me/harbor_notes',
+    })
+    expect(collection(ctx, '1500000009').id).not.toBe(first.id)
+    // What a link by name was first staged under holds nothing and is not
+    // in the library: everything is kept by id.
+    const staged = ctx.db
+      .select({ id: collections.id, externalId: collections.externalId })
+      .from(collections)
+      .all()
+      .filter((row) => row.externalId.startsWith('handle:'))
+    expect(staged.length).toBeGreaterThan(0)
+    for (const row of staged) {
+      expect(
+        ctx.db
+          .select()
+          .from(library)
+          .where(eq(library.collectionId, row.id))
+          .all(),
+      ).toEqual([])
+      expect(
+        ctx.db
+          .select()
+          .from(revisions)
+          .where(eq(revisions.collectionId, row.id))
+          .all(),
+      ).toEqual([])
+    }
   })
 
   test('a reply captures the post it replies to, which its card then opens', async () => {
