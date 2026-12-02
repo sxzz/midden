@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import * as v from 'valibot'
 import { bothExtras } from '#agent/query.ts'
 import { AppError } from '#errors.ts'
+import { ownTagFilter } from '#library/annotations.ts'
 import { authorTerms } from '#library/author-terms.ts'
 import { CHANGES_WINDOW, listProfileChanges } from '#library/changes.ts'
 import { compareRelations, compareSides } from '#library/compare.ts'
@@ -199,7 +200,12 @@ function listQuery(
 ): Selection & { ignored: PostOnly[] } {
   if (!sees(r.principal).tags && (input.tag || input.tag_mode || input.not_tag))
     throw new AppError('invalid_filter')
-  const given = collectionFilter({ ...input, q: undefined })
+  // Tags are the asker's own: anyone else's answers as an unknown one.
+  const given = ownTagFilter(
+    r.db,
+    r.principal.userId,
+    collectionFilter({ ...input, q: undefined }),
+  )
   const types = r.platforms.types()
   // A list of accounts leaves out what only posts have (kind-filter.ts),
   // but for what a folder saved, which applies as saved: the folder it

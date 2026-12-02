@@ -29,7 +29,8 @@ import {
   image,
   libraryContext,
 } from '#testing/library.ts'
-import { SYSTEM, type Principal } from '#users/principal.ts'
+import { SYSTEM, systemFor, type Principal } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import {
   OWNER_LIMITS,
   parseQuery,
@@ -218,6 +219,8 @@ function route(id: string): Partial<FetchResponse> {
 
 let ctx: CaptureContext
 let reader: AgentReader
+/** The system in the admin's namespace, as a folder of theirs compiles. */
+let OWNER: Principal
 const ids: Record<string, string> = {}
 /** Reposts an account's timeline lists, by account. */
 const TIMELINE_REPOSTS: Partial<Record<string, string>> = { '3': 'p0' }
@@ -237,9 +240,9 @@ beforeAll(async () => {
     ids[post.id] = (
       await capture(ctx, `https://fake.test/p/${post.id}`)
     ).collectionId
-  updateAnnotation(ctx.db, ids['2']!, { tagNames: ['blue'] })
+  updateAnnotation(ctx.db, adminId(ctx.db), ids['2']!, { tagNames: ['blue'] })
   for (const id of ['p1', 'p2', 'p9', 'p20'])
-    updateAnnotation(ctx.db, ids[id]!, { tagNames: ['red'] })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids[id]!, { tagNames: ['red'] })
   for (const id of DELETED)
     ctx.db.run(
       sql`UPDATE collections SET source_state = 'deleted' WHERE id = ${ids[id]!}`,
@@ -255,13 +258,17 @@ beforeAll(async () => {
     ctx.db
       .run(sql`INSERT INTO follow_edges (follower_id, followee_id, first_seen_at, last_seen_at)
       VALUES (${entityOf(a)}, ${entityOf(b)}, 1, 1)`)
-  createFolder(ctx.db, { name: 'imgs', filter: 'media_type=image' })
+  createFolder(ctx.db, adminId(ctx.db), {
+    name: 'imgs',
+    filter: 'media_type=image',
+  })
   ctx.db.$client.exec('ANALYZE')
+  OWNER = systemFor(adminId(ctx.db))
   reader = {
     db: ctx.db,
     blobs: ctx.blobs,
     types: typeCatalog(ctx.platforms),
-    principal: SYSTEM,
+    principal: OWNER,
   }
 })
 
@@ -595,7 +602,7 @@ describe('random queries', () => {
         db: ctx.db,
         types: reader.types,
         kind: 'all',
-        principal: SYSTEM,
+        principal: OWNER,
         filter: {},
         scoped: true,
       }
@@ -660,7 +667,7 @@ describe('random queries', () => {
 // --- Plans -----------------------------------------------------------------
 
 /** The plan of every statement the whole selection of a query runs. */
-function plan(text: string, principal: Principal = SYSTEM): string {
+function plan(text: string, principal: Principal = OWNER): string {
   const compiled = compileQuery(text, {
     db: ctx.db,
     types: reader.types,
@@ -727,7 +734,7 @@ describe('languages', () => {
         db: ctx.db,
         types: reader.types,
         kind: 'all',
-        principal: SYSTEM,
+        principal: OWNER,
         filter: {},
         scoped: true,
       })!
@@ -861,7 +868,7 @@ describe('what the filter can say', () => {
         db: ctx.db,
         types: reader.types,
         kind: 'all',
-        principal: SYSTEM,
+        principal: OWNER,
         filter: accounts,
         scoped: true,
         ignorePostTerms: true,
@@ -888,7 +895,7 @@ describe('what the filter can say', () => {
           db: ctx.db,
           types: reader.types,
           kind: 'all',
-          principal: SYSTEM,
+          principal: OWNER,
           filter: accounts,
           scoped: true,
         })!.parsed,
@@ -904,7 +911,7 @@ describe('what the filter can say', () => {
       db: ctx.db,
       types: reader.types,
       kind: 'all',
-      principal: SYSTEM,
+      principal: OWNER,
       filter: accounts,
       scoped: true,
       ignorePostTerms: true,
@@ -920,7 +927,7 @@ describe('what the filter can say', () => {
         db: ctx.db,
         types: reader.types,
         kind: 'all',
-        principal: SYSTEM,
+        principal: OWNER,
         filter: accounts,
         scoped: true,
       })!.filter.mediaType,
@@ -1061,6 +1068,7 @@ describe('folders as queries', () => {
       const folder = {
         ...converted,
         query: printQuery(parseQuery(converted.query, OWNER_LIMITS)),
+        userId: adminId(ctx.db),
       }
       const selection = folderSelection(ctx.db, reader.types, folder)
       const label = `${raw} → ${folder.query}`
@@ -1084,7 +1092,7 @@ describe('folders as queries', () => {
             db: ctx.db,
             types: reader.types,
             kind: 'all',
-            principal: SYSTEM,
+            principal: OWNER,
             filter: { ...parseFilterQuery(filterShown!).filter, q: undefined },
             scoped: true,
           })?.filter ?? parseFilterQuery(filterShown!).filter,
@@ -1101,21 +1109,26 @@ describe('folders as queries', () => {
     )!.id
     const cats = createFolder(
       ctx.db,
+      adminId(ctx.db),
       { name: 'cats', query: 'folder:imgs cat' },
       reader.types,
     )
     const fewer = createFolder(
       ctx.db,
+      adminId(ctx.db),
       { name: 'fewer', query: 'folder:cats -tag:red' },
       reader.types,
     )
     expect(fewer.query).toBe('folder:cats -tag:red')
-    const whole = folderSelection(ctx.db, reader.types, fewer)
+    const whole = folderSelection(ctx.db, reader.types, {
+      ...fewer,
+      userId: adminId(ctx.db),
+    })
     const plain = compileQuery('has:image cat -tag:red', {
       db: ctx.db,
       types: reader.types,
       kind: 'all',
-      principal: SYSTEM,
+      principal: OWNER,
       filter: {},
       scoped: true,
     })!
@@ -1127,11 +1140,17 @@ describe('folders as queries', () => {
     expect(whole.extra).toBeUndefined()
     expect(filterString(whole.filter)).toBe(filterString(plain.filter))
     for (const query of ['folder:fewer', 'cat OR folder:cats'])
-      expect(() => updateFolder(ctx.db, imgs, { query }, reader.types)).toThrow(
-        /include each other/,
-      )
+      expect(() =>
+        updateFolder(ctx.db, adminId(ctx.db), imgs, { query }, reader.types),
+      ).toThrow(/include each other/)
     expect(() =>
-      updateFolder(ctx.db, cats.id, { query: 'folder:cats' }, reader.types),
+      updateFolder(
+        ctx.db,
+        adminId(ctx.db),
+        cats.id,
+        { query: 'folder:cats' },
+        reader.types,
+      ),
     ).toThrow(/cannot include itself/)
   })
 })
@@ -1139,7 +1158,8 @@ describe('folders as queries', () => {
 // --- The admin's notes -----------------------------------------------------------
 
 describe('the admin’s notes', () => {
-  const ADMIN: Principal = { userId: 'admin', role: 'admin', via: 'session' }
+  // The admin's id is the database's, known once it is there.
+  const ADMIN: Principal = { userId: '', role: 'admin', via: 'session' }
   const VIEWER: Principal = { userId: 'v', role: 'viewer', via: 'session' }
   const live = POSTS.filter((p) => !DELETED.has(p.id))
   const withCat = live.find((p) => fold(p.text).includes('cat'))!.id
@@ -1151,12 +1171,13 @@ describe('the admin’s notes', () => {
     [without]: 'fig jam',
   }
   beforeAll(() => {
+    ADMIN.userId = adminId(ctx.db)
     for (const [id, note] of Object.entries(NOTES))
-      updateAnnotation(ctx.db, ids[id]!, { note })
+      updateAnnotation(ctx.db, adminId(ctx.db), ids[id]!, { note })
   })
   afterAll(() => {
     for (const id of Object.keys(NOTES))
-      updateAnnotation(ctx.db, ids[id]!, { note: '' })
+      updateAnnotation(ctx.db, adminId(ctx.db), ids[id]!, { note: '' })
   })
 
   const names = () => new Map(Object.entries(ids).map(([n, id]) => [id, n]))
@@ -1236,9 +1257,15 @@ describe('the admin’s notes', () => {
   })
 
   test('a folder’s words never read notes, and a folder cannot say note:', () => {
-    createFolder(ctx.db, { name: 'kq', query: 'fig' }, reader.types)
+    createFolder(
+      ctx.db,
+      adminId(ctx.db),
+      { name: 'kq', query: 'fig' },
+      reader.types,
+    )
     const catq = createFolder(
       ctx.db,
+      adminId(ctx.db),
       { name: 'catq', query: 'cat' },
       reader.types,
     )
@@ -1249,10 +1276,10 @@ describe('the admin’s notes', () => {
       folder: [catq.id],
       q: ['fig'],
     })
-    expect(search.filter).toMatchObject({ q: 'fig', notes: true })
+    expect(search.filter).toMatchObject({ q: 'fig', notes: ADMIN.userId })
     expect(members(search.filter, search.extra)).toEqual([ids[withCat]])
     // Anyone else's words and the folder's are one search.
-    const viewed = readSearch({ ...reader, principal: SYSTEM }, 'posts', {
+    const viewed = readSearch({ ...reader, principal: OWNER }, 'posts', {
       folder: [catq.id],
       q: ['dog'],
     })
@@ -1260,7 +1287,12 @@ describe('the admin’s notes', () => {
     expect(viewed.filter.notes).toBeUndefined()
     for (const query of ['note:jam', 'cat OR -note:x'])
       expect(() =>
-        createFolder(ctx.db, { name: 'n', query }, reader.types),
+        createFolder(
+          ctx.db,
+          adminId(ctx.db),
+          { name: 'n', query },
+          reader.types,
+        ),
       ).toThrow(expect.objectContaining({ kind: 'note_in_folder' }))
   })
 
@@ -1273,9 +1305,14 @@ describe('the admin’s notes', () => {
         principal,
         filter: {},
       })!
-    expect(compile('cat', ADMIN).filter).toEqual({ q: 'cat', notes: true })
+    expect(compile('cat', ADMIN).filter).toEqual({
+      q: 'cat',
+      notes: ADMIN.userId,
+    })
     expect(compile('cat', VIEWER).filter).toEqual({ q: 'cat' })
-    expect(compile('cat OR dog', ADMIN).extra!.key).toBe('cat OR dog\nnotes')
+    expect(compile('cat OR dog', ADMIN).extra!.key).toBe(
+      `cat OR dog\nnotes:${ADMIN.userId}`,
+    )
     expect(compile('cat OR dog', VIEWER).extra!.key).toBe('cat OR dog')
   })
 

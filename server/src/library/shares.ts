@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import { folders, library, shares } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
+import { adminId } from '#users/users.ts'
 import {
   catalogTypes,
   folderSelection,
@@ -99,16 +100,18 @@ function randomSlug(db: Executor): string {
 }
 
 /**
- * Share a folder or a saved collection. A target has at most one live link:
- * sharing it again returns that link.
+ * Share one of a user's folders (the admin's when not given: only they
+ * share) or a saved collection. A target has at most one live link: sharing
+ * it again returns that link. Anyone else's folder is as good as none: it
+ * is theirs alone.
  */
 export function createShare(
   db: Database,
-  input: { target: ShareTarget; id: string },
+  input: { target: ShareTarget; id: string; userId?: string },
 ): Share {
   if (
     input.target === 'folder'
-      ? !folderRow(db, input.id)
+      ? folderRow(db, input.id)?.userId !== (input.userId ?? adminId(db))
       : !isSaved(db, input.id)
   )
     throw new AppError('not_found')

@@ -99,6 +99,13 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
       return
     }
 
+    // Who added it stays whose it was.
+    const addedBy =
+      tx
+        .select({ addedBy: library.addedBy })
+        .from(library)
+        .where(eq(library.collectionId, from))
+        .get()?.addedBy ?? submission.userId
     const inserted = tx
       .insert(library)
       .values({
@@ -106,6 +113,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
         providerId: submission.relatedProvider,
         connectionId: submission.relatedConnection,
         adapterId: submission.relatedAdapter,
+        addedBy,
       })
       .onConflictDoNothing()
       .run()

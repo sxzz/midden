@@ -314,6 +314,9 @@ function saveChannel(
       c.ctx,
       channelURL(channel),
       `${request.updateId}:channel:${channel.id}`,
+      undefined,
+      false,
+      request.sender?.userId,
     )
     deliverSubmission(c, request, job.submissionId)
     return {}
@@ -353,6 +356,9 @@ function save(c: CommandContext, request: Request): Reply {
         ctx,
         link,
         `${request.updateId}:${sha256Hex(identity)}`,
+        undefined,
+        false,
+        request.sender?.userId,
       )
       deliverSubmission(c, request, job.submissionId)
       count++

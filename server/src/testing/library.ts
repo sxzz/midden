@@ -11,6 +11,7 @@ import { FolderCountSweep } from '#library/folder-counts.ts'
 import { listFolders } from '#library/folders.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, type FakeFetch } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Database } from '#db/client.ts'
 import type { Entity, EntityGraph, Resource } from '#platforms/protocol.ts'
@@ -120,11 +121,13 @@ export function searchIndexes(db: Database) {
       SELECT id, search_words(search_text), search_words(search_name),
         search_words(search_quoted), search_words(search_extra) FROM catalog;
     INSERT INTO temp.fresh_note_fts (rowid, note)
-      SELECT n.id, search_fold(l.note) FROM library l
-      JOIN note_search n ON n.collection_id = l.collection_id;
+      SELECT n.id, search_fold(l.note) FROM notes l
+      JOIN note_search n ON n.user_id = l.user_id
+        AND n.collection_id = l.collection_id;
     INSERT INTO temp.fresh_note_cjk (rowid, note)
-      SELECT n.id, search_words(search_fold(l.note)) FROM library l
-      JOIN note_search n ON n.collection_id = l.collection_id;
+      SELECT n.id, search_words(search_fold(l.note)) FROM notes l
+      JOIN note_search n ON n.user_id = l.user_id
+        AND n.collection_id = l.collection_id;
     CREATE VIRTUAL TABLE temp.kept_fts USING fts5vocab(main, catalog_fts, instance);
     CREATE VIRTUAL TABLE temp.kept_cjk USING fts5vocab(main, catalog_cjk, instance);
     CREATE VIRTUAL TABLE temp.kept_note_fts USING fts5vocab(main, note_fts, instance);
@@ -142,7 +145,7 @@ export function searchIndexes(db: Database) {
         .all(),
     )
   const notes = (sql: string) =>
-    client.prepare(`${sql} ORDER BY 1`).all() as {
+    client.prepare(`${sql} ORDER BY 1, 2`).all() as {
       collection: string
       note: string
     }[]
@@ -158,7 +161,7 @@ export function searchIndexes(db: Database) {
       kept: notes(`SELECT collection_id AS collection, note FROM note_search`),
       fresh:
         notes(`SELECT collection_id AS collection, search_fold(note) AS note
-        FROM library WHERE search_fold(note) <> ''`),
+        FROM notes WHERE search_fold(note) <> ''`),
     },
   }
   client.exec(`DROP TABLE temp.kept_fts; DROP TABLE temp.kept_cjk;
@@ -210,10 +213,16 @@ export function expectCatalogFresh(ctx: CaptureContext) {
   expect(rebuilt.kept).toEqual(rebuilt.fresh)
 }
 
-/** The folders as listed once the worker has counted what is out of date. */
-export async function countedFolders(db: Database) {
+/**
+ * The admin's folders (or a user's) as listed once the worker has counted
+ * what is out of date.
+ */
+export async function countedFolders(
+  db: Database,
+  userId: string = adminId(db),
+) {
   await new FolderCountSweep(db).run()
-  return listFolders(db)
+  return listFolders(db, userId)
 }
 
 /** One folder, counted as the worker would. */

@@ -13,6 +13,7 @@ import {
   searchIndexes,
 } from '#testing/library.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { catalogMissing } from './catalog.ts'
 import { filterCounts } from './counts.ts'
@@ -293,7 +294,7 @@ describe('library search', () => {
       b: { text: 'blue sky' },
       c: { text: 'whale watching' },
     })
-    const folder = createFolder(ctx.db, {
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
       name: '鲸',
       filter: 'q=  Whale \t ',
     })
@@ -410,11 +411,11 @@ describe('library search', () => {
       other: { text: 'nothing here', published: day(5) },
     })
     const note = (id: string, text: string) =>
-      updateAnnotation(ctx.db, ids[id]!, { note: text })
+      updateAnnotation(ctx.db, adminId(ctx.db), ids[id]!, { note: text })
     note('plain', 'Remember the HARBOR festival')
     note('both', 'harbor too; ZZ')
     note('cjk', '港口的待辦事項')
-    const admin = (q: string) => all({ q, notes: true })
+    const admin = (q: string) => all({ q, notes: adminId(ctx.db) })
     expect(all({ q: 'festival' })).toEqual([])
     expect(admin('festival')).toEqual(['plain'])
     // The note holds the whole query: tier 2, as text would.
@@ -434,16 +435,20 @@ describe('library search', () => {
     // The same in counts.
     const count = (filter: CollectionFilter) =>
       countCollections(ctx.db, filter).count
-    expect(count({ q: 'harbor', notes: true })).toBe(3)
+    expect(count({ q: 'harbor', notes: adminId(ctx.db) })).toBe(3)
     expect(count({ q: 'harbor' })).toBe(2)
     expect(count({ q: 'festival' })).toBe(0)
     // A cursor is for the search it was given for.
     const first = listCollections(ctx, { q: 'harbor' }, undefined, undefined, 1)
     expect(() =>
-      listCollections(ctx, { q: 'harbor', notes: true }, first.next_cursor),
+      listCollections(
+        ctx,
+        { q: 'harbor', notes: adminId(ctx.db) },
+        first.next_cursor,
+      ),
     ).toThrow('翻页位置无效，请刷新后重试')
     // Without a search there is nothing for notes to say.
-    expect(all({ notes: true })).toEqual(all({}))
+    expect(all({ notes: adminId(ctx.db) })).toEqual(all({}))
   })
 
   test('a typo finds by a note’s trigrams too, for the admin', async () => {
@@ -451,8 +456,10 @@ describe('library search', () => {
       noted: { text: 'drawing' },
       other: { text: 'painting' },
     })
-    updateAnnotation(ctx.db, ids.noted!, { note: 'by keronouy' })
-    expect(all({ q: 'keronuoy', notes: true })).toEqual(['noted'])
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.noted!, {
+      note: 'by keronouy',
+    })
+    expect(all({ q: 'keronuoy', notes: adminId(ctx.db) })).toEqual(['noted'])
     expect(all({ q: 'keronuoy' })).toEqual([])
   })
 
@@ -473,34 +480,36 @@ describe('library search', () => {
       expect(index.notes.kept).toEqual(index.notes.fresh)
       return index.notes.kept
     }
-    const admin = (q: string) => all({ q, notes: true })
+    const admin = (q: string) => all({ q, notes: adminId(ctx.db) })
     const before = version()
-    updateAnnotation(ctx.db, ids.a!, { note: 'Ｍｏｏｎｌｉｔ walk 猫' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, {
+      note: 'Ｍｏｏｎｌｉｔ walk 猫',
+    })
     // Folded, as the catalog's columns are; and the counts count again.
     expect(fresh()).toEqual([{ collection: ids.a, note: 'moonlit walk 猫' }])
     expect(version()).toBeGreaterThan(before)
     expect(admin('moonlit')).toEqual(['a'])
-    updateAnnotation(ctx.db, ids.a!, { note: 'sunlit' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, { note: 'sunlit' })
     expect(admin('moonlit')).toEqual([])
     expect(admin('猫')).toEqual([])
     expect(admin('sunlit')).toEqual(['a'])
     // The same note again writes nothing.
     const same = version()
-    updateAnnotation(ctx.db, ids.a!, { note: 'sunlit' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, { note: 'sunlit' })
     expect(version()).toBe(same)
-    updateAnnotation(ctx.db, ids.b!, { note: 'sunlit too' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.b!, { note: 'sunlit too' })
     expect(admin('sunlit').toSorted()).toEqual(['a', 'b'])
-    updateAnnotation(ctx.db, ids.a!, { note: '' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, { note: '' })
     expect(fresh()).toHaveLength(1)
     expect(admin('sunlit')).toEqual(['b'])
     // Nothing but what folds away is no note.
-    updateAnnotation(ctx.db, ids.a!, { note: '​' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, { note: '​' })
     expect(fresh()).toHaveLength(1)
     deleteCollections(ctx.db, [ids.b!])
     expect(fresh()).toEqual([])
     expect(admin('sunlit')).toEqual([])
     // Rebuilt from scratch, they hold the same.
-    updateAnnotation(ctx.db, ids.a!, { note: 'again' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.a!, { note: 'again' })
     rebuildSearchIndexes(ctx.db)
     expect(fresh()).toHaveLength(1)
     expect(checkSearchIndexes(ctx.db).every(intact)).toBe(true)
@@ -512,8 +521,13 @@ describe('library search', () => {
       a: { text: 'blue whale' },
       b: { text: 'blue sky' },
     })
-    updateAnnotation(ctx.db, ids.b!, { note: 'a secret narwhal' })
-    const folder = createFolder(ctx.db, { name: 'blue', filter: 'q=blue' })
+    updateAnnotation(ctx.db, adminId(ctx.db), ids.b!, {
+      note: 'a secret narwhal',
+    })
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: 'blue',
+      filter: 'q=blue',
+    })
     const slug = createShare(ctx.db, { target: 'folder', id: folder.id }).slug
     const accounts = { ...(ctx as AccountsContext), principal: SYSTEM }
     expect(

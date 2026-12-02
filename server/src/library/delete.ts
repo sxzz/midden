@@ -224,9 +224,10 @@ function collectRelated(tx: Transaction): void {
   keep('saved', savedOnItsOwnSQL('delete_related.id'))
   keep(
     'annotated',
+    // Anyone's (docs/design/multi-user.md Q139).
     sql`id IN (
-      SELECT collection_id FROM library
-      WHERE collection_id IN (SELECT id FROM ${sql.raw(RELATED)}) AND note <> ''
+      SELECT collection_id FROM notes
+      WHERE collection_id IN (SELECT id FROM ${sql.raw(RELATED)})
       UNION
       SELECT collection_id FROM collection_tags
       WHERE collection_id IN (SELECT id FROM ${sql.raw(RELATED)}))`,
@@ -401,9 +402,8 @@ function deletionStamp(tx: Transaction): string {
 function holds(tx: Transaction, plan: DeletePlan): boolean {
   if (deletionStamp(tx) !== plan.stamp) return false
   return !tx.get(sql`
-    SELECT 1 FROM library
+    SELECT 1 FROM notes
     WHERE collection_id IN (SELECT value FROM json_each(${list(plan.posts)}))
-      AND note <> ''
     LIMIT 1`)
 }
 

@@ -374,8 +374,10 @@ describe('public shares', () => {
 
   test("a folder is live: what its filter selects now, and its profiles' posts", async () => {
     const { c, ids, read } = await setup()
-    const tag = updateAnnotation(c.db, ids.x1!, { tagNames: ['公开'] }).tags[0]!
-    const folder = createFolder(c.db, {
+    const tag = updateAnnotation(c.db, adminId(c.db), ids.x1!, {
+      tagNames: ['公开'],
+    }).tags[0]!
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '公开的',
       filter: `entity_type=fake.post&tag=${tag.id}`,
     })
@@ -390,7 +392,7 @@ describe('public shares', () => {
     expect(await read(slug, `/collections/${ids.a1}`)).toMatchObject(NOT_FOUND)
 
     // Tagged later: public now, with no new link.
-    updateAnnotation(c.db, ids.a1!, { tagIds: [tag.id] })
+    updateAnnotation(c.db, adminId(c.db), ids.a1!, { tagIds: [tag.id] })
     expect((await read(slug, `/collections/${ids.a1}`)).status).toBe(200)
     const listed = (await read(slug, '/collections')).body as {
       items: { id: string }[]
@@ -399,7 +401,7 @@ describe('public shares', () => {
       [ids.a1, ids.x1].toSorted(),
     )
     // The filter stops matching x1: gone at once.
-    updateAnnotation(c.db, ids.x1!, { tagIds: [] })
+    updateAnnotation(c.db, adminId(c.db), ids.x1!, { tagIds: [] })
     expect(await read(slug, `/collections/${ids.x1}`)).toMatchObject(NOT_FOUND)
     expect(await read(slug, `/collections/${ids.x1}/history`)).toMatchObject(
       NOT_FOUND,
@@ -407,8 +409,10 @@ describe('public shares', () => {
 
     // A new filter selects the profile and, through its tag, the post it
     // wrote; the rest of its attached posts come with it.
-    const own = updateAnnotation(c.db, ids.five!, { tagNames: ['五'] }).tags[0]!
-    updateFolder(c.db, folder.id, { filter: `tag=${own.id}` })
+    const own = updateAnnotation(c.db, adminId(c.db), ids.five!, {
+      tagNames: ['五'],
+    }).tags[0]!
+    updateFolder(c.db, adminId(c.db), folder.id, { filter: `tag=${own.id}` })
     expect((await read(slug)).body).toMatchObject({ posts: 1, profiles: 1 })
     expect(
       (
@@ -440,8 +444,10 @@ describe('public shares', () => {
 
   test('a folder whose query the filter cannot say: the same rules', async () => {
     const { c, ids, read } = await setup()
-    const tag = updateAnnotation(c.db, ids.x1!, { tagNames: ['公开'] }).tags[0]!
-    const folder = createFolder(c.db, {
+    const tag = updateAnnotation(c.db, adminId(c.db), ids.x1!, {
+      tagNames: ['公开'],
+    }).tags[0]!
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '查询',
       query: 'tag:公开 OR "quotes a1"',
     })
@@ -513,7 +519,7 @@ describe('public shares', () => {
 
   test("no owner's records in public answers", async () => {
     const { c, ids, read } = await setup()
-    updateAnnotation(c.db, ids.a1!, {
+    updateAnnotation(c.db, adminId(c.db), ids.a1!, {
       note: '私人备注',
       tagNames: ['私人标签'],
     })
@@ -595,7 +601,7 @@ describe('public shares', () => {
       )
 
     // A folder holding both profiles links bob.
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '账号',
       filter: 'entity_type=fake.profile',
     })
@@ -685,7 +691,7 @@ describe('public shares', () => {
       )
 
     // A folder holding both profiles links bob.
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '账号',
       filter: 'entity_type=fake.profile',
     })
@@ -719,10 +725,13 @@ describe('public shares', () => {
   test('deleting the target ends its links for good', async () => {
     const { c, ids, read } = await setup()
     const slug = share(c, 'collection', ids.a1!)
-    const folder = createFolder(c.db, { name: 'f', filter: 'q=by five' })
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: 'f',
+      filter: 'q=by five',
+    })
     const folderSlug = share(c, 'folder', folder.id)
     deleteCollection(c.db, ids.a1!)
-    deleteFolder(c.db, folder.id)
+    deleteFolder(c.db, adminId(c.db), folder.id)
     // Saved again: the old address does not come back.
     await capture(c, post('a1'))
     expect(await read(slug)).toMatchObject(NOT_FOUND)
@@ -732,7 +741,7 @@ describe('public shares', () => {
 
   test('the owner lists what makes a collection public', async () => {
     const { c, ids, owner } = await setup()
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '五',
       filter: 'q=five',
     })
@@ -794,12 +803,12 @@ describe('public lists', () => {
   async function tagged(...names: string[]) {
     const made = await setup()
     const { c, ids } = made
-    const tag = updateAnnotation(c.db, ids[names[0]!]!, {
+    const tag = updateAnnotation(c.db, adminId(c.db), ids[names[0]!]!, {
       tagNames: ['公开'],
     }).tags[0]!
     for (const name of names.slice(1))
-      updateAnnotation(c.db, ids[name]!, { tagIds: [tag.id] })
-    const folder = createFolder(c.db, {
+      updateAnnotation(c.db, adminId(c.db), ids[name]!, { tagIds: [tag.id] })
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '公开的',
       // The folder's own order is not the public list's.
       filter: `entity_type=fake.post&tag=${tag.id}&sort=updated&order=asc`,
@@ -850,7 +859,7 @@ describe('public lists', () => {
 
   test('accounts updated last first by default', async () => {
     const { c, ids, read } = await setup()
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '账号',
       filter: 'entity_type=fake.profile&sort=saved&order=asc',
     })
@@ -870,7 +879,7 @@ describe('public lists', () => {
 
   test('the accounts tab leaves out what only posts have, the visitor’s alone', async () => {
     const { c, ids, read } = await setup()
-    const accounts = createFolder(c.db, {
+    const accounts = createFolder(c.db, adminId(c.db), {
       name: '账号',
       filter: 'entity_type=fake.profile',
     })
@@ -898,7 +907,10 @@ describe('public lists', () => {
     const videos = share(
       c,
       'folder',
-      createFolder(c.db, { name: '视频', filter: 'media_type=video' }).id,
+      createFolder(c.db, adminId(c.db), {
+        name: '视频',
+        filter: 'media_type=video',
+      }).id,
     )
     expect((await read(videos, `/collections/count?${tab}`)).body).toEqual({
       count: 0,
@@ -1016,7 +1028,7 @@ describe('public lists', () => {
       { id: expect.any(String), name: FIVE, count: 1 },
     ])
     expect(await authors('?q=60')).toEqual([])
-    updateAnnotation(c.db, ids.m1!, { tagIds: [tag.id] })
+    updateAnnotation(c.db, adminId(c.db), ids.m1!, { tagIds: [tag.id] })
     const both = await authors()
     // Bob counts only m1, not the four posts of his outside the share.
     expect(both.map(({ name, count }) => ({ name, count }))).toEqual([
@@ -1064,7 +1076,7 @@ describe('public lists', () => {
     ])
       expect((await count(slug, query)).count).toBe((await list(query)).length)
     // A post tagged since then is counted again, not read from the cache.
-    updateAnnotation(c.db, ids.q1!, { tagIds: [tag.id] })
+    updateAnnotation(c.db, adminId(c.db), ids.q1!, { tagIds: [tag.id] })
     expect((await count(slug)).count).toBe(4)
     // What the list refuses, the count refuses.
     for (const query of [`?tag=${tag.id}`, '?saved_within=7d', '?rel=mutual'])

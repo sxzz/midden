@@ -12,6 +12,7 @@ import {
 } from '#testing/library.ts'
 import { plannerStats, plansOf } from '#testing/plans.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { compareRelations } from './compare.ts'
 import { filterCounts } from './counts.ts'
@@ -198,8 +199,9 @@ for (const name of VIEWS)
           'b1',
           'bob',
         ])
-        const tag = updateAnnotation(c.db, ids.bob!, { tagNames: ['友'] })
-          .tags[0]!
+        const tag = updateAnnotation(c.db, adminId(c.db), ids.bob!, {
+          tagNames: ['友'],
+        }).tags[0]!
         // Bob's tag covers his posts too.
         expect(list({ ...pat, tag: tag.id })).toEqual(['b1', 'bob'])
         expect(list({ ...pat, notTag: tag.id })).toEqual(['a1', 'alice'])
@@ -234,7 +236,7 @@ for (const name of VIEWS)
         expect(parseFilterQuery(`rel=mutual&q=&rel_of=${pat}`).canonical).toBe(
           `rel=mutual&rel_of=${pat}`,
         )
-        const folder = createFolder(c.db, {
+        const folder = createFolder(c.db, adminId(c.db), {
           name: '互关',
           filter: `rel=mutual&rel_of=${pat}&entity_type=fake.profile`,
         })
@@ -257,7 +259,10 @@ for (const name of VIEWS)
             listCollections(c, filter)
           })
         invalid(() =>
-          createFolder(c.db, { name: 'x', filter: 'rel=following' }),
+          createFolder(c.db, adminId(c.db), {
+            name: 'x',
+            filter: 'rel=following',
+          }),
         )
       })
     })
@@ -580,7 +585,7 @@ for (const name of VIEWS)
         expect(
           parseFilterQuery(`rel_of=${pat}&rel=following&rel_min=1`).canonical,
         ).toBe(`rel=following&rel_of=${pat}`)
-        const folder = createFolder(c.db, {
+        const folder = createFolder(c.db, adminId(c.db), {
           name: '共同关注',
           filter: `rel_of=${pat}&rel_of=${alice}&rel=following`,
         })

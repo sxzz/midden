@@ -93,6 +93,7 @@ export function watchRoutes(ctx: AccountsContext) {
               every: body.every,
               timeZone: body.time_zone,
               options: resolveOptions(body.options),
+              userId: c.get('principal').userId,
             },
           )
           return c.json(one(id))

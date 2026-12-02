@@ -558,7 +558,8 @@ describe('folder_queries', () => {
         created_at: 1,
         updated_at: 1,
       })
-    migrateRest(db)
+    // The columns before folders became each user's.
+    migrateRest(db, 'per_user_organisation')
     expect(columns(db, 'folders')).toEqual([
       'id',
       'name',
@@ -878,7 +879,8 @@ describe('note_search', () => {
       insertRow(db, 'collections', { id, external_id: id })
       insertRow(db, 'library', { collection_id: id, note, created_at: 1 })
     }
-    migrateRest(db)
+    // The triggers on the library's notes, before notes became each user's.
+    migrateRest(db, 'per_user_organisation')
     const kept = () =>
       db.$client
         .prepare('SELECT collection_id, note FROM note_search ORDER BY 1')
@@ -1139,5 +1141,217 @@ describe('catalog_reposted', () => {
       `UPDATE catalog SET reposted = 1 WHERE collection_id = 'orig'`,
     )
     expect(version()).toBe(at + 1)
+  })
+})
+
+describe('per_user_organisation', () => {
+  test('tags, notes and folders become the admin’s, and all that names them stays', () => {
+    const db = migratedBefore('per_user_organisation')
+    const one = <T>(sql: string, ...params: string[]) =>
+      db.$client.prepare(sql).get(...params) as T
+    const all = (sql: string) => db.$client.prepare(sql).all()
+    const admin = one<{ id: string }>(
+      `SELECT id FROM users WHERE role = 'admin'`,
+    ).id
+    insertRow(db, 'users', {
+      id: 'viewer',
+      name: 'v',
+      role: 'viewer',
+      webauthn_id: 'v',
+      created_at: 1,
+    })
+    for (const [id, note] of [
+      ['c1', 'Ｒｅｍｅｍｂｅｒ 貓咪'],
+      ['c2', ''],
+      ['c3', 'plain note'],
+    ] as const) {
+      insertRow(db, 'collections', { id, external_id: id })
+      insertRow(db, 'library', { collection_id: id, note, created_at: 1 })
+    }
+    for (const [id, name] of [
+      ['t1', 'red'],
+      ['t2', 'blue'],
+    ])
+      insertRow(db, 'tags', { id, name })
+    for (const [collection, tag] of [
+      ['c1', 't1'],
+      ['c2', 't1'],
+      ['c2', 't2'],
+    ])
+      insertRow(db, 'collection_tags', {
+        collection_id: collection,
+        tag_id: tag,
+      })
+    insertRow(db, 'folders', {
+      id: 'f1',
+      name: 'Reds',
+      query: 'tag:t1',
+      created_at: 1,
+      updated_at: 2,
+    })
+    insertRow(db, 'folder_counts', {
+      folder_id: 'f1',
+      key: 'k',
+      version: 3,
+      count: 2,
+      types: '{}',
+      counted_at: 4,
+    })
+    for (const watch of [
+      { id: 'w1', folder_id: 'f1' },
+      { id: 'w2', collection_id: 'c1' },
+    ])
+      insertRow(db, 'watches', {
+        ...watch,
+        every_count: 1,
+        every_unit: 'day',
+        anchor_at: 1,
+        options: '{}',
+        next_run_at: 5,
+        created_at: 1,
+      })
+    for (const [id, watch] of [
+      ['u1', 'w1'],
+      ['u2', 'w2'],
+      ['u3', null],
+    ])
+      insertRow(db, 'updates', {
+        id,
+        target: 'folder',
+        collection_ids: '[]',
+        options: '{}',
+        watch_id: watch,
+        origin: watch ? 'watch' : 'manual',
+        created_at: 1,
+      })
+    insertRow(db, 'captures', {
+      id: 'k1',
+      collection_id: 'c1',
+      scope: 'public',
+    })
+    insertRow(db, 'submissions', {
+      id: 's1',
+      capture_id: 'k1',
+      idem_key: 's1',
+      created_at: 1,
+    })
+    insertRow(db, 'identity_requests', {
+      id: 'i1',
+      idem_key: 'i1',
+      request: '{}',
+      created_at: 1,
+    })
+
+    migrateRest(db)
+    expect(all('PRAGMA foreign_key_check')).toEqual([])
+    // Tags and folders, the admin's, with their ids; what names them stays.
+    expect(all('SELECT id, user_id, name FROM tags ORDER BY id')).toEqual([
+      { id: 't1', user_id: admin, name: 'red' },
+      { id: 't2', user_id: admin, name: 'blue' },
+    ])
+    expect(
+      all('SELECT collection_id, tag_id FROM collection_tags ORDER BY 1, 2'),
+    ).toEqual([
+      { collection_id: 'c1', tag_id: 't1' },
+      { collection_id: 'c2', tag_id: 't1' },
+      { collection_id: 'c2', tag_id: 't2' },
+    ])
+    expect(
+      all(
+        'SELECT id, user_id, name, query, created_at, updated_at FROM folders',
+      ),
+    ).toEqual([
+      {
+        id: 'f1',
+        user_id: admin,
+        name: 'Reds',
+        query: 'tag:t1',
+        created_at: 1,
+        updated_at: 2,
+      },
+    ])
+    expect(all('SELECT folder_id, version, count FROM folder_counts')).toEqual([
+      { folder_id: 'f1', version: 3, count: 2 },
+    ])
+    expect(
+      all(
+        'SELECT id, user_id, folder_id, collection_id FROM watches ORDER BY id',
+      ),
+    ).toEqual([
+      { id: 'w1', user_id: admin, folder_id: 'f1', collection_id: null },
+      { id: 'w2', user_id: admin, folder_id: null, collection_id: 'c1' },
+    ])
+    expect(
+      all('SELECT id, watch_id, user_id FROM updates ORDER BY id'),
+    ).toEqual([
+      { id: 'u1', watch_id: 'w1', user_id: admin },
+      { id: 'u2', watch_id: 'w2', user_id: admin },
+      { id: 'u3', watch_id: null, user_id: admin },
+    ])
+    // Notes, the admin's, searchable as before; the library has none.
+    expect(columns(db, 'library')).not.toContain('note')
+    expect(
+      all('SELECT user_id, collection_id, note FROM notes ORDER BY 2'),
+    ).toEqual([
+      { user_id: admin, collection_id: 'c1', note: 'Ｒｅｍｅｍｂｅｒ 貓咪' },
+      { user_id: admin, collection_id: 'c3', note: 'plain note' },
+    ])
+    expect(
+      all('SELECT user_id, collection_id, note FROM note_search ORDER BY 2'),
+    ).toEqual([
+      { user_id: admin, collection_id: 'c1', note: 'remember 猫咪' },
+      { user_id: admin, collection_id: 'c3', note: 'plain note' },
+    ])
+    const find = (table: string, match: string) =>
+      db.$client
+        .prepare(
+          `SELECT n.collection_id AS id FROM ${table} f
+          JOIN note_search n ON n.id = f.rowid
+          WHERE ${table} MATCH ? ORDER BY 1`,
+        )
+        .all(match)
+        .map((row) => row.id)
+    expect(find('note_fts', '"remember"')).toEqual(['c1'])
+    expect(find('note_cjk', '"猫咪"')).toEqual(['c1'])
+    expect(checkSearchIndexes(db).every(intact)).toBe(true)
+    // Who captured and added everything so far: the admin.
+    expect(all('SELECT DISTINCT added_by FROM library')).toEqual([
+      { added_by: admin },
+    ])
+    for (const table of ['captures', 'submissions', 'identity_requests'])
+      expect([table, all(`SELECT DISTINCT user_id FROM ${table}`)]).toEqual([
+        table,
+        [{ user_id: admin }],
+      ])
+
+    // The triggers keep a note's search row and the counts' version in step.
+    const version = () => one<{ n: number }>('SELECT n FROM library_version').n
+    const at = version()
+    db.$client.exec(`
+      UPDATE notes SET note = 'Changed' WHERE collection_id = 'c1';
+      INSERT INTO notes (user_id, collection_id, note)
+        VALUES ('viewer', 'c1', 'theirs too');
+      DELETE FROM notes WHERE collection_id = 'c3';`)
+    expect(version()).toBe(at + 3)
+    expect(
+      all('SELECT user_id, collection_id, note FROM note_search ORDER BY 1'),
+    ).toEqual(
+      [
+        { user_id: admin, collection_id: 'c1', note: 'changed' },
+        { user_id: 'viewer', collection_id: 'c1', note: 'theirs too' },
+      ].toSorted((a, b) => a.user_id.localeCompare(b.user_id)),
+    )
+    expect(find('note_fts', '"plain"')).toEqual([])
+    db.$client.exec(`DELETE FROM library WHERE collection_id = 'c1'`)
+    expect(all('SELECT * FROM notes')).toEqual([])
+    expect(all('SELECT * FROM note_search')).toEqual([])
+    expect(checkSearchIndexes(db).every(intact)).toBe(true)
+    // Names are each user's: the viewer may have a red of their own.
+    db.$client.exec(`INSERT INTO tags (id, user_id, name)
+      VALUES ('t3', 'viewer', 'red')`)
+    expect(() =>
+      db.$client.exec(`INSERT INTO tags (id, user_id, name)
+        VALUES ('t4', 'viewer', 'red')`),
+    ).toThrow(/UNIQUE/)
   })
 })

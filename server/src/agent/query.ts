@@ -6,6 +6,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '#capture/json.ts'
 import { tags } from '#db/schema.ts'
+import { ownTag } from '#library/annotations.ts'
 import { visibleFolder } from '#library/folders.ts'
 import { FOLLOW_SETS } from '#library/follows.ts'
 import {
@@ -272,8 +273,9 @@ export function savedAccount(
 }
 
 /**
- * Tags by id or exact name. A viewer has none: every name is unknown to
- * them, answered as an unknown one is, so nothing tells the two apart.
+ * The reader's own tags by id or exact name. A viewer has none: every name
+ * is unknown to them, and anyone else's tag to anyone, answered as an
+ * unknown one is, so nothing tells them apart.
  */
 export function findTags(
   r: Seeing,
@@ -281,15 +283,7 @@ export function findTags(
 ): { id: string; name: string }[] {
   const visible = sees(r.principal).tags
   return refs.map((ref) => {
-    const found = visible
-      ? r.db
-          .select({ id: tags.id, name: tags.name })
-          .from(tags)
-          .where(
-            isUUID(ref) ? eq(tags.id, ref.toLowerCase()) : eq(tags.name, ref),
-          )
-          .get()
-      : undefined
+    const found = visible ? ownTag(r.db, r.principal.userId, ref) : undefined
     if (!found)
       throw invalid(`Unknown tag: ${ref}. GET /agent/v1/tags lists them.`)
     return found

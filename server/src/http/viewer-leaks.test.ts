@@ -58,13 +58,16 @@ async function canaries() {
   const db = ctx.db
   const tag = 'CANARY-TAG-c1d2'
   const note = 'CANARY-NOTE-e3f4'
-  updateAnnotation(db, ids.p1!, { tagNames: [tag], note })
-  updateAnnotation(db, ids['7']!, { tagNames: [tag], note: `${note} 2` })
-  const secret = createFolder(db, {
+  updateAnnotation(db, adminId(db), ids.p1!, { tagNames: [tag], note })
+  updateAnnotation(db, adminId(db), ids['7']!, {
+    tagNames: [tag],
+    note: `${note} 2`,
+  })
+  const secret = createFolder(db, adminId(db), {
     name: 'CANARY-FOLDER-a5b6',
     query: `tag:"${tag}"`,
   })
-  const shared = createFolder(db, {
+  const shared = createFolder(db, adminId(db), {
     name: 'Shared cats',
     query: `cat OR tag:"${tag}" OR folder:"CANARY-FOLDER-a5b6"`,
   })
@@ -299,7 +302,7 @@ describe('what viewers read', () => {
     const { ids } = w
     // Words no item's own content holds: the canary note's, whole and in
     // part (trigrams), and CJK ones (the CJK index).
-    updateAnnotation(w.db, ids.p3!, { note: '金丝雀暗号' })
+    updateAnnotation(w.db, adminId(w.db), ids.p3!, { note: '金丝雀暗号' })
     const admin = createToken(w.db, {
       user: adminId(w.db),
       label: 'admin',
@@ -380,16 +383,19 @@ describe('what viewers read', () => {
       }
     }
     // A folder's words never read notes, shared or not, for anyone.
-    const folder = createFolder(w.db, { name: 'by note', query: 'e3f4' })
+    const folder = createFolder(w.db, adminId(w.db), {
+      name: 'by note',
+      query: 'e3f4',
+    })
     createShare(w.db, { target: 'folder', id: folder.id })
     for (const as of [w.cookie, w.adminCookie])
       expect(
         ids_((await w.web(`/collections?folder=${folder.id}`, as)).text),
       ).toEqual([])
     // Nor can a folder say note:.
-    expect(() => createFolder(w.db, { name: 'n', query: 'note:e3f4' })).toThrow(
-      /note:/,
-    )
+    expect(() =>
+      createFolder(w.db, adminId(w.db), { name: 'n', query: 'note:e3f4' }),
+    ).toThrow(/note:/)
   })
 
   test('archive stats: a viewer reads the same counts as the admin, today’s captures and updates included', async () => {

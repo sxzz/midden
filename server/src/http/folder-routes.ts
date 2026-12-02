@@ -65,7 +65,12 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
         async (c) =>
           c.json(
             await counted(
-              createFolder(ctx.db, c.req.valid('json'), types()).id,
+              createFolder(
+                ctx.db,
+                c.get('principal').userId,
+                c.req.valid('json'),
+                types(),
+              ).id,
             ),
           ),
       )
@@ -75,7 +80,13 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
         json(v.strictObject({ name: v.optional(v.string()), ...FolderBody })),
         async (c) => {
           const input = c.req.valid('json')
-          const folder = updateFolder(ctx.db, c.req.param('id'), input, types())
+          const folder = updateFolder(
+            ctx.db,
+            c.get('principal').userId,
+            c.req.param('id'),
+            input,
+            types(),
+          )
           const changed = [input.query, input.filter, input.tz].some(
             (x) => x !== undefined,
           )
@@ -84,7 +95,7 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
       )
 
       .delete('/folders/:id', adminSession, (c) => {
-        deleteFolder(ctx.db, c.req.param('id'))
+        deleteFolder(ctx.db, c.get('principal').userId, c.req.param('id'))
         return c.body(null, 204)
       })
   )

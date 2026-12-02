@@ -21,15 +21,26 @@ export interface Principal {
 }
 
 /**
- * The worker's reads (folder counts, expanding an update, maintenance) and
- * the public pages': as the admin, but no user. Never a default: a read
- * names it.
+ * The worker's reads (maintenance, counts) and the public pages': as the
+ * admin, but no user, so in nobody's namespace: no tag, note or folder is
+ * its own, and what names one is compiled `systemFor` its user. Never a
+ * default: a read names it.
  */
 export const SYSTEM: Principal = Object.freeze({
   userId: '',
   role: 'admin',
   via: 'system',
 })
+
+/**
+ * The system reading as one user, in their namespace: a folder's own query,
+ * which names its user's tags and folders, compiled for the worker's counts,
+ * an update of the folder, or a share of it. Never reads notes
+ * (`searchesNotes`), so what it selects says nothing of what a note holds.
+ */
+export function systemFor(userId: string): Principal {
+  return Object.freeze({ userId, role: 'admin', via: 'system' })
+}
 
 /**
  * A share's visitor, for what they write: their query and the query box's
@@ -83,11 +94,11 @@ export function sees(principal: Principal): Sight {
 }
 
 /**
- * Whether its searches read the admin's notes too: the admin's own, by
- * session or token. Not `SYSTEM`, though it sees notes: it compiles folders'
- * own queries and reads for the public pages, whose results viewers and
- * visitors see, and an item found by its note would tell them what the
- * note says.
+ * Whether its searches read notes too: its own user's (`userId`), by
+ * session or token. Not the system's, though it sees notes: it compiles
+ * folders' own queries and reads for the public pages, whose results
+ * others see, and an item found by its note would tell them what the note
+ * says.
  */
 export function searchesNotes(principal: Principal): boolean {
   return sees(principal).notes && principal.via !== 'system'

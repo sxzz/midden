@@ -26,6 +26,7 @@ import {
   folderSelection,
 } from '#library/folder-query.ts'
 import { updateSelection } from '#library/list.ts'
+import { adminId } from '#users/users.ts'
 import {
   checkOptions,
   DEFAULT_OPTIONS,
@@ -56,6 +57,11 @@ export interface UpdateOptions {
   key?: string
   /** The watch (scheduled update) starting it; its work ranks below manual work. */
   watchId?: string
+  /**
+   * Who starts it, whose its items' captures are: the admin when not
+   * given, the only one who updates until users do.
+   */
+  userId?: string
   /** What the target holds, read beforehand (`planUpdate`). */
   plan?: UpdatePlan
 }
@@ -90,6 +96,7 @@ export function planUpdate(
   db: Executor,
   input: UpdateTargetInput,
   types: Types = catalogTypes(db),
+  userId: string = adminId(db),
 ): UpdatePlan {
   if (input.target === 'collection') {
     if (!UUID.test(input.id) || !savedIds(db, [input.id]).size)
@@ -102,8 +109,13 @@ export function planUpdate(
     }
   }
   if (input.target === 'folder') {
+    // Only one's own folder: anyone else's is as good as none.
     const folder = UUID.test(input.id)
-      ? db.select().from(folders).where(eq(folders.id, input.id)).get()
+      ? db
+          .select()
+          .from(folders)
+          .where(and(eq(folders.id, input.id), eq(folders.userId, userId)))
+          .get()
       : undefined
     if (!folder) throw new AppError('not_found')
     // Posts there only through an account the update covers come with it.
@@ -141,7 +153,12 @@ export function planUpdate(
  * removed while the update runs is; one saved since is left out, as one
  * saved just after the update started would be.
  */
-function holds(tx: Executor, input: UpdateTargetInput, plan?: UpdatePlan) {
+function holds(
+  tx: Executor,
+  input: UpdateTargetInput,
+  plan: UpdatePlan | undefined,
+  userId: string,
+) {
   if (!plan || plan.target !== input.target) return false
   if (input.target === 'many' || input.target === 'collection')
     return (
@@ -151,7 +168,7 @@ function holds(tx: Executor, input: UpdateTargetInput, plan?: UpdatePlan) {
   const folder = tx
     .select({ name: folders.name, query: folders.query, tz: folders.tz })
     .from(folders)
-    .where(eq(folders.id, input.id))
+    .where(and(eq(folders.id, input.id), eq(folders.userId, userId)))
     .get()
   return (
     plan.targetId === input.id &&
@@ -285,10 +302,15 @@ export interface UpdatePreview {
  * are known by their count pointers (those with relation lists have them).
  */
 export function previewUpdate(
-  ctx: Pick<ReadContext, 'db' | 'platforms'>,
+  ctx: Pick<ReadContext, 'db' | 'platforms' | 'principal'>,
   input: UpdateTargetInput,
 ): UpdatePreview {
-  const resolved = planUpdate(ctx.db, input, ctx.platforms.types())
+  const resolved = planUpdate(
+    ctx.db,
+    input,
+    ctx.platforms.types(),
+    ctx.principal.userId,
+  )
   const kinds = itemKinds(ctx.db, resolved.collectionIds)
   const listing = ctx.platforms.countPointers()
   let posts = 0
@@ -349,9 +371,10 @@ export function startUpdate(
       const existing = updateByKey(tx, options.key)
       if (existing) return existing
     }
-    const resolved = holds(tx, input, options.plan)
+    const userId = options.userId ?? adminId(tx)
+    const resolved = holds(tx, input, options.plan, userId)
       ? options.plan!
-      : planUpdate(tx, input, ctx.platforms.types())
+      : planUpdate(tx, input, ctx.platforms.types(), userId)
     if (options.older) {
       const only = itemKinds(tx, resolved.collectionIds).get(
         resolved.collectionIds[0]!,
@@ -375,6 +398,7 @@ export function startUpdate(
         options: captureOptions,
         older: options.older ?? false,
         idemKey: options.key ?? null,
+        userId,
         ...(options.watchId
           ? { origin: 'watch' as const, watchId: options.watchId }
           : {}),
@@ -411,7 +435,12 @@ export function repeatOf(
 ): { input: UpdateTargetInput; options: UpdateOptions } {
   const update = db.select().from(updates).where(eq(updates.id, id)).get()
   if (!update) throw new AppError('not_found')
-  const options = { options: update.options, older: update.older }
+  // Started again by whoever started it.
+  const options = {
+    options: update.options,
+    older: update.older,
+    ...(update.userId ? { userId: update.userId } : {}),
+  }
   if (update.target === 'many')
     return {
       input: {

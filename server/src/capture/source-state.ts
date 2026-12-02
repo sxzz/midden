@@ -175,6 +175,8 @@ export function runSourceCheck(ctx: CaptureContext, job: Job): void {
     refreshId: row.collectionId,
     automatic: true,
     key: `${RECHECK_KEY}${job.ref}`,
+    // Maintenance asks, not a user.
+    userId: null,
   })
 }
 

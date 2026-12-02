@@ -23,6 +23,7 @@ import { testContext } from '#testing/context.ts'
 import { fakePlatform } from '#testing/fake-platform.ts'
 import { entity, expectCatalogFresh, graph } from '#testing/library.ts'
 import { thumbnailUsage } from '#usage/local.ts'
+import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { deleteCollection } from './delete.ts'
 import { storageUsed } from './read.ts'
@@ -247,8 +248,8 @@ describe('removing a profile’s videos', () => {
     await capture(c, post('direct'))
     await capture(c, post('keeper'))
     let ids = saved(c)
-    updateAnnotation(c.db, ids.tagged!, { tagNames: ['keep'] })
-    updateAnnotation(c.db, ids.noted!, { note: 'mine' })
+    updateAnnotation(c.db, adminId(c.db), ids.tagged!, { tagNames: ['keep'] })
+    updateAnnotation(c.db, adminId(c.db), ids.noted!, { note: 'mine' })
     // Captured twice: the video goes from both captures.
     await capture(c, { refreshId: ids.mine! })
     ids = saved(c)

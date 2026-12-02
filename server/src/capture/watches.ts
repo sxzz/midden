@@ -10,6 +10,7 @@ import {
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
 import { AppError, isAppError } from '#errors.ts'
+import { adminId } from '#users/users.ts'
 import { checkOptions, type CaptureOptions } from './options.ts'
 import {
   handles,
@@ -56,12 +57,16 @@ const inputOf = (watch: Watch): UpdateTargetInput =>
     ? { target: 'collection', id: watch.collectionId }
     : { target: 'folder', id: watch.folderId! }
 
-/** A watch's target must be a saved profile or a folder. */
-function checkTarget(db: Executor, target: WatchTarget): void {
+/** A watch's target must be a saved profile or one of its user's folders. */
+function checkTarget(db: Executor, target: WatchTarget, userId: string): void {
   if (!UUID.test(target.id)) throw new AppError('not_found')
   if (target.target === 'folder') {
-    if (!db.select().from(folders).where(eq(folders.id, target.id)).get())
-      throw new AppError('not_found')
+    const folder = db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(and(eq(folders.id, target.id), eq(folders.userId, userId)))
+      .get()
+    if (!folder) throw new AppError('not_found')
     return
   }
   const saved = db
@@ -138,13 +143,20 @@ function restarted(
 export function setWatch(
   ctx: CaptureContext,
   target: WatchTarget,
-  input: { every: Interval; options: CaptureOptions; timeZone?: string },
+  input: {
+    every: Interval
+    options: CaptureOptions
+    timeZone?: string
+    /** Whose it is; the admin when not given, the only one who watches. */
+    userId?: string
+  },
 ): string {
   checkOptions(input.options)
   checkInterval(input.every)
   const now = clock(ctx)
   return ctx.db.transaction((tx) => {
-    checkTarget(tx, target)
+    const userId = input.userId ?? adminId(tx)
+    checkTarget(tx, target, userId)
     const existing = tx.select().from(watches).where(targetWhere(target)).get()
     const timeZone = input.timeZone
       ? checkTimeZone(input.timeZone)
@@ -163,6 +175,7 @@ export function setWatch(
     }
     const row: Watch = {
       id: newId(),
+      userId,
       collectionId: target.target === 'collection' ? target.id : null,
       folderId: target.target === 'folder' ? target.id : null,
       everyCount: input.every.count,
@@ -323,6 +336,8 @@ export function runWatches(ctx: CaptureContext): WatchTick {
       updateId = startUpdate(ctx, inputOf(watch), {
         options: watch.options,
         watchId: watch.id,
+        // Its user's: their account, their folder.
+        ...(watch.userId ? { userId: watch.userId } : {}),
       })
     } catch (error) {
       // What the owner would be told starting it by hand; the next slot

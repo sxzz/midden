@@ -10,6 +10,7 @@ import {
   graph,
   libraryContext,
 } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { createFolder } from './folders.ts'
 import { listCollections, type CollectionFilter } from './list.ts'
 import { createShare } from './shares.ts'
@@ -243,7 +244,7 @@ describe('account count orders', () => {
 
   test('folders keep the order; public lists offer it', async () => {
     const { c, counts, ids } = await accounts()
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '账号',
       filter: 'entity_type=fake.profile&sort=following&order=asc',
     })

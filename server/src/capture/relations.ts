@@ -313,6 +313,7 @@ export async function runRelations(
       adapterId: captures.adapterId,
       providerId: captures.providerId,
       connectionId: captures.connectionId,
+      userId: submissions.userId,
     })
     .from(submissions)
     .innerJoin(captures, eq(captures.id, submissions.captureId))

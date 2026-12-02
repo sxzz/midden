@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { backup } from 'node:sqlite'
+import { sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, test } from 'vitest'
 import { typeCatalog } from '#agent/runner.ts'
@@ -278,7 +279,10 @@ describe('GET requests on the read threads', () => {
         ),
       ]),
     }
-    createFolder(source.db, { name: 'Cats', filter: 'q=cat' })
+    createFolder(source.db, adminId(source.db), {
+      name: 'Cats',
+      filter: 'q=cat',
+    })
     const share = createShare(source.db, {
       target: 'collection',
       id: fixture.ids.p1!,
@@ -330,7 +334,11 @@ describe('GET requests on the read threads', () => {
       } satisfies ReadThreadData,
     })
     // This process's database is empty: what comes back was read there.
+    // Its admin is the same user, as the one database of a deployment has.
     ctx = testContext()
+    ctx.db.run(
+      sql`UPDATE users SET id = ${adminId(source.db)} WHERE role = 'admin'`,
+    )
     const pooled = signedIn(
       createApi({ ctx, reads: pooledWebReads(pool) }),
       ctx.db,
@@ -476,7 +484,10 @@ describe('GET requests on the read threads', () => {
 
   test('writes read on a thread first, and write here', async () => {
     fixture = await agentFixture()
-    const folder = createFolder(fixture.ctx.db, { name: 'All', filter: '' })
+    const folder = createFolder(fixture.ctx.db, adminId(fixture.ctx.db), {
+      name: 'All',
+      filter: '',
+    })
     const file = path.join(
       mkdtempSync(path.join(tmpdir(), 'midden-offload-')),
       'db',

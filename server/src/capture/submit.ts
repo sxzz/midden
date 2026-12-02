@@ -8,6 +8,7 @@ import {
   library,
   revisions,
   submissions,
+  updates,
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { markRepostedBy } from '#library/catalog.ts'
@@ -16,6 +17,7 @@ import {
   provider as findProvider,
   supports,
 } from '#platforms/registry.ts'
+import { adminId } from '#users/users.ts'
 import { RELATED_FALLBACK_MS, type CaptureContext } from './context.ts'
 import { knownAccount, requestIdentity } from './identity.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
@@ -30,7 +32,7 @@ import {
 } from './options.ts'
 import { requestRelations } from './relations.ts'
 import { stagePrefetch } from './staging.ts'
-import type { Transaction } from '#db/client.ts'
+import type { Executor, Transaction } from '#db/client.ts'
 import type { Buffer } from 'node:buffer'
 
 export interface SubmitInput {
@@ -66,11 +68,47 @@ export interface SubmitInput {
   /** The update this request is an item of. */
   updateId?: string
   /**
+   * Who asks, for a top-level request: a user's id, or null for the
+   * system's own (maintenance); the admin when not given, the only one who
+   * captures until users do (docs/design/multi-user.md §10.12). A page,
+   * member or related expansion is its parent's, an update's item its
+   * update's, whatever this says.
+   */
+  userId?: string | null
+  /**
    * The submission's id and time, given by an identity request becoming
    * its submission (`identify.ts`): its record keeps both.
    */
   submissionId?: string
   createdAt?: Date
+}
+
+/**
+ * Who a request is from (docs/design/multi-user.md §10.2): its parent
+ * submission's user, else its update's, else the one it names (the admin
+ * when it names none).
+ */
+export function requester(
+  tx: Executor,
+  input: Pick<SubmitInput, 'parentSubmission' | 'updateId' | 'userId'>,
+): string | null {
+  if (input.parentSubmission) {
+    const parent = tx
+      .select({ userId: submissions.userId })
+      .from(submissions)
+      .where(eq(submissions.id, input.parentSubmission))
+      .get()
+    if (parent) return parent.userId
+  }
+  if (input.updateId) {
+    const update = tx
+      .select({ userId: updates.userId })
+      .from(updates)
+      .where(eq(updates.id, input.updateId))
+      .get()
+    if (update) return update.userId
+  }
+  return input.userId === undefined ? adminId(tx) : input.userId
 }
 
 export interface Job {
@@ -215,6 +253,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
   const connectionId = input.connectionId ?? ''
 
   return db.transaction((tx) => {
+    const userId = requester(tx, input)
     // Members of a collection page are observed again with it.
     let recheck = false
     let options = input.options
@@ -294,6 +333,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
           providerId,
           connectionId: connectionId || null,
           adapterId,
+          addedBy: userId,
         })
         .onConflictDoNothing()
         .run()
@@ -387,6 +427,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
           adapterId,
           scope,
           connectionId: connectionId || null,
+          userId,
           refreshFrom: input.refreshId || null,
           automatic,
           pageCursor,
@@ -414,6 +455,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
         captureOptions: stored,
         libraryAdded,
         updateId: input.updateId ?? null,
+        userId,
       })
       .run()
 

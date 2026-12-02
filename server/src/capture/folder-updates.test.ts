@@ -10,7 +10,8 @@ import {
 import { createFolder, deleteFolder, updateFolder } from '#library/folders.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { adminPrincipal, asAdmin } from '#testing/principals.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { captureURL } from './records.ts'
@@ -90,18 +91,25 @@ async function setup() {
   /** Add a tag to these items, keeping theirs; its id. */
   const tag = (name: string, ...items: string[]) => {
     for (const item of items) {
-      const names = readAnnotation(c.db, ids[item]!).tags.map((t) => t.name)
-      updateAnnotation(c.db, ids[item]!, { tagNames: [...names, name] })
+      const names = readAnnotation(c.db, adminId(c.db), ids[item]!).tags.map(
+        (t) => t.name,
+      )
+      updateAnnotation(c.db, adminId(c.db), ids[item]!, {
+        tagNames: [...names, name],
+      })
     }
-    return listTags({ db: c.db, principal: SYSTEM }).find(
+    return listTags({ db: c.db, principal: adminPrincipal(c.db) }).find(
       (t) => t.name === name,
     )!.id
   }
   /** What updating a folder with this filter covers. */
   let made = 0
   const covers = (filter: string) => {
-    const folder = createFolder(c.db, { name: `f${made++}`, filter })
-    const { posts, profiles } = previewUpdate(c, {
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: `f${made++}`,
+      filter,
+    })
+    const { posts, profiles } = previewUpdate(asAdmin(c), {
       target: 'folder',
       id: folder.id,
     })
@@ -215,7 +223,10 @@ describe('folder updates, planned on a read thread', () => {
   test('starts the same update as one read where it is written', async () => {
     const { c, tag, ids } = await setup()
     const id = tag('混合', '100', '2', '5')
-    const folder = createFolder(c.db, { name: 'mixed', filter: `tag=${id}` })
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: 'mixed',
+      filter: `tag=${id}`,
+    })
     const input = { target: 'folder', id: folder.id } as const
     const options = { options: resolveOptions({ posts: 'none' }) }
     const planned = startUpdate(c, input, {
@@ -246,7 +257,10 @@ describe('folder updates, planned on a read thread', () => {
   test('the plan is written while the folder is as it was', async () => {
     const { c, tag, ids } = await setup()
     const id = tag('动态', '1', '3')
-    const folder = createFolder(c.db, { name: 'posts', filter: `tag=${id}` })
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: 'posts',
+      filter: `tag=${id}`,
+    })
     const input = { target: 'folder', id: folder.id } as const
     const plan = planUpdate(c.db, input)
     // A post tagged meanwhile is left out, as one tagged just after the
@@ -269,20 +283,25 @@ describe('folder updates, planned on a read thread', () => {
   test('a folder changed or gone since its plan is read again', async () => {
     const { c, tag, ids } = await setup()
     const id = tag('动态', '1', '3')
-    const folder = createFolder(c.db, { name: 'posts', filter: `tag=${id}` })
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: 'posts',
+      filter: `tag=${id}`,
+    })
     const input = { target: 'folder', id: folder.id } as const
     let plan = planUpdate(c.db, input)
-    updateFolder(c.db, folder.id, { filter: `tag=${id}&${author('100')}` })
+    updateFolder(c.db, adminId(c.db), folder.id, {
+      filter: `tag=${id}&${author('100')}`,
+    })
     expect(row(c, startUpdate(c, input, { plan })).collectionIds).toEqual([
       ids['1']!,
     ])
     // Renamed: the record names the folder as it is.
     plan = planUpdate(c.db, input)
-    updateFolder(c.db, folder.id, { name: 'renamed' })
+    updateFolder(c.db, adminId(c.db), folder.id, { name: 'renamed' })
     expect(row(c, startUpdate(c, input, { plan })).name).toBe('renamed')
     // Deleted: there is nothing to update.
     plan = planUpdate(c.db, input)
-    deleteFolder(c.db, folder.id)
+    deleteFolder(c.db, adminId(c.db), folder.id)
     expect(() => startUpdate(c, input, { plan })).toThrow(
       expect.objectContaining({ kind: 'not_found' }),
     )

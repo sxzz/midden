@@ -19,6 +19,7 @@ import {
 } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
+import { asAdmin } from '#testing/principals.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { recordDetail } from './records.ts'
@@ -193,7 +194,7 @@ describe('the side table migration', () => {
         .orderBy(asc(catalog.collectionId))
         .all(),
       record: recordDetail(c.db, first.submissionId),
-      preview: previewUpdate(c, { target: 'collection', id: profile }),
+      preview: previewUpdate(asAdmin(c), { target: 'collection', id: profile }),
     })
     const before = reads()
     expect(before.preview.counts).toEqual({ followers: 11, following: 5 })

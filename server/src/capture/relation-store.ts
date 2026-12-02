@@ -40,6 +40,8 @@ export interface ListSource {
   adapterId: string
   providerId: string
   connectionId: string | null
+  /** Who asked for the lists: what they save is added by them. */
+  userId: string | null
 }
 
 interface Listed {
@@ -175,6 +177,7 @@ export function storeListed(
           providerId: source.providerId,
           connectionId: source.connectionId,
           adapterId: source.adapterId,
+          addedBy: source.userId,
           createdAt: now,
         })),
       )

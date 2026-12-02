@@ -14,11 +14,12 @@ export interface TagRename {
   moved: number
 }
 
-function find(tx: Transaction, id: string): Tag {
+/** One of a user's tags; anyone else's is as good as none. */
+function find(tx: Transaction, userId: string, id: string): Tag {
   const tag = tx
     .select({ id: tags.id, name: tags.name })
     .from(tags)
-    .where(eq(tags.id, id))
+    .where(and(eq(tags.id, id), eq(tags.userId, userId)))
     .get()
   if (!tag) throw new AppError('not_found')
   return tag
@@ -26,7 +27,8 @@ function find(tx: Transaction, id: string): Tag {
 
 /**
  * Point every folder query that names the tag at `into` instead, or drop
- * it when there is none (from its AND, its OR, its `-`).
+ * it when there is none (from its AND, its OR, its `-`). Only its user's
+ * folders can name it.
  */
 function rewriteFolders(tx: Transaction, id: string, into?: string) {
   rewriteFolderQueries(tx, (leaf) => {
@@ -39,19 +41,24 @@ function rewriteFolders(tx: Transaction, id: string, into?: string) {
 }
 
 /**
- * Rename a tag. Filters and folders name tags by id, so they keep working.
- * When another tag has the name already, the two become one: the other
- * tag survives, takes this one's collections and folders, and this one
- * goes away.
+ * Rename one of a user's tags. Filters and folders name tags by id, so they
+ * keep working. When another of their tags has the name already, the two
+ * become one: the other tag survives, takes this one's collections and
+ * folders, and this one goes away.
  */
-export function renameTag(db: Database, id: string, raw: string): TagRename {
+export function renameTag(
+  db: Database,
+  userId: string,
+  id: string,
+  raw: string,
+): TagRename {
   const name = checkTagName(raw, 'invalid_tag')
   return db.transaction((tx) => {
-    find(tx, id)
+    find(tx, userId, id)
     const into = tx
       .select({ id: tags.id, name: tags.name })
       .from(tags)
-      .where(and(eq(tags.name, name), ne(tags.id, id)))
+      .where(and(eq(tags.userId, userId), eq(tags.name, name), ne(tags.id, id)))
       .get()
     if (!into) {
       tx.update(tags).set({ name }).where(eq(tags.id, id)).run()
@@ -79,12 +86,12 @@ export function renameTag(db: Database, id: string, raw: string): TagRename {
 }
 
 /**
- * Delete a tag, take it off every collection and out of every folder
- * filter that names it.
+ * Delete one of a user's tags, take it off every collection and out of
+ * every folder filter that names it.
  */
-export function deleteTag(db: Database, id: string): void {
+export function deleteTag(db: Database, userId: string, id: string): void {
   db.transaction((tx) => {
-    find(tx, id)
+    find(tx, userId, id)
     rewriteFolders(tx, id)
     tx.delete(tags).where(eq(tags.id, id)).run()
   })

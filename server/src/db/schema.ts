@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   blob,
   check,
+  foreignKey,
   index,
   integer,
   primaryKey,
@@ -180,8 +181,9 @@ export const collectionIdentityAliases = sqliteTable(
 )
 
 /**
- * Collections in the library, with the source that saved them (reused when
- * refreshing). Every non-refresh submission saves its target.
+ * The pool: collections in the library, one row each whoever captured them,
+ * with the source that saved them (reused when refreshing). Every
+ * non-refresh submission saves its target.
  */
 export const library = sqliteTable(
   'library',
@@ -192,32 +194,64 @@ export const library = sqliteTable(
     providerId: text().notNull(),
     connectionId: text(),
     adapterId: text().notNull(),
-    note: text().notNull().default(''),
+    /**
+     * Who brought it into the pool: the initiator of the submission that
+     * saved it, never changed after. No foreign key: what a user captured
+     * stays when they go. Null only for what maintenance saved.
+     */
+    addedBy: text(),
     createdAt: createdAt(),
   },
   (t) => [index('library_created').on(t.createdAt, t.collectionId)],
 )
 
 /**
- * The admin's notes as search reads them (`library/search.ts`): one row per
- * saved collection whose note folds to something, folded
- * (`library/search-text.ts`). Triggers on `library` keep it in step, and
- * triggers on it the search indexes of notes (`note_fts`, `note_cjk`) by
- * `id`. Apart from the catalog's indexes because only the admin's searches
- * may read notes: in the same index, bm25 would still count a note's length
- * in a viewer's ranking.
+ * Each user's note on a collection of the pool, which only they see. A
+ * note cleared is a row gone.
  */
-export const noteSearch = sqliteTable('note_search', {
-  id: integer().primaryKey(),
-  collectionId: text()
-    .notNull()
-    .unique()
-    .references(() => library.collectionId, {
-      onDelete: 'cascade',
-      onUpdate: 'cascade',
-    }),
-  note: text().notNull(),
-})
+export const notes = sqliteTable(
+  'notes',
+  {
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    collectionId: text()
+      .notNull()
+      .references(() => library.collectionId, { onDelete: 'cascade' }),
+    note: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.collectionId] }),
+    index('notes_collection').on(t.collectionId),
+  ],
+)
+
+/**
+ * Notes as search reads them (`library/search.ts`): one row per note that
+ * folds to something, folded (`library/search-text.ts`). Triggers on
+ * `notes` keep it in step, and triggers on it the search indexes of notes
+ * (`note_fts`, `note_cjk`) by `id`. Apart from the catalog's indexes
+ * because only a note's own user's searches may read it: in the same
+ * index, bm25 would still count a note's length in anyone's ranking.
+ */
+export const noteSearch = sqliteTable(
+  'note_search',
+  {
+    id: integer().primaryKey(),
+    userId: text().notNull(),
+    collectionId: text().notNull(),
+    note: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('note_search_note').on(t.userId, t.collectionId),
+    foreignKey({
+      columns: [t.userId, t.collectionId],
+      foreignColumns: [notes.userId, notes.collectionId],
+    })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+  ],
+)
 
 /** Above any real count, where an unknown one sorts from the bottom. */
 const UNKNOWN_LAST = String(Number.MAX_SAFE_INTEGER)
@@ -421,6 +455,10 @@ export const captures = sqliteTable(
     providerId: text().notNull(),
     adapterId: text().notNull(),
     connectionId: text(),
+    // Who captured this version: the initiator of the submission that made
+    // the capture (others joining it do not change it). Null for
+    // maintenance. No foreign key: the history stays when they go.
+    userId: text(),
     // connections.revision used for the fetch; later steps abort if it moved.
     credentialRevision: integer(),
     // The saved collection this capture refreshes.
@@ -1020,6 +1058,10 @@ export const submissions = sqliteTable(
       .references(() => captures.id),
     // Prefixes carry meaning, see .ai/capture-spec.md §3.2.3.
     idemKey: text().notNull().unique(),
+    // Who asked (docs/design/multi-user.md §10.2): the user a request
+    // came from; its pages, members and related expansions inherit it.
+    // Null for maintenance. No foreign key: the record stays when they go.
+    userId: text(),
     fingerprint: text().notNull(),
     input: text().notNull(),
     createdAt: createdAt(),
@@ -1080,6 +1122,8 @@ export const identityRequests = sqliteTable(
   {
     id: text().primaryKey(),
     idemKey: text().notNull().unique(),
+    // Who asked, as on `submissions`.
+    userId: text(),
     adapterId: text().notNull(),
     // The link as resolved, with the handle as written.
     url: text().notNull(),
@@ -1136,6 +1180,8 @@ export const updates = sqliteTable(
     pausedAt: timestamp(),
     // A repeat of the same request starts nothing new.
     idemKey: text().unique(),
+    // Who started it: the watch's user for a watch's. No foreign key.
+    userId: text(),
     // The watch (scheduled update) that started it; its jobs rank below manual work.
     // `origin` stays when the watch is removed.
     origin: text({ enum: ['manual', 'watch'] })
@@ -1284,6 +1330,8 @@ export const watches = sqliteTable(
   'watches',
   {
     id: text().primaryKey(),
+    // Whose it is; null only if added without one, which nothing does.
+    userId: text().references(() => users.id, { onDelete: 'cascade' }),
     collectionId: text().references(() => library.collectionId, {
       onDelete: 'cascade',
     }),
@@ -1316,10 +1364,18 @@ export const watches = sqliteTable(
   ],
 )
 
-export const tags = sqliteTable('tags', {
-  id: text().primaryKey(),
-  name: text().notNull().unique(),
-})
+/** Each user's tags, which only they see; names are unique per user. */
+export const tags = sqliteTable(
+  'tags',
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+  },
+  (t) => [uniqueIndex('tags_user_name').on(t.userId, t.name)],
+)
 
 export const collectionTags = sqliteTable(
   'collection_tags',
@@ -1338,21 +1394,30 @@ export const collectionTags = sqliteTable(
 )
 
 /**
- * Saved queries (folders): a query of the query language (`#query/`) in its
- * canonical form, naming tags and folders by id so that renaming them
- * changes nothing (`library/folders.ts`); empty selects everything. With
- * the order its list keeps and the zone its relative dates count in.
+ * Saved queries (folders), each a user's own: a query of the query language
+ * (`#query/`) in its canonical form, naming that user's tags and folders by
+ * id so that renaming them changes nothing (`library/folders.ts`); empty
+ * selects everything. With the order its list keeps and the zone its
+ * relative dates count in. Names are unique per user.
  */
-export const folders = sqliteTable('folders', {
-  id: text().primaryKey(),
-  name: text().notNull().unique(),
-  query: text().notNull().default(''),
-  sort: text().notNull().default(''),
-  order: text().notNull().default(''),
-  tz: text().notNull().default(''),
-  createdAt: createdAt(),
-  updatedAt: createdAt(),
-})
+export const folders = sqliteTable(
+  'folders',
+  {
+    id: text().primaryKey(),
+    // Whose it is: its query names their tags and folders.
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    query: text().notNull().default(''),
+    sort: text().notNull().default(''),
+    order: text().notNull().default(''),
+    tz: text().notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [uniqueIndex('folders_user_name').on(t.userId, t.name)],
+)
 
 /**
  * Each folder's counts as the worker last counted them (`library/folder-counts.ts`):

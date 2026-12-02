@@ -5,6 +5,7 @@ import { recapture } from '#capture/records.ts'
 import { startUpdate } from '#capture/updates.ts'
 import { collections, library, shares } from '#db/schema.ts'
 import { capture, entity, graph, libraryContext } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { deleteCollection, deleteCollections, planDeletion } from './delete.ts'
 import { createShare } from './shares.ts'
@@ -154,8 +155,8 @@ describe('deleting collections', () => {
     recapture(c, ids.refreshed!)
     startUpdate(c, { target: 'many', ids: [ids.batched!] })
     await c.queue.drain()
-    updateAnnotation(c.db, ids.tagged!, { tagNames: ['keep'] })
-    updateAnnotation(c.db, ids.noted!, { note: 'mine' })
+    updateAnnotation(c.db, adminId(c.db), ids.tagged!, { tagNames: ['keep'] })
+    updateAnnotation(c.db, adminId(c.db), ids.noted!, { note: 'mine' })
     ids = saved(c)
     const profileShare = createShare(c.db, {
       target: 'collection',
@@ -232,7 +233,7 @@ describe('deleting collections', () => {
     await capture(c, profile('1'))
     await capture(c, post('other'))
     const ids = saved(c)
-    updateAnnotation(c.db, ids.other!, { note: 'n' })
+    updateAnnotation(c.db, adminId(c.db), ids.other!, { note: 'n' })
     expect(
       deleteCollections(c.db, [ids.mine!, ids.other!, 'missing'], {
         withPosts: true,
@@ -279,8 +280,9 @@ describe('deleting collections', () => {
     expect(Object.keys(saved(c))).toEqual(['b'])
     // A note, a tag, or post b saved on its own since: b stays.
     const changes = [
-      () => updateAnnotation(c.db, ids.b!, { note: 'mine' }),
-      () => updateAnnotation(c.db, ids.b!, { tagNames: ['keep'] }),
+      () => updateAnnotation(c.db, adminId(c.db), ids.b!, { note: 'mine' }),
+      () =>
+        updateAnnotation(c.db, adminId(c.db), ids.b!, { tagNames: ['keep'] }),
       () => capture(c, post('b')),
     ]
     for (const change of changes) {

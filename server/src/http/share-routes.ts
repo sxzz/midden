@@ -28,7 +28,13 @@ export function shareRoutes(ctx: AccountsContext) {
             id: v.string(),
           }),
         ),
-        (c) => c.json(createShare(ctx.db, c.req.valid('json'))),
+        (c) =>
+          c.json(
+            createShare(ctx.db, {
+              ...c.req.valid('json'),
+              userId: c.get('principal').userId,
+            }),
+          ),
       )
 
       // A custom slug, or null for a new random one; the old one stops.

@@ -496,7 +496,9 @@ function tagsOf(r: AgentReader) {
   const counts = new Map(
     r.db
       .all<{ id: string; n: number }>(
-        sql`SELECT tag_id AS id, count(*) AS n FROM collection_tags GROUP BY tag_id`,
+        sql`SELECT ct.tag_id AS id, count(*) AS n FROM collection_tags ct
+          JOIN tags t ON t.id = ct.tag_id AND t.user_id = ${r.principal.userId}
+          GROUP BY ct.tag_id`,
       )
       .map((row) => [row.id, row.n]),
   )
@@ -729,7 +731,7 @@ export const READS = {
   folderCounts: (r: AgentReader, input: { id: string }) =>
     countFolder(r.db, input.id, undefined, r.types) ?? null,
   updatePlan: (r: AgentReader, input: UpdateTargetInput) =>
-    planUpdate(r.db, input, r.types),
+    planUpdate(r.db, input, r.types, r.principal.userId),
   updateRecord: (r: AgentReader, input: { id: string }) =>
     updateRecord(r.db, input.id),
   stopPlan: (r: AgentReader, input: { id: string }) => stopPlan(r.db, input.id),

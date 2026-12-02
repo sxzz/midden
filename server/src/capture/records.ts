@@ -66,7 +66,7 @@ import {
   RECHECK_KEY,
   type SourceState,
 } from './source-state.ts'
-import { submit, type Job } from './submit.ts'
+import { requester, submit, type Job } from './submit.ts'
 import type { Executor } from '#db/client.ts'
 import type { RelationList } from '#platforms/platform.ts'
 import type { CaptureContext } from './context.ts'
@@ -119,23 +119,29 @@ export function selectedConnection(
   )
 }
 
-/** Save a link with the account currently selected for its platform. */
+/**
+ * Save a link for a user (the admin when not given), with the account
+ * selected for them on its platform.
+ */
 export function captureURL(
   ctx: CaptureContext,
   raw: string,
   key?: string,
   options: CaptureOptions = DEFAULT_OPTIONS,
   refetch = false,
+  userId: string = adminId(ctx.db),
 ): Job {
   const { platform, target } = ctx.platforms.resolve(raw)
   return submit(ctx, {
     url: target.url,
     input: raw,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId) || undefined,
+      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
+      undefined,
     refetch,
     key,
     options,
+    userId,
   })
 }
 
@@ -1311,6 +1317,8 @@ export function recapture(
     key?: string
     options?: CaptureOptions
     updateId?: string
+    /** Who asks when it is no update's item; the admin when not given. */
+    userId?: string
   } = {},
 ): Job {
   const collection = ctx.db
@@ -1333,17 +1341,27 @@ export function recapture(
       key: options.key,
       options: options.options,
       updateId: options.updateId,
+      userId: options.userId,
     })
   const { platform } = ctx.platforms.resolve(collection.url)
+  const userId = requester(ctx.db, {
+    updateId: options.updateId,
+    userId: options.userId,
+  })
   return submit(ctx, {
     url: collection.url,
     input: collection.url,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId) || undefined,
+      selectedConnection(
+        ctx.db,
+        platform.description.adapterId,
+        userId ?? undefined,
+      ) || undefined,
     refetch: true,
     key: options.key,
     options: options.options,
     updateId: options.updateId,
+    userId,
   })
 }
 
@@ -1363,8 +1381,11 @@ export function retryRecord(
   // The same options, with the date range counted from now.
   const options = publicOptions(storedOptions(row.submission.captureOptions))
   // Deleted from the library since: saving it again is all that is left.
-  if (!row.saved) return captureURL(ctx, row.collection.url, key, options, true)
-  return recapture(ctx, row.collection.id, { key, options })
+  // Asked again by whoever asked the first time.
+  const userId = row.submission.userId ?? undefined
+  if (!row.saved)
+    return captureURL(ctx, row.collection.url, key, options, true, userId)
+  return recapture(ctx, row.collection.id, { key, options, userId })
 }
 
 /**
@@ -1400,6 +1421,8 @@ function recordPageOp(
   const last = collectionProgress(ctx.db, id).pages.at(-1)!
   if (op === 'continue') return continuePages(ctx, last)
   const stored = storedOptions(last.submission.captureOptions)
+  // A record's pages are asked for by whoever asked for the record.
+  const { userId } = last.submission
   if (op === 'page_retry')
     return submit(ctx, {
       url: record.url,
@@ -1410,6 +1433,7 @@ function recordPageOp(
       collectionLimit: last.submission.collectionLimit,
       options: stored,
       key: `page-retry:${key || newId()}`,
+      userId,
     })
   if (op !== 'more' && op !== 'more1000') throw new AppError('unsupported')
   const limit = op === 'more1000' ? 1000 : 100
@@ -1427,6 +1451,7 @@ function recordPageOp(
     collectionLimit: limit,
     options: { ...rest, posts: 'latest', count: limit },
     key: `more:${id}`,
+    userId,
   })
 }
 

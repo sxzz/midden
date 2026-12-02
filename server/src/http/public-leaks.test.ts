@@ -14,6 +14,7 @@ import { createFolder } from '#library/folders.ts'
 import { createShare } from '#library/shares.ts'
 import { agentFixture, type AgentFixture } from '#testing/agent.ts'
 import { countedFolders } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { createApi } from './app.ts'
 
 const WEB = 'https://midden.test/'
@@ -38,18 +39,21 @@ async function canaries() {
   const db = ctx.db
   const tag = 'CANARY-TAG-c1d2'
   const note = 'CANARY-NOTE-e3f4'
-  updateAnnotation(db, ids.p1!, { tagNames: [tag], note })
-  updateAnnotation(db, ids['7']!, { tagNames: [tag], note: `${note} 2` })
-  const secret = createFolder(db, {
+  updateAnnotation(db, adminId(db), ids.p1!, { tagNames: [tag], note })
+  updateAnnotation(db, adminId(db), ids['7']!, {
+    tagNames: [tag],
+    note: `${note} 2`,
+  })
+  const secret = createFolder(db, adminId(db), {
     name: 'CANARY-FOLDER-a5b6',
     query: `tag:"${tag}"`,
   })
-  const other = createFolder(db, {
+  const other = createFolder(db, adminId(db), {
     name: 'CANARY-OTHER-SHARE',
     query: 'from:@bob',
   })
   createShare(db, { target: 'folder', id: other.id })
-  const shared = createFolder(db, {
+  const shared = createFolder(db, adminId(db), {
     name: 'Alice',
     query: `from:@alice OR folder:"CANARY-FOLDER-a5b6" OR tag:"${tag}"`,
   })

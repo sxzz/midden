@@ -15,12 +15,12 @@ import type { Contradiction } from '@midden/shared'
 export interface CollectionFilter {
   q?: string
   /**
-   * `q` searches the admin's notes too. Set by the query compiler for the
-   * admin's own words (`searchesNotes`), never from a request's
+   * `q` searches this user's notes too: their id. Set by the query compiler
+   * for a user's own words (`searchesNotes`), never from a request's
    * parameters; part of every key a filter's cursor or counts are kept by,
-   * so the admin's and a viewer's never mix.
+   * so two users' never mix.
    */
-  notes?: boolean
+  notes?: string
   /** Comma-separated entity types of the root; any matches. */
   entityType?: string
   /** Comma-separated `image`, `video`, `text`; any matches. */
@@ -209,7 +209,7 @@ interface Checked {
   filter: Required<Omit<CollectionFilter, 'authors' | 'relOf' | 'notes'>> & {
     authors: string[]
     relOf: string[]
-    notes?: true
+    notes?: string
   }
   authors: Identity[]
   /** The accounts whose follows select, with `filter.rel`. */
@@ -249,7 +249,7 @@ function check(input: CollectionFilter): Checked {
     rel: input.rel ?? '',
     relMin: input.relMin ?? '',
     // Only when it says something, so every other filter keeps its key.
-    ...(input.notes && input.q ? { notes: true as const } : {}),
+    ...(input.notes && input.q ? { notes: input.notes } : {}),
   }
   const oneOf = (value: string, allowed: readonly string[]) =>
     !value || allowed.includes(value)
@@ -769,9 +769,7 @@ function select(
     checked.narrow = narrowed.filter
   }
   const searches = [checked.filter, checked.narrow]
-    .map((f, i) =>
-      searchHits(db, f?.q ?? '', `hits_${i}`, { notes: !!f?.notes }),
-    )
+    .map((f, i) => searchHits(db, f?.q ?? '', `hits_${i}`, { notes: f?.notes }))
     .filter((hits): hits is SearchHits => !!hits)
   const ranked = searches.pop()
   for (const other of searches)

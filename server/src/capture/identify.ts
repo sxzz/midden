@@ -137,6 +137,7 @@ export function identified(
       key: row.idemKey,
       parentSubmission: row.parentSubmission ?? undefined,
       updateId: row.updateId ?? undefined,
+      userId: row.userId,
       submissionId: row.id,
       createdAt: row.createdAt,
     }).collectionId

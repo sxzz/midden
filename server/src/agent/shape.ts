@@ -29,8 +29,8 @@ export interface Annotations {
 }
 
 /**
- * Notes and tags of saved collections, for whoever may see them:
- * none for a viewer, so their items carry neither.
+ * The reader's own notes and tags on collections of the pool, for whoever
+ * may see them: none for a viewer, so their items carry neither.
  */
 export function annotationsOf(
   r: Seeing,
@@ -41,15 +41,19 @@ export function annotationsOf(
   const sight = sees(r.principal)
   if (!sight.tags || !sight.notes) return out
   const { db } = r
-  for (const row of db.all<{ id: string; note: string }>(
-    sql`SELECT collection_id AS id, note FROM library
-      WHERE collection_id IN (SELECT value FROM json_each(${list(ids)}))`,
+  const user = r.principal.userId
+  for (const row of db.all<{ id: string; note: string | null }>(
+    sql`SELECT l.collection_id AS id, n.note FROM library l
+      LEFT JOIN notes n ON n.user_id = ${user}
+        AND n.collection_id = l.collection_id
+      WHERE l.collection_id IN (SELECT value FROM json_each(${list(ids)}))`,
   ))
-    out.set(row.id, { note: row.note, tags: [] })
+    out.set(row.id, { note: row.note ?? '', tags: [] })
   for (const row of db.all<{ collection: string; id: string; name: string }>(
     sql`SELECT ct.collection_id AS collection, t.id, t.name
       FROM collection_tags ct JOIN tags t ON t.id = ct.tag_id
       WHERE ct.collection_id IN (SELECT value FROM json_each(${list(ids)}))
+        AND t.user_id = ${user}
       ORDER BY t.name, t.id`,
   ))
     out.get(row.collection)?.tags.push({ id: row.id, name: row.name })

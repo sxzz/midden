@@ -16,7 +16,7 @@
 // The keyword search: the bare words (and phrases) of the top level, not
 // negated, are one search as the `q` filter runs it, ranked; words under OR
 // or `-` are sets of what they find, without the fuzzy tier.
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
 import { folders, shares, tags } from '#db/schema.ts'
 import { followSetSQL, type FollowSet } from '#library/follows.ts'
 import {
@@ -109,10 +109,11 @@ export interface CompileOptions {
    */
   keepPostTerms?: ReadonlySet<string>
   /**
-   * Whom it is compiled for. What they write is read in their sight: a
-   * viewer has no tags and only the publicly shared folders, and what they
-   * cannot see answers as what does not exist. A folder's own saved query
-   * is the admin's, compiled as theirs (`SYSTEM` for a folder alone).
+   * Whom it is compiled for. What they write is read in their sight and
+   * namespace: their own tags and folders (a viewer has no tags and only
+   * the publicly shared folders), and what they cannot see answers as what
+   * does not exist. A folder's own saved query is its user's, compiled in
+   * their namespace (`systemFor` them for a folder alone).
    */
   principal: Principal
 }
@@ -185,11 +186,15 @@ const holds = (alias: string, folded: string) =>
     sql` OR `,
   )})`
 
-/** As `holds`, or in the admin's note on it (`notes`). */
-const holdsOrNoted = (alias: string, folded: string, notes: boolean) =>
+/** As `holds`, or in this user's note on it (`notes`, their id). */
+const holdsOrNoted = (
+  alias: string,
+  folded: string,
+  notes: string | undefined,
+) =>
   notes
     ? sql`(${holds(alias, folded)}
-      OR ${sql.raw(`${alias}.collection_id`)} IN (${notesHolding(folded)}))`
+      OR ${sql.raw(`${alias}.collection_id`)} IN (${notesHolding(folded, notes)}))`
     : holds(alias, folded)
 
 /** The platforms `x:@alice` names (`x`), or all of them for `@alice`. */
@@ -268,16 +273,28 @@ const unknownFolder = (ref: string, at: number) =>
     { value: ref },
   )
 
-/** A folder by id or name. */
-function findFolderRow(db: Executor, ref: string) {
+/**
+ * A folder by id or name: one of this user's, or with `shared`, one that is
+ * publicly shared now (what a viewer may name).
+ */
+function findFolderRow(db: Executor, ref: string, owner: string | 'shared') {
   return db
-    .select({ id: folders.id, query: folders.query })
+    .select({ id: folders.id, query: folders.query, userId: folders.userId })
     .from(folders)
     .where(
-      isUUID(ref) ? eq(folders.id, ref.toLowerCase()) : eq(folders.name, ref),
+      and(
+        isUUID(ref) ? eq(folders.id, ref.toLowerCase()) : eq(folders.name, ref),
+        owner === SHARED
+          ? sql`EXISTS (SELECT 1 FROM ${shares} s
+              WHERE s.target_kind = 'folder' AND s.target_id = ${folders.id}
+                AND s.revoked_at IS NULL)`
+          : eq(folders.userId, owner),
+      ),
     )
     .get()
 }
+
+const SHARED = 'shared'
 
 /** Whether a folder is publicly shared now: what a viewer may name. */
 export function sharedFolder(db: Executor, id: string): boolean {
@@ -309,6 +326,9 @@ const notPublic = (key: string, at: number) =>
  * compiled as the admin saved it.
  */
 function checkSight(node: QueryNode, o: CompileOptions): void {
+  // Tags and folders of anyone else answer as unknown ones wherever they
+  // are looked up (`Compiler.tagId`, `folderRow`); this refuses what is
+  // refused whatever exists.
   const sight = sees(o.principal)
   if (sight.tags && sight.allFolders && sight.wholeLibrary) return
   const walk = (n: QueryNode): void => {
@@ -329,11 +349,12 @@ function checkSight(node: QueryNode, o: CompileOptions): void {
           (BEYOND.has(n.key) || (BY_ID.has(n.key) && UUID.test(n.value)))
         )
           throw notPublic(n.key, n.start)
-        if (n.key === 'folder' && !sight.allFolders) {
-          const row = findFolderRow(o.db, n.value)
-          if (!row || !sharedFolder(o.db, row.id))
-            throw unknownFolder(n.value, n.start)
-        }
+        if (
+          n.key === 'folder' &&
+          !sight.allFolders &&
+          !findFolderRow(o.db, n.value, SHARED)
+        )
+          throw unknownFolder(n.value, n.start)
     }
   }
   walk(node)
@@ -349,25 +370,34 @@ class Compiler {
   readonly o: CompileOptions
   readonly zone: string
   readonly now: number
-  /** The principal's searches read the admin's notes (`searchesNotes`). */
-  readonly notes: boolean
   /**
-   * The terms a `folder:` brought in. A folder's query never reads notes,
-   * whoever names it: what a shared folder holds would tell its readers
-   * what a note says.
+   * Whose notes the principal's searches read: their own, by id
+   * (`searchesNotes`); undefined when they read none.
    */
-  readonly inherited = new WeakSet<object>()
+  readonly notes: string | undefined
+  /**
+   * The terms a `folder:` brought in, with the folder's user, in whose
+   * namespace their tags and folders are. A folder's query never reads
+   * notes, whoever names it: what a shared folder holds would tell its
+   * readers what a note says.
+   */
+  readonly inherited = new WeakMap<object, string>()
 
   constructor(o: CompileOptions) {
     this.o = o
     this.zone = o.timeZone || 'UTC'
     this.now = o.now ?? Date.now()
-    this.notes = searchesNotes(o.principal)
+    this.notes = searchesNotes(o.principal) ? o.principal.userId : undefined
   }
 
-  /** Whether this term, written here, reads the admin's notes. */
+  /** Whether this term, written here, reads the principal's notes. */
   readsNotes(node: object): boolean {
-    return this.notes && !this.inherited.has(node)
+    return !!this.notes && !this.inherited.has(node)
+  }
+
+  /** Whose notes this term reads, if any. */
+  notesOf(node: object): string | undefined {
+    return this.readsNotes(node) ? this.notes : undefined
   }
 
   // --- Looking things up ---------------------------------------------------
@@ -380,21 +410,44 @@ class Compiler {
     return resolveAccounts(this.o.db, this.o.types, value, at)
   }
 
-  tagId(name: string, at: number): string {
+  /**
+   * Whose namespace a term's tags and folders are in: the folder's user for
+   * what a folder brought in, else whoever the query is compiled for.
+   */
+  ownerOf(node: object): string {
+    return this.inherited.get(node) ?? this.o.principal.userId
+  }
+
+  /** The id of a tag the term names, in its owner's namespace. */
+  tagId(leaf: Leaf): string {
+    const name = leaf.value
     const row = this.o.db
       .select({ id: tags.id })
       .from(tags)
       .where(
-        isUUID(name) ? eq(tags.id, name.toLowerCase()) : eq(tags.name, name),
+        and(
+          eq(tags.userId, this.ownerOf(leaf)),
+          isUUID(name) ? eq(tags.id, name.toLowerCase()) : eq(tags.name, name),
+        ),
       )
       .get()
-    if (!row) throw unknownTag(name, at)
+    if (!row) throw unknownTag(name, leaf.start)
     return row.id
   }
 
-  folderRow(ref: string, at: number) {
-    const row = findFolderRow(this.o.db, ref)
-    if (!row) throw unknownFolder(ref, at)
+  /**
+   * A folder the term names: in its owner's namespace, or for whoever sees
+   * only the shared folders, one of those.
+   */
+  folderRow(node: Leaf) {
+    const row = findFolderRow(
+      this.o.db,
+      node.value,
+      this.inherited.has(node) || sees(this.o.principal).allFolders
+        ? this.ownerOf(node)
+        : SHARED,
+    )
+    if (!row) throw unknownFolder(node.value, node.start)
     return row
   }
 
@@ -431,10 +484,10 @@ class Compiler {
   // --- Terms ---------------------------------------------------------------
 
   /**
-   * Catalog rows a search finds, strictly: a set. With `notes`, the
-   * admin's notes too.
+   * Catalog rows a search finds, strictly: a set. With `notes` (a user
+   * id), that user's notes too.
    */
-  search(text: string, phrase: boolean, notes: boolean): Part {
+  search(text: string, phrase: boolean, notes: string | undefined): Part {
     const name = `${this.o.prefix ?? 'query'}_${this.#searches++}`
     const hits = searchHits(this.o.db, text, name, { fuzzy: false, notes })
     if (!hits) return TRUE
@@ -456,11 +509,11 @@ class Compiler {
    */
   note(leaf: Extract<Leaf, { type: 'atom' }>): Part {
     if (!this.readsNotes(leaf))
-      return this.search(`note:${leaf.value}`, false, false)
+      return this.search(`note:${leaf.value}`, false, undefined)
     const folded = fold(leaf.value)
     if (!folded) return FALSE
     return {
-      set: sql`SELECT nk.id FROM (${notesHolding(folded)}) nh
+      set: sql`SELECT nk.id FROM (${notesHolding(folded, this.notes!)}) nh
         CROSS JOIN catalog nk ON nk.collection_id = nh.collection_id`,
       cost: 2,
     }
@@ -531,9 +584,9 @@ class Compiler {
     const at = leaf.start
     switch (leaf.type) {
       case 'word':
-        return this.search(leaf.value, false, this.readsNotes(leaf))
+        return this.search(leaf.value, false, this.notesOf(leaf))
       case 'phrase':
-        return this.search(leaf.value, true, this.readsNotes(leaf))
+        return this.search(leaf.value, true, this.notesOf(leaf))
       case 'hashtag':
         this.facets = true
         return {
@@ -575,7 +628,7 @@ class Compiler {
       case 'tag':
         return {
           set: sql`SELECT t.id FROM catalog t
-            WHERE t.collection_id IN ${taggedSQL([this.tagId(value, at)])}`,
+            WHERE t.collection_id IN ${taggedSQL([this.tagId(leaf)])}`,
           cost: 2,
         }
       case 'rel': {
@@ -743,7 +796,7 @@ class Compiler {
       }
       case 'atom': {
         if (node.key !== 'folder') return node
-        const folder = this.folderRow(node.value, node.start)
+        const folder = this.folderRow(node)
         if (seen.includes(folder.id) || seen.length >= FOLDER_DEPTH)
           throw new QueryError(
             `Folders include each other: ${node.value} again.`,
@@ -757,7 +810,7 @@ class Compiler {
         // Where a problem inside it is, is this term.
         const placed = respan(inner, span)
         const mark = (n: QueryNode): void => {
-          this.inherited.add(n)
+          this.inherited.set(n, folder.userId)
           if (n.type === 'and' || n.type === 'or') n.items.forEach(mark)
           else if (n.type === 'not') mark(n.item)
         }
@@ -928,11 +981,11 @@ function compileNode(
   const c = new Compiler(o)
   const filter: CollectionFilter = { ...o.filter }
   const rest: Expanded[] = []
-  // The top level's search words: those that read the admin's notes, and
+  // The top level's search words: those that read the principal's notes, and
   // the rest (all of them for anyone else, and a folder's).
   const words: string[] = []
   const theirs: string[] = []
-  const phrases: { text: string; notes: boolean }[] = []
+  const phrases: { text: string; notes: string | undefined }[] = []
   const tagsWanted: string[] = []
   const tagsExcluded: string[] = []
   const types = () =>
@@ -966,10 +1019,11 @@ function compileNode(
     if (item.type === 'phrase') {
       const notes = c.readsNotes(item)
       ;(notes ? words : theirs).push(item.value)
-      if (!oneWord(item.value)) phrases.push({ text: item.value, notes })
+      if (!oneWord(item.value))
+        phrases.push({ text: item.value, notes: notes ? c.notes : undefined })
       return true
     }
-    // Not the admin's: the word it is when `note` is no key.
+    // Not reading notes: the word it is when `note` is no key.
     if (atom(item, 'note') && !c.readsNotes(item)) {
       theirs.push(`note:${(item as Leaf).value}`)
       return true
@@ -977,7 +1031,7 @@ function compileNode(
     if (item.type === 'not') {
       const tag = atom(item.item, 'tag') as Leaf | undefined
       if (tag && !filter.notTag?.length) {
-        tagsExcluded.push(c.tagId(tag.value, tag.start))
+        tagsExcluded.push(c.tagId(tag))
         return true
       }
       if (mediaKind(item) && !filter.mediaType) {
@@ -1002,9 +1056,7 @@ function compileNode(
         !filter.tag &&
         !tagsWanted.length
       ) {
-        filter.tag = item.items
-          .map((i) => c.tagId((i as Leaf).value, i.start))
-          .join(',')
+        filter.tag = item.items.map((i) => c.tagId(i as Leaf)).join(',')
         return true
       }
       const media = item.items.map((i) => mediaKind(i))
@@ -1046,7 +1098,7 @@ function compileNode(
       }
       case 'tag':
         if (filter.tag) return false
-        tagsWanted.push(c.tagId(v, item.start))
+        tagsWanted.push(c.tagId(item))
         return true
       case 'rel': {
         if (filter.relOf?.length) return false
@@ -1121,12 +1173,12 @@ function compileNode(
   }
   const ignored = left.size ? { ignored: orderPostOnly(left) } : {}
   // What the folders it names say is part of what it is, and so is whether
-  // its words read the admin's notes.
+  // its words read notes, and whose.
   const key = () =>
     [
       parsed,
       ...(c.folders.length ? [JSON.stringify(c.folders)] : []),
-      ...(c.notes ? ['notes'] : []),
+      ...(c.notes ? [`notes:${c.notes}`] : []),
       // The same query with terms left out selects something else.
       ...(left.size ? [`ignored:${[...left].join(',')}`] : []),
     ].join('\n')
@@ -1162,10 +1214,10 @@ function compileNode(
   delete filter.notes
   const parts = rest.map((item) => c.node(item))
   if (words.length) {
-    // The admin's own words read notes; a folder's are only a set.
+    // The principal's own words read their notes; a folder's are only a set.
     filter.q = words.join(' ')
-    filter.notes = true
-    if (theirs.length) parts.push(c.search(theirs.join(' '), false, false))
+    filter.notes = c.notes ?? o.filter.notes
+    if (theirs.length) parts.push(c.search(theirs.join(' '), false, undefined))
   } else if (theirs.length) filter.q = theirs.join(' ')
   for (const { text, notes } of phrases)
     parts.push({ where: holdsOrNoted('k', fold(text), notes), cost: 5 })

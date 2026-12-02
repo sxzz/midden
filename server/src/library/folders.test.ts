@@ -10,7 +10,8 @@ import {
   libraryContext,
 } from '#testing/library.ts'
 import { migratedBefore } from '#testing/migrations.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { adminPrincipal } from '#testing/principals.ts'
+import { adminId } from '#users/users.ts'
 import { listTags, updateAnnotation } from './annotations.ts'
 import { filterCounts } from './counts.ts'
 import { deleteCollection } from './delete.ts'
@@ -76,7 +77,8 @@ describe('folders', () => {
     const a1 = (await capture(c, post('a1'))).collectionId
     await capture(c, post('a2'))
     await capture(c, post('b1'))
-    const tag = updateAnnotation(c.db, a1, { tagNames: ['读'] }).tags[0]!
+    const tag = updateAnnotation(c.db, adminId(c.db), a1, { tagNames: ['读'] })
+      .tags[0]!
     const queries = [
       '',
       'entity_type=fake.post',
@@ -88,7 +90,7 @@ describe('folders', () => {
       `related_to=${a1}`,
     ]
     for (const [i, filter] of queries.entries())
-      createFolder(c.db, { name: `f${i}`, filter })
+      createFolder(c.db, adminId(c.db), { name: `f${i}`, filter })
     const counts = async () =>
       (await countedFolders(c.db)).map((folder) => folder.count)
     expect(await counts()).toEqual(queries.map((q) => listed(c, q)))
@@ -124,9 +126,10 @@ describe('folders', () => {
     expect(filterCounts(c.db, 'entity_type=fake.post')).toBe(first)
     // A note does (the admin's searches read notes), as do a tag, a save
     // and a deletion.
-    updateAnnotation(c.db, a1, { note: 'a note' })
+    updateAnnotation(c.db, adminId(c.db), a1, { note: 'a note' })
     expect(version()).toBeGreaterThan(v0)
-    const tag = updateAnnotation(c.db, a1, { tagNames: ['读'] }).tags[0]!
+    const tag = updateAnnotation(c.db, adminId(c.db), a1, { tagNames: ['读'] })
+      .tags[0]!
     expect(version()).toBeGreaterThan(v0 + 1)
     expect(filterCounts(c.db, `tag=${tag.id}`).count).toBe(1)
     const v1 = version()
@@ -144,7 +147,8 @@ describe('folders', () => {
     const a1 = (await capture(c, post('a1'))).collectionId
     await capture(c, post('a2'))
     await capture(c, post('b1'))
-    const tag = updateAnnotation(c.db, a1, { tagNames: ['读'] }).tags[0]!
+    const tag = updateAnnotation(c.db, adminId(c.db), a1, { tagNames: ['读'] })
+      .tags[0]!
     // More than one pass of the shared count takes, with the kinds that
     // are counted alone among them and a filter twice.
     const queries = [
@@ -174,7 +178,7 @@ describe('folders', () => {
     })
     expect(queries.length).toBeGreaterThan(10)
     for (const [i, filter] of queries.entries())
-      createFolder(c.db, { name: `f${i}`, filter })
+      createFolder(c.db, adminId(c.db), { name: `f${i}`, filter })
     const folders = await countedFolders(c.db)
     expect(folders.map((folder) => folder.count)).toEqual(
       queries.map((q) => listed(c, q)),
@@ -187,7 +191,7 @@ describe('folders', () => {
 
   test('store the filter in one canonical form', () => {
     const c = setup()
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: '  合集  ',
       filter:
         'sort=saved&q=&layout=album&cursor=abc&entity_type=fake.post&author=fake/u/2&author=fake/u/1&order=asc',
@@ -203,7 +207,7 @@ describe('folders', () => {
       stale: true,
     })
     expect(
-      updateFolder(c.db, folder.id, {
+      updateFolder(c.db, adminId(c.db), folder.id, {
         filter: '?entity_type=x.profile,fake.post',
       }),
     ).toMatchObject({
@@ -215,7 +219,9 @@ describe('folders', () => {
   test('never keep posts or accounts in a folder’s query', async () => {
     const c = setup()
     const saved = (await capture(c, post('a1'))).collectionId
-    const tag = updateAnnotation(c.db, saved, { tagNames: ['读'] }).tags[0]!
+    const tag = updateAnnotation(c.db, adminId(c.db), saved, {
+      tagNames: ['读'],
+    }).tags[0]!
     // Every way the language says the kind, on each way a folder is saved:
     // its query, a list filter's `q`, and a change to either.
     const cases: [string, string][] = [
@@ -229,23 +235,28 @@ describe('folders', () => {
       ['-(type:post cat) dog', '-cat dog'],
     ]
     for (const [i, [text, kept]] of cases.entries()) {
-      const made = createFolder(c.db, { name: `q${i}`, query: text })
+      const made = createFolder(c.db, adminId(c.db), {
+        name: `q${i}`,
+        query: text,
+      })
       expect(made.query).toBe(kept.replace(tag.id, '读'))
       const row = c.db.$client
         .prepare('SELECT query FROM folders WHERE id = ?')
         .get(made.id) as { query: string }
       expect(row.query).toBe(kept)
-      const filtered = createFolder(c.db, {
+      const filtered = createFolder(c.db, adminId(c.db), {
         name: `f${i}`,
         filter: `q=${encodeURIComponent(text)}&entity_type=x.profile`,
       })
       expect(filtered.query).not.toMatch(/type:/)
       expect(
-        updateFolder(c.db, filtered.id, { query: `${text} lang:ja` }).query,
+        updateFolder(c.db, adminId(c.db), filtered.id, {
+          query: `${text} lang:ja`,
+        }).query,
       ).not.toMatch(/type:/)
     }
     // As the list's filter says it: platforms, never one kind.
-    const posts = createFolder(c.db, {
+    const posts = createFolder(c.db, adminId(c.db), {
       name: 'posts',
       filter: 'q=type%3Apost&entity_type=x.post',
     })
@@ -301,7 +312,7 @@ describe('folders', () => {
     const c = setup()
     await capture(c, post('a1'))
     const filter = 'saved_within=1d&tz=Asia%2FShanghai'
-    const today = createFolder(c.db, { name: '今天', filter })
+    const today = createFolder(c.db, adminId(c.db), { name: '今天', filter })
     expect(await countedFolder(c.db, today.id)).toMatchObject({
       filter,
       count: 1,
@@ -322,7 +333,7 @@ describe('folders', () => {
     }
     // A zone only belongs to a relative date.
     expect(
-      updateFolder(c.db, (await countedFolders(c.db))[0]!.id, {
+      updateFolder(c.db, adminId(c.db), (await countedFolders(c.db))[0]!.id, {
         filter: 'tz=UTC&q=a&saved_within=',
       }).filter,
     ).toBe('q=a')
@@ -330,19 +341,22 @@ describe('folders', () => {
 
   test('saved from a list filter, whose q is a query', () => {
     const c = setup()
-    const folder = createFolder(c.db, {
+    const folder = createFolder(c.db, adminId(c.db), {
       name: 'q',
       filter: 'q=cat+OR+-dog&media_type=image&sort=saved',
     })
     expect(folder.query).toBe('(cat OR -dog) has:image')
     expect(folder.sort).toBe('saved')
     expect(folder.filter).toBeNull()
-    const words = createFolder(c.db, { name: 'w', filter: 'q=cat+%22OR%22' })
+    const words = createFolder(c.db, adminId(c.db), {
+      name: 'w',
+      filter: 'q=cat+%22OR%22',
+    })
     expect(words.query).toBe('cat "OR"')
     expect(words.filter).toBe('q=cat+%22OR%22')
-    expect(() => createFolder(c.db, { name: 'bad', filter: 'q=(cat' })).toThrow(
-      /never closed/,
-    )
+    expect(() =>
+      createFolder(c.db, adminId(c.db), { name: 'bad', filter: 'q=(cat' }),
+    ).toThrow(/never closed/)
   })
 
   test('reject what the list rejects, and bad names', () => {
@@ -359,57 +373,81 @@ describe('folders', () => {
       'media_type=audio',
       'x'.repeat(20_000),
     ])
-      fails(() => createFolder(c.db, { name: 'f', filter }), 'invalid_filter')
+      fails(
+        () => createFolder(c.db, adminId(c.db), { name: 'f', filter }),
+        'invalid_filter',
+      )
     for (const name of ['', ' '.repeat(3), 'x'.repeat(65), 'a\0b'])
       fails(
-        () => createFolder(c.db, { name, filter: '' }),
+        () => createFolder(c.db, adminId(c.db), { name, filter: '' }),
         'invalid_folder',
         '收藏夹名称不能为空，最多 64 字',
       )
-    const first = createFolder(c.db, { name: '甲', filter: '' })
-    const second = createFolder(c.db, { name: '乙', filter: '' })
+    const first = createFolder(c.db, adminId(c.db), { name: '甲', filter: '' })
+    const second = createFolder(c.db, adminId(c.db), { name: '乙', filter: '' })
     fails(
-      () => createFolder(c.db, { name: ' 甲', filter: '' }),
+      () => createFolder(c.db, adminId(c.db), { name: ' 甲', filter: '' }),
       'conflict',
       '已有同名的收藏夹',
     )
-    fails(() => updateFolder(c.db, second.id, { name: '甲' }), 'conflict')
-    // Keeping its own name is no conflict.
-    expect(updateFolder(c.db, first.id, { name: '甲' }).name).toBe('甲')
     fails(
-      () => updateFolder(c.db, first.id, { filter: 'order=up' }),
+      () => updateFolder(c.db, adminId(c.db), second.id, { name: '甲' }),
+      'conflict',
+    )
+    // Keeping its own name is no conflict.
+    expect(
+      updateFolder(c.db, adminId(c.db), first.id, { name: '甲' }).name,
+    ).toBe('甲')
+    fails(
+      () => updateFolder(c.db, adminId(c.db), first.id, { filter: 'order=up' }),
       'invalid_filter',
     )
-    expect(updateFolder(c.db, first.id, { name: '丙' })).toMatchObject({
+    expect(
+      updateFolder(c.db, adminId(c.db), first.id, { name: '丙' }),
+    ).toMatchObject({
       name: '丙',
       filter: '',
     })
     const missing = '00000000-0000-7000-8000-000000000000'
-    fails(() => updateFolder(c.db, missing, { name: '丁' }), 'not_found')
-    fails(() => deleteFolder(c.db, missing), 'not_found')
+    fails(
+      () => updateFolder(c.db, adminId(c.db), missing, { name: '丁' }),
+      'not_found',
+    )
+    fails(() => deleteFolder(c.db, adminId(c.db), missing), 'not_found')
   })
 
   test('keep the tag they filter on while nothing carries it', async () => {
     const c = setup()
     const a1 = (await capture(c, post('a1'))).collectionId
-    const kept = updateAnnotation(c.db, a1, { tagNames: ['kept'] }).tags[0]!
-    const folder = createFolder(c.db, { name: 'f', filter: `tag=${kept.id}` })
-    updateAnnotation(c.db, a1, { tagIds: [] })
-    expect(listTags({ db: c.db, principal: SYSTEM })).toEqual([kept])
+    const kept = updateAnnotation(c.db, adminId(c.db), a1, {
+      tagNames: ['kept'],
+    }).tags[0]!
+    const folder = createFolder(c.db, adminId(c.db), {
+      name: 'f',
+      filter: `tag=${kept.id}`,
+    })
+    updateAnnotation(c.db, adminId(c.db), a1, { tagIds: [] })
+    expect(listTags({ db: c.db, principal: adminPrincipal(c.db) })).toEqual([
+      kept,
+    ])
     expect((await countedFolders(c.db))[0]!.count).toBe(0)
-    updateAnnotation(c.db, a1, { tagIds: [kept.id] })
+    updateAnnotation(c.db, adminId(c.db), a1, { tagIds: [kept.id] })
     expect((await countedFolders(c.db))[0]!.count).toBe(1)
 
-    updateAnnotation(c.db, a1, { tagIds: [] })
-    updateFolder(c.db, folder.id, { filter: '' })
-    expect(listTags({ db: c.db, principal: SYSTEM })).toEqual([])
+    updateAnnotation(c.db, adminId(c.db), a1, { tagIds: [] })
+    updateFolder(c.db, adminId(c.db), folder.id, { filter: '' })
+    expect(listTags({ db: c.db, principal: adminPrincipal(c.db) })).toEqual([])
 
-    const other = updateAnnotation(c.db, a1, { tagNames: ['other'] }).tags[0]!
-    updateFolder(c.db, folder.id, { filter: `tag=${other.id}` })
-    updateAnnotation(c.db, a1, { tagIds: [] })
-    expect(listTags({ db: c.db, principal: SYSTEM })).toEqual([other])
-    deleteFolder(c.db, folder.id)
-    expect(listTags({ db: c.db, principal: SYSTEM })).toEqual([])
+    const other = updateAnnotation(c.db, adminId(c.db), a1, {
+      tagNames: ['other'],
+    }).tags[0]!
+    updateFolder(c.db, adminId(c.db), folder.id, { filter: `tag=${other.id}` })
+    updateAnnotation(c.db, adminId(c.db), a1, { tagIds: [] })
+    expect(listTags({ db: c.db, principal: adminPrincipal(c.db) })).toEqual([
+      other,
+    ])
+    deleteFolder(c.db, adminId(c.db), folder.id)
+    expect(listTags({ db: c.db, principal: adminPrincipal(c.db) })).toEqual([])
     expect(await countedFolders(c.db)).toEqual([])
   })
 })

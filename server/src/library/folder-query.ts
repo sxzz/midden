@@ -4,7 +4,7 @@
 // the list and its counts, public shares, updates and watches of a folder,
 // the agent API. What the list's own filter can say is said by it, so a
 // folder converted from a filter runs as that filter did.
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { folders, tags } from '#db/schema.ts'
 import {
   leaves,
@@ -18,7 +18,7 @@ import { compileQuery, termKey, type Types } from '#query/compile.ts'
 import { wordTerm } from '#query/convert.ts'
 import { postOnly, withoutKind } from '#query/kind.ts'
 import { printQuery } from '#query/print.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { systemFor } from '#users/principal.ts'
 import { filterString, parseFilterQuery } from './filter-query.ts'
 import { savedSince, type CollectionFilter, type QueryExtra } from './list.ts'
 import { isUUID } from './read.ts'
@@ -46,6 +46,8 @@ const SPACES = /\s+/
 
 /** What a folder keeps. */
 export interface FolderQuery {
+  /** Whose it is: its tags and folders are theirs. */
+  userId: string
   /** Canonical; tags and folders by id. Empty selects everything. */
   query: string
   sort: string
@@ -60,19 +62,21 @@ export interface FolderSelection {
   extra?: QueryExtra
 }
 
-/** A query as the owner's (the web app's and folders') compile it. */
+/**
+ * A folder's query as its user's, in their namespace, whoever reads what
+ * it selects.
+ */
 function compileOwned(
   db: Executor,
   types: Types,
-  folder: Pick<FolderQuery, 'query' | 'tz'>,
+  folder: Pick<FolderQuery, 'query' | 'tz' | 'userId'>,
   options: { now?: number; within?: string; prefix?: string } = {},
 ) {
   return compileQuery(folder.query, {
     db,
     types,
     kind: 'all',
-    // A folder's query is the admin's, whoever reads what it selects.
-    principal: SYSTEM,
+    principal: systemFor(folder.userId),
     filter: {},
     // A folder may be everything but something.
     scoped: true,
@@ -380,15 +384,17 @@ export function displayQuery(db: Executor, query: string): string {
 }
 
 /**
- * A query as a folder keeps it: canonical, tags and folders by id, read
- * with the owner's limits and compiled once to be sure it runs (a folder
- * that would include itself, an unknown tag or folder, is a `QueryError`).
- * `self` is the folder being saved. No `note:`: a folder's query never reads
- * notes (`Compiler.inherited`), and a shared folder would tell its readers
- * what one says. No `type:` either: it is dropped (`withoutKind`).
+ * A query as a folder of this user keeps it: canonical, their tags and
+ * folders by id, read with the owner's limits and compiled once to be sure
+ * it runs (a folder that would include itself, an unknown tag or folder,
+ * anyone else's included, is a `QueryError`). `self` is the folder being
+ * saved. No `note:`: a folder's query never reads notes
+ * (`Compiler.inherited`), and a shared folder would tell its readers what
+ * one says. No `type:` either: it is dropped (`withoutKind`).
  */
 export function storedQuery(
   db: Executor,
+  userId: string,
   types: Types,
   text: string,
   tz: string,
@@ -401,7 +407,7 @@ export function storedQuery(
     if (leaf.type !== 'atom') return leaf
     if (leaf.key === 'note')
       throw new QueryError(
-        'A folder cannot select by note: (note: is the admin’s alone, and a folder can be shared).',
+        'A folder cannot select by note: (notes are their user’s alone, and a folder can be shared).',
         leaf.start,
         'note_in_folder',
       )
@@ -410,9 +416,12 @@ export function storedQuery(
         .select({ id: tags.id })
         .from(tags)
         .where(
-          isUUID(leaf.value)
-            ? eq(tags.id, leaf.value.toLowerCase())
-            : eq(tags.name, leaf.value),
+          and(
+            eq(tags.userId, userId),
+            isUUID(leaf.value)
+              ? eq(tags.id, leaf.value.toLowerCase())
+              : eq(tags.name, leaf.value),
+          ),
         )
         .get()
       if (!row)
@@ -429,9 +438,12 @@ export function storedQuery(
         .select({ id: folders.id })
         .from(folders)
         .where(
-          isUUID(leaf.value)
-            ? eq(folders.id, leaf.value.toLowerCase())
-            : eq(folders.name, leaf.value),
+          and(
+            eq(folders.userId, userId),
+            isUUID(leaf.value)
+              ? eq(folders.id, leaf.value.toLowerCase())
+              : eq(folders.name, leaf.value),
+          ),
         )
         .get()
       if (!row)
@@ -452,6 +464,6 @@ export function storedQuery(
     return leaf
   })
   const stored = ids ? printQuery(ids) : ''
-  compileOwned(db, types, { query: stored, tz }, { within: self })
+  compileOwned(db, types, { query: stored, tz, userId }, { within: self })
   return stored
 }

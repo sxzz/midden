@@ -33,13 +33,14 @@ import type { Executor } from '#db/client.ts'
  * with the columns weighted name > text > quoted > extra in the first three
  * tiers, and minus the number of matching units in the fourth.
  *
- * The admin's searches (`notes`) read the admin's notes too, as one more
- * column weighted as the text: a row matches when every term is in its
- * columns or its note. The notes have indexes of their own (`note_fts`,
- * `note_cjk`, over `note_search`) that only these searches read, so a
- * viewer's search is the same SQL as before notes were searched, and
- * nothing in it, bm25's lengths and counts included, depends on what a note
- * says. Rows the catalog's indexes find are found as before; the notes add
+ * A user's own searches (`notes`, their id) read their notes too, as one
+ * more column weighted as the text: a row matches when every term is in its
+ * columns or their note on it. The notes have indexes of their own
+ * (`note_fts`, `note_cjk`, over `note_search`) that only these searches
+ * read, so a search without notes is the same SQL as before notes were
+ * searched, and nothing in it, bm25's lengths and counts included, depends
+ * on what a note says. With notes, only the user's own are matched; the
+ * indexes' statistics (bm25, how common a unit is) are all users' notes'. Rows the catalog's indexes find are found as before; the notes add
  * those that need their note for some term, found from the notes holding
  * any term (few) and checked term by term, so the two never overlap. Such a
  * row is in tier 2 when its names, text or note hold the whole query, else
@@ -75,10 +76,13 @@ const nameIs = (folded: string) =>
 /** bm25 weight of a note: the text's. */
 const NOTE_WEIGHT = sql.raw('4.0')
 
-/** Search options: the fuzzy tier (on by default), and the admin's notes. */
+/**
+ * Search options: the fuzzy tier (on by default), and whose notes are
+ * searched too (a user id), if any.
+ */
 export interface SearchOptions {
   fuzzy?: boolean
-  notes?: boolean
+  notes?: string
 }
 
 /** The note `n` holds the folded text. */
@@ -88,26 +92,31 @@ const noted = (text: string) => sql`instr(n.note, ${text}) > 0`
 const anyOf = (terms: string[]) => terms.map(quote).join(' OR ')
 
 /**
- * The collections whose note holds the folded text, as `collection_id`:
- * the note indexes find the notes when they can, the notes' text decides.
+ * The collections whose note by this user holds the folded text, as
+ * `collection_id`: the note indexes find the notes when they can, the
+ * notes' text decides.
  */
-export function notesHolding(folded: string): SQL {
+export function notesHolding(folded: string, user: string): SQL {
   const table =
     runes(folded) >= 3 ? 'note_fts' : isCjkWord(folded) ? 'note_cjk' : ''
   const indexed = table
     ? sql`n.id IN (SELECT rowid FROM ${sql.raw(table)}
         WHERE ${sql.raw(table)} MATCH ${quote(folded)}) AND `
     : sql``
+  // `+`: the note indexes find the rows, not the user's index, which
+  // would read every note of theirs.
   return sql`SELECT n.collection_id FROM note_search n
-    WHERE ${indexed}${noted(folded)}`
+    WHERE ${table ? sql`+n.user_id` : sql`n.user_id`} = ${user}
+      AND ${indexed}${noted(folded)}`
 }
 
 /**
  * The notes (`note_search` ids) holding any term of the query, scored by
- * bm25 over the note indexes. Terms neither index holds are read in the
- * notes themselves.
+ * bm25 over the note indexes; anyone's, which the caller narrows to the
+ * user's. Terms neither index holds are read in the user's notes
+ * themselves.
  */
-function notedSQL(query: SearchQuery): SQL {
+function notedSQL(query: SearchQuery, user: string): SQL {
   const found: SQL[] = []
   if (query.long.length)
     found.push(sql`SELECT f.rowid AS id, bm25(f.note_fts, ${NOTE_WEIGHT}) AS score
@@ -117,7 +126,8 @@ function notedSQL(query: SearchQuery): SQL {
       FROM note_cjk p WHERE p.note_cjk MATCH ${anyOf(query.cjk)}`)
   if (query.short.length)
     found.push(sql`SELECT n.id AS id, 0 AS score FROM note_search n
-      WHERE ${sql.join(query.short.map(noted), sql` OR `)}`)
+      WHERE n.user_id = ${user}
+        AND (${sql.join(query.short.map(noted), sql` OR `)})`)
   return found.length === 1
     ? found[0]!
     : sql`SELECT id, sum(score) AS score
@@ -129,16 +139,16 @@ function notedSQL(query: SearchQuery): SQL {
  * row's columns or its note, and not every term in its columns (the rows
  * the catalog's indexes find, which `strictSQL` keeps).
  */
-function notedStrictSQL(query: SearchQuery): SQL {
+function notedStrictSQL(query: SearchQuery, user: string): SQL {
   return sql`
     SELECT k.id AS rowid,
       CASE WHEN ${phraseIn(query.folded)} OR ${noted(query.folded)} THEN 2
         ELSE 3 END AS tier,
       nh.score AS score
-    FROM (${notedSQL(query)}) nh
+    FROM (${notedSQL(query, user)}) nh
     CROSS JOIN note_search n ON n.id = nh.id
     CROSS JOIN catalog k ON k.collection_id = n.collection_id
-    WHERE ${sql.join(
+    WHERE n.user_id = ${user} AND ${sql.join(
       query.terms.map((term) => sql`(${holds(term)} OR ${noted(term)})`),
       sql` AND `,
     )}
@@ -182,7 +192,11 @@ function candidatesSQL(query: SearchQuery, pairs: string): SQL {
 }
 
 /** Tiers 1 to 3. */
-function strictSQL(query: SearchQuery, pairs: string, notes: boolean): SQL {
+function strictSQL(
+  query: SearchQuery,
+  pairs: string,
+  notes: string | undefined,
+): SQL {
   const short = query.short.map((term) => holds(term))
   return sql`
     SELECT c.rowid AS rowid,
@@ -195,7 +209,7 @@ function strictSQL(query: SearchQuery, pairs: string, notes: boolean): SQL {
       // Nothing for anyone else: their SQL is what it was before notes.
       notes
         ? sql`
-    UNION ALL ${notedStrictSQL(query)}`
+    UNION ALL ${notedStrictSQL(query, notes)}`
         : sql``
     }`
 }
@@ -218,7 +232,7 @@ function fuzzySQL(
   db: Executor,
   fuzzy: NonNullable<SearchQuery['fuzzy']>,
   strict: string,
-  notes: boolean,
+  notes: string | undefined,
 ): SQL | undefined {
   const docs = (table: string, unit: string) =>
     db.get<{ doc: number }>(
@@ -272,7 +286,8 @@ function fuzzySQL(
           sql`SELECT k.id AS rowid, ${i} AS unit FROM ${sql.raw(index)} t
             CROSS JOIN note_search n ON n.id = t.rowid
             CROSS JOIN catalog k ON k.collection_id = n.collection_id
-            WHERE t.${sql.raw(index)} MATCH ${quote(unit)}`,
+            WHERE t.${sql.raw(index)} MATCH ${quote(unit)}
+              AND n.user_id = ${notes}`,
         ]
       : []),
   ])
@@ -288,8 +303,8 @@ function fuzzySQL(
  * `name(rowid, tier, score)`; undefined when the query folds to nothing.
  * Without `fuzzy`, only the first three tiers: what a term of the query
  * language means under OR or `-`, where near misses would only blur it.
- * With `notes`, the admin's notes are searched too: only ever for the admin
- * (`searchesNotes`).
+ * With `notes`, that user's notes are searched too: only ever for their own
+ * searches (`searchesNotes`).
  */
 export function searchHits(
   db: Executor,
@@ -297,7 +312,7 @@ export function searchHits(
   name: string,
   options: SearchOptions = {},
 ): SearchHits | undefined {
-  const notes = options.notes === true
+  const notes = options.notes || undefined
   const query = parseSearch(q)
   if (!query) return undefined
   const strict = `${name}_strict`

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import { createApi } from '#http/app.ts'
 import { createSession, SESSION_COOKIE } from '#http/sessions.ts'
 import { capture, entity, graph, libraryContext } from '#testing/library.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { adminPrincipal } from '#testing/principals.ts'
 import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { createFolder } from './folders.ts'
@@ -53,11 +53,13 @@ async function setup() {
 
 test('offers what the library holds, most used first', async () => {
   const { c, ids } = await setup()
-  updateAnnotation(c.db, ids.p1!, { tagNames: ['to read', 'art'] })
-  updateAnnotation(c.db, ids.p2!, { tagNames: ['to read'] })
-  createFolder(c.db, { name: '猫', query: '#cats' })
-  createFolder(c.db, { name: 'art folder', query: 'tag:art' })
-  const admin = { db: c.db, principal: SYSTEM }
+  updateAnnotation(c.db, adminId(c.db), ids.p1!, {
+    tagNames: ['to read', 'art'],
+  })
+  updateAnnotation(c.db, adminId(c.db), ids.p2!, { tagNames: ['to read'] })
+  createFolder(c.db, adminId(c.db), { name: '猫', query: '#cats' })
+  createFolder(c.db, adminId(c.db), { name: 'art folder', query: 'tag:art' })
+  const admin = { db: c.db, principal: adminPrincipal(c.db) }
 
   expect(suggest(admin, 'handle', '@al')).toEqual([
     { value: '@alice', label: 'Alice', count: 2 },

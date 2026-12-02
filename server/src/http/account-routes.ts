@@ -179,16 +179,25 @@ export function accountRoutes(
       .get('/tags', (c) => c.json(listTags(readCtx(ctx, c))))
 
       .patch('/tags/:id', json(v.strictObject({ name: v.string() })), (c) =>
-        c.json(renameTag(ctx.db, c.req.param('id'), c.req.valid('json').name)),
+        c.json(
+          renameTag(
+            ctx.db,
+            c.get('principal').userId,
+            c.req.param('id'),
+            c.req.valid('json').name,
+          ),
+        ),
       )
 
       .delete('/tags/:id', adminSession, (c) => {
-        deleteTag(ctx.db, c.req.param('id'))
+        deleteTag(ctx.db, c.get('principal').userId, c.req.param('id'))
         return c.body(null, 204)
       })
 
       .get('/collections/:id/annotation', (c) =>
-        c.json(readAnnotation(ctx.db, c.req.param('id'))),
+        c.json(
+          readAnnotation(ctx.db, c.get('principal').userId, c.req.param('id')),
+        ),
       )
 
       .patch(
@@ -203,11 +212,16 @@ export function accountRoutes(
         (c) => {
           const input = c.req.valid('json')
           return c.json(
-            updateAnnotation(ctx.db, c.req.param('id'), {
-              note: input.note,
-              tagIds: input.tag_ids,
-              tagNames: input.tag_names,
-            }),
+            updateAnnotation(
+              ctx.db,
+              c.get('principal').userId,
+              c.req.param('id'),
+              {
+                note: input.note,
+                tagIds: input.tag_ids,
+                tagNames: input.tag_names,
+              },
+            ),
           )
         },
       )

@@ -12,6 +12,7 @@ import { deleteCollections } from '#library/delete.ts'
 import { createFolder, deleteFolder } from '#library/folders.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { captureURL } from './records.ts'
@@ -110,7 +111,10 @@ describe('watches (scheduled updates)', () => {
     const { ctx } = setup()
     const profile = await save(ctx, 'https://fake.test/u/100')
     const post = await save(ctx, 'https://fake.test/p/9')
-    const folder = createFolder(ctx.db, { name: '猫', filter: '' })
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: '猫',
+      filter: '',
+    })
     const options = resolveOptions({})
     const id = setWatch(
       ctx,
@@ -332,7 +336,10 @@ describe('watches (scheduled updates)', () => {
 
   test('a slot that cannot start says why, and the next one tries again', async () => {
     const { ctx, clock } = setup()
-    const folder = createFolder(ctx.db, { name: '空', filter: 'q=nothing' })
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: '空',
+      filter: 'q=nothing',
+    })
     const id = setWatch(
       ctx,
       { target: 'folder', id: folder.id },
@@ -367,7 +374,10 @@ describe('watches (scheduled updates)', () => {
   test('removing the profile or the folder removes its watch', async () => {
     const { ctx, clock } = setup()
     const profile = await save(ctx, 'https://fake.test/u/100')
-    const folder = createFolder(ctx.db, { name: '猫', filter: '' })
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: '猫',
+      filter: '',
+    })
     const onProfile = setWatch(
       ctx,
       { target: 'collection', id: profile },
@@ -388,7 +398,7 @@ describe('watches (scheduled updates)', () => {
     expect(
       ctx.db.select().from(updates).where(eq(updates.id, run!.updateId)).get(),
     ).toMatchObject({ origin: 'watch', watchId: null })
-    deleteFolder(ctx.db, folder.id)
+    deleteFolder(ctx.db, adminId(ctx.db), folder.id)
     expect(listWatches(ctx.db)).toEqual([])
     expect(ctx.db.select().from(collections).all().length).toBeGreaterThan(0)
   })

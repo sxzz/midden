@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import { folders, shares } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
@@ -107,9 +107,10 @@ function platformsOnly(raw: string): string {
   return params.toString()
 }
 
-/** What a folder keeps of its input; absent parts stay as they are. */
+/** What a user's folder keeps of its input; absent parts stay as they are. */
 function stored(
   db: Executor,
+  userId: string,
   types: Types,
   input: FolderInput,
   self?: string,
@@ -133,7 +134,7 @@ function stored(
     return {
       ...converted,
       tz,
-      query: storedQuery(db, types, query, tz, self),
+      query: storedQuery(db, userId, types, query, tz, self),
     }
   }
   const out: Partial<{
@@ -158,7 +159,7 @@ function stored(
   }
   if (input.query !== undefined) {
     if (input.query.length > MAX_QUERY) throw new AppError('invalid_filter')
-    out.query = storedQuery(db, types, input.query, out.tz ?? '', self)
+    out.query = storedQuery(db, userId, types, input.query, out.tz ?? '', self)
   }
   return out
 }
@@ -188,11 +189,16 @@ function view(
   }
 }
 
-function sameName(db: Executor, name: string, except?: string): boolean {
+function sameName(
+  db: Executor,
+  userId: string,
+  name: string,
+  except?: string,
+): boolean {
   const found = db
     .select({ id: folders.id })
     .from(folders)
-    .where(eq(folders.name, name))
+    .where(and(eq(folders.userId, userId), eq(folders.name, name)))
     .get()
   return !!found && found.id !== except
 }
@@ -200,16 +206,18 @@ function sameName(db: Executor, name: string, except?: string): boolean {
 const duplicate = () => new AppError('conflict', '已有同名的收藏夹')
 
 /**
- * Every folder in the order they were made, with their counts as last
+ * A user's folders in the order they were made, with their counts as last
  * counted. Nothing is counted here.
  */
 export function listFolders(
   db: Executor,
+  userId: string,
   types: Types = catalogTypes(db),
 ): Folder[] {
   const rows = db
     .select()
     .from(folders)
+    .where(eq(folders.userId, userId))
     .orderBy(asc(folders.createdAt), asc(folders.id))
     .all()
   const counts = storedCounts(db, rows)
@@ -260,33 +268,37 @@ export function sharedFolders(db: Executor): SharedFolder[] {
 }
 
 /**
- * The folders whoever asks may see: all of them for the admin, the
- * publicly shared ones for a viewer, without what they select by.
+ * The folders whoever asks may see: their own for the admin, the publicly
+ * shared ones for a viewer, without what they select by.
  */
 export function foldersFor(
   r: Seeing,
   types: Types,
 ): { all: Folder[] } | { shared: SharedFolder[] } {
   return sees(r.principal).allFolders
-    ? { all: listFolders(r.db, types) }
+    ? { all: listFolders(r.db, r.principal.userId, types) }
     : { shared: sharedFolders(r.db) }
 }
 
 /**
- * A folder by id that whoever asks may see: for a viewer, only one that is
- * publicly shared; any other is as good as none.
+ * A folder by id that whoever asks may see: one of their own, or for a
+ * viewer, one that is publicly shared; any other is as good as none.
  */
 export function visibleFolder(r: Seeing, id: string): Row | undefined {
   const row = isUUID(id)
     ? r.db.select().from(folders).where(eq(folders.id, id.toLowerCase())).get()
     : undefined
   if (!row) return undefined
-  if (!sees(r.principal).allFolders && !sharedFolder(r.db, row.id))
+  if (
+    sees(r.principal).allFolders
+      ? row.userId !== r.principal.userId
+      : !sharedFolder(r.db, row.id)
+  )
     return undefined
   return row
 }
 
-/** One folder as `listFolders` lists it. */
+/** One folder as `listFolders` lists it, after its own user wrote it. */
 export function folderView(
   db: Executor,
   id: string,
@@ -299,17 +311,25 @@ export function folderView(
 
 export function createFolder(
   db: Database,
+  userId: string,
   input: FolderInput & { name: string },
   types: Types = catalogTypes(db),
 ): Folder {
   const name = checkName(input.name)
   const row = db.transaction((tx) => {
-    if (sameName(tx, name)) throw duplicate()
-    const values = stored(tx, types, input)
+    if (sameName(tx, userId, name)) throw duplicate()
+    const values = stored(tx, userId, types, input)
     const now = new Date()
     return tx
       .insert(folders)
-      .values({ id: newId(), name, ...values, createdAt: now, updatedAt: now })
+      .values({
+        id: newId(),
+        userId,
+        name,
+        ...values,
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning()
       .get()
   })
@@ -317,21 +337,27 @@ export function createFolder(
 }
 
 /**
- * Rename a folder and/or replace its query, order or zone. Its stored
- * counts stand until it is counted again, stale when the query changed.
+ * Rename one of a user's folders and/or replace its query, order or zone.
+ * Its stored counts stand until it is counted again, stale when the query
+ * changed.
  */
 export function updateFolder(
   db: Database,
+  userId: string,
   id: string,
   update: FolderInput,
   types: Types = catalogTypes(db),
 ): Folder {
   const name = update.name === undefined ? undefined : checkName(update.name)
   const row = db.transaction((tx) => {
-    if (name !== undefined && sameName(tx, name, id)) throw duplicate()
-    const current = tx.select().from(folders).where(eq(folders.id, id)).get()
+    const current = tx
+      .select()
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.userId, userId)))
+      .get()
     if (!current) throw new AppError('not_found')
-    const values = stored(tx, types, { tz: current.tz, ...update }, id)
+    if (name !== undefined && sameName(tx, userId, name, id)) throw duplicate()
+    const values = stored(tx, userId, types, { tz: current.tz, ...update }, id)
     const updated = tx
       .update(folders)
       .set({ name, ...values, updatedAt: new Date() })
@@ -346,12 +372,16 @@ export function updateFolder(
 }
 
 /**
- * Delete a folder; folders that named it (`folder:`) no longer do, as a
- * folder whose tag was deleted no longer filters on it.
+ * Delete one of a user's folders; their folders that named it (`folder:`)
+ * no longer do, as a folder whose tag was deleted no longer filters on it.
  */
-export function deleteFolder(db: Database, id: string): void {
+export function deleteFolder(db: Database, userId: string, id: string): void {
   db.transaction((tx) => {
-    const row = tx.delete(folders).where(eq(folders.id, id)).returning().get()
+    const row = tx
+      .delete(folders)
+      .where(and(eq(folders.id, id), eq(folders.userId, userId)))
+      .returning()
+      .get()
     if (!row) throw new AppError('not_found')
     rewriteFolderQueries(tx, (leaf) =>
       leaf.type === 'atom' && leaf.key === 'folder' && leaf.value === id

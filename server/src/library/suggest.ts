@@ -146,6 +146,7 @@ export function suggest(r: Seeing, kind: SuggestKind, raw = ''): Suggestion[] {
         db.all<{ name: string; count: number }>(sql`
           SELECT t.name, count(ct.collection_id) AS count FROM tags t
           LEFT JOIN collection_tags ct ON ct.tag_id = t.id
+          WHERE t.user_id = ${r.principal.userId}
           GROUP BY t.id ORDER BY count DESC, t.name`),
         prefix,
       ).map((t) => ({ value: t.name, count: t.count }))
@@ -154,7 +155,7 @@ export function suggest(r: Seeing, kind: SuggestKind, raw = ''): Suggestion[] {
         db.all<{ name: string }>(sql`SELECT name FROM folders f
           WHERE ${
             sight.allFolders
-              ? sql`1`
+              ? sql`f.user_id = ${r.principal.userId}`
               : sql`EXISTS (SELECT 1 FROM shares s
                   WHERE s.target_kind = 'folder' AND s.target_id = f.id
                     AND s.revoked_at IS NULL)`

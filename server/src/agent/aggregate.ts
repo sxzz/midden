@@ -198,12 +198,15 @@ export function aggregate(r: AgentReader, input: { params: Params }) {
       case 'tag':
         // A tag on the author's account counts for its posts, as `tag:`
         // selects them.
+        // Only the reader's own tags.
         return sql`SELECT ct.tag_id AS key, m.id, m.at FROM matched m
           JOIN collection_tags ct ON ct.collection_id = m.id
+          JOIN tags t ON t.id = ct.tag_id AND t.user_id = ${r.principal.userId}
           UNION
           SELECT ct.tag_id, m.id, m.at FROM matched m
           JOIN catalog tagged ON tagged.root_entity_id = m.author
-          JOIN collection_tags ct ON ct.collection_id = tagged.collection_id`
+          JOIN collection_tags ct ON ct.collection_id = tagged.collection_id
+          JOIN tags t ON t.id = ct.tag_id AND t.user_id = ${r.principal.userId}`
       case 'hashtag':
       case 'mention':
       case 'domain':
@@ -333,7 +336,8 @@ function labelsOf(
   if (by === 'tag' && keys.length)
     for (const row of r.db.all<{ id: string; name: string }>(sql`
       SELECT id, name FROM tags
-      WHERE id IN (SELECT value FROM json_each(${list(keys)}))`))
+      WHERE id IN (SELECT value FROM json_each(${list(keys)}))
+        AND user_id = ${r.principal.userId}`))
       out.set(row.id, { key: row.name, id: row.id } as { key: string })
   return out
 }

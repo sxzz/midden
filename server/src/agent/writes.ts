@@ -133,6 +133,8 @@ export function writeRoutes(
       input.url,
       idempotencyKey(c),
       resolveOptions(input.options),
+      false,
+      as(c).principal.userId,
     )
     return c.json(
       {
@@ -183,6 +185,7 @@ export function writeRoutes(
         options: resolveOptions(input.options),
         older: input.older,
         key: idempotencyKey(c),
+        userId: as(c).principal.userId,
       },
       (target) => reads.run(c.get('principal'), 'updatePlan', target),
     )
@@ -267,6 +270,7 @@ export function writeRoutes(
         every: input.every,
         timeZone: input.time_zone,
         options: resolveOptions(input.options),
+        userId: as(c).principal.userId,
       },
     )
     return c.json(watchOf(c, id))
@@ -316,7 +320,8 @@ export function writeRoutes(
   // --- Tags -------------------------------------------------------------
   app.post('/tags', writes, async (c) => {
     const { name } = await parse(c, v.strictObject({ name: v.string() }))
-    const tag = ctx.db.transaction((tx) => ensureTag(tx, name))
+    const user = as(c).principal.userId
+    const tag = ctx.db.transaction((tx) => ensureTag(tx, user, name))
     return c.json(tag)
   })
 
@@ -324,14 +329,14 @@ export function writeRoutes(
   app.patch('/tags/:id', writes, async (c) => {
     const { name } = await parse(c, v.strictObject({ name: v.string() }))
     const [tag] = findTags(as(c), [c.req.param('id')])
-    return c.json(renameTag(ctx.db, tag!.id, name))
+    return c.json(renameTag(ctx.db, as(c).principal.userId, tag!.id, name))
   })
 
   app.post('/tags/:id/merge', writes, async (c) => {
     const { into } = await parse(c, v.strictObject({ into: v.string() }))
     const [from, to] = findTags(as(c), [c.req.param('id'), into])
     if (from!.id === to!.id) throw invalid('A tag cannot merge into itself.')
-    return c.json(renameTag(ctx.db, from!.id, to!.name))
+    return c.json(renameTag(ctx.db, as(c).principal.userId, from!.id, to!.name))
   })
 
   // --- Tags and notes on posts and accounts ---------------------------------
@@ -344,6 +349,7 @@ export function writeRoutes(
           id,
           addTag(
             ctx.db,
+            as(c).principal.userId,
             id,
             isUUID(tag) ? { id: tag.toLowerCase() } : { name: tag },
           ),
@@ -353,17 +359,30 @@ export function writeRoutes(
     app.delete(`/${kind}/:id/tags/:tag`, writes, (c) => {
       const id = target(c, kind, c.req.param('id'), c.req.query('platform'))
       const [tag] = findTags(as(c), [c.req.param('tag')])
-      return c.json(annotationJson(id, removeTag(ctx.db, id, tag!.id)))
+      return c.json(
+        annotationJson(
+          id,
+          removeTag(ctx.db, as(c).principal.userId, id, tag!.id),
+        ),
+      )
     })
     app.put(`/${kind}/:id/note`, writes, async (c) => {
       const { note } = await parse(c, v.strictObject({ note: v.string() }))
       const id = target(c, kind, c.req.param('id'), c.req.query('platform'))
-      return c.json(annotationJson(id, updateAnnotation(ctx.db, id, { note })))
+      return c.json(
+        annotationJson(
+          id,
+          updateAnnotation(ctx.db, as(c).principal.userId, id, { note }),
+        ),
+      )
     })
     app.delete(`/${kind}/:id/note`, writes, (c) => {
       const id = target(c, kind, c.req.param('id'), c.req.query('platform'))
       return c.json(
-        annotationJson(id, updateAnnotation(ctx.db, id, { note: '' })),
+        annotationJson(
+          id,
+          updateAnnotation(ctx.db, as(c).principal.userId, id, { note: '' }),
+        ),
       )
     })
   }
@@ -390,7 +409,7 @@ export function writeRoutes(
         query: FolderBody.query.wrapped,
       }),
     )
-    const { id } = createFolder(ctx.db, input, types)
+    const { id } = createFolder(ctx.db, as(c).principal.userId, input, types)
     return c.json(folderJson(as(c), await counted(id)), 201)
   })
 
@@ -400,7 +419,13 @@ export function writeRoutes(
       v.strictObject({ name: v.optional(v.string()), ...FolderBody }),
     )
     const { id } = findFolder(as(c), c.req.param('id'))
-    const folder = updateFolder(ctx.db, id, input, types)
+    const folder = updateFolder(
+      ctx.db,
+      as(c).principal.userId,
+      id,
+      input,
+      types,
+    )
     const changed = [input.query, input.tz].some((x) => x !== undefined)
     return c.json(folderJson(as(c), changed ? await counted(id) : folder))
   })

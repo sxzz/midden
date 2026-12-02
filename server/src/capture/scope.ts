@@ -146,12 +146,20 @@ export function resolveCaptureScope(
 
   if (isSaved(tx, savedSource)) {
     const had = isSaved(tx, target)
+    // Who added it stays whose it was.
+    const addedBy =
+      tx
+        .select({ addedBy: library.addedBy })
+        .from(library)
+        .where(eq(library.collectionId, savedSource))
+        .get()?.addedBy ?? null
     tx.insert(library)
       .values({
         collectionId: target,
         providerId: capture.providerId,
         connectionId: capture.connectionId,
         adapterId: capture.adapterId,
+        addedBy,
       })
       .onConflictDoUpdate({
         target: library.collectionId,

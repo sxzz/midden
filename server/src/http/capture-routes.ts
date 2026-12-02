@@ -313,6 +313,8 @@ export function captureRoutes(
             input.url,
             idempotencyKey(c),
             resolveOptions(input.options),
+            false,
+            c.get('principal').userId,
           )
           // A profile named by its handle is identified first: no capture
           // yet, only the record it will be.
@@ -468,6 +470,7 @@ export function captureRoutes(
               options: resolveOptions(input.options),
               older: input.older,
               key: idempotencyKey(c),
+              userId: c.get('principal').userId,
             },
             plan(c.get('principal')),
           )
@@ -498,7 +501,10 @@ export function captureRoutes(
         readOnly,
         json(v.strictObject({ target: UpdateTargetBody })),
         (c) => {
-          const p = previewUpdate(ctx, targetInput(c.req.valid('json').target))
+          const p = previewUpdate(
+            { ...ctx, principal: c.get('principal') },
+            targetInput(c.req.valid('json').target),
+          )
           return c.json({
             posts: p.posts,
             profiles: p.profiles,

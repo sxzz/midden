@@ -9,6 +9,7 @@ import {
   image,
   libraryContext,
 } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { catalogCollections } from './catalog.ts'
 import { parseFilterQuery } from './filter-query.ts'
@@ -436,18 +437,22 @@ describe('library listing', () => {
     // Unknown is never public.
     expect(ids(all(ctx, { visibility: 'public' }))).toEqual([p2])
 
-    const tag = updateAnnotation(ctx.db, locked, { tagNames: ['t'] }).tags[0]!
+    const tag = updateAnnotation(ctx.db, adminId(ctx.db), locked, {
+      tagNames: ['t'],
+    }).tags[0]!
     expect(ids(all(ctx, { tag: tag.id, entityType: 'fake.post' }))).toEqual([
       p1,
     ])
-    updateAnnotation(ctx.db, p2, { tagIds: [tag.id] })
+    updateAnnotation(ctx.db, adminId(ctx.db), p2, { tagIds: [tag.id] })
     expect(ids(all(ctx, { tag: tag.id })).toSorted()).toEqual(
       [p1, p2, locked].toSorted(),
     )
 
     // Several tags: any of them, or every one, with the same reach.
-    const other = updateAnnotation(ctx.db, p1, { tagNames: ['u'] }).tags[0]!
-    updateAnnotation(ctx.db, p3, { tagIds: [other.id] })
+    const other = updateAnnotation(ctx.db, adminId(ctx.db), p1, {
+      tagNames: ['u'],
+    }).tags[0]!
+    updateAnnotation(ctx.db, adminId(ctx.db), p3, { tagIds: [other.id] })
     const both = `${tag.id},${other.id}`
     const sorted = (filter: CollectionFilter) =>
       ids(all(ctx, filter)).toSorted()

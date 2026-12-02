@@ -2,12 +2,12 @@ import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import { identityRequests, jobs, submissions } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
+import { requester, type Job, type SubmitInput } from './submit.ts'
 import type { Executor, Transaction } from '#db/client.ts'
 import type { Platform } from '#platforms/platform.ts'
 import type { ResolveResponse } from '#platforms/protocol.ts'
 import type { CaptureContext } from './context.ts'
 import type { CaptureRecord, CaptureRecordDetail } from './records.ts'
-import type { Job, SubmitInput } from './submit.ts'
 
 /**
  * How profiles were once saved by handle (`handle:<lower case>`). Kept only
@@ -27,6 +27,7 @@ export type IdentityInput = Omit<
   | 'updateId'
   | 'submissionId'
   | 'createdAt'
+  | 'userId'
 >
 
 type Row = typeof identityRequests.$inferSelect
@@ -143,6 +144,7 @@ export function requestIdentity(
     updateId,
     submissionId: ___,
     createdAt: ____,
+    userId: _____,
     ...rest
   } = request
   return ctx.db.transaction((tx) => {
@@ -170,6 +172,7 @@ export function requestIdentity(
         request: rest,
         parentSubmission: parentSubmission || null,
         updateId: updateId ?? null,
+        userId: requester(tx, request),
         createdAt: new Date(ctx.now?.() ?? Date.now()),
       })
       .returning()

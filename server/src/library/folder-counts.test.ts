@@ -31,13 +31,16 @@ function setup() {
 
 const post = (id: string) => `https://fake.test/p/${id}`
 const shown = (c: CaptureContext) =>
-  listFolders(c.db).map((f) => ({ count: f.count, stale: f.stale }))
+  listFolders(c.db, adminId(c.db)).map((f) => ({
+    count: f.count,
+    stale: f.stale,
+  }))
 
 describe('folder counts', () => {
   test('are counted again in the background once the library changed', async () => {
     const { c, sweep, later } = setup()
     await capture(c, post('1'))
-    createFolder(c.db, { name: 'all', filter: '' })
+    createFolder(c.db, adminId(c.db), { name: 'all', filter: '' })
     expect(shown(c)).toEqual([{ count: null, stale: true }])
     expect(await sweep.run()).toBe(1)
     expect(shown(c)).toEqual([{ count: 1, stale: false }])
@@ -54,7 +57,7 @@ describe('folder counts', () => {
 
   test('are counted again at most every so often while the library changes', async () => {
     const { c, sweep, later } = setup()
-    createFolder(c.db, { name: 'all', filter: '' })
+    createFolder(c.db, adminId(c.db), { name: 'all', filter: '' })
     await sweep.run()
     await capture(c, post('1'))
     expect(await sweep.run()).toBe(1)
@@ -78,20 +81,27 @@ describe('folder counts', () => {
   test('a new or edited folder is counted at once, alone', async () => {
     const { c, sweep, later } = setup()
     await capture(c, post('1'))
-    const all = createFolder(c.db, { name: 'all', filter: '' })
-    const some = createFolder(c.db, { name: 'some', filter: 'q=nothing' })
+    const all = createFolder(c.db, adminId(c.db), { name: 'all', filter: '' })
+    const some = createFolder(c.db, adminId(c.db), {
+      name: 'some',
+      filter: 'q=nothing',
+    })
     await sweep.run()
     await capture(c, post('2'))
     await sweep.run()
     await capture(c, post('3'))
     // Within the wait, the edited folder is counted; the other one waits.
     later(1000)
-    updateFolder(c.db, some.id, { filter: 'q=post' })
-    expect(listFolders(c.db).find((f) => f.id === some.id)).toMatchObject({
+    updateFolder(c.db, adminId(c.db), some.id, { filter: 'q=post' })
+    expect(
+      listFolders(c.db, adminId(c.db)).find((f) => f.id === some.id),
+    ).toMatchObject({
       stale: true,
     })
     expect(await sweep.run()).toBe(1)
-    const folders = new Map(listFolders(c.db).map((f) => [f.id, f]))
+    const folders = new Map(
+      listFolders(c.db, adminId(c.db)).map((f) => [f.id, f]),
+    )
     expect(folders.get(some.id)).toMatchObject({ count: 3, stale: false })
     expect(folders.get(all.id)).toMatchObject({ count: 2, stale: true })
   })
@@ -99,8 +109,8 @@ describe('folder counts', () => {
   test('the folders request never counts; a write counts its folder', async () => {
     const { c, sweep } = setup()
     await capture(c, post('1'))
-    createFolder(c.db, { name: 'a', filter: 'q=post' })
-    createFolder(c.db, { name: 'b', filter: 'saved_within=7d' })
+    createFolder(c.db, adminId(c.db), { name: 'a', filter: 'q=post' })
+    createFolder(c.db, adminId(c.db), { name: 'b', filter: 'saved_within=7d' })
     await sweep.run()
     await capture(c, post('2'))
     const api = createApi({

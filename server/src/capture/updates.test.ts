@@ -8,7 +8,9 @@ import { addAccount, type AccountsContext } from '#accounts/accounts.ts'
 import { collections, jobs, library, updates, updateSkips } from '#db/schema.ts'
 import { SnoozeError } from '#jobs/queue.ts'
 import { createFolder } from '#library/folders.ts'
+import { asAdmin } from '#testing/principals.ts'
 import { save, setup, stopWorld } from '#testing/updates-world.ts'
+import { adminId } from '#users/users.ts'
 import { resolveOptions } from './options.ts'
 import { forgetRecords, keepFinishedRecords } from './record-cache.ts'
 import { captureURL } from './records.ts'
@@ -87,7 +89,7 @@ describe('updates', () => {
     })
     await addAccount(ctx, 'fake', { credential: Buffer.from('owner') })
     const id = await save(ctx, 'https://fake.test/u/100')
-    expect(previewUpdate(ctx, { target: 'collection', id })).toEqual({
+    expect(previewUpdate(asAdmin(ctx), { target: 'collection', id })).toEqual({
       posts: 0,
       profiles: 1,
       listable: 1,
@@ -284,9 +286,12 @@ describe('updates', () => {
     const { ctx, state } = setup({ timelines: { '100': [1, 2] } })
     const profile = await save(ctx, 'https://fake.test/u/100')
     await save(ctx, 'https://fake.test/p/3')
-    const folder = createFolder(ctx.db, { name: '猫', filter: '' })
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: '猫',
+      filter: '',
+    })
     expect(
-      previewUpdate(ctx, { target: 'folder', id: folder.id }),
+      previewUpdate(asAdmin(ctx), { target: 'folder', id: folder.id }),
     ).toMatchObject({ posts: 3, profiles: 1, name: '猫' })
     const update = startUpdate(ctx, { target: 'folder', id: folder.id })
     // Saved after the start: not part of it.
