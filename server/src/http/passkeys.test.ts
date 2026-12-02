@@ -754,19 +754,23 @@ describe('passkey management', () => {
       method: 'POST',
       body: JSON.stringify({ origin: 'https://new.example' }),
     })
-    expect(links().reply.keyboard!.map((row) => row[0]!.text)).toEqual([
-      'midden.test',
+    const domains = () => links().reply.keyboard!.map((row) => row[0]!.text)
+    // The two added domains can share a creation millisecond, so only the
+    // built-in one's place is fixed.
+    expect(domains()[0]).toBe('midden.test')
+    expect(domains().toSorted()).toEqual([
       'archive.example',
-      'new.example',
-    ])
-    const id = (
-      (await (await call('/origins')).json()) as { id?: string }[]
-    )[1]!.id!
-    await call(`/origins/${id}`, { method: 'DELETE' })
-    expect(links().reply.keyboard!.map((row) => row[0]!.text)).toEqual([
       'midden.test',
       'new.example',
     ])
+    const { id } = (
+      (await (await call('/origins')).json()) as {
+        id?: string
+        origin: string
+      }[]
+    ).find((o) => o.origin === OTHER)!
+    await call(`/origins/${id}`, { method: 'DELETE' })
+    expect(domains()).toEqual(['midden.test', 'new.example'])
   })
 
   test('removing a domain deletes its passkeys and voids its links', async () => {
