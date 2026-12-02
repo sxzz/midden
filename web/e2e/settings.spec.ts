@@ -18,16 +18,20 @@ test.describe('on a wide window', () => {
       page.getByRole('heading', { name: '设置', exact: true }),
     ).toBeVisible()
     await expect(list(page).getByRole('link')).toHaveText([
+      /界面/,
       /账号/,
       /登录方式/,
       /API令牌/,
       /管理员面板/,
-      /界面/,
       /关于/,
     ])
     await expect(
-      list(page).getByRole('link', { name: /账号/ }),
+      list(page).getByRole('link', { name: /界面/ }),
     ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      pane(page, '界面').getByRole('slider', { name: '字号' }),
+    ).toBeVisible()
+    await list(page).getByRole('link', { name: /账号/ }).click()
     await expect(
       pane(page, '账号').getByRole('button', { name: /^昵称/ }),
     ).toBeVisible()
@@ -118,7 +122,7 @@ test.describe('on a wide window', () => {
   test('does not scroll when its columns fit', async ({ page }) => {
     await mockDesktop(page)
     for (const [path, name] of [
-      ['/settings', '账号'],
+      ['/settings', '界面'],
       ['/settings/about', '关于'],
     ]) {
       await page.goto(path)

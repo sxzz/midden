@@ -21,6 +21,7 @@ export interface SettingsSection {
 }
 
 export const settingsSections: readonly SettingsSection[] = [
+  { value: 'interface', label: '界面', terms: ['字号', '触感反馈'] },
   { value: 'account', label: '账号', terms: ['昵称'] },
   {
     value: 'login',
@@ -76,7 +77,6 @@ export const settingsSections: readonly SettingsSection[] = [
       },
     ],
   },
-  { value: 'interface', label: '界面', terms: ['字号', '触感反馈'] },
   { value: 'about', label: '关于', terms: ['版本', '构建时间', '源代码'] },
 ]
 

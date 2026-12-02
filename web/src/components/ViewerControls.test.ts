@@ -100,10 +100,10 @@ describe('the session', () => {
     setSession(VIEWER)
     expect(shownTabs().map((t) => t.label)).toEqual(['探索', '关系', '设置'])
     expect(shownSections(can.admin).map((s) => s.label)).toEqual([
+      '界面',
       '账号',
       '登录方式',
       'API令牌',
-      '界面',
       '关于',
     ])
     // A viewer's tokens only read: no line about reading and writing.

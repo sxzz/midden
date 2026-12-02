@@ -154,7 +154,7 @@ test.describe('a viewer', () => {
     await page.goto('/settings')
     await expect(
       page.getByRole('navigation', { name: '设置的分区' }).getByRole('link'),
-    ).toHaveText([/^账号/, /^登录方式/, /^API令牌/, /^界面/, /^关于/])
+    ).toHaveText([/^界面/, /^账号/, /^登录方式/, /^API令牌/, /^关于/])
     // The folder's list starts from the folder on the server, without its
     // filter in the address.
     const asked: string[] = []
