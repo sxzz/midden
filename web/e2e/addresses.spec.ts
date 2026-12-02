@@ -64,6 +64,20 @@ test('a passkey link keeps its token in the fragment', async ({ page }) => {
   expect(seen.filter((url) => url.includes(token))).toEqual([])
 })
 
+test('a browser Telegram did not open never asks telegram.org for its script', async ({
+  page,
+}) => {
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (r.url().startsWith('https://telegram.org/')) asked.push(r.url())
+  })
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await mockDesktop(page)
+  await page.goto('/captures')
+  await expect(page.locator('h1')).toHaveText('采集')
+  expect(asked).toEqual([])
+})
+
 test('the Mini App’s launch data is no route', async ({ page }) => {
   await page.route('https://telegram.org/js/telegram-web-app.js', (r) =>
     r.fulfill({

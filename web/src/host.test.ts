@@ -4,31 +4,41 @@ afterEach(() => {
   document.head.replaceChildren()
   vi.unstubAllGlobals()
   vi.resetModules()
+  history.replaceState(null, '', '/')
+  sessionStorage.clear()
 })
+
+// Opened by Telegram, which puts its launch parameters in the address.
+const inTelegram = () =>
+  history.replaceState(null, '', '/#tgWebAppData=signed&tgWebAppVersion=9.0')
 
 const scripts = () =>
   [...document.head.querySelectorAll('script')].map((s) => s.src)
 const SDK = 'https://telegram.org/js/telegram-web-app.js'
 
 it('never loads the Telegram script for a public link', async () => {
+  inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/s/AbCdEfGhIjKlMnOpQrStUv_-/collection/1')
   expect(scripts()).toEqual([])
 })
 
 it('never loads the Telegram script for a /passkey link', async () => {
+  inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/passkey')
   expect(scripts()).toEqual([])
 })
 
 it('never loads the Telegram script for a /login link, whose token it would keep', async () => {
+  inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/login')
   expect(scripts()).toEqual([])
 })
 
 it('loads the Telegram script for an invite and a bind link, opened in the Mini App too', async () => {
+  inTelegram()
   for (const path of ['/invite', '/bind', '/logins']) {
     const { loadHost } = await import('./host')
     void loadHost(path)
@@ -39,9 +49,10 @@ it('loads the Telegram script for an invite and a bind link, opened in the Mini 
 })
 
 it('loads the Telegram script once for the owner, settling even if it fails', async () => {
+  inTelegram()
   const { loadHost } = await import('./host')
   let settled = false
-  const first = loadHost('#tgWebAppData=signed').then(() => (settled = true))
+  const first = loadHost('/').then(() => (settled = true))
   void loadHost('/')
   expect(scripts()).toEqual([SDK])
   await Promise.resolve()
@@ -51,6 +62,30 @@ it('loads the Telegram script once for the owner, settling even if it fails', as
   expect(settled).toBe(true)
   await loadHost('/collection/1')
   expect(scripts()).toEqual([SDK])
+})
+
+it('never loads the Telegram script in a browser Telegram did not open', async () => {
+  const { loadHost } = await import('./host')
+  await loadHost('/')
+  await loadHost('/collection/1')
+  expect(scripts()).toEqual([])
+})
+
+it('tells Telegram opened the page by what it leaves, without its script', async () => {
+  const { openedInTelegram } = await import('./host')
+  expect(openedInTelegram()).toBe(false)
+  inTelegram()
+  expect(openedInTelegram()).toBe(true)
+  // Reloaded within the visit: the parameters are gone from the address,
+  // kept by Telegram's script.
+  history.replaceState(null, '', '/settings')
+  expect(openedInTelegram()).toBe(false)
+  sessionStorage.setItem('__telegram__initParams', '{}')
+  expect(openedInTelegram()).toBe(true)
+  sessionStorage.clear()
+  // The bridge Telegram's apps put in the page.
+  vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {} })
+  expect(openedInTelegram()).toBe(true)
 })
 
 it('leaves a Telegram already present alone', async () => {

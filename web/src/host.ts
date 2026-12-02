@@ -85,14 +85,39 @@ const isLinkAddress = (path: string) =>
     (page) => path === appHref(page) || path.startsWith(appHref(`${page}/`)),
   )
 /**
- * Load Telegram's Mini App script once, for the owner's app only: a public
- * page, a /passkey link or a /login link never asks telegram.org for
- * anything. Settles either way, since a browser signs in without it. Call
- * it before the router first reads the address, as the script takes the
- * launch data (`tgWebAppData`) from it.
+ * Whether Telegram opened the page, told without its script (a user agent
+ * doesn't tell: only Telegram for Android marks its own). Telegram puts the
+ * launch parameters (`tgWebAppData`, …) in the address; the script keeps
+ * them in `sessionStorage` for the visit, so a reload, with them gone from
+ * the address, still counts; and Telegram's apps put their bridge in the
+ * page. A browser anywhere else then never waits on telegram.org, which
+ * can be slow or out of reach, before its first page.
+ */
+export function openedInTelegram(): boolean {
+  if (`${location.search}${location.hash}`.includes('tgWebApp')) return true
+  if ('TelegramWebviewProxy' in globalThis) return true
+  try {
+    return sessionStorage.getItem('__telegram__initParams') !== null
+  } catch {
+    // Storage blocked: nothing kept to go by.
+    return false
+  }
+}
+
+/**
+ * Load Telegram's Mini App script once, when Telegram opened the page, for
+ * the owner's app only: a public page, a /passkey link or a /login link
+ * never asks telegram.org for anything. Settles either way, since a
+ * browser signs in without it. Call it before the router first reads the
+ * address, as the script takes the launch data (`tgWebAppData`) from it.
  */
 export function loadHost(path = location.pathname): Promise<void> {
-  if (host() || isPublicAddress(path) || isLinkAddress(path))
+  if (
+    host() ||
+    !openedInTelegram() ||
+    isPublicAddress(path) ||
+    isLinkAddress(path)
+  )
     return Promise.resolve()
   loading ??= new Promise((resolve) => {
     const script = document.createElement('script')
