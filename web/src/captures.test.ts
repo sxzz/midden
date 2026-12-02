@@ -3,9 +3,11 @@ import {
   accountTitle,
   countText,
   coverText,
+  extractHandles,
   extractLinks,
   groupNamesDay,
   groupRecords,
+  handleLinks,
   linkTitle,
   mediaLabel,
   memberTitle,
@@ -48,6 +50,25 @@ test('extracts links from pasted text', () => {
     'https://fixupx.com/b/status/2',
   ])
   expect(extractLinks('没有链接')).toEqual([])
+})
+
+test('takes handles only from lines that hold nothing else', () => {
+  expect(
+    extractHandles(
+      '@harbor_notes\ntide.office  @Orla_Fixture\nhttps://t.me/x/1\n看 @someone 的帖子\n@HARBOR_NOTES\n\n',
+    ),
+  ).toEqual(['harbor_notes', 'tide.office', 'Orla_Fixture'])
+  // Prose, links and what no platform could call a handle are not.
+  expect(extractHandles('看这个 a.b\nx.com/a/status/1\n@a/b\n名字')).toEqual([])
+})
+
+test('turns handles into the chosen platform’s links, saying which it refuses', () => {
+  const toURL = (handle: string) =>
+    /^\w{1,15}$/.test(handle) ? `https://x.com/${handle}` : undefined
+  expect(handleLinks(['orla', 'tide.office'], toURL)).toEqual({
+    links: ['https://x.com/orla'],
+    invalid: ['tide.office'],
+  })
 })
 
 test('titles a link without scheme and query', () => {

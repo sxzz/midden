@@ -33,12 +33,12 @@ test('fields are at least 16px on a touch screen, so focusing one never zooms', 
   expect(library.length).toBeGreaterThan(1)
   expect(Math.min(...library)).toBeGreaterThanOrEqual(16)
   await page.goto('/captures')
-  await expect(page.getByLabel('链接', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('链接或用户名', { exact: true })).toBeVisible()
   const captures = await smallest()
   expect(captures.length).toBeGreaterThan(0)
   expect(Math.min(...captures)).toBeGreaterThanOrEqual(16)
   // Focusing a field leaves the page at its own scale.
-  await page.getByLabel('链接', { exact: true }).focus()
+  await page.getByLabel('链接或用户名', { exact: true }).focus()
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
 })
 

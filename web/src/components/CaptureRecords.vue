@@ -10,9 +10,11 @@ import { call, client, errorText, type CaptureRecord } from '../api'
 import { appHref } from '../app-path'
 import { defaultOptions, optionsBody, type Options } from '../capture-options'
 import {
+  extractHandles,
   extractLinks,
   groupNamesDay,
   groupRecords,
+  handleLinks,
   recordCounts,
   recordProgress,
   recordStatus,
@@ -23,11 +25,18 @@ import {
 import { useRetry } from '../composables/useRetry'
 import { useEntryPages } from '../entry-state'
 import { haptic } from '../haptics'
+import {
+  isPlatformId,
+  platform,
+  PLATFORMS,
+  type PlatformId,
+} from '../platforms'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import RefreshButton from './ui/RefreshButton.vue'
+import SegmentedControl from './ui/SegmentedControl.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 const TONES: Record<Tone, string> = {
@@ -49,7 +58,29 @@ const text = shallowRef('')
 const options = shallowRef<Options>(defaultOptions())
 const submitting = shallowRef(false)
 const notice = shallowRef<{ text: string; failed?: boolean }>()
-const links = computed(() => extractLinks(text.value))
+// A bare handle (`@name`, or a name alone on its line) could be any
+// platform's: the user says which, and it becomes that platform's link.
+// The choice is remembered on this device.
+const HANDLE_PLATFORM = 'midden.handlePlatform'
+const PLATFORM_OPTIONS = PLATFORMS.map((p) => ({ value: p.id, label: p.name }))
+const stored = localStorage.getItem(HANDLE_PLATFORM) ?? ''
+const handlePlatform = shallowRef<PlatformId>(
+  isPlatformId(stored) ? stored : 'x',
+)
+function choosePlatform(id: string) {
+  if (!isPlatformId(id)) return
+  handlePlatform.value = id
+  localStorage.setItem(HANDLE_PLATFORM, id)
+}
+const handles = computed(() => extractHandles(text.value))
+const handled = computed(() =>
+  handleLinks(handles.value, (h) =>
+    platform(handlePlatform.value)?.handleURL(h),
+  ),
+)
+const links = computed(() => [
+  ...new Set([...extractLinks(text.value), ...handled.value.links]),
+])
 const groups = computed(() => groupRecords(items.value))
 
 let visible = true
@@ -196,22 +227,46 @@ async function submit() {
 </script>
 
 <template>
-  <ListSection title="采集链接">
+  <ListSection title="链接或用户名">
     <form class="m-0" @submit.prevent="submit">
       <!-- No label above it: the section's title and the placeholder say
            what goes in; the name is for assistive technology. -->
       <textarea
         v-model="text"
         class="row-field resize-y break-all"
-        aria-label="链接"
+        aria-label="链接或用户名"
         rows="3"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        placeholder="粘贴链接，可多条"
+        placeholder="粘贴链接或 @用户名，可多条"
         @keydown.enter.meta.prevent="submit"
         @keydown.enter.ctrl.prevent="submit"
       />
+      <div
+        v-if="handles.length"
+        class="handles px-inset pb-3 pt-2 flex flex-wrap gap-x-3 gap-y-2 items-center"
+      >
+        <span class="text-subtle text-14">{{
+          handles.length > 1 ? `${handles.length}个用户名是` : '用户名是'
+        }}</span>
+        <SegmentedControl
+          :model-value="handlePlatform"
+          class="flex-1 max-w-72 min-w-56"
+          label="用户名所属平台"
+          :options="PLATFORM_OPTIONS"
+          @update:model-value="choosePlatform"
+        />
+        <p
+          v-if="handled.invalid.length"
+          class="text-destructive leading-[1.5] m-0 basis-full text-13"
+          role="status"
+        >
+          不是{{ platform(handlePlatform)?.name }}的用户名，将会忽略：{{
+            handled.invalid.join('、')
+          }}
+        </p>
+      </div>
       <CaptureOptions v-model="options" collapsible />
       <p
         v-if="notice"

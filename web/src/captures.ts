@@ -34,6 +34,46 @@ export function extractLinks(text: string) {
   return links
 }
 
+/** A handle as typed: what any platform's might be, `@` or not. */
+const HANDLE_TOKEN = /^@?([\w.]{1,32})$/
+
+/**
+ * The bare handles in pasted text (`@name` or `name`), without their `@`,
+ * each once: only from a line that holds nothing else, so the words and
+ * mentions of pasted prose are never taken for accounts. Which platform
+ * they belong to is the user's choice (`handleLinks`).
+ */
+export function extractHandles(text: string): string[] {
+  const handles: string[] = []
+  for (const line of text.split('\n')) {
+    const tokens = line.split(LINK_SEPARATOR).filter(Boolean)
+    const names = tokens.map((token) => HANDLE_TOKEN.exec(token)?.[1])
+    if (!names.length || names.some((name) => !name)) continue
+    for (const name of names as string[])
+      if (handles.every((h) => h.toLowerCase() !== name.toLowerCase()))
+        handles.push(name)
+  }
+  return handles
+}
+
+/**
+ * The handles as a platform's account links (`PlatformInfo.handleURL`),
+ * and those it does not allow.
+ */
+export function handleLinks(
+  handles: readonly string[],
+  toURL: (handle: string) => string | undefined,
+): { links: string[]; invalid: string[] } {
+  const links: string[] = []
+  const invalid: string[] = []
+  for (const handle of handles) {
+    const url = toURL(handle)
+    if (url) links.push(url)
+    else invalid.push(handle)
+  }
+  return { links, invalid }
+}
+
 /** A link as a title: no scheme, query or trailing slash. */
 export function linkTitle(value: string) {
   try {

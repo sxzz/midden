@@ -212,7 +212,9 @@ test('capture options are submitted with links, summed up while folded', async (
     return route.fulfill({ json: { items: [] } })
   })
   await page.goto('/captures')
-  await page.getByLabel('链接', { exact: true }).fill('https://x.com/example')
+  await page
+    .getByLabel('链接或用户名', { exact: true })
+    .fill('https://x.com/example')
   const options = page.locator('.capture-options')
   await expect(options.locator('summary')).toContainText('最新100条')
   await options.locator('summary').click()

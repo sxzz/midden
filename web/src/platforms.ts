@@ -54,12 +54,20 @@ export interface PlatformInfo {
   referenceURL?: (entity: EntityRef) => string | undefined
   /** What names such a post without text, by its id; else `帖子<id>`. */
   postPlaceholder?: (externalId: string) => string | undefined
+  /**
+   * An account's page by its handle as typed (`@` dropped), when the
+   * handle is one the platform allows: how a bare handle is captured.
+   */
+  handleURL: (handle: string) => string | undefined
   text: TextRules
   /** The counts each kind keeps, in the order the page lists them. */
   counts: Record<Kind, CountFields>
 }
 
 const NUMERIC_ID = /^\d+$/
+/** A handle Instagram gives out: no dot at either end, nor two together. */
+const INSTAGRAM_USERNAME = /^(?!.*\.\.)\w(?:[\w.]{0,28}\w)?$/
+const TELEGRAM_HANDLE = /^[a-z]\w{3,31}$/i
 const SCHEME = /^https?:\/\//i
 const WWW = /^www\./i
 const HOST = /^[^/?#]*/
@@ -92,6 +100,9 @@ const x = {
   id: 'x',
   name: 'X',
   relations: true,
+  // Letters, digits and underscores, at most 15.
+  handleURL: (handle) =>
+    X_HANDLE.test(handle) ? `https://x.com/${handle}` : undefined,
   // By its handle, or without one by its numeric id.
   profileURL: ({ username, external_id }) =>
     username
@@ -145,6 +156,12 @@ const instagram = {
   id: 'instagram',
   name: 'Instagram',
   relations: true,
+  // Letters, digits, underscores and dots, at most 30, no dot at either
+  // end nor two together.
+  handleURL: (handle) =>
+    INSTAGRAM_USERNAME.test(handle)
+      ? `https://www.instagram.com/${handle.toLowerCase()}/`
+      : undefined,
   profileURL: ({ username }) =>
     username
       ? `https://www.instagram.com/${encodeURIComponent(username)}/`
@@ -181,6 +198,10 @@ const TELEGRAM_POST = /^(\d+):(\d+)$/
 const telegram = {
   id: 'telegram',
   name: 'Telegram',
+  // A letter, then letters, digits and underscores: 4 to 32 in all, as
+  // the server reads a t.me link.
+  handleURL: (handle) =>
+    TELEGRAM_HANDLE.test(handle) ? `https://t.me/${handle}` : undefined,
   // A channel has subscribers, whom nobody can list.
   relations: false,
   // A channel: by its username, or for a private one by its id.

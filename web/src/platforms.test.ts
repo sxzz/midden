@@ -127,3 +127,19 @@ it('drops only X’s trailing t.co link and shortens only X’s links', () => {
   )
   expect(platform('telegram')!.text.linkText).toBeUndefined()
 })
+
+it('a bare handle is an account link where the platform allows it', () => {
+  const url = (id: string, handle: string) => platform(id)?.handleURL(handle)
+  expect(url('x', 'Orla_Fixture')).toBe('https://x.com/Orla_Fixture')
+  expect(url('x', 'a_much_too_long_name')).toBeUndefined()
+  expect(url('x', 'tide.office')).toBeUndefined()
+  expect(url('instagram', 'Tide.Office')).toBe(
+    'https://www.instagram.com/tide.office/',
+  )
+  for (const bad of ['.tide', 'tide.', 'tide..office'])
+    expect(url('instagram', bad)).toBeUndefined()
+  expect(url('telegram', 'harbor_notes')).toBe('https://t.me/harbor_notes')
+  // A letter first, four characters at least.
+  expect(url('telegram', '1harbor')).toBeUndefined()
+  expect(url('telegram', 'abc')).toBeUndefined()
+})

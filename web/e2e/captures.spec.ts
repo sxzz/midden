@@ -28,6 +28,62 @@ const detail = (patch: Record<string, unknown>) => ({
   ...patch,
 })
 
+test('a bare handle is captured as the account of the platform chosen, which is remembered', async ({
+  page,
+}) => {
+  const submitted: string[] = []
+  await page.route('**/v1/**', (r) => {
+    const request = r.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/v1/session') return r.fulfill({ json: {} })
+    if (path === '/v1/captures' && request.method() === 'POST') {
+      submitted.push(request.postDataJSON().url)
+      return r.fulfill({ status: 202, json: { id: 'job', state: 'queued' } })
+    }
+    if (path === '/v1/captures' || path === '/v1/collections')
+      return r.fulfill({ json: { items: [] } })
+    return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+  })
+  await page.goto('/captures')
+  const field = page.getByRole('textbox', { name: '链接或用户名', exact: true })
+  const choice = page.getByRole('radiogroup', { name: '用户名所属平台' })
+  const submit = page.getByRole('button', { name: /^采集/ })
+  // A link alone asks nothing.
+  await field.fill('https://x.com/fixture/status/1')
+  await expect(choice).toHaveCount(0)
+  // Handles on lines of their own, a link beside them; X by default.
+  await field.fill(
+    '@harbor_notes\ntide_office\nhttps://x.com/fixture/status/1\n看 @someone 的帖子',
+  )
+  await expect(choice).toBeVisible()
+  await expect(page.getByText('2个用户名是')).toBeVisible()
+  await expect(choice.getByRole('radio', { name: 'X' })).toBeChecked()
+  await expect(submit).toHaveText('采集3条')
+  await choice.getByText('Telegram').click()
+  await expect(choice.getByRole('radio', { name: 'Telegram' })).toBeChecked()
+  await submit.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '已提交' }),
+  ).toHaveText('已提交3条。')
+  expect(submitted).toEqual([
+    'https://x.com/fixture/status/1',
+    'https://t.me/harbor_notes',
+    'https://t.me/tide_office',
+  ])
+  // Remembered: the next handle starts as Telegram's.
+  await page.reload()
+  await field.fill('a.b')
+  await expect(choice.getByRole('radio', { name: 'Telegram' })).toBeChecked()
+  // A handle the platform does not allow is said, and not counted.
+  await expect(
+    page.getByText('不是Telegram的用户名，将会忽略：a.b'),
+  ).toBeVisible()
+  await expect(submit).toBeDisabled()
+  await choice.getByText('Instagram').click()
+  await expect(submit).toHaveText('采集')
+  await expect(submit).toBeEnabled()
+})
+
 test('submits links and follows the record until it finishes', async ({
   page,
 }) => {
@@ -99,10 +155,13 @@ test('submits links and follows the record until it finishes', async ({
   const submit = page.getByRole('button', { name: /^采集/ })
   await expect(submit).toBeDisabled()
   // No label shown above the field; it keeps its name and placeholder.
-  const field = page.getByRole('textbox', { name: '链接', exact: true })
-  await expect(field).toHaveAttribute('placeholder', '粘贴链接，可多条')
+  const field = page.getByRole('textbox', { name: '链接或用户名', exact: true })
+  await expect(field).toHaveAttribute(
+    'placeholder',
+    '粘贴链接或 @用户名，可多条',
+  )
   await expect(
-    page.locator('form').filter({ has: field }).getByText('链接', {
+    page.locator('form').filter({ has: field }).getByText('链接或用户名', {
       exact: true,
     }),
   ).toHaveCount(0)
@@ -121,7 +180,7 @@ test('submits links and follows the record until it finishes', async ({
   await expect(field).toHaveCSS('padding-top', '12px')
   await expect(field).toHaveCSS('font-size', '15px')
   await page
-    .getByLabel('链接')
+    .getByLabel('链接或用户名', { exact: true })
     .fill(
       'fxtwitter.com/fixture/status/1 和 https://unsupported.test/a 两条链接',
     )
@@ -145,7 +204,7 @@ test('submits links and follows the record until it finishes', async ({
     { url: 'https://unsupported.test/a', options },
   ])
   // The link that failed stays to be corrected.
-  await expect(page.getByLabel('链接')).toHaveValue(
+  await expect(page.getByLabel('链接或用户名', { exact: true })).toHaveValue(
     'https://unsupported.test/a',
   )
 
@@ -1203,13 +1262,17 @@ test('Mini App submits from the form, gives feedback and opens settings', async 
   await miniApp(page, { platform: 'ios' })
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [] } }))
   await page.goto('/captures')
-  await page.getByLabel('链接').fill('https://x.com/fixture/status/1')
+  await page
+    .getByLabel('链接或用户名', { exact: true })
+    .fill('https://x.com/fixture/status/1')
   await page.getByRole('button', { name: '采集', exact: true }).click()
   await expect
     .poll(async () => (await telegramState(page)).haptics)
     .toContain('notification success')
   expect((await telegramState(page)).settingsButton).toBe(true)
-  await page.getByLabel('链接').fill('https://x.com/fixture/status/2')
+  await page
+    .getByLabel('链接或用户名', { exact: true })
+    .fill('https://x.com/fixture/status/2')
   await telegramEvent(page, 'settings_button_pressed')
   await expect(page).toHaveURL(/\/settings$/)
 })
