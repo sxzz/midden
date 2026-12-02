@@ -6,7 +6,8 @@ import type { RichPart, TextStyle } from '../../rich-text'
 // link, another site's in a new tab; the app's own go through the router
 // (followInternalLink). Mentions and hashtags stay tight, as TightText keeps
 // the rest. Where the text has formatting of its own (a Telegram post's),
-// each part is set as it says; a custom emoji shows as its own image.
+// each part is set as it says; a custom emoji shows as its own image, and
+// plain emoji a little larger.
 defineProps<{ parts: RichPart[] }>()
 const MONO =
   'rounded-sm bg-fill px-1 text-[0.92em] [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace]'
@@ -34,6 +35,13 @@ function styleOf(part: RichPart) {
   return classes.join(' ')
 }
 const hides = (part: RichPart) => part.styles?.includes('spoiler')
+// The system font draws emoji small beside the text: a run of them is set
+// at 1.2em, a custom emoji's size (CustomEmoji), on a line height of none,
+// so the line keeps its height, and lowered 0.05em: its centre then sits
+// on the text's digits' and characters' (within half a pixel at 16px and
+// 20px). Its glyph reaches a little below the line; a list row's clamp
+// allows for that (CollectionRow).
+const PICTOGRAPH = 'pictograph text-[1.2em] leading-[0] align-[-0.05em]'
 </script>
 
 <template>
@@ -50,7 +58,13 @@ const hides = (part: RichPart) => part.styles?.includes('spoiler')
     ><CustomEmoji
       v-else-if="part.emoji"
       :emoji="part.emoji"
-      :alt="part.text" /><mark v-else-if="part.mark" :class="styleOf(part)"
+      :alt="part.text" /><span
+      v-else-if="part.pictograph"
+      :class="[PICTOGRAPH, styleOf(part)]"
+      :tabindex="hides(part) ? 0 : undefined"
+      ><mark v-if="part.mark">{{ part.text }}</mark
+      ><template v-else>{{ part.text }}</template></span
+    ><mark v-else-if="part.mark" :class="styleOf(part)"
       ><TightText :text="part.text" /></mark
     ><span
       v-else-if="part.styles"

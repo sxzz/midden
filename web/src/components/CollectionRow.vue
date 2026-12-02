@@ -131,7 +131,12 @@ function measure() {
   // to tell by: left as it was, or the rows above the reader's place would
   // lose their button and get it back once shown again, moving the page.
   if (el && !el.isConnected) return
-  clamped.value = !!el && el.scrollHeight > el.clientHeight + 1
+  // What the clamp hides is a line at least: less is a glyph that reaches
+  // below its line (an emoji set larger, RichText), not hidden text.
+  clamped.value =
+    !!el &&
+    el.scrollHeight >
+      el.clientHeight + Number.parseFloat(getComputedStyle(el).lineHeight) / 2
 }
 useResizeObserver(preview, measure)
 watch(shown, measure, { flush: 'post' })

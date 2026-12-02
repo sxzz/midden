@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { xDisplay } from './platforms'
 import {
+  emojiRuns,
   markMask,
   partsFrom,
   richContext,
@@ -342,5 +343,45 @@ it('always shows a link’s whole host; only its path is cut', () => {
     'aa54c359f30164d67.app.workbuddy.host/…',
     ' ',
     'short.example.com/a/b/c/d…',
+  ])
+})
+
+it('finds runs of whole emoji: joined, toned, flags, keycaps, tags', () => {
+  const runs = (text: string) =>
+    emojiRuns(text).map(([start, end]) => text.slice(start, end))
+  expect(runs('a👨‍👩‍👧b 👍🏽👋 🇯🇵🇺🇸')).toEqual(['👨‍👩‍👧', '👍🏽👋', '🇯🇵🇺🇸'])
+  expect(runs('1️⃣ #️⃣ 🏴󠁧󠁢󠁳󠁣󠁴󠁿 ☃️')).toEqual(['1️⃣', '#️⃣', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '☃️'])
+  // Drawn as text unless asked: © ™, a bare heart; digits are digits.
+  expect(runs('© ™ ❤ ❤️ 2024')).toEqual(['❤️'])
+})
+
+it('sets emoji larger in text, not in links or code', () => {
+  const text = 'ok 🎉 `🎉` 🎉link'
+  const context: RichContext = {
+    platform: 'telegram',
+    entities: {
+      text,
+      list: [
+        { type: 'code', offset: 6, length: 4 },
+        {
+          type: 'text_link',
+          offset: 11,
+          length: 6,
+          url: 'https://example.test/',
+        },
+      ],
+    },
+  }
+  const parts = richText(text, context)
+  expect(parts.filter((part) => part.pictograph).map((p) => p.text)).toEqual([
+    '🎉',
+  ])
+  expect(parts.find((part) => part.href)?.text).toBe('🎉link')
+  // A search's mark splits a run no differently: whole emoji stay whole.
+  const marked = richText('🎉🎉 party', {}, ['party'])
+  expect(marked.map((part) => [part.text, !!part.pictograph])).toEqual([
+    ['🎉🎉', true],
+    [' ', false],
+    ['party', false],
   ])
 })

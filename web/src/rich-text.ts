@@ -71,6 +71,11 @@ export interface RichPart {
   external?: boolean
   /** A custom emoji shown as itself, its text the emoji it stands for. */
   emoji?: CustomEmoji
+  /**
+   * A run of plain (Unicode) emoji, set a little larger than the text
+   * around it (`emojiRuns`); never in a link or code.
+   */
+  pictograph?: true
   mark?: boolean
   /** Where the part's source starts and ends in the text. */
   start: number
@@ -305,6 +310,33 @@ function titledLinks(text: string, entities?: readonly TextEntity[]): Found[] {
   return found
 }
 
+/**
+ * One emoji as the screen shows one: a pictograph drawn as an emoji (by
+ * default, or asked for by U+FE0F, or taking a skin tone or a joiner),
+ * with its skin tone, its tags (a subdivision's flag) and the emoji it
+ * joins (a family); a flag (two regional indicators); a keycap. A
+ * pictograph drawn as text by default (©, ™, a bare ❤) is text.
+ */
+const EMOJI =
+  /\p{Regional_Indicator}{2}|[#*0-9]\u{FE0F}?\u{20E3}|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=[\u{FE0F}\u{200D}\p{Emoji_Modifier}]))\u{FE0F}?\p{Emoji_Modifier}?[\u{E0020}-\u{E007E}]*\u{E007F}?(?:\u{200D}\p{Extended_Pictographic}\u{FE0F}?\p{Emoji_Modifier}?)*/gu
+
+/**
+ * Where the text's emoji are, as [start, end) runs of whole emoji in
+ * UTF-16 units: each is set larger than the text (`RichPart.pictograph`),
+ * as the system font draws them small beside it.
+ */
+export function emojiRuns(text: string): [number, number][] {
+  const runs: [number, number][] = []
+  for (const match of text.matchAll(EMOJI)) {
+    const start = match.index
+    const end = start + match[0].length
+    const last = runs.at(-1)
+    if (last && last[1] === start) last[1] = end
+    else runs.push([start, end])
+  }
+  return runs
+}
+
 /** The text's custom emoji that are saved (Telegram's `custom_emoji`). */
 function customEmojiParts(
   text: string,
@@ -387,16 +419,28 @@ export function richText(
   const styled = (at: number) =>
     styles?.[at] ? { styles: STYLE_SETS[styles[at]!]! } : {}
   const parts: RichPart[] = []
+  const runs = emojiRuns(text)
+  let run = 0
   const plain = (start: number, end: number) => {
     for (let i = start; i < end;) {
+      // An emoji run is a part of its own: it does not end inside one.
+      while (run < runs.length && runs[run]![1] <= i) run++
+      const next = runs[run]
+      const inRun = !!next && next[0] <= i
+      const stop = inRun
+        ? Math.min(next[1], end)
+        : Math.min(next?.[0] ?? end, end)
       let j = i + 1
-      while (j < end && mask[j] === mask[i] && styles?.[j] === styles?.[i]) j++
+      while (j < stop && mask[j] === mask[i] && styles?.[j] === styles?.[i]) j++
+      const style = styled(i)
+      const code = style.styles?.some((s) => s === 'code' || s === 'pre')
       parts.push({
         text: text.slice(i, j),
         start: i,
         end: j,
         ...(mask[i] && { mark: true }),
-        ...styled(i),
+        ...style,
+        ...(inRun && !code && { pictograph: true as const }),
       })
       i = j
     }

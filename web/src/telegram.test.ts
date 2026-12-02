@@ -299,11 +299,15 @@ it('shows a saved custom emoji as itself, any other as the emoji it stands for',
     ['52', { url: '/media/e2.webm', video: true, alt: '🔥' }],
   ])
   const parts = richText('🌊 high 🔥 ⭐', richContext(item))
-  expect(parts.map((part) => [part.text, part.emoji?.url])).toEqual([
-    ['🌊', '/media/e1.webp'],
-    [' high ', undefined],
-    ['🔥', '/media/e2.webm'],
-    [' ⭐', undefined],
+  expect(
+    parts.map((part) => [part.text, part.emoji?.url, !!part.pictograph]),
+  ).toEqual([
+    ['🌊', '/media/e1.webp', false],
+    [' high ', undefined, false],
+    ['🔥', '/media/e2.webm', false],
+    [' ', undefined, false],
+    // The emoji it stands for, as any other emoji in the text.
+    ['⭐', undefined, true],
   ])
 })
 
