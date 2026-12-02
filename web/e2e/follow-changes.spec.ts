@@ -229,7 +229,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
         include_shared: true,
         capture_references: true,
         relations: true,
-        max_file_mb: 500,
+        max_file_mb: 0,
       },
     },
   ])

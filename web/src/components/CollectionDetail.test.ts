@@ -190,7 +190,7 @@ it("puts update, open original and overflow in the card's corner; update opens t
         include_shared: true,
         capture_references: true,
         relations: false,
-        max_file_mb: 500,
+        max_file_mb: 0,
       },
     },
   })
@@ -254,7 +254,7 @@ it('a watched profile says how often and when next; the row opens its sheet', as
         include_shared: true,
         capture_references: true,
         relations: false,
-        max_file_mb: 500,
+        max_file_mb: 0,
       },
       enabled: true,
       next_run_at: next.toISOString(),

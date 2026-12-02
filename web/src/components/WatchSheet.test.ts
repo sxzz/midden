@@ -34,7 +34,7 @@ const defaults = {
   include_shared: true,
   capture_references: true,
   relations: false,
-  max_file_mb: 500,
+  max_file_mb: 0,
 }
 
 const watch = (patch: Partial<Watch> = {}): Watch => ({

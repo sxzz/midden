@@ -56,7 +56,7 @@ test('select collections and update them as one record', async ({ page }) => {
       include_shared: true,
       capture_references: true,
       relations: false,
-      max_file_mb: 500,
+      max_file_mb: 0,
     },
   })
   await page.getByRole('link', { name: '查看进度' }).click()

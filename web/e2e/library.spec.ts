@@ -161,7 +161,7 @@ test('browse, filter, history, refresh and remove a saved post', async ({
       include_shared: true,
       capture_references: true,
       relations: false,
-      max_file_mb: 500,
+      max_file_mb: 0,
     },
   })
   await page.getByRole('link', { name: '返回' }).click()

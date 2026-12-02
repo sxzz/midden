@@ -332,7 +332,7 @@ test('profile update links to its record and shows new posts on return', async (
         include_shared: true,
         capture_references: true,
         relations: false,
-        max_file_mb: 500,
+        max_file_mb: 0,
       },
     },
   ])

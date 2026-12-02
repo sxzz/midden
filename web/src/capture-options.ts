@@ -8,8 +8,8 @@ export type Options = Required<Omit<CaptureOptions, 'count' | 'since_days'>> &
   Pick<CaptureOptions, 'count' | 'since_days'>
 
 export const DEFAULT_COUNT = 100
-/** The server's default file size limit, in MB. */
-export const DEFAULT_MAX_FILE_MB = 500
+/** The server's default file size limit, in MB: 0, none. */
+export const DEFAULT_MAX_FILE_MB = 0
 
 /** The same everywhere a capture starts; the server's defaults too. */
 export const defaultOptions = (): Options => ({
@@ -81,16 +81,14 @@ export function fileLimitLabel(mb: number) {
   return mb % 1024 ? `${mb} MB` : `${mb / 1024} GB`
 }
 
-/** The file size limits the menu offers; 0 is none. */
-const FILE_LIMITS = [50, 100, 200, 500, 1024, 2048, 4096, 0]
+/** The file size limits the menu offers; 0 is none, the default, first. */
+const FILE_LIMITS = [0, 50, 100, 200, 500, 1024, 2048, 4096]
 
 /** The menu's limits, with the current one where it is none of them. */
 export function fileLimits(current: number) {
   const values = FILE_LIMITS.includes(current)
     ? FILE_LIMITS
-    : [...FILE_LIMITS, current].toSorted(
-        (a, b) => (a || Infinity) - (b || Infinity),
-      )
+    : [...FILE_LIMITS, current].toSorted((a, b) => a - b)
   return values.map((value) => ({ value, label: fileLimitLabel(value) }))
 }
 
@@ -134,9 +132,9 @@ export function optionsSummary(o: CaptureOptions, applies: OptionScope) {
   if (timeline && o.since_days)
     parts.push(ranges.find((r) => r.value === o.since_days)?.label ?? '')
   if (applies.profiles && o.relations) parts.push('抓关系网')
+  // No limit is the default, and says nothing.
   const limit = o.max_file_mb ?? DEFAULT_MAX_FILE_MB
-  if (limit !== DEFAULT_MAX_FILE_MB)
-    parts.push(limit ? `文件上限${fileLimitLabel(limit)}` : '不限文件大小')
+  if (limit) parts.push(`文件上限${fileLimitLabel(limit)}`)
   if (!parts.length && applies.profiles) parts.push(postsText(o))
   return parts.join(' · ')
 }

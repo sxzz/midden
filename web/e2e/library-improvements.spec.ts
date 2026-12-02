@@ -243,7 +243,7 @@ test('capture options are submitted with links, summed up while folded', async (
     include_shared: false,
     capture_references: false,
     relations: true,
-    max_file_mb: 500,
+    max_file_mb: 0,
   })
 })
 

@@ -4,7 +4,8 @@ import { PermanentError } from '#jobs/queue.ts'
 import { DEFAULT_OPTIONS, maxFileBytes, storedOptions } from './options.ts'
 import type { Executor, Transaction } from '#db/client.ts'
 
-// The file size limit of the capture options (`maxFileMb`). A media file
+// The file size limit of the capture options (`maxFileMb`; none unless a
+// capture sets one). A media file
 // larger than its capture's limit is not downloaded: the download job
 // (`download.ts`) leaves a removal mark with the reason `size`, holding the
 // file's size and its thumbnail, and the asset settles as `removed`, like

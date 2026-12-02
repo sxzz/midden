@@ -103,11 +103,11 @@ async function capture(c: CaptureContext, id: string, maxFileMb?: number) {
 }
 
 describe('the option', () => {
-  test('defaults to 500 MiB; 0 is no limit', () => {
-    expect(resolveOptions().maxFileMb).toBe(500)
-    expect(maxFileBytes(resolveOptions())).toBe(500 * MB)
-    expect(resolveOptions({ max_file_mb: 0 }).maxFileMb).toBe(0)
-    expect(maxFileBytes(resolveOptions({ max_file_mb: 0 }))).toBe(0)
+  test('defaults to no limit, which is 0', () => {
+    expect(resolveOptions().maxFileMb).toBe(0)
+    expect(maxFileBytes(resolveOptions())).toBe(0)
+    expect(resolveOptions({ max_file_mb: 500 }).maxFileMb).toBe(500)
+    expect(maxFileBytes(resolveOptions({ max_file_mb: 500 }))).toBe(500 * MB)
     expect(optionsJson(resolveOptions({ max_file_mb: 2048 }))).toMatchObject({
       max_file_mb: 2048,
     })
@@ -115,8 +115,8 @@ describe('the option', () => {
 
   test('options stored before it read as the default', () => {
     const { maxFileMb: _, ...old } = DEFAULT_OPTIONS
-    expect(maxFileBytes(storedOptions(old))).toBe(500 * MB)
-    expect(optionsJson(publicOptions(storedOptions(old))).max_file_mb).toBe(500)
+    expect(maxFileBytes(storedOptions(old))).toBe(0)
+    expect(optionsJson(publicOptions(storedOptions(old))).max_file_mb).toBe(0)
   })
 
   test('refuses a limit that is no size', () => {
@@ -188,7 +188,7 @@ describe('file size limit', () => {
     expect(unlimited.ctx.db.select().from(blobs).all()).toHaveLength(1)
   })
 
-  test('the default limit lets ordinary files in', async () => {
+  test('without a limit set, a file of any size is downloaded', async () => {
     const { ctx } = setup()
     expect((await capture(ctx, '1')).state).toBe('complete')
     expect(ctx.db.select().from(blobs).all()).toHaveLength(1)

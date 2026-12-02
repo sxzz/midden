@@ -19,11 +19,11 @@ export const sinceDays = [1, 7, 30, 90, 365] as const
 export const MAX_POSTS = 100_000
 export const DEFAULT_LATEST = 100
 /**
- * The largest file a capture downloads by default, in MiB: every image and
- * all but the longest videos pass, while a multi-gigabyte file a channel
- * posts does not fill the store unasked.
+ * The largest file a capture downloads by default, in MiB: 0, no limit.
+ * A capture keeps every file unless its options say otherwise, so captures
+ * and watches made before the option behave as they did.
  */
-export const DEFAULT_MAX_FILE_MB = 500
+export const DEFAULT_MAX_FILE_MB = 0
 /** The most `maxFileMb` may name: no platform here has larger files. */
 export const MAX_FILE_MB = 16_384
 /**

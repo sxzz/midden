@@ -323,7 +323,12 @@ describe('capturing a channel', () => {
     const entry = channel(telegram)
     // Telegram states five gigabytes for the film.
     entry.messages.get(2)!.media.document.size = String(5 * 1024 ** 3)
-    captureURL(ctx, 'https://t.me/harbor_notes/2')
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes/2',
+      undefined,
+      resolveOptions({ max_file_mb: 500 }),
+    )
     await ctx.queue.drain()
     expect(telegram.read).not.toContain(`${CHANNEL}/2/7002`)
     expect(telegram.read).toContain(`${CHANNEL}/2/7002/m`)

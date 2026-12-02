@@ -90,11 +90,13 @@ describe('on the link form', () => {
 })
 
 describe('the file size limit', () => {
-  it('defaults to 500 MB and names another choice in the summary', async () => {
+  it('defaults to none and names a limit in the summary', async () => {
     const { el, model, row, choose } = mount({ collapsible: true })
     const select = () => row('文件大小上限')!.querySelector('select')!
-    expect(select().value).toBe('500')
+    expect(select().value).toBe('0')
+    expect(model.value.max_file_mb).toBe(0)
     expect([...select().options].map((o) => o.textContent?.trim())).toEqual([
+      '不限',
       '50 MB',
       '100 MB',
       '200 MB',
@@ -102,14 +104,14 @@ describe('the file size limit', () => {
       '1 GB',
       '2 GB',
       '4 GB',
-      '不限',
     ])
     await choose('文件大小上限', '2048')
     expect(model.value.max_file_mb).toBe(2048)
     expect(el.querySelector('.summary')?.textContent).toBe('文件上限2 GB')
+    // No limit is the default again, and the summary says nothing of it.
     await choose('文件大小上限', '0')
     expect(model.value.max_file_mb).toBe(0)
-    expect(el.querySelector('.summary')?.textContent).toBe('不限文件大小')
+    expect(el.querySelector('.summary')?.textContent).toBe('最新100条')
   })
 
   it('offers a saved limit that is none of the choices', () => {
@@ -117,6 +119,7 @@ describe('the file size limit', () => {
       optionsSummary({ max_file_mb: 300 }, { profiles: false, posts: true }),
     ).toBe('文件上限300 MB')
     expect(fileLimits(300).map((l) => l.label)).toEqual([
+      '不限',
       '50 MB',
       '100 MB',
       '200 MB',
@@ -125,7 +128,6 @@ describe('the file size limit', () => {
       '1 GB',
       '2 GB',
       '4 GB',
-      '不限',
     ])
   })
 })
