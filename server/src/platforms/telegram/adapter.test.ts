@@ -943,6 +943,47 @@ describe('a post', () => {
     expect(result.incomplete).toBe(false)
   })
 
+  test('mentions by username are kept as references to link, not captured', async () => {
+    const { telegram, fetch } = setup()
+    telegram.add(
+      { about: 'Friends: @Tide_Office, @harbor_notes and mail@example.test' },
+      [
+        messageFixture(CHANNEL, 60, {
+          message: 'Ask @tide_office or @ab, or @Pier_Watch',
+          entities: [
+            { className: 'MessageEntityMention', offset: 4, length: 12 },
+            // Too short for a username: Telegram would not have marked it.
+            { className: 'MessageEntityMention', offset: 20, length: 3 },
+            { className: 'MessageEntityMention', offset: 28, length: 11 },
+          ],
+        }),
+      ],
+    )
+    const mentions = (result: FetchResponse, source: string) =>
+      result
+        .graph!.relations.filter(
+          (r) => r.source === source && r.type === 'mentions',
+        )
+        .map((r) => {
+          const entity = result.graph!.entities.find((e) => e.key === r.target)!
+          return [entity.type, entity.externalId, entity.contextOnly]
+        })
+    const profile = await fetch('https://t.me/harbor_notes')
+    // Its own username is the channel itself; an e-mail is no mention.
+    expect(mentions(profile, 'author')).toEqual([
+      ['telegram.profile', 'handle:tide_office', true],
+    ])
+    const post = await fetch('https://t.me/harbor_notes/60')
+    expect(mentions(post, 'post')).toEqual([
+      ['telegram.profile', 'handle:tide_office', true],
+      ['telegram.profile', 'handle:pier_watch', true],
+    ])
+    // Nothing is captured for them.
+    expect(post.relatedTargets.map((t) => t.url)).toEqual([
+      `https://t.me/c/${CHANNEL}`,
+    ])
+  })
+
   test('a deleted post says so; a service notice is no post', async () => {
     const { telegram, fetch } = setup()
     telegram.add({}, [

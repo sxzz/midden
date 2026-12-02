@@ -10,7 +10,7 @@ import {
 import { status } from '../rpc.ts'
 import { ProviderError } from './errors.ts'
 import { MAX_CHOICES, readPoll, votesKey, type ParsedPoll } from './poll.ts'
-import { channelLink, postId, postLink } from './resolve.ts'
+import { channelLink, postId, postLink, usernamePattern } from './resolve.ts'
 import type { TL } from './api.ts'
 
 export const version = '0.1.0'
@@ -290,6 +290,61 @@ export function attachProfile(
   return entity
 }
 
+/** An @username in plain text, as the web links one (`platforms.ts`). */
+const MENTION = /(?<![\w@./])@([a-z]\w{3,31})\b/gi
+
+/** The usernames a text's own `MessageEntityMention`s name. */
+function mentionedIn(text: string, entities: unknown): string[] {
+  return (Array.isArray(entities) ? entities : []).flatMap((raw: TL) => {
+    const offset = count(raw?.offset)
+    const size = count(raw?.length)
+    if (
+      raw?.className !== 'MessageEntityMention' ||
+      offset === undefined ||
+      !size
+    )
+      return []
+    const name = text.slice(offset, offset + size).replace(/^@/, '')
+    return usernamePattern.test(name) ? [name] : []
+  })
+}
+
+/**
+ * Record the accounts a text mentions by username, so the web links each
+ * to its saved profile here (`linkHandles`, by who goes by the name now,
+ * on Telegram only) or else to t.me: a context-only `telegram.profile`
+ * known by its handle (`handle:<username>`), and a `mentions` relation.
+ * They are not captured: finding a username is among the calls Telegram
+ * limits most, and many mentioned are people, not channels.
+ */
+function attachMentions(
+  result: FetchResponse,
+  source: string,
+  usernames: readonly string[],
+  own: string,
+) {
+  const graph = result.graph!
+  const seen = new Set([own])
+  for (const name of usernames) {
+    const lower = name.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    const key = `mention_${seen.size - 1}`
+    graph.entities.push(
+      Entity.fromPartial({
+        key,
+        type: 'telegram.profile',
+        externalId: `handle:${lower}`,
+        contextOnly: true,
+        dataJson: Buffer.from(
+          JSON.stringify({ username: lower, name, metadata: {} }),
+        ),
+      }),
+    )
+    graph.relations.push({ source, target: key, type: 'mentions' })
+  }
+}
+
 /** A channel as its own capture describes it. */
 export function profileResult(
   channel: Channel,
@@ -306,6 +361,13 @@ export function profileResult(
     graph: { root: 'author' },
   })
   attachProfile(result, channel, info, 'author', false)
+  // Its description has no entities: its @usernames are found as written.
+  attachMentions(
+    result,
+    'author',
+    [...(info.about ?? '').matchAll(MENTION)].map((match) => match[1]!),
+    channel.username,
+  )
   result.summary = `${channel.title}：${info.about || (channel.username ? `@${channel.username}` : '')}`
   result.canonicalTarget = ResolveResponse.fromPartial({
     url: channelURL(channel),
@@ -972,6 +1034,17 @@ export function postResult(
     }),
   )
   if (reply && reply.id !== id) referReply(result, reply, author.key)
+  attachMentions(
+    result,
+    'post',
+    messages.flatMap((message) =>
+      mentionedIn(
+        typeof message.message === 'string' ? message.message : '',
+        message.entities,
+      ),
+    ),
+    channel.username,
+  )
   // A poll posted alone is said by its question.
   result.summary = [channel.title, body || poll?.poll?.question]
     .filter(Boolean)

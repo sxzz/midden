@@ -587,6 +587,36 @@ describe('capturing a channel', () => {
     }
   })
 
+  test('a mention opens the saved channel that goes by the name now', async () => {
+    const { ctx, telegram } = setup()
+    const options = resolveOptions({ posts: 'none' })
+    telegram.add({ about: 'Our friends at @tide_office' })
+    const friend = telegram.add({
+      id: '1500000009',
+      username: 'tide_office',
+      title: 'Tide Office',
+    })
+    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options)
+    await ctx.queue.drain()
+    const mention = () =>
+      getCollection(ctx, collection(ctx, CHANNEL).id).graph!.entities.find(
+        (e) => e.external_id === 'handle:tide_office',
+      )!
+    // Not saved: nothing to open here (the web links t.me).
+    expect(mention().saved_collection_id).toBeUndefined()
+    captureURL(ctx, 'https://t.me/tide_office', undefined, options)
+    await ctx.queue.drain()
+    expect(mention().saved_collection_id).toBe(collection(ctx, '1500000009').id)
+    // The channel gives up the name: the mention is no longer it.
+    friend.channel.username = 'tide_desk'
+    captureURL(ctx, 'https://t.me/c/1500000009', undefined, options, true)
+    await ctx.queue.drain()
+    telegram.add({ id: '1500000010', username: 'tide_office', title: 'New' })
+    captureURL(ctx, 'https://t.me/tide_office', undefined, options)
+    await ctx.queue.drain()
+    expect(mention().saved_collection_id).toBe(collection(ctx, '1500000010').id)
+  })
+
   test('a reply captures the post it replies to, which its card then opens', async () => {
     const { ctx, telegram } = setup()
     telegram.add({}, [

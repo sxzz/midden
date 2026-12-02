@@ -386,3 +386,28 @@ it('draws a reaction as an emoji, asking for it where the font would draw text',
     { label: '❤\u{FE0F}', count: 1 },
   ])
 })
+
+it('links a mention to the saved channel of that name, else to t.me', () => {
+  const item = post({ text: 'Ask @tide_office' })
+  const href = () =>
+    richText('Ask @tide_office', richContext(item)).find((part) => part.href)
+      ?.href
+  expect(href()).toBe('https://t.me/tide_office')
+  // The capture's reference to it, linked by the server to its collection.
+  item.graph!.entities.push(
+    entity({
+      key: 'mention_1',
+      type: 'telegram.profile',
+      external_id: 'handle:tide_office',
+      context_only: true,
+      saved_collection_id: 'c9',
+      data: { username: 'tide_office', name: 'tide_office', metadata: {} },
+    }),
+  )
+  item.graph!.relations.push({
+    source: 'post',
+    target: 'mention_1',
+    type: 'mentions',
+  })
+  expect(href()).toBe('/collection/c9')
+})
