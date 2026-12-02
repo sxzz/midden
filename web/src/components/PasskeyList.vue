@@ -24,6 +24,7 @@ const props = defineProps<{
   load: () => Promise<void>
 }>()
 
+// A row's own buttons; the last one reaches the row's inset.
 const ACTION = 'min-h-12 shrink-0 px-2.5 text-15 pressable last:pr-inset'
 const busy = shallowRef(false)
 const renaming = shallowRef<Passkey>()
@@ -104,9 +105,6 @@ async function remove() {
     busy.value = false
   }
 }
-// A row's own buttons; the last one reaches the row's inset.
-const ACTION =
-  'shrink-0 min-h-12 px-2.5 text-15 not-disabled:pressable last:pr-inset'
 </script>
 
 <template>

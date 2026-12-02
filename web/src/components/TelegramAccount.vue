@@ -143,10 +143,6 @@ async function unbind() {
     busy.value = false
   }
 }
-// A static line among the section's rows: its hairline reaches the button
-// that follows it.
-const ACCOUNT =
-  'hairline-between min-h-12 flex items-center gap-3 px-inset py-2.75 text-16 text-text'
 </script>
 
 <template>
