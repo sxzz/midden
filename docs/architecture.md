@@ -551,6 +551,12 @@ X 的文章（Articles，长文）由一条帖子发布：帖子正文通常只�
   - 引用或嵌入一条文章帖子时，卡片的文字是它的摘要「[文章] 标题」（去掉卡片已显示的作者名）。相册的说明用文章标题。
   - 「内容变化」与公开页用同一个组件，所以各个版本的文章和公开页上的文章都这样显示。
 
+## Telegram 频道
+
+Telegram 频道用一个 Telegram 用户账号经 MTProto 读取（userbot，库是 teleproto）。Bot（见「Telegram Bot」）与此无关。
+
+- 应用：MTProto 的每个客户端都要有一个应用的 `api_id` 与 `api_hash`（my.telegram.org）。它们是管理员设置，不是环境变量：「设置 → 管理员面板 → Telegram」分别填写，存在 `settings` 表（`telegram_api_id`、`telegram_api_hash`，`server/src/settings.ts`），是应用公开的标识，所以不加密，按原样保存和显示。接口是 `GET /v1/instance` 的 `telegram_app`（`api_id`、`api_hash`，没填的为 `null`）和 `PUT /v1/instance/telegram-app`（两项可以分别给出，`null` 清除；`api_id` 是正整数，`api_hash` 是 32 位十六进制）。两项都有才算配置好（`telegramApp`）；没有时添加账号和采集都回答「还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash」。仓库、测试和文档中不出现任何真实的值。
+
 ## 原始响应
 
 - 每次抓取保存平台的原始响应（每次抓取最多 4 MiB）：`source_responses` 是元数据（抓取、序号、类型、地址、`sha256`、大小），逐字节的正文在 `source_response_bodies`（以 `response_id` 为主键，随元数据行级联删除），用于排查和以后重新解析，不在任何接口中提供。产生了新版本的抓取的原始响应一直保留；其余的保留 3 天，之后只要不是这个收藏最新一次的抓取就由维护任务删除：每次最多找出 500 次抓取，每 50 次一个写事务（删去原始响应、重算这些收藏的 catalog 行，因为它们计入占用空间），事务之间 `pace()`。以前 500 次在一个事务里，生产上每次占写锁 0.5–2.4 秒（12-01 部署后连续 8 分钟每分钟一次 `slow write transaction`，约 4 毫秒一次抓取），现在一个事务约 0.2 秒。

@@ -7,7 +7,7 @@ export interface SettingsEntry {
   value: string
   label: string
   hint?: string
-  icon: 'globe' | 'disk' | 'queue' | 'backup' | 'devices' | 'users'
+  icon: 'globe' | 'disk' | 'queue' | 'backup' | 'devices' | 'users' | 'telegram'
 }
 export interface SettingsSection {
   value: string
@@ -74,6 +74,12 @@ export const settingsSections: readonly SettingsSection[] = [
         label: '数据库备份',
         hint: 'Litestream的复制与心跳',
         icon: 'backup',
+      },
+      {
+        value: 'telegram',
+        label: 'Telegram',
+        hint: '采集频道所用的应用：api_id与api_hash',
+        icon: 'telegram',
       },
     ],
   },

@@ -128,6 +128,7 @@ const ENTRY_ICONS = {
   users: 'i-lucide-users',
   queue: 'i-lucide-list',
   backup: 'i-lucide-cloud-upload',
+  telegram: 'i-lucide-send',
 }
 </script>
 

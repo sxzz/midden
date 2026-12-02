@@ -4,7 +4,14 @@ import { deleteCookie, getCookie } from 'hono/cookie'
 import { cors } from 'hono/cors'
 import * as v from 'valibot'
 import { typeCatalog } from '#agent/runner.ts'
-import { HEARTBEAT_TIMEOUT, setHeartbeatTimeoutMinutes } from '#settings.ts'
+import {
+  HEARTBEAT_TIMEOUT,
+  setHeartbeatTimeoutMinutes,
+  setTelegramApp,
+  TELEGRAM_API_HASH,
+  TELEGRAM_API_ID_MAX,
+  telegramAppSettings,
+} from '#settings.ts'
 import { authenticate, bearer } from '#tokens/tokens.ts'
 import { TokenUsage } from '#tokens/usage.ts'
 import { abilities } from '#users/principal.ts'
@@ -129,6 +136,10 @@ export function createApi(options: HttpOptions) {
   const { ctx } = options
   const now = options.now ?? Date.now
   const usage = options.tokenUsage ?? new TokenUsage({ db: ctx.db, now })
+  const telegramAppJson = () => {
+    const app = telegramAppSettings(ctx.db)
+    return { api_id: app.apiId, api_hash: app.apiHash }
+  }
   const { webAppUrl } = options
   const origins = () => allowedOrigins(ctx.db, webAppUrl)
   const fromWeb = (origin: string | undefined) =>
@@ -353,7 +364,38 @@ export function createApi(options: HttpOptions) {
             stale: false,
             stale_after_minutes: null,
           },
+          telegram_app: telegramAppJson(),
         }),
+      )
+      // The application Telegram capture accounts sign in as: public
+      // values the admin enters, each by itself; null clears one.
+      .put(
+        '/instance/telegram-app',
+        json(
+          v.strictObject({
+            api_id: v.optional(
+              v.nullable(
+                v.pipe(
+                  v.number(),
+                  v.integer(),
+                  v.minValue(1),
+                  v.maxValue(TELEGRAM_API_ID_MAX),
+                ),
+              ),
+            ),
+            api_hash: v.optional(
+              v.nullable(v.pipe(v.string(), v.regex(TELEGRAM_API_HASH))),
+            ),
+          }),
+        ),
+        (c) => {
+          const input = c.req.valid('json')
+          setTelegramApp(ctx.db, {
+            apiId: input.api_id,
+            apiHash: input.api_hash,
+          })
+          return c.json(telegramAppJson())
+        },
       )
       .put(
         '/instance/litestream',

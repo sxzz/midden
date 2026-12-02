@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
 import { watchLitestream, type LitestreamWatch } from '#litestream.ts'
+import { telegramApp } from '#settings.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
 import { tokenSecret } from '#testing/tokens.ts'
@@ -367,6 +368,47 @@ describe('api', () => {
     })
   })
 
+  test('keeps the Telegram application the admin enters, part by part', async () => {
+    const { call } = setup()
+    const put = (body: unknown) =>
+      call('/instance/telegram-app', {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      })
+    const empty = { api_id: null, api_hash: null }
+    expect(await (await call('/instance')).json()).toMatchObject({
+      telegram_app: empty,
+    })
+    expect(telegramApp(ctx!.db)).toBeUndefined()
+    // Made-up values, shaped like real ones.
+    const hash = '0123456789abcdef0123456789ABCDEF'
+    expect(await (await put({ api_id: 123456 })).json()).toEqual({
+      api_id: 123456,
+      api_hash: null,
+    })
+    expect(telegramApp(ctx!.db)).toBeUndefined()
+    expect(await (await put({ api_hash: hash })).json()).toEqual({
+      api_id: 123456,
+      api_hash: hash.toLowerCase(),
+    })
+    expect(telegramApp(ctx!.db)).toEqual({
+      apiId: 123456,
+      apiHash: hash.toLowerCase(),
+    })
+    for (const body of [
+      { api_id: 0 },
+      { api_id: 1.5 },
+      { api_hash: 'short' },
+      { api_id: '123456' },
+    ])
+      expect((await put(body)).status).toBe(400)
+    expect(await (await put({ api_id: null })).json()).toEqual({
+      api_id: null,
+      api_hash: hash.toLowerCase(),
+    })
+    expect(telegramApp(ctx!.db)).toBeUndefined()
+  })
+
   test('shows Litestream and edits its heartbeat timeout only when configured', async () => {
     const put = (call: ReturnType<typeof setup>['call'], body: unknown) =>
       call('/instance/litestream', {
@@ -421,6 +463,7 @@ describe('api', () => {
       dev: false,
       bot: 'off',
       litestream: NO_LITESTREAM,
+      telegram_app: { api_id: null, api_hash: null },
     })
     const refused = await clear(production.call)
     expect(refused.status).toBe(403)
@@ -436,6 +479,7 @@ describe('api', () => {
       dev: true,
       bot: 'off',
       litestream: NO_LITESTREAM,
+      telegram_app: { api_id: null, api_hash: null },
     })
     expect(await (await clear(dev.call)).json()).toMatchObject({
       collections: 1,
