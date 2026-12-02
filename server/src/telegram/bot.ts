@@ -8,6 +8,7 @@ import {
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import { handle, type Reply, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, sendText } from './delivery.ts'
+import { forwardOf } from './forwards.ts'
 import { Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
 import { addressedText, chunks, clipEntities, threadLinks } from './text.ts'
@@ -31,8 +32,12 @@ type ApiSignal = Parameters<Bot['api']['getMe']>[0]
 
 const TEXT_LIMIT = 3500
 const FIELDS = /\s+/
-/** The one button that acts (stop); the rest are links. */
+/**
+ * The buttons that act: stop, and those under a forwarded channel post;
+ * the rest are links.
+ */
 const STOP = '/collection_stop'
+const ACTIONS = new Set([STOP, '/channel_save', '/channel_watch'])
 
 /**
  * The kind of chat an update comes from when the bot may answer it: a
@@ -310,6 +315,8 @@ export async function startBot(
       arg = rest.join(' ').trim()
     }
     const links = threadLinks(message).filter(validLink)
+    // A message forwarded in private is about where it came from.
+    const forward = group ? undefined : forwardOf(message)
     if (
       group &&
       command === 'save' &&
@@ -331,6 +338,7 @@ export async function startBot(
       messageId: message.message_id,
       updateId: update.update.update_id,
       links: command === 'save' ? links : [],
+      ...(forward && command === 'save' ? { forward } : {}),
       sender,
     }
     await reply(
@@ -346,12 +354,12 @@ export async function startBot(
     const message = query.message as Message | undefined
     const chat = usableChat(message, query.from)
     const [first = '', ...rest] = query.data.trim().split(FIELDS)
-    // Only stop acts, and only for the admin; buttons of earlier versions
-    // (list, update, delete…) do nothing now.
+    // Only the actions act, and only for the admin; buttons of earlier
+    // versions (list, update, delete…) do nothing now.
     if (
       !chat ||
       String(query.from.id) !== owner ||
-      first !== STOP ||
+      !ACTIONS.has(first) ||
       query.data.length > 64
     ) {
       await update.answerCallbackQuery().catch(() => {})
@@ -359,7 +367,7 @@ export async function startBot(
     }
     const group = chat === 'group'
     const request: Request = {
-      command: STOP.slice(1),
+      command: first.slice(1),
       arg: rest.join(' ').trim(),
       group,
       chatId: String(message!.chat.id),

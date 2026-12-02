@@ -1,10 +1,29 @@
 // The bot against a fake Telegram: whom it answers, in which chats, with
 // which commands and buttons. It captures, helps sign in and notifies;
 // viewing and managing the library is the web app's.
+import { eq } from 'drizzle-orm'
 import { GrammyError, HttpError } from 'grammy'
 import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { loginTokens, passkeyTokens } from '#db/schema.ts'
+import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
+import {
+  captures,
+  collections,
+  library,
+  loginTokens,
+  passkeyTokens,
+  watches,
+} from '#db/schema.ts'
+import { encodeCredential } from '#platforms/telegram/credential.ts'
+import {
+  createTelegramPlatform,
+  TELEGRAM_PROVIDER,
+} from '#platforms/telegram/index.ts'
+import {
+  CREDENTIAL,
+  FakeTelegram as FakeMtproto,
+  SELF,
+} from '#platforms/telegram/test-fixtures.ts'
 import { testContext } from '#testing/context.ts'
 import {
   defaultReply,
@@ -16,7 +35,6 @@ import { bindAccount } from '#users/telegram.ts'
 import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import { loginStartParam } from './login-start.ts'
-import type { AccountsContext } from '#accounts/accounts.ts'
 
 const OWNER = 7
 const VIEWER = 8
@@ -50,11 +68,25 @@ afterEach(async () => {
 /** What the bot logged, one JSON line each. */
 let logged: string[] = []
 
-async function start() {
+async function start(options: { telegram?: boolean } = {}) {
   logged = []
   ctx = testContext({
     logger: pino({ level: 'debug' }, { write: (line) => logged.push(line) }),
+    // Telegram channels to capture, read through a made-up account.
+    ...(options.telegram
+      ? {
+          platforms: [createTelegramPlatform({ connector: new FakeMtproto() })],
+        }
+      : {}),
   })
+  if (options.telegram)
+    storeAccount(
+      ctx,
+      'telegram',
+      TELEGRAM_PROVIDER,
+      encodeCredential(CREDENTIAL),
+      { accountId: SELF.id, username: SELF.username },
+    )
   const viewer = addViewer(ctx.db, '朋友')
   bindAccount(ctx.db, viewer, { id: String(VIEWER), name: 'V' }, String(OWNER))
   bot = launchBot({
@@ -348,6 +380,134 @@ describe('the bot', () => {
         text: '操作失败，使用 /help 查看用法。',
       }),
     ])
+  })
+
+  test('a forwarded channel post is captured, with buttons for its channel', async () => {
+    await start({ telegram: true })
+    const forward = (from: number, origin: object) => {
+      const id = nextId++
+      pending.push({
+        update_id: id,
+        message: {
+          message_id: id,
+          date: 0,
+          chat: privateChat(from),
+          from: person(from),
+          text: 'High tide at six, see https://example.test/tides',
+          forward_origin: origin,
+        },
+      })
+    }
+    const channel = {
+      type: 'channel',
+      date: 0,
+      message_id: 42,
+      chat: {
+        id: -1001500000001,
+        type: 'channel',
+        title: 'Harbor Notes',
+        username: 'harbor_notes',
+      },
+    }
+    forward(OWNER, channel)
+    await until('sendMessage', 1)
+    // The post, not the link in its text.
+    expect(
+      ctx!.db
+        .select({ url: collections.url })
+        .from(captures)
+        .innerJoin(collections, eq(collections.id, captures.collectionId))
+        .all(),
+    ).toEqual([{ url: 'https://t.me/harbor_notes/42' }])
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(OWNER),
+      text: '来自频道「Harbor Notes」。',
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: '采集整个频道',
+              callback_data: '/channel_save 1500000001 harbor_notes',
+            },
+            {
+              text: '每天更新这个频道',
+              callback_data: '/channel_watch 1500000001 harbor_notes',
+            },
+          ],
+        ],
+      },
+    })
+    // Whom else: a viewer may not save, a stranger is told to bind first,
+    // and a forward that hides where it came from is explained.
+    forward(VIEWER, channel)
+    forward(STRANGER, channel)
+    forward(OWNER, {
+      type: 'hidden_user',
+      date: 0,
+      sender_user_name: 'Someone',
+    })
+    await until('sendMessage', 4)
+    expect(
+      sent()
+        .slice(1)
+        .map((m) => m.text),
+    ).toEqual([
+      '只有管理员可以保存。',
+      '先在网页的「设置 → 登录方式」中绑定 Telegram。',
+      expect.stringContaining('这条转发隐藏了来源'),
+    ])
+    // A private channel's post goes by its id.
+    forward(OWNER, {
+      ...channel,
+      chat: { id: -1001500000002, type: 'channel', title: 'Inner Harbor' },
+    })
+    await until('sendMessage', 5)
+    expect(
+      ctx!.db.select({ url: collections.url }).from(collections).all(),
+    ).toContainEqual({ url: 'https://t.me/c/1500000002/42' })
+
+    // Every day: not saved yet, so the channel is captured first.
+    press(OWNER, privateChat(OWNER), '/channel_watch 1500000001 harbor_notes')
+    await until('sendMessage', 6)
+    expect(sent()[5]!.text).toBe(
+      '频道还没有保存：已开始采集，完成后再点「每天更新这个频道」。',
+    )
+    const profile = ctx!.db
+      .select()
+      .from(collections)
+      .where(eq(collections.url, 'https://t.me/harbor_notes'))
+      .get()!
+    expect(profile.kind).toBe('profile')
+    // Once saved (as its capture would leave it), the button sets the watch.
+    ctx!.db
+      .update(collections)
+      .set({ externalId: '1500000001' })
+      .where(eq(collections.id, profile.id))
+      .run()
+    ctx!.db
+      .insert(library)
+      .values({
+        collectionId: profile.id,
+        providerId: TELEGRAM_PROVIDER,
+        adapterId: 'telegram',
+      })
+      .onConflictDoNothing()
+      .run()
+    press(OWNER, privateChat(OWNER), '/channel_watch 1500000001 harbor_notes')
+    await until('sendMessage', 7)
+    expect(sent()[6]!.text).toBe('已设为每天更新这个频道，可在网页中修改。')
+    expect(ctx!.db.select().from(watches).all()).toMatchObject([
+      {
+        collectionId: profile.id,
+        everyCount: 1,
+        everyUnit: 'day',
+        options: { posts: 'until_existing' },
+      },
+    ])
+    // Nobody but the admin presses it.
+    press(VIEWER, privateChat(VIEWER), '/channel_save 1500000001 harbor_notes')
+    await until('answerCallbackQuery', 3)
+    expect(sent()).toHaveLength(7)
   })
 
   test('binding and unbinding an account sets and clears its commands', async () => {

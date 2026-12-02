@@ -62,7 +62,14 @@ export function commandsFor(role: BotRole, group: boolean): CommandInfo[] {
 
 export function helpText(role: BotRole, group: boolean): string {
   const lines =
-    role === 'admin' ? ['发送支持的平台链接保存内容（每次最多 200 个）。'] : []
+    role === 'admin'
+      ? [
+          // A forward is read in private only (`forwards.ts`).
+          group
+            ? '发送支持的平台链接保存内容（每次最多 200 个）。'
+            : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的帖子。',
+        ]
+      : []
   for (const command of commandsFor(role, group))
     lines.push(`/${command.name} — ${command.description}`)
   return lines.join('\n')

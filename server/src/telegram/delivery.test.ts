@@ -214,7 +214,7 @@ describe('telegram commands', () => {
     const start = handle(c, request(admin, { command: 'start' }))
     expect(start).toEqual({
       text: [
-        '发送支持的平台链接保存内容（每次最多 200 个）。',
+        '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的帖子。',
         '/start — 开始使用',
         '/save — 保存帖子',
         '/usage — 查看收藏库统计',

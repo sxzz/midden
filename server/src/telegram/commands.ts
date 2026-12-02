@@ -1,13 +1,24 @@
+import { and, eq } from 'drizzle-orm'
 import { safeError } from '#capture/errors.ts'
 import { sha256Hex } from '#capture/json.ts'
+import { resolveOptions } from '#capture/options.ts'
 import { captureURL } from '#capture/records.ts'
 import { stopCollection } from '#capture/related.ts'
+import { setWatch } from '#capture/watches.ts'
+import { collections, library, watches } from '#db/schema.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
 import { createPasskeyTokens, dropPasskeyTokens } from '#http/passkeys.ts'
 import { libraryStats } from '#library/stats.ts'
 import { createLoginToken, dropLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
+import {
+  channelButtons,
+  channelOf,
+  channelURL,
+  type Forward,
+  type ForwardedChannel,
+} from './forwards.ts'
 import { appURL, miniAppLink } from './links.ts'
 import { parseLoginStart, type LoginStart } from './login-start.ts'
 import {
@@ -36,6 +47,8 @@ export interface Request {
   messageId: number
   updateId: number
   links: string[]
+  /** A message forwarded to the bot in private: its channel post, or why not. */
+  forward?: Forward
   /** Undefined: neither the admin nor bound, answered only in private. */
   sender: Sender | undefined
 }
@@ -282,13 +295,94 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
       stopCollection(c.ctx, requireId(request.arg))
       deliverSubmission(c, request, request.arg)
       return { text: '已中止。' }
+    // The buttons under a forwarded channel post.
+    case 'channel_save':
+    case 'channel_watch': {
+      if (sender.role !== 'admin') throw new AppError('unsupported')
+      const channel = channelOf(request.arg)
+      if (!channel) throw new AppError('invalid_request')
+      return request.command === 'channel_save'
+        ? saveChannel(c, request, channel)
+        : watchChannel(c, request, channel)
+    }
     default:
       throw new AppError('unsupported')
   }
 }
 
+/** Capture a forwarded post's whole channel, as its link would. */
+function saveChannel(
+  c: CommandContext,
+  request: Request,
+  channel: ForwardedChannel,
+): Reply {
+  try {
+    const job = captureURL(
+      c.ctx,
+      channelURL(channel),
+      `${request.updateId}:channel:${channel.id}`,
+    )
+    deliverSubmission(c, request, job.submissionId)
+    return {}
+  } catch (error) {
+    return { text: safeError(error) }
+  }
+}
+
+/**
+ * Update a forwarded post's channel every day, as the web's default watch
+ * does, reading until the posts saved before. A channel not saved yet is
+ * captured first: a watch needs a saved profile.
+ */
+function watchChannel(
+  c: CommandContext,
+  request: Request,
+  channel: ForwardedChannel,
+): Reply {
+  const { db } = c.ctx
+  const saved = db
+    .select({ id: collections.id })
+    .from(collections)
+    .innerJoin(library, eq(library.collectionId, collections.id))
+    .where(
+      and(
+        eq(collections.platform, 'telegram'),
+        eq(collections.kind, 'profile'),
+        eq(collections.externalId, channel.id),
+      ),
+    )
+    .get()
+  if (!saved) {
+    const started = saveChannel(c, request, channel)
+    return started.text
+      ? started
+      : { text: '频道还没有保存：已开始采集，完成后再点「每天更新这个频道」。' }
+  }
+  if (
+    db
+      .select({ id: watches.id })
+      .from(watches)
+      .where(eq(watches.collectionId, saved.id))
+      .get()
+  )
+    return { text: '这个频道已在定期更新，可在网页中修改。' }
+  setWatch(
+    c.ctx,
+    { target: 'collection', id: saved.id },
+    {
+      every: { count: 1, unit: 'day' },
+      options: resolveOptions({ posts: 'until_existing' }),
+    },
+  )
+  return { text: '已设为每天更新这个频道，可在网页中修改。' }
+}
+
 function save(c: CommandContext, request: Request): Reply {
   const { ctx } = c
+  const forward = request.forward
+  // A forwarded channel post is that post, not the links in its text.
+  if (forward && 'post' in forward)
+    request = { ...request, links: [forward.post] }
   if (request.links.length > MAX_LINKS) return { text: '每次最多 200 个链接。' }
   const seen = new Set<string>()
   const errors: string[] = []
@@ -322,7 +416,19 @@ function save(c: CommandContext, request: Request): Reply {
     }
   }
   if (errors.length) return { text: errors.join('\n') }
+  // A forward of something else than a channel post says why, unless a
+  // link in it was saved.
   if (count === 0 && !request.group)
-    return { text: '请发送支持的链接，或使用 /help。' }
+    return {
+      text:
+        forward && 'refused' in forward
+          ? forward.refused
+          : '请发送支持的链接，或使用 /help。',
+    }
+  if (forward && 'post' in forward)
+    return {
+      text: `来自频道「${forward.channel.title || forward.channel.username || forward.channel.id}」。`,
+      keyboard: channelButtons(forward.channel),
+    }
   return {}
 }
