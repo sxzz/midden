@@ -242,6 +242,29 @@ export default defineConfig({
         'pointer-events-auto rounded-4.5 bg-[rgba(34,34,36,0.94)] p-1.5 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12),0_12px_36px_rgba(0,0,0,0.5)] backdrop-blur-[1.625rem] backdrop-saturate-180',
       'viewer-menu-item':
         'flex min-h-11 w-full items-center rounded-xl text-16 whitespace-nowrap active:bg-white/12 hover:bg-white/12 focus-visible:outline-white',
+      // A message in a list's card (a load error, a failed page): its text,
+      // from the rows' inset.
+      'list-notice': 'm-0 px-[var(--inset)] py-3.5 text-15 leading-[1.5]',
+      // The login, invite and passkey pages: their title, the full-width
+      // text buttons of the card, the error under it and its text fields.
+      'login-title': 'mt-0 mb-5.5 text-center text-24 font-bold',
+      'login-action':
+        'w-full min-h-13 text-center text-17 text-link not-disabled:pressable disabled:text-subtle',
+      'login-error':
+        'm-0 px-[calc(var(--gutter)+0.25rem)] text-center text-15 leading-[1.6] text-destructive',
+      'login-input':
+        'block w-full px-3.25 py-2.75 border-0 rounded-xl bg-fill text-text text-16 leading-[1.55]',
+      // What the desktop sidebars put in their boxes (`.aside-box`, in
+      // SidebarFrame): a link under a heading, a line of figures, and a row
+      // that leads somewhere with a count after it. Their rings are drawn
+      // inside, as the box clips what goes past its edge.
+      'aside-more':
+        'block px-4 py-2.25 text-14 text-link pressable focus-visible:outline-offset--2',
+      'aside-facts': 'm-0 px-4 pt-0.5 pb-1.5 text-14 text-subtle tabular-nums',
+      'aside-row':
+        'items-center px-4 py-2.5 text-15 text-text pressable aria-[current=page]:font-bold focus-visible:outline-offset--2',
+      'aside-row-name': 'min-w-0 flex-1 truncate',
+      'aside-row-count': 'flex-none text-13 text-subtle tabular-nums',
     },
   ],
 })

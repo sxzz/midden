@@ -12,7 +12,7 @@ defineProps<{ parts: RichPart[] }>()
   <template v-for="(part, index) in parts" :key="index"
     ><a
       v-if="part.href"
-      class="rich-link"
+      class="rich-link text-link no-underline [overflow-wrap:anywhere] focus-visible:(outline-offset-1 rounded-[0.1875rem]) hover:underline"
       :class="{ tight: part.kind !== 'url' }"
       :href="part.href"
       :target="part.external ? '_blank' : undefined"
@@ -23,21 +23,3 @@ defineProps<{ parts: RichPart[] }>()
     ><TightText v-else :text="part.text"
   /></template>
 </template>
-
-<style>
-.rich-link {
-  color: var(--link);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-@media (hover: hover) {
-  .rich-link:hover {
-    text-decoration: underline;
-  }
-}
-.rich-link:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-  border-radius: 3px;
-}
-</style>

@@ -164,6 +164,15 @@ onUnmounted(() => {
   ++reading
   clearTimeout(timer)
 })
+// The facts' rows and cells; `.editable` ones open a sheet as a whole.
+const RELATED = 'flex gap-2.5 px-4 py-2.5 text-14 text-text leading-[1.45]'
+const FACT = 'flex justify-between gap-3 py-1.25'
+const EDITABLE =
+  'relative -mx-2 flex justify-between gap-3 rounded-lg px-2 py-1.25 pressable has-[.edit:focus-visible]:[outline:2px_solid_var(--link)]'
+const DT = 'flex-none text-subtle'
+const DD = 'm-0 min-w-0 truncate text-right tabular-nums'
+const EDIT =
+  'edit flex max-w-full items-center gap-1 text-link after:(content-empty absolute inset-0) focus-visible:outline-none'
 const progress = computed(() =>
   running.value ? recordProgress(running.value) : undefined,
 )
@@ -180,18 +189,19 @@ const progressText = computed(() =>
       aria-label="关系网"
     >
       <h2>关系网</h2>
-      <div class="follows">
+      <div class="px-2 pb-2 pt-1 grid grid-cols-[repeat(3,1fr)]">
         <component
           :is="relationLink(row.rel) ? AppLink : 'span'"
           v-for="row in followRows"
           :key="row.rel"
-          class="follow"
+          class="text-text p-2 rounded-2.5 grid justify-items-start"
+          :class="relationLink(row.rel) && 'pressable'"
           :to="relationLink(row.rel)"
         >
-          <strong>{{
+          <strong class="tabular-nums text-17">{{
             (detail.follows?.[row.rel] ?? 0).toLocaleString('zh-CN')
           }}</strong>
-          <span>{{ row.label }}</span>
+          <span class="text-subtle text-13">{{ row.label }}</span>
         </component>
       </div>
       <AppLink class="aside-more" :to="collectionRoute(detail.id, 'graph')"
@@ -202,22 +212,22 @@ const progressText = computed(() =>
       <h2>相关</h2>
       <component
         :is="author.href ? AppLink : 'span'"
-        class="row"
+        :class="[RELATED, author.href && 'pressable']"
         :href="author.href"
       >
-        <span class="row-label">作者</span>
-        <span class="row-text" :lang="author.lang">{{
+        <span class="text-subtle flex-none">作者</span>
+        <span class="min-w-0 line-clamp-2" :lang="author.lang">{{
           authorLabel(author)
         }}</span>
       </component>
       <AppLink
         v-for="item in related"
         :key="item.key"
-        class="row"
+        :class="[RELATED, 'pressable']"
         :to="collectionRoute(item.id)"
       >
-        <span class="row-label">{{ item.label }}</span>
-        <span class="row-text" :lang="item.lang"
+        <span class="text-subtle flex-none">{{ item.label }}</span>
+        <span class="min-w-0 line-clamp-2" :lang="item.lang"
           ><TightText :text="item.text"
         /></span>
       </AppLink>
@@ -225,10 +235,10 @@ const progressText = computed(() =>
     <section class="aside-box" aria-label="采集信息">
       <h2>采集</h2>
       <!-- The owner's update: the button, then how far the running one is. -->
-      <div v-if="actions" class="update">
+      <div v-if="actions" class="px-4 pb-2 pt-1">
         <button
           type="button"
-          class="update-button"
+          class="text-white font-bold text-center rounded-full bg-primary-fill min-h-9 w-full text-15 not-disabled:active:bg-[color-mix(in_srgb,var(--primary-fill)_88%,#000)] not-disabled:hover:bg-[color-mix(in_srgb,var(--primary-fill)_88%,#000)]"
           :disabled="actions.disabled || detail.updating"
           @click="actions.update()"
         >
@@ -241,7 +251,12 @@ const progressText = computed(() =>
             max="1"
             aria-label="更新进度"
           />
-          <p v-if="progressText" class="update-counts">{{ progressText }}</p>
+          <p
+            v-if="progressText"
+            class="text-subtle mx-0 mb-0 mt-1 tabular-nums text-13"
+          >
+            {{ progressText }}
+          </p>
         </template>
       </div>
       <AppLink
@@ -250,55 +265,58 @@ const progressText = computed(() =>
         :to="{ name: 'capture', params: { id: detail.record } }"
         >{{ detail.updating ? '查看进度' : '最近一次更新' }}</AppLink
       >
-      <dl class="facts">
+      <dl class="m-0 px-4 pb-2 text-14">
         <div
           v-for="key in ['published', 'edited']"
           v-show="fact(key)"
           :key="key"
+          :class="FACT"
         >
-          <dt>{{ fact(key)?.label }}</dt>
-          <dd>
+          <dt :class="DT">{{ fact(key)?.label }}</dt>
+          <dd :class="DD">
             <TimeText :at="fact(key)?.datetime" form="long" />
           </dd>
         </div>
-        <div v-if="detail.savedAt">
-          <dt>保存于</dt>
-          <dd><TimeText :at="detail.savedAt" form="long" /></dd>
+        <div v-if="detail.savedAt" :class="FACT">
+          <dt :class="DT">保存于</dt>
+          <dd :class="DD"><TimeText :at="detail.savedAt" form="long" /></dd>
         </div>
-        <div v-if="detail.lastCaptured">
-          <dt>最后抓取</dt>
-          <dd><TimeText :at="detail.lastCaptured" form="long" /></dd>
+        <div v-if="detail.lastCaptured" :class="FACT">
+          <dt :class="DT">最后抓取</dt>
+          <dd :class="DD">
+            <TimeText :at="detail.lastCaptured" form="long" />
+          </dd>
         </div>
-        <div v-if="captures">
-          <dt>采集次数</dt>
-          <dd>{{ captures }}</dd>
+        <div v-if="captures" :class="FACT">
+          <dt :class="DT">采集次数</dt>
+          <dd :class="DD">{{ captures }}</dd>
         </div>
-        <div v-if="storage">
-          <dt>占用空间</dt>
-          <dd>{{ storage }}</dd>
+        <div v-if="storage" :class="FACT">
+          <dt :class="DT">占用空间</dt>
+          <dd :class="DD">{{ storage }}</dd>
         </div>
         <!-- The owner edits it here; behind a share it is not shown. -->
-        <div v-if="profile && actions?.editWatch" class="editable">
-          <dt>定期更新</dt>
-          <dd>
+        <div v-if="profile && actions?.editWatch" :class="EDITABLE">
+          <dt :class="DT">定期更新</dt>
+          <dd :class="DD">
             <button
               type="button"
-              class="edit"
+              :class="EDIT"
               aria-label="编辑定期更新"
               @click="actions.editWatch()"
             >
-              <span class="edit-text"
+              <span class="min-w-0 truncate"
                 >{{ detail.watch?.label ?? '未开启'
                 }}<template v-if="detail.watch?.hint">
                   · {{ detail.watch.hint }}</template
                 ></span
-              ><span class="edit-chevron" aria-hidden="true">›</span>
+              ><span class="text-subtle flex-none" aria-hidden="true">›</span>
             </button>
           </dd>
         </div>
-        <div v-else-if="profile && detail.watch">
-          <dt>定期更新</dt>
-          <dd>
+        <div v-else-if="profile && detail.watch" :class="FACT">
+          <dt :class="DT">定期更新</dt>
+          <dd :class="DD">
             {{ detail.watch.label
             }}<template v-if="detail.watch.hint">
               · {{ detail.watch.hint }}</template
@@ -306,33 +324,41 @@ const progressText = computed(() =>
           </dd>
         </div>
         <!-- Like scheduled updates: the whole row opens the public share sheet. -->
-        <div v-if="detail.exposure && actions?.share" class="editable">
-          <dt>公开</dt>
-          <dd>
+        <div v-if="detail.exposure && actions?.share" :class="EDITABLE">
+          <dt :class="DT">公开</dt>
+          <dd :class="DD">
             <button
               type="button"
-              class="edit"
+              :class="EDIT"
               aria-label="编辑公开分享"
               @click="actions.share()"
             >
-              <span class="edit-text" :title="detail.exposure">{{
+              <span class="min-w-0 truncate" :title="detail.exposure">{{
                 detail.exposure
-              }}</span><span class="edit-chevron" aria-hidden="true">›</span>
+              }}</span><span class="text-subtle flex-none" aria-hidden="true"
+                >›</span
+              >
             </button>
           </dd>
         </div>
-        <div v-else-if="detail.exposure && actions">
-          <dt>公开</dt>
-          <dd :title="detail.exposure">{{ detail.exposure }}</dd>
+        <div v-else-if="detail.exposure && actions" :class="FACT">
+          <dt :class="DT">公开</dt>
+          <dd :class="DD" :title="detail.exposure">{{ detail.exposure }}</dd>
         </div>
         <div
           v-for="key in ['uid', 'uuid']"
           v-show="fact(key)"
           :key="key"
-          class="identifier"
+          :class="FACT"
         >
-          <dt>{{ fact(key)?.label }}</dt>
-          <dd :title="fact(key)?.value">{{ fact(key)?.value }}</dd>
+          <dt :class="DT">{{ fact(key)?.label }}</dt>
+          <dd
+            :class="DD"
+            class="[font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-12"
+            :title="fact(key)?.value"
+          >
+            {{ fact(key)?.value }}
+          </dd>
         </div>
       </dl>
       <!-- Behind a share the latest update stays the owner's. -->
@@ -347,11 +373,11 @@ const progressText = computed(() =>
          of its history; a post has its stats trends. -->
     <section
       v-if="detail.history"
-      class="aside-box history"
+      class="aside-box !py-1"
       :aria-label="profile ? '历史' : '统计趋势'"
     >
       <AppLink
-        class="aside-row"
+        class="aside-row flex gap-3"
         :to="collectionRoute(detail.id, detail.history)"
         ><span class="aside-row-name">{{ profile ? '历史' : '统计趋势' }}</span
         ><span class="aside-row-count" aria-hidden="true">›</span></AppLink
@@ -359,168 +385,3 @@ const progressText = computed(() =>
     </section>
   </template>
 </template>
-
-<style scoped>
-.follows {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  padding: 4px 8px 8px;
-}
-.follow {
-  display: grid;
-  justify-items: start;
-  padding: 8px;
-  border-radius: 10px;
-  color: var(--text);
-}
-a.follow:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  a.follow:hover {
-    background: var(--fill);
-  }
-}
-.follow strong {
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-}
-.follow span {
-  font-size: 13px;
-  color: var(--subtle);
-}
-.row {
-  display: flex;
-  gap: 10px;
-  padding: 10px 16px;
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.45;
-}
-a.row:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  a.row:hover {
-    background: var(--fill);
-  }
-}
-.row-label {
-  flex: none;
-  color: var(--subtle);
-}
-.row-text {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-.update {
-  padding: 4px 16px 8px;
-}
-/* The sidebar's one filled button, like X's Follow button. */
-.update-button {
-  width: 100%;
-  min-height: 36px;
-  border-radius: 999px;
-  background: var(--primary-fill);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  text-align: center;
-}
-.update-button:active:not(:disabled) {
-  background: color-mix(in srgb, var(--primary-fill) 88%, #000);
-}
-@media (hover: hover) {
-  .update-button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-fill) 88%, #000);
-  }
-}
-.update-counts {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-}
-.facts {
-  margin: 0;
-  padding: 0 16px 8px;
-  font-size: 14px;
-}
-.facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
-}
-.facts dt {
-  flex: none;
-  color: var(--subtle);
-}
-.facts dd {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-/* Scheduled updates and public share: the whole row opens its sheet. */
-.facts .editable {
-  position: relative;
-  margin: 0 -8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-}
-.facts .editable:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .facts .editable:hover {
-    background: var(--fill);
-  }
-}
-/* The row is the control's shape, so the ring goes round it rather than
-   round the words (whose cell would clip it). */
-.facts .editable:has(.edit:focus-visible) {
-  outline: 2px solid var(--link);
-  outline-offset: 0;
-}
-.edit:focus-visible {
-  outline: none;
-}
-.edit {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  color: var(--link);
-}
-/* The row is the button's target. */
-.edit::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.edit-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.edit-chevron {
-  flex: none;
-  color: var(--subtle);
-}
-.history {
-  padding: 4px 0;
-}
-.identifier dd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-</style>

@@ -143,73 +143,19 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- Out of sight left of the edge until the finger draws it out. -->
   <div
-    class="edge-arrow"
-    :class="{ ready, moving: shown > 0 }"
+    class="edge-arrow rounded-full grid size-10 pointer-events-none shadow-[0_0_0_0.5px_var(--separator),0_0.125rem_0.625rem_rgba(0,0,0,0.14)] [scale:calc(0.7_+_var(--shown)_*_0.3)] [translate:calc(var(--shown)_*_3.25rem_-_2.75rem)_0] left-[var(--app-inset-left)] top-[clamp(calc(var(--app-inset-top)+0.5rem),calc(var(--top)_-_1.25rem),calc(100dvh_-_var(--app-inset-bottom)_-_3rem))] place-items-center fixed z-30 motion-reduce:transition-none"
+    :class="[
+      ready ? 'bg-link text-white' : 'bg-sheet-card text-text',
+      // Following the finger: no lag behind it.
+      shown > 0
+        ? 'opacity-100 [transition:background-color_120ms_ease,color_120ms_ease]'
+        : 'opacity-0 [transition:translate_200ms_ease,scale_200ms_ease,opacity_200ms_ease,background-color_120ms_ease,color_120ms_ease]',
+    ]"
     :style="{ '--shown': shown, '--top': `${top}px` }"
     aria-hidden="true"
   >
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2.2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M19 12H5M11 6l-6 6 6 6" />
-    </svg>
+    <span class="i-lucide-arrow-left size-5" />
   </div>
 </template>
-
-<style scoped>
-/* Out of sight left of the edge until the finger draws it out. */
-.edge-arrow {
-  position: fixed;
-  top: clamp(
-    var(--app-inset-top) + 8px,
-    var(--top) - 20px,
-    100dvh - var(--app-inset-bottom) - 48px
-  );
-  left: var(--app-inset-left);
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--sheet-card);
-  color: var(--text);
-  box-shadow:
-    0 0 0 0.5px var(--separator),
-    0 2px 10px rgba(0, 0, 0, 0.14);
-  pointer-events: none;
-  opacity: 0;
-  translate: calc(var(--shown) * 52px - 44px) 0;
-  scale: calc(0.7 + var(--shown) * 0.3);
-  transition:
-    translate 200ms ease,
-    scale 200ms ease,
-    opacity 200ms ease,
-    background-color 120ms ease,
-    color 120ms ease;
-}
-/* Following the finger: no lag behind it. */
-.edge-arrow.moving {
-  opacity: 1;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-}
-.edge-arrow.ready {
-  background: var(--link);
-  color: #fff;
-}
-@media (prefers-reduced-motion: reduce) {
-  .edge-arrow {
-    transition: none;
-  }
-}
-</style>

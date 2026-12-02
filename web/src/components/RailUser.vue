@@ -9,6 +9,7 @@ import AppLink from './ui/AppLink.vue'
 // The foot of the rail: who is signed in to Midden (see user.ts), with a
 // menu of what concerns the whole instance.
 const props = defineProps<{ user: PlatformUser }>()
+const ITEM = 'block w-full px-4 py-3 text-left text-15 font-semibold pressable'
 const initial = computed(() => props.user.name.slice(0, 1).toUpperCase())
 // Inside Telegram the Mini App signs in again on every open; only a browser
 // session is worth ending by hand.
@@ -52,37 +53,59 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="who">
+  <div class="who mt-auto relative">
     <button
       type="button"
-      class="account"
+      class="p-2.5 rounded-full pressable flex gap-3 [transition:background_120ms_ease] items-center xl:(text-left w-full) motion-reduce:transition-none"
       :aria-expanded="menu"
       aria-haspopup="menu"
       aria-label="账号菜单"
       :title="user.name"
       @click="menu = !menu"
     >
-      <span class="avatar" aria-hidden="true">{{ initial }}</span>
-      <span class="lines">
-        <span class="account-name">{{ user.name }}</span>
-        <span class="account-meta">{{ user.detail }}</span>
+      <span
+        class="font-semibold rounded-full bg-fill flex-none grid size-10 place-items-center text-17"
+        aria-hidden="true"
+        >{{ initial }}</span
+      >
+      <!-- The name shows with the rail's labels, from 1280px (layout.ts). -->
+      <span class="lines leading-[1.3] flex-col min-w-0 hidden xl:flex">
+        <span class="account-name font-bold truncate text-15">{{
+          user.name
+        }}</span>
+        <span class="account-meta text-subtle truncate text-14">{{
+          user.detail
+        }}</span>
       </span>
     </button>
-    <div v-if="menu" class="menu" role="menu">
-      <p class="menu-host">{{ user.name }} · {{ user.detail }}</p>
-      <button type="button" class="menu-item" role="menuitem" @click="rename">
+    <div
+      v-if="menu"
+      class="py-1.5 rounded-2xl bg-card w-60 shadow-[0_0_0_1px_var(--separator),0_0.5rem_1.75rem_rgba(0,0,0,0.2)] bottom-[calc(100%+0.5rem)] left-0 absolute z-30"
+      role="menu"
+    >
+      <p
+        class="text-subtle m-0 px-4 pb-2.5 pt-2 truncate shadow-[inset_0_-1px_0_var(--separator)] text-13"
+      >
+        {{ user.name }} · {{ user.detail }}
+      </p>
+      <button
+        type="button"
+        :class="[ITEM, 'text-text']"
+        role="menuitem"
+        @click="rename"
+      >
         修改昵称
       </button>
       <template v-if="can.admin">
         <AppLink
-          class="menu-item"
+          :class="[ITEM, 'text-text']"
           role="menuitem"
           :to="{ name: 'settings-section', params: { section: 'admin' } }"
           @navigate="menu = false"
           >管理员面板</AppLink
         >
         <AppLink
-          class="menu-item"
+          :class="[ITEM, 'text-text']"
           role="menuitem"
           :to="{
             name: 'settings-entry',
@@ -95,7 +118,7 @@ onUnmounted(() => {
       <button
         v-if="browser"
         type="button"
-        class="menu-item destructive"
+        :class="[ITEM, 'text-destructive']"
         role="menuitem"
         :disabled="busy"
         @click="logout"
@@ -106,115 +129,3 @@ onUnmounted(() => {
     <NicknameSheet :open="naming" @done="naming = false" />
   </div>
 </template>
-
-<style scoped>
-.who {
-  position: relative;
-  margin-top: auto;
-}
-.account {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: 999px;
-  transition: background 120ms ease;
-}
-.account:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .account:hover {
-    background: var(--fill);
-  }
-}
-.avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--fill);
-  font-size: 17px;
-  font-weight: 600;
-}
-/* The name shows with the rail's labels, from 1280px (layout.ts). */
-.lines {
-  display: none;
-  min-width: 0;
-  flex-direction: column;
-  line-height: 1.3;
-}
-.account-name {
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.account-meta {
-  overflow: hidden;
-  font-size: 14px;
-  color: var(--subtle);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.menu {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 30;
-  width: 240px;
-  padding: 6px 0;
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow:
-    0 0 0 1px var(--separator),
-    0 8px 28px rgba(0, 0, 0, 0.2);
-}
-.menu-host {
-  margin: 0;
-  padding: 8px 16px 10px;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--subtle);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  box-shadow: inset 0 -1px 0 var(--separator);
-}
-.menu-item {
-  display: block;
-  width: 100%;
-  padding: 12px 16px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  text-align: left;
-}
-.menu-item:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .menu-item:hover {
-    background: var(--fill);
-  }
-}
-.destructive {
-  color: var(--destructive);
-}
-@container app (width >= 80em) {
-  .lines {
-    display: flex;
-  }
-  .account {
-    width: 100%;
-    text-align: left;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .account {
-    transition: none;
-  }
-}
-</style>

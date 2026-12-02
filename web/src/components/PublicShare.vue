@@ -129,42 +129,56 @@ const viewProps = computed(() =>
 </script>
 
 <template>
-  <main class="page" :class="{ roomy: graph }">
-    <header class="bar" :class="{ nested }" data-page-head>
+  <!-- From 700px the page is the column between thin lines, centred with the
+       sidebar by App's shell. Nothing in it widens the page sideways: a word
+       or box too wide for it is cut at its edge (`overflow-x-clip`, unlike
+       hidden, leaves the column no scroller, so its header still sticks to
+       the window). -->
+  <main
+    class="page mx-auto pb-[max(2rem,var(--app-inset-bottom))] pt-[var(--app-inset-top)] max-w-240 overflow-x-clip min-h-dvh rail:(m-0 min-w-0 shadow-[-1px_0_0_var(--separator),1px_0_0_var(--separator)] [--page-header-height:3.3125rem])"
+    :class="
+      graph
+        ? 'rail:(flex-[0_1_var(--column-roomy-width)] max-w-[var(--column-roomy-width)])'
+        : 'rail:(flex-[0_1_var(--column-width)] max-w-[var(--column-width)])'
+    "
+  >
+    <header
+      class="bar px-heading pt-2.5 flex gap-1 min-h-12 items-center rail:(mb-2 py-1 bg-page/85 min-h-[3.3125rem] top-[var(--app-inset-top)] sticky z-10 backdrop-blur-[0.75rem] backdrop-saturate-180)"
+      :class="nested ? 'pb-3' : 'pb-0.5'"
+      data-page-head
+    >
       <!-- Telegram draws its own back button; only stand in for it
            elsewhere. -->
       <BackButton v-if="nested && standalone" />
-      <h1 data-row-title>{{ title }}</h1>
+      <h1
+        class="font-semibold m-0 mr-auto min-w-0 truncate text-17 rail:(font-bold text-19)"
+        data-row-title
+      >
+        {{ title }}
+      </h1>
+      <!-- Refresh for a page with no toolbar of its own (header-actions.ts),
+           like the header's other icons; `!` over the button's own size and
+           colour. -->
       <RefreshButton
         v-if="headerRefresh"
-        class="header-refresh"
+        class="!text-subtle !size-11"
         :busy="headerRefresh.busy"
         @refresh="headerRefresh.refresh()"
       />
       <button
         v-if="!counts"
         type="button"
-        class="bar-button sensitive-toggle"
+        class="text-subtle rounded-full grid size-11 place-items-center aria-pressed:text-link active:bg-fill"
         aria-label="显示敏感内容"
         :aria-pressed="showSensitive"
         :title="showSensitive ? '隐藏敏感内容' : '显示敏感内容'"
         @click="showSensitive = !showSensitive"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+        <span
+          class="size-5.5"
+          :class="showSensitive ? 'i-lucide-eye' : 'i-lucide-eye-off'"
           aria-hidden="true"
-        >
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-          <circle cx="12" cy="12" r="3" />
-          <path v-if="!showSensitive" d="m3 3 18 18" />
-        </svg>
+        />
       </button>
     </header>
     <LoadError v-if="error" :error="error" @retry="retry" />
@@ -182,126 +196,14 @@ const viewProps = computed(() =>
     </RouterView>
     <!-- The share's first page, which the sidebar links to where it shows:
          back steps there one page at a time. -->
-    <p v-if="nested && !sidebar && !error" class="share-home">
-      <AppLink :to="home">分享首页</AppLink>
+    <p
+      v-if="nested && !sidebar && !error"
+      class="mx-0 mb-0 mt-2 text-center text-14"
+    >
+      <AppLink class="text-link px-4 py-3 inline-block" :to="home"
+        >分享首页</AppLink
+      >
     </p>
   </main>
   <ShareAside v-if="sidebar && !error" :share="share" />
 </template>
-
-<style scoped>
-.page {
-  max-width: 960px;
-  margin: 0 auto;
-  min-height: 100dvh;
-  /* Nothing in the column widens the page sideways: a word or box too
-     wide for it is cut at its edge. Unlike hidden, this leaves the column
-     no scroller, so its header still sticks to the window. */
-  overflow-x: clip;
-  padding-top: var(--app-inset-top);
-  padding-bottom: max(32px, var(--app-inset-bottom));
-}
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 48px;
-  padding: 10px calc(var(--gutter) + 4px) 2px;
-}
-.bar.nested {
-  padding-bottom: 12px;
-}
-.bar > h1 {
-  margin-right: auto;
-}
-/* Refresh for a page with no toolbar of its own (header-actions.ts), like the
-   header's other icons. */
-.bar > .header-refresh {
-  width: 44px;
-  height: 44px;
-  color: var(--subtle);
-}
-.bar-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: var(--subtle);
-}
-.bar-button:active {
-  background: var(--fill);
-}
-.bar-button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.sensitive-toggle[aria-pressed='true'] {
-  color: var(--link);
-}
-.share-home {
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 14px;
-}
-.share-home a {
-  display: inline-block;
-  padding: 12px 16px;
-  color: var(--link);
-}
-h1 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-}
-/* The desktop column, as the owner's (CollectionLibrary), centred with the
-   sidebar by App's .shell. */
-@container app (width >= 43.75em) {
-  .page {
-    /* Where what sticks under the header (PageTabs) stops. */
-    --page-header-height: 53px;
-    flex: 0 1 var(--column-width);
-    min-width: 0;
-    max-width: var(--column-width);
-    margin: 0;
-    box-shadow:
-      -1px 0 0 var(--separator),
-      1px 0 0 var(--separator);
-  }
-  .page.roomy {
-    flex-basis: var(--column-roomy-width);
-    max-width: var(--column-roomy-width);
-  }
-  .bar {
-    position: sticky;
-    top: var(--app-inset-top);
-    z-index: 10;
-    min-height: 53px;
-    margin-bottom: 8px;
-    padding: 4px calc(var(--gutter) + 4px);
-    background: color-mix(in srgb, var(--page) 85%, transparent);
-    -webkit-backdrop-filter: saturate(180%) blur(12px);
-    backdrop-filter: saturate(180%) blur(12px);
-  }
-  .bar.nested {
-    padding-bottom: 4px;
-  }
-  .bar h1 {
-    font-size: 19px;
-    font-weight: 700;
-  }
-}
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-  line-height: 1.5;
-}
-</style>

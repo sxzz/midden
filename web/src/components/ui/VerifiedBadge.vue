@@ -1,12 +1,19 @@
 <script setup vapor lang="ts">
 import type { Verification } from '@midden/shared'
 defineProps<{ kind: Exclude<Verification, false> }>()
+// `kind` stays as a class for tests and callers that select it.
+const COLOUR = {
+  individual: 'text-[#1976ce]',
+  organization: 'text-[#a97600]',
+  government: 'text-[#687987]',
+} as const
 </script>
 
 <template>
+  <!-- Two colours (the white check on the badge): not a mask icon. -->
   <svg
-    class="badge"
-    :class="kind"
+    class="ml-0.5 flex-none size-[1em] self-center"
+    :class="[kind, COLOUR[kind]]"
     role="img"
     aria-label="已认证"
     viewBox="0 0 20 20"
@@ -21,20 +28,3 @@ defineProps<{ kind: Exclude<Verification, false> }>()
     />
   </svg>
 </template>
-
-<style scoped>
-.badge {
-  width: 1em;
-  height: 1em;
-  flex: none;
-  align-self: center;
-  margin-left: 2px;
-  color: #1976ce;
-}
-.organization {
-  color: #a97600;
-}
-.government {
-  color: #687987;
-}
-</style>

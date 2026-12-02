@@ -21,18 +21,33 @@ const WIDTHS = ['62%', '44%', '54%', '36%']
 
 <template>
   <section
-    class="skeleton-rows skeleton-delayed"
+    class="skeleton-delayed mb-5.5"
     role="status"
     aria-busy="true"
     :aria-label="label"
   >
-    <span v-if="title" class="skeleton title" aria-hidden="true" />
-    <div class="card" aria-hidden="true">
-      <div v-for="i in rows" :key="i" class="row" :class="{ hint }">
-        <span v-if="avatar" class="skeleton avatar" />
-        <span class="lines">
-          <span class="skeleton bar" :style="{ width: WIDTHS[i % 4] }" />
-          <span v-if="hint" class="skeleton bar small" />
+    <span
+      v-if="title"
+      class="skeleton mx-heading mb-2.75 mt-0.75 rounded-sm h-3.25 w-18 block"
+      aria-hidden="true"
+    />
+    <div
+      class="card mx-gutter rounded bg-card overflow-hidden"
+      aria-hidden="true"
+    >
+      <div
+        v-for="i in rows"
+        :key="i"
+        class="row px-inset py-2.75 hairline-between flex gap-3 [--hairline-start:var(--inset)] items-center relative"
+        :class="hint ? 'min-h-15.5' : 'min-h-12'"
+      >
+        <span v-if="avatar" class="skeleton rounded-full flex-none size-9" />
+        <span class="flex-1 gap-2 grid">
+          <span
+            class="skeleton rounded-sm h-3.25 block"
+            :style="{ width: WIDTHS[i % 4] }"
+          />
+          <span v-if="hint" class="skeleton rounded-sm h-2.5 w-[30%] block" />
         </span>
       </div>
     </div>
@@ -40,65 +55,11 @@ const WIDTHS = ['62%', '44%', '54%', '36%']
 </template>
 
 <style scoped>
-.skeleton-rows {
-  margin: 0 0 22px;
-}
-.title {
-  display: block;
-  width: 72px;
-  height: 13px;
-  margin: 3px calc(var(--gutter) + 4px) 11px;
-  border-radius: 4px;
-}
-.card {
-  margin: 0 var(--gutter);
-  overflow: hidden;
-  border-radius: var(--radius);
-  background: var(--card);
-}
 /* In light a plain list between hairlines, as ListSection's. */
 :root:not(.dark) .card:not(.dark-theme *) {
-  --inset: calc(var(--gutter) + 4px);
+  --inset: calc(var(--gutter) + 0.25rem);
   margin: 0;
   border-radius: 0;
   border-block: 1px solid var(--separator);
-}
-.row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 11px var(--inset);
-}
-.row.hint {
-  min-height: 62px;
-}
-.row + .row::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.avatar {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-.lines {
-  display: grid;
-  flex: 1;
-  gap: 8px;
-}
-.bar {
-  display: block;
-  height: 13px;
-  border-radius: 4px;
-}
-.bar.small {
-  width: 30%;
-  height: 10px;
 }
 </style>

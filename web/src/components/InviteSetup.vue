@@ -68,122 +68,45 @@ async function join() {
 </script>
 
 <template>
-  <form class="setup" aria-label="加入Midden" @submit.prevent="join">
-    <AppLink class="home" to="/" replace aria-label="首页" title="首页">
-      <svg
-        viewBox="0 0 24 24"
-        width="22"
-        height="22"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path
-          d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1Z"
-        />
-      </svg>
+  <form class="max-w-105 w-full" aria-label="加入Midden" @submit.prevent="join">
+    <!-- In the page's corner, clear of the notch and of Telegram's controls. -->
+    <AppLink
+      class="text-text rounded-full grid size-11 left-[calc(var(--app-inset-left)+0.5rem)] top-[calc(var(--app-inset-top)+0.5rem)] place-items-center fixed hover:bg-fill"
+      to="/"
+      replace
+      aria-label="首页"
+      title="首页"
+    >
+      <span class="i-lucide-house size-5.5" aria-hidden="true" />
     </AppLink>
-    <h1>加入Midden</h1>
+    <h1 class="login-title">加入Midden</h1>
     <ListSection v-if="!gone">
-      <label class="field">
-        <span class="name">昵称</span>
-        <input v-model="name" maxlength="32" autocomplete="nickname" />
+      <label class="px-4 pt-3 block" :class="{ 'pb-3': initData }">
+        <span class="text-subtle mb-1.5 block text-13">昵称</span>
+        <input
+          v-model="name"
+          class="login-input"
+          maxlength="32"
+          autocomplete="nickname"
+        />
       </label>
-      <label v-if="!initData" class="field">
-        <span class="name">通行密钥名称</span>
-        <input v-model="passkeyName" maxlength="64" autocomplete="off" />
+      <label v-if="!initData" class="px-4 pb-3 pt-3 block">
+        <span class="text-subtle mb-1.5 block text-13">通行密钥名称</span>
+        <input
+          v-model="passkeyName"
+          class="login-input"
+          maxlength="64"
+          autocomplete="off"
+        />
       </label>
       <button
         type="submit"
-        class="action strong"
+        class="login-action font-semibold block shadow-[inset_0_1px_0_var(--separator)]"
         :disabled="busy || !name.trim()"
       >
         {{ initData ? '加入' : '创建通行密钥' }}
       </button>
     </ListSection>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="login-error" role="alert">{{ error }}</p>
   </form>
 </template>
-
-<style scoped>
-.setup {
-  width: 100%;
-  max-width: 420px;
-}
-/* In the page's corner, clear of the notch and of Telegram's controls. */
-.home {
-  position: fixed;
-  top: calc(var(--app-inset-top) + 8px);
-  left: calc(var(--app-inset-left) + 8px);
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: var(--text);
-}
-@media (hover: hover) {
-  .home:hover {
-    background: var(--fill);
-  }
-}
-h1 {
-  margin: 0 0 22px;
-  text-align: center;
-  font-size: 24px;
-  font-weight: 700;
-}
-.field {
-  display: block;
-  padding: 12px 16px 0;
-}
-.field:last-of-type {
-  padding-bottom: 12px;
-}
-.name {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--subtle);
-}
-input {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.55;
-}
-.action {
-  display: block;
-  width: 100%;
-  min-height: 52px;
-  font-size: 17px;
-  text-align: center;
-  color: var(--link);
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.action:disabled {
-  color: var(--subtle);
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-.strong {
-  font-weight: 600;
-}
-.error {
-  margin: 0;
-  padding: 0 calc(var(--gutter) + 4px);
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--destructive);
-}
-</style>

@@ -38,7 +38,7 @@ useRetry(() => !!error.value && !methods.value, load)
     label="正在读取登录方式"
   />
   <ListSection v-if="!methods && error">
-    <p class="banner" role="alert">{{ error }}</p>
+    <p class="list-notice" role="alert">{{ error }}</p>
     <ListButton label="重试" @select="load" />
   </ListSection>
   <template v-if="methods">
@@ -54,12 +54,3 @@ useRetry(() => !!error.value && !methods.value, load)
     />
   </template>
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-</style>

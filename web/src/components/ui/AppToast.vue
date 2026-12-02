@@ -70,16 +70,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="home" class="toast-home">
+  <div ref="home" class="contents">
+    <!-- A popover is given a box, border and colours of its own by default:
+         what is set here takes them all back. -->
     <div
       ref="region"
-      class="toast-region"
+      class="text-inherit m-0 py-0 pl-[calc(var(--app-inset-left)+var(--gutter))] pr-[calc(var(--app-inset-right)+var(--gutter))] border-0 bg-transparent flex h-auto w-auto pointer-events-none [font:inherit] [transition:bottom_220ms_ease] inset-x-0 bottom-[max(1.5rem,calc(var(--app-inset-bottom)+0.75rem),calc(var(--tab-bar-offset,0px)+0.75rem))] top-auto justify-center fixed z-50 overflow-visible"
       popover="manual"
       data-layer="passive"
       role="status"
       aria-live="polite"
     >
-      <p v-if="toastState" :key="toastState.id" class="toast">
+      <p
+        v-if="toastState"
+        :key="toastState.id"
+        class="toast text-white leading-[1.45] m-0 px-4 py-2.5 text-center rounded-xl bg-[rgba(0,0,0,0.82)] max-w-120 text-14"
+      >
         {{ toastState.text }}
       </p>
     </div>
@@ -87,51 +93,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.toast-home {
-  display: contents;
-}
-.toast-region {
-  position: fixed;
-  /* Above the bottom bar while it is up. */
-  inset: auto 0
-    max(
-      24px,
-      calc(var(--app-inset-bottom) + 12px),
-      calc(var(--tab-bar-offset, 0px) + 12px)
-    );
-  transition: bottom 220ms ease;
-  z-index: 50;
-  display: flex;
-  justify-content: center;
-  /* What a popover is given by default: none of it. */
-  width: auto;
-  height: auto;
-  margin: 0;
-  border: 0;
-  padding: 0 calc(var(--app-inset-right) + var(--gutter)) 0
-    calc(var(--app-inset-left) + var(--gutter));
-  overflow: visible;
-  background: none;
-  color: inherit;
-  font: inherit;
-  pointer-events: none;
-}
+/* A keyframe is renamed per component, so the animation stays with it. */
 .toast {
-  max-width: 480px;
-  margin: 0;
-  padding: 10px 16px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.82);
-  color: #fff;
-  font-size: 14px;
-  line-height: 1.45;
-  text-align: center;
   animation: toast-in 180ms ease-out;
 }
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(0.5rem);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -194,11 +194,14 @@ test('a share page goes back by the round arrow, within the share, and to its fi
   // The arrow alone, first in the header, as the library's: no home icon,
   // no "Back" text label.
   await expect(back).toBeVisible()
-  await expect(back.locator('svg')).toHaveCount(1)
+  await expect(back.locator('.i-lucide-arrow-left')).toHaveCount(1)
   expect(await back.textContent()).toBe('')
-  expect(await header.locator(':scope > *').first().getAttribute('class')).toBe(
-    'back-button',
-  )
+  expect(
+    await header
+      .locator(':scope > *')
+      .first()
+      .evaluate((el) => el.classList.contains('back-button')),
+  ).toBe(true)
   expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 })
   await expect(
     page.getByRole('link', { name: /Home|首页/ }).and(header.locator('a')),

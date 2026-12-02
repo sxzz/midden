@@ -9,19 +9,9 @@ withDefaults(
 
 <template>
   <span
-    class="skeleton skeleton-box skeleton-delayed"
-    :class="{ round }"
+    class="skeleton skeleton-delayed block"
+    :class="round ? 'rounded-full' : 'rounded'"
     :style="{ width, height }"
     aria-hidden="true"
   />
 </template>
-
-<style scoped>
-.skeleton-box {
-  display: block;
-  border-radius: var(--radius);
-}
-.round {
-  border-radius: 50%;
-}
-</style>

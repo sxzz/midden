@@ -40,8 +40,10 @@ useRetry(
 </script>
 
 <template>
+  <!-- The same fill whether or not it shimmers: `!` over `.skeleton`'s own
+       background, which the scoped rule used to outrank. -->
   <span
-    class="image-shell"
+    class="rounded-[inherit] min-h-20 block relative overflow-hidden !bg-fill"
     :class="{ skeleton: state === 'loading' }"
     :aria-busy="state === 'loading'"
   >
@@ -53,44 +55,16 @@ useRetry(
       referrerpolicy="no-referrer"
       :fetchpriority="loading === 'lazy' ? 'low' : undefined"
       decoding="async"
-      :class="{ pending: state !== 'ready' }"
+      class="rounded-[inherit] size-full block [object-fit:inherit]"
+      :class="{ 'opacity-0': state !== 'ready' }"
       @load="state = 'ready'"
       @error="failed"
     />
-    <span v-if="state === 'error'" class="image-error" role="status"
+    <span
+      v-if="state === 'error'"
+      class="text-subtle p-2 grid inset-0 place-items-center absolute text-12"
+      role="status"
       >图片加载失败</span
     >
   </span>
 </template>
-
-<style scoped>
-.image-shell {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--fill);
-}
-.image-shell img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: inherit;
-  border-radius: inherit;
-}
-.image-shell {
-  min-height: 80px;
-}
-.image-shell img.pending {
-  opacity: 0;
-}
-.image-error {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 8px;
-  font-size: 12px;
-  color: var(--subtle);
-}
-</style>

@@ -40,21 +40,9 @@ watchEffect(
 </script>
 
 <template>
-  <div ref="sentinel" class="sentinel" aria-hidden="true" />
+  <div ref="sentinel" class="h-px" aria-hidden="true" />
   <ListSection v-if="error">
-    <p class="error" role="alert">{{ error }}</p>
+    <p class="list-notice" role="alert">{{ error }}</p>
     <ListButton label="重试加载" @select="emit('more')" />
   </ListSection>
 </template>
-
-<style scoped>
-.sentinel {
-  height: 1px;
-}
-.error {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-</style>

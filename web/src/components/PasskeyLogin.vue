@@ -40,8 +40,8 @@ async function signIn() {
 </script>
 
 <template>
-  <section class="login" aria-label="登录">
-    <h1>Midden</h1>
+  <section class="max-w-105 w-full" aria-label="登录">
+    <h1 class="login-title">Midden</h1>
     <ListSection
       :footnote="
         asked && telegramLink
@@ -51,7 +51,7 @@ async function signIn() {
     >
       <button
         type="button"
-        class="action strong"
+        class="login-action font-semibold hairline-between block"
         :disabled="busy"
         @click="signIn"
       >
@@ -59,7 +59,7 @@ async function signIn() {
       </button>
       <a
         v-if="telegramLink"
-        class="action"
+        class="login-action hairline-between grid place-items-center"
         :href="telegramLink"
         target="_blank"
         rel="noopener noreferrer"
@@ -68,51 +68,6 @@ async function signIn() {
         使用Telegram登录
       </a>
     </ListSection>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="login-error" role="alert">{{ error }}</p>
   </section>
 </template>
-
-<style scoped>
-.login {
-  width: 100%;
-  max-width: 420px;
-}
-h1 {
-  margin: 0 0 22px;
-  text-align: center;
-  font-size: 24px;
-  font-weight: 700;
-}
-.action {
-  display: block;
-  width: 100%;
-  min-height: 52px;
-  font-size: 17px;
-  text-align: center;
-  color: var(--link);
-}
-.action + .action {
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-a.action {
-  display: grid;
-  place-items: center;
-}
-.action:disabled {
-  color: var(--subtle);
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-.strong {
-  font-weight: 600;
-}
-.error {
-  margin: 0;
-  padding: 0 calc(var(--gutter) + 4px);
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--destructive);
-}
-</style>

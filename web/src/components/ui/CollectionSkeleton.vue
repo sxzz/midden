@@ -12,63 +12,20 @@ withDefaults(defineProps<{ detail?: boolean; rows?: number }>(), { rows: 3 })
     <div
       v-for="i in detail ? 1 : rows"
       :key="i"
-      class="placeholder"
+      class="px-inset py-4 [&+&]:(border-t border-separator border-solid)"
       aria-hidden="true"
     >
-      <div class="identity">
-        <span class="skeleton avatar" /><span class="lines"
-          ><span class="skeleton short" /><span class="skeleton"
+      <div class="mb-3.5 flex gap-3 items-center">
+        <span class="skeleton rounded-full shrink-0 size-11" /><span
+          class="gap-2.25 grid w-3/5"
+          ><span class="skeleton rounded-sm h-3 w-3/5 block" /><span
+            class="skeleton rounded-sm h-3 block"
         /></span>
       </div>
-      <span class="skeleton line" /><span class="skeleton line" />
-      <span v-if="detail" class="skeleton media" />
+      <span class="skeleton mt-2.5 rounded-sm h-3 block" /><span
+        class="skeleton mt-2.5 rounded-sm h-3 block last:w-3/4"
+      />
+      <span v-if="detail" class="skeleton mt-4 rounded-lg h-60 block" />
     </div>
   </div>
 </template>
-
-<style scoped>
-.placeholder {
-  padding: 16px var(--inset);
-}
-.placeholder + .placeholder {
-  border-top: 1px solid var(--separator);
-}
-.identity {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 14px;
-  align-items: center;
-}
-.avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.lines {
-  display: grid;
-  gap: 9px;
-  width: 60%;
-}
-.lines .skeleton,
-.line {
-  display: block;
-  height: 12px;
-  border-radius: 4px;
-}
-.short {
-  width: 60%;
-}
-.line {
-  margin-top: 10px;
-}
-.line:last-child {
-  width: 75%;
-}
-.media {
-  display: block;
-  height: 240px;
-  margin-top: 16px;
-  border-radius: 8px;
-}
-</style>

@@ -99,6 +99,9 @@ watch(
   },
   { immediate: true },
 )
+// Two figures to a line, each a number over its label.
+const STATS =
+  'm-0 grid grid-cols-[repeat(2,1fr)] gap-x-3 gap-y-1 px-4 pb-2 pt-1'
 const number = (n: number) => n.toLocaleString('zh-CN')
 const figures = computed(() => {
   const s = stats.data.value
@@ -150,7 +153,7 @@ onUnmounted(() => {
         <AppLink
           v-for="r in running"
           :key="r.id"
-          class="aside-row running"
+          class="aside-row grid"
           :to="{ name: 'capture', params: { id: r.id } }"
         >
           <span class="aside-row-name">{{ recordTitle(r) }}</span>
@@ -170,14 +173,18 @@ onUnmounted(() => {
       :aria-busy="stats.pending.value"
     >
       <h2>全站统计</h2>
-      <div v-if="stats.pending.value" class="stats">
-        <SkeletonBox v-for="n in 8" :key="n" height="38px" />
+      <div v-if="stats.pending.value" :class="STATS">
+        <SkeletonBox v-for="n in 8" :key="n" height="2.375rem" />
       </div>
       <template v-else>
-        <dl class="stats">
-          <div v-for="f in figures" :key="f.label" class="stat">
-            <dt>{{ f.label }}</dt>
-            <dd>{{ f.value }}</dd>
+        <dl :class="STATS">
+          <div
+            v-for="f in figures"
+            :key="f.label"
+            class="stat py-1 flex flex-col-reverse"
+          >
+            <dt class="text-subtle text-13">{{ f.label }}</dt>
+            <dd class="font-bold m-0 tabular-nums text-17">{{ f.value }}</dd>
           </div>
         </dl>
         <p class="aside-facts">
@@ -194,7 +201,7 @@ onUnmounted(() => {
       <AppLink
         v-for="folder in folders"
         :key="folder.id"
-        class="aside-row"
+        class="aside-row flex gap-3"
         :to="folderLink(folder)"
         :aria-current="folder.id === folderShown ? 'page' : undefined"
       >
@@ -215,34 +222,3 @@ onUnmounted(() => {
     </template>
   </SidebarFrame>
 </template>
-
-<style scoped>
-/* Two figures to a line, each a number over its label. */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  padding: 4px 16px 8px;
-}
-.stat {
-  display: flex;
-  flex-direction: column-reverse;
-  padding: 4px 0;
-}
-.stat dt {
-  font-size: 13px;
-  color: var(--subtle);
-}
-.stat dd {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-/* A running update: its title over its bar. */
-.running {
-  display: grid;
-  gap: 0;
-}
-</style>

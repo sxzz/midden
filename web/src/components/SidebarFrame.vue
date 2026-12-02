@@ -28,9 +28,23 @@ function submit() {
 </script>
 
 <template>
-  <aside class="aside" aria-label="侧栏">
-    <div class="sidebar-sticky">
-      <div v-if="search && query" class="search query-search">
+  <!-- Sticky as the row's item, as the rail (see SideRail): 350px wide, 30px
+       from the column as X's; narrower until 1100px, so the rail, the column
+       and it fit from 1000px (layout.ts, style.css). -->
+  <aside
+    class="ml-[var(--sidebar-gap)] flex-none w-[var(--sidebar-width)] self-start top-[var(--app-inset-top)] sticky"
+    aria-label="侧栏"
+  >
+    <!-- A long sidebar scrolls on its own, and only up and down. Scrolling
+         clips the sides too, so it keeps 1px of room beyond the boxes for
+         their edge (--card-edge, a ring outside them). -->
+    <div
+      class="-mx-px px-px pb-[max(2rem,var(--app-inset-bottom))] max-h-[calc(100dvh-var(--app-inset-top))] [scrollbar-width:none] overflow-x-hidden overflow-y-auto"
+    >
+      <div
+        v-if="search && query"
+        class="text-subtle mb-3 py-1.5 bg-page block top-0 sticky z-2"
+      >
         <QueryBox
           v-model="text"
           :placeholder="search"
@@ -40,131 +54,72 @@ function submit() {
       </div>
       <form
         v-else-if="search"
-        class="search"
+        class="text-subtle mb-3 py-1.5 bg-page flex items-center top-0 sticky z-2"
         role="search"
         @submit.prevent="submit"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
+        <span
+          class="i-lucide-search size-4.5 pointer-events-none left-4 absolute"
           aria-hidden="true"
-        >
-          <circle cx="10.5" cy="10.5" r="6" />
-          <path d="M15 15l4.5 4.5" />
-        </svg>
+        />
         <input
           v-model="text"
           type="search"
+          class="text-text pl-11 pr-4 border border-transparent rounded-full border-solid bg-fill h-10.5 w-full text-15 placeholder:text-subtle focus:(outline-none border-link bg-page)"
           :placeholder="search"
           :aria-label="search"
           maxlength="500"
           enterkeyhint="search"
         />
       </form>
-      <div class="content">
+      <div :class="search ? 'pt-0' : 'pt-3'">
         <!-- What the page needs said first: above even the filter card. -->
         <slot name="top" />
-        <div v-if="filters" ref="slotEl" class="filter-slot" />
+        <div v-if="filters" ref="slotEl" />
         <slot />
       </div>
-      <footer class="aside-footer">
+      <footer
+        class="text-subtle px-4 flex flex-wrap gap-x-3 gap-y-1 text-13 [&_a]:text-subtle [@media(hover:hover)]:[&_a:hover]:underline"
+      >
         <slot name="footer" />
       </footer>
     </div>
   </aside>
 </template>
 
+<!-- What the sidebars put in the frame, shared with FilterCard's box (its
+     own classes are shortcuts: `aside-more`, `aside-row`, … in uno.config.ts).
+     Kept as CSS for the child and pseudo-element selectors. -->
 <style>
-/* What the sidebars put in the frame. */
 .aside-box {
   display: block;
-  margin: 0 0 16px;
-  padding: 0 0 8px;
-  border-radius: 16px;
+  margin: 0 0 1rem;
+  padding: 0 0 0.5rem;
+  border-radius: 1rem;
   background: var(--card);
   box-shadow: 0 0 0 1px var(--card-edge);
   overflow: hidden;
 }
 /* The box clips what runs edge to edge in it, and the sidebar clips at its
    sides: rows and links there are ringed inside. */
-.aside-box > :focus-visible,
-.aside-box :is(.aside-row, .aside-more):focus-visible {
+.aside-box > :focus-visible {
   outline-offset: -2px;
 }
 .aside-box > h2 {
   margin: 0;
-  padding: 12px 16px 6px;
-  font-size: 19px;
+  padding: 0.75rem 1rem 0.375rem;
+  font-size: 1.1875rem;
   font-weight: 800;
   line-height: 1.3;
-}
-.aside-more {
-  display: block;
-  padding: 9px 16px;
-  font-size: 14px;
-  color: var(--link);
-}
-.aside-more:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .aside-more:hover {
-    background: var(--fill);
-  }
-}
-.aside-facts {
-  margin: 0;
-  padding: 2px 16px 6px;
-  font-size: 14px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-}
-/* A line that leads somewhere: a name, and a count after it. */
-.aside-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  color: var(--text);
-  font-size: 15px;
-}
-.aside-row:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .aside-row:hover {
-    background: var(--fill);
-  }
-}
-.aside-row[aria-current='page'] {
-  font-weight: 700;
-}
-.aside-row-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.aside-row-count {
-  flex: none;
-  font-size: 13px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
 }
 /* How far an update is, as the records' list draws it. */
 .aside-progress {
   display: block;
   width: 100%;
-  height: 4px;
-  margin-top: 8px;
+  height: 0.25rem;
+  margin-top: 0.5rem;
   border: 0;
-  border-radius: 2px;
+  border-radius: 0.125rem;
   background: var(--fill);
   accent-color: var(--link);
   appearance: none;
@@ -179,90 +134,5 @@ function submit() {
 }
 .aside-progress::-moz-progress-bar {
   background: var(--link);
-}
-.aside-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 0 16px;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.aside-footer a {
-  color: var(--subtle);
-}
-@media (hover: hover) {
-  .aside-footer a:hover {
-    text-decoration: underline;
-  }
-}
-</style>
-
-<style scoped>
-/* 350px wide, 30px from the column, as X's; narrower until 1100px, so the
-   rail, the column and it fit from 1000px (layout.ts, style.css). */
-/* Sticky as the row's item, as the rail (see SideRail). */
-.aside {
-  position: sticky;
-  top: var(--app-inset-top);
-  flex: none;
-  align-self: flex-start;
-  width: var(--sidebar-width);
-  margin-left: var(--sidebar-gap);
-}
-/* A long sidebar scrolls on its own, and only up and down. Scrolling clips
-   it at the sides too, where the boxes' edge (--card-edge, a 1px ring
-   outside them) would be cut off but at the corners: it keeps 1px of room
-   beyond them, the boxes staying where they were. */
-.sidebar-sticky {
-  max-height: calc(100dvh - var(--app-inset-top));
-  margin-inline: -1px;
-  padding-inline: 1px;
-  padding-bottom: max(32px, var(--app-inset-bottom));
-  overflow: hidden auto;
-  scrollbar-width: none;
-}
-.search {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  margin: 0 0 12px;
-  padding: 6px 0;
-  background: var(--page);
-  color: var(--subtle);
-}
-.search:not(.query-search) > svg {
-  position: absolute;
-  left: 16px;
-  pointer-events: none;
-}
-.search:not(.query-search) input {
-  width: 100%;
-  height: 42px;
-  padding: 0 16px 0 44px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 15px;
-}
-.search:not(.query-search) input:focus {
-  outline: none;
-  border-color: var(--link);
-  background: var(--page);
-}
-.search:not(.query-search) input::placeholder {
-  color: var(--subtle);
-}
-.content {
-  padding-top: 12px;
-}
-.search + .content {
-  padding-top: 0;
-}
-.query-search {
-  display: block;
 }
 </style>

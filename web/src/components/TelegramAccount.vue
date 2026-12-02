@@ -140,19 +140,23 @@ async function unbind() {
     busy.value = false
   }
 }
+// A static line among the section's rows: its hairline reaches the button
+// that follows it.
+const ACCOUNT =
+  'hairline-between min-h-12 flex items-center gap-3 px-inset py-2.75 text-16 text-text'
 </script>
 
 <template>
   <ListSection v-if="shown" title="Telegram" :footnote="footnote">
-    <div v-if="state.owner" class="account">
-      <span class="name">管理员账号</span>
-      <span class="value">服务器配置</span>
+    <div v-if="state.owner" :class="ACCOUNT">
+      <span class="flex-1 min-w-0 [overflow-wrap:anywhere]">管理员账号</span>
+      <span class="text-subtle shrink-0 text-15">服务器配置</span>
     </div>
     <template v-else-if="bound">
-      <div class="account">
-        <span class="name"
+      <div :class="ACCOUNT">
+        <span class="flex-1 min-w-0 [overflow-wrap:anywhere]"
           >{{ label
-          }}<small class="hint"
+          }}<small class="text-subtle leading-[1.45] block text-13"
             ><template v-if="bound.username && bound.name"
               >{{ bound.name }} · </template
             >绑定于<TimeText :at="bound.created_at" /></small
@@ -174,10 +178,11 @@ async function unbind() {
     :description="link ? `${inviteLeft(link)}，只能用一次。` : undefined"
     @cancel="closeLink"
   >
-    <label v-if="link" class="field">
-      <span class="visually-hidden">绑定链接</span>
+    <label v-if="link" class="px-4 pt-3 block">
+      <span class="sr-only">绑定链接</span>
       <input
         ref="field"
+        class="text-text leading-[1.55] px-3.25 py-2.75 border-0 rounded-xl bg-fill w-full block [font-family:ui-monospace,SFMono-Regular,Menlo,monospace] text-14"
         :value="link.url"
         readonly
         spellcheck="false"
@@ -204,63 +209,3 @@ async function unbind() {
     @cancel="unbinding = false"
   />
 </template>
-
-<style scoped>
-.account {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 11px var(--inset);
-  font-size: 16px;
-  color: var(--text);
-}
-.account + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.value {
-  flex-shrink: 0;
-  color: var(--subtle);
-  font-size: 15px;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.field {
-  display: block;
-  padding: 12px 16px 0;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-input {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-  line-height: 1.55;
-}
-</style>

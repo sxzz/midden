@@ -3,19 +3,15 @@ defineProps<{ label: string }>()
 </script>
 
 <template>
-  <span class="spinner" role="status" :aria-label="label" />
+  <span
+    class="spinner align-[-0.1875rem] border-[color-mix(in_srgb,currentColor_22%,transparent)] border-2 border-t-current rounded-full border-solid flex-none size-4 inline-block"
+    role="status"
+    :aria-label="label"
+  />
 </template>
 
 <style scoped>
 .spinner {
-  display: inline-block;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  vertical-align: -3px;
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin {

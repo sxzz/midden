@@ -103,22 +103,35 @@ async function remove() {
     busy.value = false
   }
 }
+// A row's own buttons; the last one reaches the row's inset.
+const ACTION =
+  'shrink-0 min-h-12 px-2.5 text-15 not-disabled:pressable last:pr-inset'
 </script>
 
 <template>
   <ListSection title="通行密钥" :footnote="footnote">
-    <p v-if="!items.length" class="none">没有通行密钥</p>
-    <div v-for="p in items" :key="p.id" class="passkey">
-      <span class="label"
+    <p
+      v-if="!items.length"
+      class="text-subtle m-0 px-inset py-3.5 hairline-between text-16"
+    >
+      没有通行密钥
+    </p>
+    <div
+      v-for="p in items"
+      :key="p.id"
+      class="passkey pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
+    >
+      <span class="py-2.5 flex-1 min-w-0 [overflow-wrap:anywhere] text-16"
         >{{ p.name
-        }}<small class="hint"
+        }}<small class="text-subtle leading-[1.45] block text-13"
           ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
             :at="p.created_at" /><template v-if="p.last_used_at">
             · 上次使用<TimeText :at="p.last_used_at" /></template></small
       ></span>
       <button
         type="button"
-        class="action"
+        :class="ACTION"
+        class="text-link"
         :aria-label="`重命名 ${p.name}`"
         :disabled="busy"
         @click="openRename(p)"
@@ -128,7 +141,8 @@ async function remove() {
       <button
         v-if="removable"
         type="button"
-        class="action remove"
+        :class="ACTION"
+        class="text-destructive"
         :aria-label="`删除 ${p.name}`"
         :disabled="busy"
         @click="openRemove(p)"
@@ -167,83 +181,13 @@ async function remove() {
     @confirm="remove"
     @cancel="removing = undefined"
   >
-    <label class="option"
-      ><input v-model="signOutOthers" type="checkbox" :disabled="busy" /><span
-        >同时退出所有其他设备</span
-      ></label
+    <label class="px-4 pb-4 flex gap-2 items-center justify-center text-15"
+      ><input
+        v-model="signOutOthers"
+        type="checkbox"
+        class="accent-destructive size-5"
+        :disabled="busy"
+      /><span>同时退出所有其他设备</span></label
     >
   </ConfirmSheet>
 </template>
-
-<style scoped>
-.none {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 16px;
-  color: var(--subtle);
-}
-.none + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.passkey {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding-left: var(--inset);
-}
-.passkey + .passkey::before,
-.passkey + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.action {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: 0 10px;
-  font-size: 15px;
-  color: var(--link);
-}
-.action:last-child {
-  padding-right: var(--inset);
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-.remove {
-  color: var(--destructive);
-}
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 16px 16px;
-  font-size: 15px;
-}
-.option input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--destructive);
-}
-</style>

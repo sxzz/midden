@@ -377,7 +377,7 @@ test('refresh reads the list again with its filters, keeping it and the scroll',
   // switcher.
   await expect(refresh).toHaveText('')
   await expect(refresh).toHaveAttribute('title', '刷新')
-  await expect(refresh.locator('svg')).toBeVisible()
+  await expect(refresh.locator('.i-lucide-rotate-cw')).toBeVisible()
   const switcher = await page
     .getByRole('group', { name: '列表样式' })
     .boundingBox()

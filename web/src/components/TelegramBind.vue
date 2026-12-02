@@ -31,31 +31,18 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="bind" aria-label="绑定Telegram">
-    <h1>绑定Telegram</h1>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <section
+    class="gap-4 grid max-w-105 w-full justify-items-center"
+    aria-label="绑定Telegram"
+  >
+    <h1 class="font-bold m-0 text-24">绑定Telegram</h1>
+    <p
+      v-if="error"
+      class="text-destructive leading-[1.6] m-0 text-center text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <Spinner v-else label="正在绑定" />
   </section>
 </template>
-
-<style scoped>
-.bind {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  width: 100%;
-  max-width: 420px;
-}
-h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-}
-.error {
-  margin: 0;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--destructive);
-}
-</style>

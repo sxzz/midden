@@ -9,16 +9,7 @@ const emit = defineEmits<{ retry: [] }>()
 
 <template>
   <ListSection>
-    <p class="banner" role="alert">{{ error }}</p>
+    <p class="list-notice" role="alert">{{ error }}</p>
     <ListButton label="重试" :disabled="busy" @select="emit('retry')" />
   </ListSection>
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-</style>

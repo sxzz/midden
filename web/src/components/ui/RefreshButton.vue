@@ -14,57 +14,24 @@ function click() {
 <template>
   <button
     type="button"
-    class="refresh"
+    class="text-link rounded-full inline-flex flex-none size-8.5 [transition:background_120ms_ease] items-center justify-center aria-[busy=true]:(text-subtle cursor-progress) [&:not([aria-busy=true])]:pressable motion-reduce:transition-none"
     aria-label="刷新"
     title="刷新"
     :aria-busy="busy ? 'true' : 'false'"
     :aria-disabled="busy ? 'true' : undefined"
     @click="click"
   >
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
+    <span
+      class="i-lucide-rotate-cw size-4.5"
       :class="{ turning: busy }"
-    >
-      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
-      <path d="M20 4v5h-5" />
-    </svg>
+      aria-hidden="true"
+    />
   </button>
 </template>
 
+<!-- Busy: grey and not clickable. Not `disabled`, which would drop the focus
+     of a keyboard that pressed it. Without motion the colour is all it shows. -->
 <style scoped>
-.refresh {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  color: var(--link);
-  transition: background 120ms ease;
-}
-.refresh:active:not([aria-busy='true']) {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .refresh:hover:not([aria-busy='true']) {
-    background: var(--fill);
-  }
-}
-/* Busy: grey and not clickable. Not `disabled`, which would drop the focus
-   of a keyboard that pressed it. Without motion this is all it shows. */
-.refresh[aria-busy='true'] {
-  color: var(--subtle);
-  cursor: progress;
-}
 .turning {
   animation: turn 0.9s linear infinite;
 }
@@ -76,9 +43,6 @@ function click() {
 @media (prefers-reduced-motion: reduce) {
   .turning {
     animation: none;
-  }
-  .refresh {
-    transition: none;
   }
 }
 </style>
