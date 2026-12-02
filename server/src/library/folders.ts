@@ -1,9 +1,8 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
-import { folders, shares } from '#db/schema.ts'
+import { folders } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { OWNER_LIMITS, parseQuery } from '#query/ast.ts'
-import { sharedFolder, type Types } from '#query/compile.ts'
 import { filterToQuery } from '#query/convert.ts'
 import { sees, type Seeing } from '#users/principal.ts'
 import { pruneTags } from './annotations.ts'
@@ -20,6 +19,7 @@ import { checkFilter, zoneOf } from './list.ts'
 import { isUUID } from './read.ts'
 import { revokeOrphanedShares } from './shares.ts'
 import type { Database, Executor } from '#db/client.ts'
+import type { Types } from '#query/compile.ts'
 
 /**
  * A saved query (folder) and how many saved items it selects, as last
@@ -225,77 +225,26 @@ export function listFolders(
 }
 
 /**
- * A folder as a viewer sees it: what it is called, how much it holds and
- * when, never what it selects by (its query names tags and other folders).
+ * The folders whoever asks may see: their own, the admin's too. Nobody
+ * sees another's, not even one the admin shares publicly (Q132): its
+ * public link is how others reach it.
  */
-export type SharedFolder = Pick<
-  Folder,
-  | 'id'
-  | 'name'
-  | 'count'
-  | 'types'
-  | 'counted_at'
-  | 'stale'
-  | 'created_at'
-  | 'updated_at'
->
-
-/** The folders publicly shared now, as a viewer sees them. */
-export function sharedFolders(db: Executor): SharedFolder[] {
-  const rows = db
-    .select()
-    .from(folders)
-    .where(
-      sql`EXISTS (SELECT 1 FROM ${shares} s WHERE s.target_kind = 'folder'
-        AND s.target_id = ${folders.id} AND s.revoked_at IS NULL)`,
-    )
-    .orderBy(asc(folders.createdAt), asc(folders.id))
-    .all()
-  const counts = storedCounts(db, rows)
-  return rows.map((row) => {
-    const stored = counts.get(row.id)
-    return {
-      id: row.id,
-      name: row.name,
-      count: stored?.counts.count ?? null,
-      types: stored?.counts.types ?? null,
-      counted_at: stored?.countedAt.toISOString() ?? null,
-      stale: stored?.stale ?? true,
-      created_at: row.createdAt.toISOString(),
-      updated_at: row.updatedAt.toISOString(),
-    }
-  })
+export function foldersFor(r: Seeing, types: Types): Folder[] {
+  return sees(r.principal).folders
+    ? listFolders(r.db, r.principal.userId, types)
+    : []
 }
 
 /**
- * The folders whoever asks may see: their own for the admin, the publicly
- * shared ones for a viewer, without what they select by.
- */
-export function foldersFor(
-  r: Seeing,
-  types: Types,
-): { all: Folder[] } | { shared: SharedFolder[] } {
-  return sees(r.principal).allFolders
-    ? { all: listFolders(r.db, r.principal.userId, types) }
-    : { shared: sharedFolders(r.db) }
-}
-
-/**
- * A folder by id that whoever asks may see: one of their own, or for a
- * viewer, one that is publicly shared; any other is as good as none.
+ * A folder by id that whoever asks may see: one of their own; any other is
+ * as good as none.
  */
 export function visibleFolder(r: Seeing, id: string): Row | undefined {
   const row = isUUID(id)
     ? r.db.select().from(folders).where(eq(folders.id, id.toLowerCase())).get()
     : undefined
-  if (!row) return undefined
-  if (
-    sees(r.principal).allFolders
-      ? row.userId !== r.principal.userId
-      : !sharedFolder(r.db, row.id)
-  )
-    return undefined
-  return row
+  if (!row || !sees(r.principal).folders) return undefined
+  return row.userId === r.principal.userId ? row : undefined
 }
 
 /** One folder as `listFolders` lists it, after its own user wrote it. */

@@ -13,7 +13,7 @@ import {
   webSessions,
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
-import { addPasskey, addViewer } from '#testing/users.ts'
+import { addPasskey, addUser } from '#testing/users.ts'
 import { createLoginToken, LOGIN_TTL } from '#users/login-links.ts'
 import { adminId, revokeUser } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
@@ -90,7 +90,7 @@ function setup(options: { telegram?: boolean } = {}) {
   })
   const { db } = ctx
   const admin = adminId(db)
-  const viewer = addViewer(db, '朋友')
+  const viewer = addUser(db, '朋友')
   const cookies = {
     admin: createSession(db, admin),
     viewer: createSession(db, viewer),
@@ -306,7 +306,7 @@ describe('login methods', () => {
   test('each user lists and changes only their own; another’s passkey is 404', async () => {
     const s = setup()
     const mine = [addPasskey(s.db, s.viewer), addPasskey(s.db, s.viewer)]
-    const other = addViewer(s.db, '另一个')
+    const other = addUser(s.db, '另一个')
     const others = [addPasskey(s.db, other), addPasskey(s.db, other)]
     const admins = [addPasskey(s.db, s.admin), addPasskey(s.db, s.admin)]
     await s.bind(98, createSession(s.db, other))
@@ -557,16 +557,16 @@ describe('removing a domain', () => {
     // The viewer only there; another only there too, but with Telegram;
     // a third there and elsewhere; the admin there, with a bot.
     addPasskey(s.db, s.viewer, HOST)
-    const bound = addViewer(s.db, '有Telegram')
+    const bound = addUser(s.db, '有Telegram')
     addPasskey(s.db, bound, HOST)
     await s.bind(98, createSession(s.db, bound))
-    const both = addViewer(s.db, '两个域名')
+    const both = addUser(s.db, '两个域名')
     addPasskey(s.db, both, HOST)
     addPasskey(s.db, both)
     addPasskey(s.db, s.admin, HOST)
     expect(await stranded()).toEqual([0, 1])
     // A second one with nothing else.
-    addPasskey(s.db, addViewer(s.db, '另一个'), HOST)
+    addPasskey(s.db, addUser(s.db, '另一个'), HOST)
     expect(await stranded()).toEqual([0, 2])
     // It is said, not refused: the domain goes, and they with it.
     expect((await remove(s)).status).toBe(200)

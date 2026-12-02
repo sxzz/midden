@@ -1,5 +1,5 @@
 // Route markers: handlers that do nothing but say something about the
-// route they are on (`inline`, `readOnly`, `viewers`), read back for the
+// route they are on (`inline`, `readOnly`, `members`), read back for the
 // request that reached it.
 import { matchedRoutes } from 'hono/route'
 import type { Context, MiddlewareHandler } from 'hono'

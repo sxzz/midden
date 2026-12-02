@@ -4,7 +4,7 @@ import type { AppUser, Invite } from './api'
 
 export const roleLabels: Record<AppUser['role'], string> = {
   admin: '管理员',
-  viewer: '查看者',
+  user: '用户',
 }
 
 /** Summary of a user's active credentials (passkeys, sessions, tokens). */

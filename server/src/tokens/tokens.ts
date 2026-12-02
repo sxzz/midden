@@ -7,7 +7,7 @@ import type { Database, Executor } from '#db/client.ts'
 
 /**
  * `ro` reads; `rw` reads and writes, but never deletes, nor manages tokens,
- * sessions, passkeys or domains (`adminSession`, `sessionOnly`). A viewer's
+ * sessions, passkeys or domains (`adminSession`, `sessionOnly`). A user's
  * token reads only, whatever it says.
  */
 export type Permission = 'ro' | 'rw'

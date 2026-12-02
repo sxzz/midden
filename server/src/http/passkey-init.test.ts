@@ -6,7 +6,7 @@ import { passkeys } from '#db/schema.ts'
 import { softAuthenticator } from '#testing/authenticator.ts'
 import { testContext } from '#testing/context.ts'
 import { recordingLogger } from '#testing/logs.ts'
-import { adminId, createViewer, newHandle } from '#users/users.ts'
+import { adminId, createUser, newHandle } from '#users/users.ts'
 import { createApi } from './app.ts'
 import { addOrigin } from './origins.ts'
 import { logInitLink } from './passkey-init.ts'
@@ -169,7 +169,7 @@ describe('the init link', () => {
   test("a viewer's passkey is not the admin's", async () => {
     const { db, start, registerWith, tokenOf } = setup()
     const first = start()
-    const viewer = createViewer(db, {
+    const viewer = createUser(db, {
       name: '朋友',
       note: '朋友',
       webauthnId: newHandle(),

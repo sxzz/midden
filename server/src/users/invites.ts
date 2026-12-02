@@ -1,6 +1,6 @@
 // Invites (docs/design/multi-user.md §4.1): one-time links the admin
 // makes for a friend, good for 7 days and one registration, on
-// WEB_APP_URL's origin only. Registering makes a viewer. They are looked
+// WEB_APP_URL's origin only. Registering makes a user. They are looked
 // up by the SHA-256 of the link's token, as /passkey links and API tokens
 // are; while an invite is still good its token is also kept sealed, so the
 // admin can show the link again.

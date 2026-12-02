@@ -7,11 +7,11 @@ import type { SlowQuery } from './slow.ts'
 export const READ_THREAD = new URL('thread.ts', import.meta.url)
 
 /**
- * Who a read is for. `web`: the web app's own `GET /v1` requests, viewers'
+ * Who a read is for. `web`: the web app's own `GET /v1` requests, users'
  * too (a person clicking); `agent`: the agent API's reads with the
- * admin's tokens; `viewer`: those with viewers' tokens. Each has its own
+ * admin's tokens; `viewer`: those with users' tokens. Each has its own
  * deadlines, and the agent API's may hold only some of the threads, so the
- * web app always has some left and viewers' scripts never take the
+ * web app always has some left and users' scripts never take the
  * admin's.
  */
 export type Lane = 'web' | 'agent' | 'viewer'
@@ -30,9 +30,9 @@ export interface LaneLimits {
 
 /**
  * Four threads: the admin's agent API requests (two at a time, its gate)
- * hold at most two and viewers' at most one, so at least one is always
+ * hold at most two and users' at most one, so at least one is always
  * free for the web app, which polls a few lists at once while an update
- * runs, and two when no viewer's script runs. More would only compete for
+ * runs, and two when no user's script runs. More would only compete for
  * the CPU with the worker process; each thread also keeps a connection and
  * its page cache.
  */

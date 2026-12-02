@@ -25,7 +25,7 @@ const friend: AppUser = {
   id: 'friend',
   name: '小明',
   note: '同事',
-  role: 'viewer',
+  role: 'user',
   created_at: '2026-11-20T00:00:00Z',
   revoked_at: null,
   passkeys: 2,
@@ -118,7 +118,7 @@ it('lists the users and invites; the admin has no actions', async () => {
   expect(rows[0]!.text).toContain('管理员管理员')
   expect(rows[1]).toMatchObject({ tag: 'BUTTON' })
   // Their nickname, the admin's note beside it.
-  expect(rows[1]!.text).toContain('小明同事查看者')
+  expect(rows[1]!.text).toContain('小明同事用户')
   expect(el.querySelector('.user .note')?.textContent).toBe('同事')
   expect(rows[1]!.text).toContain('2个通行密钥、3个登录、1个令牌')
   expect(rows[2]!.text).toContain('旧已撤销')

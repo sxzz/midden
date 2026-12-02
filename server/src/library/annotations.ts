@@ -40,7 +40,7 @@ export function checkTagName(
   return name
 }
 
-/** The tags whoever asks has, their own: a viewer has none. */
+/** The tags whoever asks has, their own: a share's visitor has none. */
 export function listTags(r: Seeing): Tag[] {
   if (!sees(r.principal).tags) return []
   return r.db

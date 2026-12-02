@@ -169,7 +169,7 @@ describe('invites', () => {
     const body = (await response.json()) as { user: { id: string } }
     // Their own nickname; the label is the admin's note, never theirs.
     expect(body).toEqual({
-      user: { id: expect.any(String), name: '小明', role: 'viewer' },
+      user: { id: expect.any(String), name: '小明', role: 'user' },
     })
     // The options: the new user's own handle, their name, nothing excluded.
     const row = s.ctx.db
@@ -187,7 +187,7 @@ describe('invites', () => {
     const cookie = s.cookieOf(response)!
     expect(
       await (await s.call('GET', '/session', undefined, { cookie })).json(),
-    ).toMatchObject({ user: { id: body.user.id, role: 'viewer' } })
+    ).toMatchObject({ user: { id: body.user.id, role: 'user' } })
     expect(
       s.ctx.db
         .select()
@@ -293,7 +293,7 @@ describe('invites', () => {
       { error: '邀请链接已失效' },
     ])
     expect(
-      s.ctx.db.select().from(users).where(eq(users.role, 'viewer')).all(),
+      s.ctx.db.select().from(users).where(eq(users.role, 'user')).all(),
     ).toEqual([])
   })
 
@@ -431,7 +431,7 @@ describe('invites', () => {
     // Each signs in as themselves.
     for (const [authenticator, role] of [
       [owner, 'admin'],
-      [joined.authenticator, 'viewer'],
+      [joined.authenticator, 'user'],
     ] as const) {
       const signedIn = await s.signIn(authenticator)
       expect(
@@ -766,7 +766,7 @@ describe('users', () => {
         id: s.viewer,
         name: '小明',
         note: '同事小明',
-        role: 'viewer',
+        role: 'user',
         created_at: new Date(s.clock.now()).toISOString(),
         revoked_at: null,
         passkeys: 1,
@@ -801,10 +801,10 @@ describe('users', () => {
       s.call(method, path, body, { cookie: s.cookie })
     const set = await asViewer('PATCH', '/session', { name: ' 明 ' })
     expect(await set.json()).toEqual({
-      user: { id: s.viewer, name: '明', role: 'viewer' },
+      user: { id: s.viewer, name: '明', role: 'user' },
       can: {
         capture: false,
-        organize: false,
+        organize: true,
         share: false,
         delete: false,
         admin: false,

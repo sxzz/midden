@@ -4,14 +4,14 @@ import { newId } from '#db/id.ts'
 import { passkeys, users } from '#db/schema.ts'
 import type { Database } from '#db/client.ts'
 
-/** A viewer, made straight in the database; their id. */
-export function addViewer(db: Database, name = '朋友'): string {
+/** A user who is not the admin, made straight in the database; their id. */
+export function addUser(db: Database, name = '朋友'): string {
   const id = newId()
   db.insert(users)
     .values({
       id,
       name,
-      role: 'viewer',
+      role: 'user',
       webauthnId: randomBytes(32).toString('base64url'),
     })
     .run()

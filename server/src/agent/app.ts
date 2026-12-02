@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
-import { endpointOf, openToViewers, viewers } from '#http/auth.ts'
+import { endpointOf, members, openToMembers } from '#http/auth.ts'
 import { LANES } from '#reads/pool.ts'
 import { authenticate, bearer } from '#tokens/tokens.ts'
 import { writes } from '#users/principal.ts'
@@ -31,7 +31,7 @@ export interface AgentOptions {
   usage: TokenUsage
   /** The admin's tokens' turns. */
   gate?: Gate
-  /** Viewers' tokens' turns, apart from the admin's. */
+  /** Users' tokens' turns, apart from the admin's. */
   viewerGates?: ViewerGates
   now?: () => number
   /** After every request that may have written (not `GET`). */
@@ -62,8 +62,10 @@ function viewParam(c: Context, fallback: View): View {
  * The agent API, `/agent/v1`: JSON for AI agents and scripts, with an API
  * token only. Reads run on the read threads the web app shares (in their
  * `agent` lane), so a slow query never holds up the web app; at most
- * `IN_FLIGHT` requests run at once across every token. A viewer's token
- * reaches only the routes that say `viewers`, and only reads.
+ * `IN_FLIGHT` requests run at once across every token. A user's token
+ * (not the admin's) reaches only the routes that say `members`, and only
+ * reads, its own and the shared pool's, until step 3
+ * (docs/design/multi-user.md §10.12).
  * Nothing here deletes: what deletes is on `/v1`, for the admin's session.
  */
 export function createAgentApi(o: AgentOptions) {
@@ -103,7 +105,7 @@ export function createAgentApi(o: AgentOptions) {
     })
     try {
       // Before the gate: a refused request waits for nothing.
-      if (!openToViewers(c))
+      if (!openToMembers(c))
         throw new AgentError(
           'forbidden',
           'This endpoint is for the admin only. See agent.md.',
@@ -124,8 +126,8 @@ export function createAgentApi(o: AgentOptions) {
   })
 
   // Whose token, what it may do, and the limits of the lane it runs in:
-  // the admin's tokens share theirs; viewers have one of their own.
-  app.get('/whoami', viewers, (c) => {
+  // the admin's tokens share theirs; other users have one of their own.
+  app.get('/whoami', members, (c) => {
     const token = c.get('token')
     const principal = c.get('principal')
     const admin = principal.role === 'admin'
@@ -134,7 +136,7 @@ export function createAgentApi(o: AgentOptions) {
       token: {
         id: token.id,
         label: token.label,
-        // What it may do: a viewer's reads only, whatever it was made as.
+        // What it may do: a user's reads only, whatever it was made as.
         permission: writes(principal) ? token.permission : ('ro' as const),
         created_at: token.createdAt.toISOString(),
         expires_at: token.expiresAt?.toISOString() ?? null,
@@ -152,7 +154,7 @@ export function createAgentApi(o: AgentOptions) {
 
   // --- Posts and accounts ---------------------------------------------------
   for (const kind of ['posts', 'accounts'] as const) {
-    app.get(`/${kind}`, viewers, async (c) =>
+    app.get(`/${kind}`, members, async (c) =>
       c.json(
         await reads.run(c.get('principal'), 'search', {
           kind,
@@ -161,7 +163,7 @@ export function createAgentApi(o: AgentOptions) {
         }),
       ),
     )
-    app.post(`/${kind}/batch`, viewers, async (c) => {
+    app.post(`/${kind}/batch`, members, async (c) => {
       const input = await body(c, Batch)
       return c.json(
         await reads.run(c.get('principal'), 'get', {
@@ -173,7 +175,7 @@ export function createAgentApi(o: AgentOptions) {
         }),
       )
     })
-    app.get(`/${kind}/:id/metrics`, viewers, async (c) =>
+    app.get(`/${kind}/:id/metrics`, members, async (c) =>
       c.json(
         await reads.run(c.get('principal'), 'metrics', {
           kind,
@@ -182,7 +184,7 @@ export function createAgentApi(o: AgentOptions) {
         }),
       ),
     )
-    app.get(`/${kind}/:id`, viewers, async (c) => {
+    app.get(`/${kind}/:id`, members, async (c) => {
       const ref = c.req.param('id')
       const { items } = await reads.run(c.get('principal'), 'get', {
         kind,
@@ -197,14 +199,14 @@ export function createAgentApi(o: AgentOptions) {
       return c.json(items[0])
     })
   }
-  app.get('/aggregate', viewers, async (c) =>
+  app.get('/aggregate', members, async (c) =>
     c.json(
       await reads.run(c.get('principal'), 'aggregate', {
         params: queries(c),
       }),
     ),
   )
-  app.get('/posts/:id/context', viewers, async (c) =>
+  app.get('/posts/:id/context', members, async (c) =>
     c.json(
       await reads.run(c.get('principal'), 'context', {
         id: c.req.param('id'),
@@ -221,19 +223,19 @@ export function createAgentApi(o: AgentOptions) {
           origin: originOf(c),
         }),
       )
-  app.get('/accounts/:id/history', viewers, accountRead('history'))
-  app.get('/accounts/:id/relations', viewers, accountRead('relations'))
+  app.get('/accounts/:id/history', members, accountRead('history'))
+  app.get('/accounts/:id/relations', members, accountRead('relations'))
   app.get(
     '/accounts/:id/relation-changes',
-    viewers,
+    members,
     accountRead('relationChanges'),
   )
 
   // --- Folders, tags, captures --------------------------------------------
-  app.get('/folders', viewers, async (c) =>
+  app.get('/folders', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'folders', undefined)),
   )
-  app.get('/tags', async (c) =>
+  app.get('/tags', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'tags', undefined)),
   )
   app.get('/updates/:id', async (c) =>
@@ -256,7 +258,7 @@ export function createAgentApi(o: AgentOptions) {
       }),
     )
   })
-  app.get('/capture-accounts', async (c) =>
+  app.get('/capture-accounts', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'captureAccounts', undefined)),
   )
 

@@ -16,7 +16,7 @@ import {
   pendingBind,
   unbindAccount,
 } from '#users/telegram.ts'
-import { sessionOnly, viewers } from './auth.ts'
+import { members, sessionOnly } from './auth.ts'
 import { inline } from './offload.ts'
 import {
   callerOf,
@@ -66,7 +66,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
     new Hono<Env>()
       .use(sessionOnly)
       // Here: only this process has the key and the bot.
-      .get('/', inline, viewers, (c) => {
+      .get('/', inline, members, (c) => {
         const { userId, role } = c.get('principal')
         const admin = role === 'admin'
         const bot = miniAppBot(t) ?? null
@@ -102,7 +102,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
           },
         })
       })
-      .post('/passkeys/options', viewers, async (c) =>
+      .post('/passkeys/options', members, async (c) =>
         c.json(
           await registrationOptions(
             store,
@@ -114,7 +114,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
       )
       .post(
         '/passkeys',
-        viewers,
+        members,
         json(v.strictObject({ name: NAME, response: Registration })),
         async (c) => {
           const principal = c.get('principal')
@@ -136,7 +136,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
       )
       .patch(
         '/passkeys/:id',
-        viewers,
+        members,
         json(v.strictObject({ name: NAME })),
         (c) => {
           const passkey = renamePasskey(
@@ -152,7 +152,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
       // `sign_out_others`: and end every other session, as the sheet offers.
       .delete(
         '/passkeys/:id',
-        viewers,
+        members,
         query(v.object({ sign_out_others: v.optional(v.literal('true')) })),
         (c) => {
           const others = !!c.req.valid('query').sign_out_others
@@ -177,7 +177,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
       )
       // A one-time link that binds the Telegram account opening it in the
       // Mini App, good for 10 minutes; a new one replaces the last.
-      .post('/telegram', viewers, (c) => {
+      .post('/telegram', members, (c) => {
         const { userId, role } = c.get('principal')
         if (role === 'admin')
           return c.json({ error: '管理员不用绑定Telegram' }, 409)
@@ -191,7 +191,7 @@ export function loginMethodRoutes(p: PasskeyOptions, t: TelegramRouteOptions) {
           expires_at: made.expiresAt.toISOString(),
         })
       })
-      .delete('/telegram', viewers, (c) => {
+      .delete('/telegram', members, (c) => {
         const { userId, role } = c.get('principal')
         if (role === 'admin') return c.json({ error: OWNER_ACCOUNT }, 409)
         const account = db.transaction((tx) => {

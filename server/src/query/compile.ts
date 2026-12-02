@@ -110,9 +110,9 @@ export interface CompileOptions {
   keepPostTerms?: ReadonlySet<string>
   /**
    * Whom it is compiled for. What they write is read in their sight and
-   * namespace: their own tags and folders (a viewer has no tags and only
-   * the publicly shared folders), and what they cannot see answers as what
-   * does not exist. A folder's own saved query is its user's, compiled in
+   * namespace: their own tags and folders (a share's visitor has no tags
+   * and only the publicly shared folders), and what they cannot see
+   * answers as what does not exist. A folder's own saved query is its user's, compiled in
    * their namespace (`systemFor` them for a folder alone).
    */
   principal: Principal
@@ -275,7 +275,7 @@ const unknownFolder = (ref: string, at: number) =>
 
 /**
  * A folder by id or name: one of this user's, or with `shared`, one that is
- * publicly shared now (what a viewer may name).
+ * publicly shared now (what a share's visitor may name).
  */
 function findFolderRow(db: Executor, ref: string, owner: string | 'shared') {
   return db
@@ -295,18 +295,6 @@ function findFolderRow(db: Executor, ref: string, owner: string | 'shared') {
 }
 
 const SHARED = 'shared'
-
-/** Whether a folder is publicly shared now: what a viewer may name. */
-export function sharedFolder(db: Executor, id: string): boolean {
-  return !!db
-    .select({ id: shares.id })
-    .from(shares)
-    .where(
-      sql`${shares.targetKind} = 'folder' AND ${shares.targetId} = ${id}
-        AND ${shares.revokedAt} IS NULL`,
-    )
-    .get()
-}
 
 const BEYOND = new Set<string>(BEYOND_SHARE)
 /** Keys that take a collection's id, which a share's visitor may not name. */
@@ -330,7 +318,7 @@ function checkSight(node: QueryNode, o: CompileOptions): void {
   // are looked up (`Compiler.tagId`, `folderRow`); this refuses what is
   // refused whatever exists.
   const sight = sees(o.principal)
-  if (sight.tags && sight.allFolders && sight.wholeLibrary) return
+  if (sight.tags && sight.folders && sight.wholeLibrary) return
   const walk = (n: QueryNode): void => {
     switch (n.type) {
       case 'and':
@@ -351,7 +339,7 @@ function checkSight(node: QueryNode, o: CompileOptions): void {
           throw notPublic(n.key, n.start)
         if (
           n.key === 'folder' &&
-          !sight.allFolders &&
+          !sight.folders &&
           !findFolderRow(o.db, n.value, SHARED)
         )
           throw unknownFolder(n.value, n.start)
@@ -443,7 +431,7 @@ class Compiler {
     const row = findFolderRow(
       this.o.db,
       node.value,
-      this.inherited.has(node) || sees(this.o.principal).allFolders
+      this.inherited.has(node) || sees(this.o.principal).folders
         ? this.ownerOf(node)
         : SHARED,
     )

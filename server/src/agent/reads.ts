@@ -29,7 +29,7 @@ import { selectionCounts } from '#library/counts.ts'
 import { planDeletion } from '#library/delete.ts'
 import { attachIncomingRelations } from '#library/entities.ts'
 import { countFolder } from '#library/folder-counts.ts'
-import { foldersFor, type Folder, type SharedFolder } from '#library/folders.ts'
+import { foldersFor, type Folder } from '#library/folders.ts'
 import { listsOf } from '#library/follow-graph.ts'
 import {
   FOLLOW_SETS,
@@ -40,7 +40,6 @@ import { authorKey, listCollections } from '#library/list.ts'
 import { planRemoval, type RemovalTarget } from '#library/media-removal.ts'
 import { collectionsById, isUUID, listCounts } from '#library/read.ts'
 import { listShares } from '#library/shares.ts'
-import { adminId } from '#users/users.ts'
 import { aggregate } from './aggregate.ts'
 import { invalid, notFound } from './errors.ts'
 import {
@@ -452,11 +451,8 @@ function metrics(
 
 // --- The rest -----------------------------------------------------------------
 
-/**
- * A folder as the agent API shows it: its query, order and counts; for a
- * viewer only what it is called and holds (`SharedFolder`).
- */
-export function folderJson(r: AgentReader, f: Folder | SharedFolder) {
+/** A folder as the agent API shows it: its query, order and counts. */
+export function folderJson(r: AgentReader, f: Folder) {
   // Null before the folder's first count.
   const kinds = (kind: Kind) =>
     f.types &&
@@ -466,14 +462,10 @@ export function folderJson(r: AgentReader, f: Folder | SharedFolder) {
   return {
     id: f.id,
     name: f.name,
-    ...('query' in f
-      ? {
-          query: f.query,
-          ...(f.sort ? { sort: f.sort } : {}),
-          ...(f.order ? { order: f.order } : {}),
-          ...(f.tz ? { tz: f.tz } : {}),
-        }
-      : {}),
+    query: f.query,
+    ...(f.sort ? { sort: f.sort } : {}),
+    ...(f.order ? { order: f.order } : {}),
+    ...(f.tz ? { tz: f.tz } : {}),
     posts: kinds('posts'),
     accounts: kinds('accounts'),
     counted_at: f.counted_at,
@@ -484,12 +476,7 @@ export function folderJson(r: AgentReader, f: Folder | SharedFolder) {
 }
 
 function foldersOf(r: AgentReader) {
-  const seen = foldersFor(r, r.types)
-  return {
-    items: ('all' in seen ? seen.all : seen.shared).map((f) =>
-      folderJson(r, f),
-    ),
-  }
+  return { items: foldersFor(r, r.types).map((f) => folderJson(r, f)) }
 }
 
 function tagsOf(r: AgentReader) {
@@ -678,11 +665,11 @@ function sharesOf(
 }
 
 /**
- * The owner's capture accounts, without their credentials: the shared ones
- * and their own, not another user's.
+ * The capture accounts the token's user may capture with, without their
+ * credentials: the shared ones and their own, not another user's.
  */
 function captureAccountsOf(r: AgentReader) {
-  const owner = adminId(r.db)
+  const owner = r.principal.userId
   const selected = new Set(
     r.db
       .select({ id: accountSelections.connectionId })

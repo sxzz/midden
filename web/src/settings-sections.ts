@@ -48,7 +48,7 @@ export const settingsSections: readonly SettingsSection[] = [
       {
         value: 'users',
         label: '用户',
-        hint: '查看者、邀请与备注',
+        hint: '邀请、撤销与备注',
         icon: 'users',
       },
       {

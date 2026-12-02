@@ -1160,7 +1160,8 @@ describe('folders as queries', () => {
 describe('the admin’s notes', () => {
   // The admin's id is the database's, known once it is there.
   const ADMIN: Principal = { userId: '', role: 'admin', via: 'session' }
-  const VIEWER: Principal = { userId: 'v', role: 'viewer', via: 'session' }
+  // Another user, who has no notes: theirs are read, the admin's never.
+  const OTHER: Principal = { userId: 'v', role: 'user', via: 'session' }
   const live = POSTS.filter((p) => !DELETED.has(p.id))
   const withCat = live.find((p) => fold(p.text).includes('cat'))!.id
   const without = live.find(
@@ -1219,7 +1220,7 @@ describe('the admin’s notes', () => {
         text,
         expected(text, true),
       ])
-      for (const principal of [VIEWER, SYSTEM])
+      for (const principal of [OTHER, SYSTEM])
         expect([text, sorted(select(text, principal))]).toEqual([
           text,
           expected(text, false),
@@ -1227,7 +1228,7 @@ describe('the admin’s notes', () => {
     }
     expect(select('fig', ADMIN)).toHaveLength(2)
     expect(select('fig cat', ADMIN)).toEqual([withCat])
-    expect(select('fig', VIEWER)).toEqual([])
+    expect(select('fig', OTHER)).toEqual([])
   })
 
   test('note: is the admin’s; anyone else’s is the word it was', () => {
@@ -1238,7 +1239,7 @@ describe('the admin’s notes', () => {
     expect(select('note:fig -note:ripe', ADMIN)).toEqual([without])
     expect(select('note:"ripe fig"', ADMIN)).toEqual([withCat])
     expect(select('note:jam OR note:ripe', ADMIN)).toHaveLength(2)
-    for (const principal of [VIEWER, SYSTEM]) {
+    for (const principal of [OTHER, SYSTEM]) {
       expect(select('note:jam', principal)).toEqual([])
       expect(select('note:jam OR cat', principal)).toEqual(
         select('cat', principal),
@@ -1249,7 +1250,7 @@ describe('the admin’s notes', () => {
       db: ctx.db,
       types: reader.types,
       kind: 'all',
-      principal: VIEWER,
+      principal: SYSTEM,
       filter: {},
     })!
     expect(compiled.parsed).toBe('note:jam')
@@ -1309,11 +1310,13 @@ describe('the admin’s notes', () => {
       q: 'cat',
       notes: ADMIN.userId,
     })
-    expect(compile('cat', VIEWER).filter).toEqual({ q: 'cat' })
+    expect(compile('cat', OTHER).filter).toEqual({ q: 'cat', notes: 'v' })
+    expect(compile('cat', SYSTEM).filter).toEqual({ q: 'cat' })
     expect(compile('cat OR dog', ADMIN).extra!.key).toBe(
       `cat OR dog\nnotes:${ADMIN.userId}`,
     )
-    expect(compile('cat OR dog', VIEWER).extra!.key).toBe('cat OR dog')
+    expect(compile('cat OR dog', OTHER).extra!.key).toBe('cat OR dog\nnotes:v')
+    expect(compile('cat OR dog', SYSTEM).extra!.key).toBe('cat OR dog')
   })
 
   test('plans: the note indexes, then each row by its key', () => {
@@ -1326,7 +1329,7 @@ describe('the admin’s notes', () => {
         /SCAN f VIRTUAL TABLE INDEX[^\n]*\nSEARCH n USING INTEGER PRIMARY KEY \(rowid=\?\)\nSEARCH k USING INDEX sqlite_autoindex_catalog_1 \(collection_id=\?\)/,
       )
       expect([text, SCAN.test(admin)]).toEqual([text, false])
-      expect(plan(text, VIEWER)).not.toMatch(/note/)
+      expect(plan(text, SYSTEM)).not.toMatch(/note/)
     }
     const note = plan('note:fig', ADMIN)
     expect(note).toMatch(/SCAN note_fts VIRTUAL TABLE INDEX/)

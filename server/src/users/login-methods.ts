@@ -1,5 +1,5 @@
 // Login methods: what signs a user in. Any number of passkeys (`passkeys`),
-// and at most one Telegram account: a viewer's is the one they bound
+// and at most one Telegram account: a user's is the one they bound
 // (`telegram_bindings`, one per user and one user per account), the admin's
 // is OWNER_TELEGRAM_ID, which the server's configuration names and no
 // request changes. Telegram signs in only while the server has a bot.

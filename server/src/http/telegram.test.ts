@@ -11,7 +11,7 @@ import {
   webSessions,
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
-import { addPasskey, addViewer } from '#testing/users.ts'
+import { addPasskey, addUser } from '#testing/users.ts'
 import { BIND_TTL } from '#users/telegram.ts'
 import { adminId, revokeUser } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
@@ -65,7 +65,7 @@ function setup(options: { bot?: boolean } = {}) {
   })
   const { db } = ctx
   const admin = adminId(db)
-  const viewer = addViewer(db, '朋友')
+  const viewer = addUser(db, '朋友')
   const cookies = {
     admin: createSession(db, admin),
     viewer: createSession(db, viewer),
@@ -160,7 +160,7 @@ describe('the login page’s bot', () => {
 })
 
 describe('Mini App sign-in', () => {
-  test('the admin by OWNER_TELEGRAM_ID, a viewer by their bound account, nobody else', async () => {
+  test('the admin by OWNER_TELEGRAM_ID, a user by their bound account, nobody else', async () => {
     const s = setup()
     const login = (account: number, origin = MAIN) =>
       s.call(
@@ -182,7 +182,7 @@ describe('Mini App sign-in', () => {
     expect(viewer.status).toBe(200)
     expect(await s.whoami(s.cookieOf(viewer))).toMatchObject({
       id: s.viewer,
-      role: 'viewer',
+      role: 'user',
     })
     expect(
       s.db
@@ -192,14 +192,19 @@ describe('Mini App sign-in', () => {
         .all()
         .map((row) => row.method),
     ).toContain('telegram')
-    // A viewer only reads, signed in by Telegram as by a passkey.
+    // Signed in by Telegram as by a passkey: their own folders, not the
+    // admin's panel.
     const write = await s.call(
       'POST',
       '/folders',
-      { name: 'cats', filter: 'q=cat' },
+      { name: 'cats', query: 'cat' },
       { cookie: s.cookieOf(viewer) },
     )
-    expect(write.status).toBe(403)
+    expect(write.status).toBe(200)
+    expect(
+      (await s.call('GET', '/users', undefined, { cookie: s.cookieOf(viewer) }))
+        .status,
+    ).toBe(403)
     // Revoked: their account signs in no more.
     revokeUser(s.db, s.viewer)
     expect((await login(99)).status).toBe(403)
@@ -297,7 +302,7 @@ describe('binding a viewer’s Telegram', () => {
       error: '管理员的Telegram账号不能绑定',
     })
     expect((await s.bind(await s.bindLink(), 99)).status).toBe(200)
-    const other = addViewer(s.db, '另一个')
+    const other = addUser(s.db, '另一个')
     const otherCookie = createSession(s.db, other)
     const taken = await s.bind(await s.bindLink(otherCookie), 99)
     expect(taken.status).toBe(409)
@@ -413,7 +418,7 @@ describe('an invite accepted in Telegram', () => {
     const { user } = (await accepted.json()) as {
       user: { id: string; name: string; role: string }
     }
-    expect(user).toMatchObject({ name: '小明', role: 'viewer' })
+    expect(user).toMatchObject({ name: '小明', role: 'user' })
     expect(await s.whoami(s.cookieOf(accepted))).toMatchObject({ id: user.id })
     expect(
       s.db

@@ -46,7 +46,7 @@ function agentError(error: unknown): unknown {
   }
 }
 
-/** Viewers' scripts have a lane of their own, apart from the admin's. */
+/** Users' scripts have a lane of their own, apart from the admin's. */
 export const laneOf = (principal: Principal): Lane =>
   principal.role === 'admin' ? 'agent' : 'viewer'
 

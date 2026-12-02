@@ -64,6 +64,7 @@ const byKind: Record<ErrorKind, [AgentErrorCode, string]> = {
   invalid_credential: ['invalid_request', 'Invalid credential.'],
   invalid_account: ['invalid_request', 'Invalid account request.'],
   dev_only: ['forbidden', 'Only on a development server.'],
+  forbidden: ['forbidden', 'Not allowed for this token.'],
   not_found: ['not_found', 'Not found, or not in the archive.'],
   conflict: ['conflict', 'Conflicts with the current state.'],
   no_more_pages: ['conflict', 'There are no older posts to read.'],

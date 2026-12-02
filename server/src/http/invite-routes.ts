@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import * as v from 'valibot'
 import { inviteUser, openInvite, useInvite } from '#users/invites.ts'
 import { bindAccount, telegramPrincipal } from '#users/telegram.ts'
-import { createViewer, NAME_MAX, userView } from '#users/users.ts'
+import { createUser, NAME_MAX, userView } from '#users/users.ts'
 import { initDataUser } from './auth.ts'
 import { NAME as PasskeyName, Registration, TOKEN } from './passkey-routes.ts'
 import {
@@ -41,10 +41,10 @@ const bindingOf = (digest: string) => `invite:${digest}`
 
 /**
  * Registering with an invite (`/invite#<token>`), without a session:
- * the options, then the registration, which makes a viewer with the
+ * the options, then the registration, which makes a user with the
  * invite's WebAuthn handle, keeps their passkey and signs them in, in one
  * transaction that uses the invite up. Only on WEB_APP_URL's origin, the one
- * domain viewers use. Whatever is wrong (expired, used, revoked, another
+ * domain users use. Whatever is wrong (expired, used, revoked, another
  * origin) is the same 403: nothing tells one from another. The bot says
  * nothing of it.
  */
@@ -156,7 +156,7 @@ export function inviteAuthRoutes(o: {
             // Read again here: another registration may have used it.
             const invite = openInvite(tx, input.token, at)
             if (!invite) throw new HTTPException(403, { message: GONE })
-            const id = createViewer(
+            const id = createUser(
               tx,
               {
                 name: input.name,
@@ -191,7 +191,7 @@ export function inviteAuthRoutes(o: {
         },
       )
       // Accepted in the Mini App (`i_<token>`): the nickname alone. The
-      // account opening it is bound to the new viewer, who is signed in by
+      // account opening it is bound to the new user, who is signed in by
       // it; a passkey they may add later. An account already someone's,
       // or the admin's, leaves the invite as it was.
       .post(
@@ -216,7 +216,7 @@ export function inviteAuthRoutes(o: {
           const { user, cookie } = db.transaction((tx) => {
             const invite = openInvite(tx, input.token, at)
             if (!invite) throw new HTTPException(403, { message: GONE })
-            const id = createViewer(
+            const id = createUser(
               tx,
               {
                 name: input.name,

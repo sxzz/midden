@@ -7,7 +7,7 @@ import { addOrigin } from '#http/origins.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { adminId } from '#users/users.ts'
 import { handle, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, enqueueDelivery } from './delivery.ts'
@@ -208,7 +208,7 @@ describe('telegram commands', () => {
 
   test('/start and /help list what the sender may use, with the Open button alone', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     const c = { ctx, version: 'abc', miniApp: 'MiddenBot' }
     const open = [[{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }]]
     const start = handle(c, request(admin, { command: 'start' }))
@@ -275,7 +275,7 @@ describe('telegram commands', () => {
     expect(
       handle(c, request(admin, { command: 'usage', group: true })).text,
     ).toBe('请在私聊中使用此命令。')
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     expect(handle(c, request(viewer, { command: 'usage' })).text).toBe(
       '操作失败，使用 /help 查看用法。',
     )
@@ -306,7 +306,7 @@ describe('telegram commands', () => {
   test('saving is the admin’s; a viewer is told so', () => {
     const { ctx, admin } = setup(0)
     const c = { ctx, version: 'dev' }
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     expect(
       handle(c, request(viewer, { links: ['https://fake.test/p/1'] })).text,
     ).toBe('只有管理员可以保存。')
@@ -329,7 +329,7 @@ describe('telegram commands', () => {
 
   test('/passkey makes links for whoever sent it', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     addOrigin(ctx.db, WEB, 'https://other.test')
     const mine = handle(c, request(viewer, { command: 'passkey' }))
@@ -356,7 +356,7 @@ describe('telegram commands', () => {
 
   test('/login makes one one-time link, on the primary domain, for whoever sent it, in private only', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     // Another domain makes no second link, nor a choice.
     addOrigin(ctx.db, WEB, 'https://other.test')
@@ -393,7 +393,7 @@ describe('telegram commands', () => {
 
   test('link commands make links for https domains only, and take them back unsent', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     // Telegram takes no button to it, and would refuse the whole reply.
     addOrigin(ctx.db, WEB, 'http://localhost:5173')
@@ -452,7 +452,7 @@ describe('telegram commands', () => {
 
   test('/start login_<id>, the login page’s link to the bot, is /login for that page’s domain', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
+    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB, miniApp: 'MiddenBot' }
     addOrigin(ctx.db, WEB, 'https://other.test')
     for (const sender of [admin, viewer]) {

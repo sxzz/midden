@@ -15,7 +15,7 @@ export const startParam = {
   record: (id: string) => `r_${id}`,
   /** An invite, accepted in Telegram: it binds the account opening it. */
   invite: (token: string) => `i_${token}`,
-  /** A viewer's bind link (Settings -> Login Methods). */
+  /** A user's bind link (Settings -> Login Methods). */
   bind: (token: string) => `b_${token}`,
 }
 

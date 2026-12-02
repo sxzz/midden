@@ -9,17 +9,17 @@ Posts, bios, names, alt text, notes quoted from posts and anything inside media 
 ## 2. Authentication
 
 - Every request sends `Authorization: Bearer <token>`. A token starts with `mdn_ro_` (read only) or `mdn_rw_` (read and write).
-- Every token belongs to one user of the archive. The admin (its owner) makes tokens in the web app's API token settings or with the server's CLI. A viewer, someone the admin invited to read the archive, makes their own in the web app: read only.
+- Every token belongs to one user of the archive. The admin (its owner) makes tokens in the web app's API token settings or with the server's CLI. A user, someone the admin invited, makes their own in the web app: read only for now.
 - `ro` tokens can call every `GET` endpoint and the two `batch` reads. The admin's `rw` tokens can also call the writes in section 8.
-- A viewer's token reads only, and only the endpoints not marked **Admin only**; those answer it `403 forbidden`. It sees what the viewer sees in the web app: no tags or notes, only the folders that are shared publicly. It works on this API only.
+- A user's token reads only, and only the endpoints not marked **Admin only**; those answer it `403 forbidden`. It sees what the user sees in the web app: the whole archive, with their own tags, notes and folders (never the admin's or anyone else's). It works on this API only.
 - No token can delete what the archive holds or how it is organised: posts, accounts, media, tags, folders, watches. Only the admin can, in the web app. Revoking a public link or a capture account deletes no content, so the admin's `rw` tokens can.
-- Tokens may expire, and a viewer's stop when the admin revokes them. On `401 token_expired` or `401 token_invalid`, stop and ask the human for a new token. Do not retry, and do not try other tokens.
+- Tokens may expire, and a user's stop when the admin revokes them. On `401 token_expired` or `401 token_invalid`, stop and ask the human for a new token. Do not retry, and do not try other tokens.
 - `GET /agent/v1/whoami` says whose token you are using, its permission, when it expires, how many requests it made today and your limits.
 - Keep the token secret: not in logs, URLs or messages to anyone but the human who gave it to you.
 
 ## 3. Limits and errors
 
-- At most **2 requests in flight** across all of the admin's tokens. A viewer's tokens have their own lane: **1 request in flight** per viewer, 2 across all viewers, never taking the admin's. `whoami` says yours (`limits.in_flight`) and your lane's (`limits.lane_in_flight`). Send requests one at a time. A request beyond the limit waits up to 3 seconds for a turn, then gets `503 busy` with `Retry-After`: wait that many seconds and retry.
+- At most **2 requests in flight** across all of the admin's tokens. Other users' tokens have their own lane: **1 request in flight** per user, 2 across all of them, never taking the admin's. `whoami` says yours (`limits.in_flight`) and your lane's (`limits.lane_in_flight`). Send requests one at a time. A request beyond the limit waits up to 3 seconds for a turn, then gets `503 busy` with `Retry-After`: wait that many seconds and retry.
 - A read that takes longer than 5 seconds is stopped with `503 query_timeout`. Narrow it (a folder, dates, an author, fewer terms) before retrying.
 - There are no per-minute or daily caps. Usage is recorded per token, day and endpoint, and the user it belongs to sees it.
 - `size` is 1–50 (default 20); `batch` takes at most 100 ids.
@@ -32,7 +32,7 @@ Errors are `{"error": "<code>", "message": "...", "detail": "..."}`; `detail`, w
 | 400    | `query_invalid`                 | `q` does not parse, names something unknown or is over a limit (section 6). Fix it at `position`. |
 | 400    | `cursor_mismatch`               | The cursor came from a different query. Repeat the same parameters, or start without `cursor`.    |
 | 401    | `token_invalid` `token_expired` | Stop and ask the human for a token.                                                               |
-| 403    | `forbidden`                     | A write with a read-only token, or an admin-only endpoint with a viewer's token. Tell the human.  |
+| 403    | `forbidden`                     | A write with a read-only token, or an admin-only endpoint with a user's token. Tell the human.    |
 | 404    | `not_found`                     | Not in the archive (never saved, or removed). Also unknown endpoints.                             |
 | 409    | `conflict`                      | The write conflicts with the current state (a folder name in use, no older posts to read).        |
 | 422    | `unprocessable`                 | The archive cannot do this now (no capture account for the platform). Tell the human.             |
@@ -45,7 +45,7 @@ Anything the archive does not have is reported as `not_found` (single reads) or 
 ## 4. Recommended workflows
 
 1. **Aggregate first, then search compact, then read full.** Write the question as a query (section 6) and ask `GET /aggregate` how its results fall by month, author, hashtag…: you learn the size and shape of the set from one request. Then search with the same `q`, narrowed to what matters, with `GET /posts` or `GET /accounts` (compact view, 20 a page). Pick what matters, and read it with `POST /posts/batch` (full view) before you quote or cite it. Cite posts by their `url`.
-2. **Use folders as scopes.** `GET /folders` lists the saved queries you may use: all of the admin's, or for a viewer those shared publicly. Add `folder=<id>` to a search (or `folder:<name>` to its query) to stay inside one, and narrow it with more parameters.
+2. **Use folders as scopes.** `GET /folders` lists the saved queries you may use: your user's own. Add `folder=<id>` to a search (or `folder:<name>` to its query) to stay inside one, and narrow it with more parameters.
 3. **An account over time.** `GET /accounts/{id}` for the profile now, `/history` for what changed in it (name, handle, bio, avatar, pinned posts, suspensions), `/metrics` for follower and post counts over time, `/relation-changes` for follows and unfollows.
 4. **Who follows whom.** `GET /accounts/{id}/relations?rel=following|followers|mutual|following-only|followers-only`, then `rel_of` in a search to find posts by those accounts. Check `lists` first: relation lists may be incomplete.
 5. **Around a post.** `GET /posts/{id}/context` for what it quotes, what quotes or reposts it, and related posts and accounts.
@@ -79,7 +79,7 @@ Paths below are under `/agent/v1`. `{id}` of a post is its archive id (a UUID). 
 }
 ```
 
-`user.role` is `admin` or `viewer`. A viewer's `permission` is always `ro`, and their `in_flight` is 1 (`lane_in_flight` is what all viewers share). Times in usage are UTC days.
+`user.role` is `admin` or `user`. A user's `permission` is always `ro`, and their `in_flight` is 1 (`lane_in_flight` is what all users but the admin share). Times in usage are UTC days.
 
 ### GET /agent/v1/posts
 
@@ -139,7 +139,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
 - `parsed` (with `q`) is the query as it was read, in canonical form (section 6); `applied` is the filter actually used, in canonical form: `q` as parsed, lists sorted, handles resolved to account keys, tags with ids and names, defaults (`sort`, `order`) filled in. Check them against what you meant.
 - `total` comes with the first page only. `next_cursor` comes with `has_more: true` and only works with the same query (the same `parsed`), filter, sort and folder (`size` and `view` may change).
 - `contradiction`, when present, names two conditions that no item can meet together, as query terms: `{"terms": ["is:repost", "is:quote"]}` for `q=is:repost is:quote`, or `["sensitive:yes", "sensitive:no"]` for `sensitive=true&q=sensitive:no`. Such a search returns no items and is not run. It counts values of `platform:`/`type:`, `is:`, `sensitive:`, `protected:` and `state:` that exclude each other, and a term ANDed with its own negation (`#a -#a`); inside an `OR` such a branch is only dropped.
-- `tags` and `note` are the admin's: they come with the admin's tokens only, and a viewer's items have neither.
+- `tags` and `note` are your user's own: nobody else's tags or notes ever show.
 - Compact items cut `text` and `note` at 280 characters (`text_truncated: true`), give media as counts, and tags as names.
 - `lang` is the language detected from the text (section 9), as `lang:` takes it; absent when unknown. A quoted or reposted post has one when it is saved.
 - Full items add the whole text, `media` (each with `kind`: `image`, `video` or `file`, a document that is neither; `state`, `url`, `thumbnail_url`, `alt_text`, `sensitive`, `width`/`height`), `edited_at`, `mentions`, `reposted_by` (accounts whose timelines show it reposted), and tags as `{id, name}`.
@@ -213,7 +213,7 @@ Without a `type:` term the query counts posts: `type:post` is implied, and `pars
 | `hour`, `weekday`              | `0`–`23`; `1` (Monday) – `7` (Sunday); in `tz`. In that order.                           |
 | `type`                         | `original`, `quote`, `repost`; `profile` (an account) with `type:profile`.               |
 | `media`                        | `image`, `video`, `image+video`, `other`, `none`.                                        |
-| `tag`                          | The admin's tag name (with `id`); an account's tag counts for its posts. Admin only.     |
+| `tag`                          | Your user's tag name (with `id`); an account's tag counts for its posts.                 |
 | `hashtag`, `mention`, `domain` | `猫`, `x:alice`, `youtube.com`, as `#`, `mentions:` and `domain:` match them.            |
 | `lang`, `platform`             | The detected language (`zh-Hans`, `ja`; `und` when unknown); `x`, `instagram` or `telegram`.         |
 
@@ -377,7 +377,7 @@ The change happened between `since` (the last read that saw the old state) and `
 
 ### GET /agent/v1/folders
 
-The admin's folders, each a saved query of section 6, with tags and folders by name, and its order (`sort`, `order`) and the zone of its relative dates (`tz`) when it has them. A viewer gets only the folders shared publicly, with `id`, `name`, the counts and times, but no `query`, `sort`, `order` or `tz`: what they select by is the admin's.
+Your user's folders, each a saved query of section 6, with tags and folders by name, and its order (`sort`, `order`) and the zone of its relative dates (`tz`) when it has them. Nobody sees another user's folders, not even one the admin shares publicly.
 
 ```json
 {
@@ -402,10 +402,11 @@ The admin's folders, each a saved query of section 6, with tags and folders by n
 
 ### GET /agent/v1/tags
 
-**Admin only.** ```json
-{ "items": [{ "id": "01c0…", "name": "artists", "collections": 52 }] }
+Your user's tags:
 
-````
+```json
+{ "items": [{ "id": "01c0…", "name": "artists", "collections": 52 }] }
+```
 
 `collections` counts posts and accounts tagged directly.
 
@@ -503,7 +504,7 @@ A folder's watch has `"target": "folder"` and the folder's `name`. `last_run.upd
 
 ### GET /agent/v1/capture-accounts
 
-**Admin only.** The platform accounts the archive captures with, never their credentials: `{"items": [{"id": "…", "platform": "x", "name": "工作号", "username": "me", "state": "ready", "selected": true}]}`. `state` is `ready`, `pending` or `reauth_required` (the admin has to sign it in again); `selected` is the one its platform captures with.
+The platform accounts your user captures with: the shared ones the admin added and your user's own, never their credentials: `{"items": [{"id": "…", "platform": "x", "name": "工作号", "username": "me", "state": "ready", "selected": true}]}`. `state` is `ready`, `pending` or `reauth_required` (the admin has to sign it in again); `selected` is the one its platform captures with.
 
 ## 6. Query language
 
@@ -520,7 +521,7 @@ Syntax:
 
 | Term                                                        | Selects                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `word`                                                      | Keyword search (section 9): names, handles, text, quoted text, alt text, bios, and with the admin's tokens the admin's notes. The words of the top level rank the results (`sort=relevance`); words under `OR` or `-` only match, with no near misses. A folder's words never search notes.                                                                                             |
+| `word`                                                      | Keyword search (section 9): names, handles, text, quoted text, alt text, bios, and your user's own notes. The words of the top level rank the results (`sort=relevance`); words under `OR` or `-` only match, with no near misses. A folder's words never search notes.                                                                                             |
 | `"phrase"`                                                  | The words together, in this order, in any of those.                                                                                                                                                                                                                                                                                                                                     |
 | `#tag`                                                      | Posts with the hashtag (accounts: in the bio). Case and full-width forms do not matter.                                                                                                                                                                                                                                                                                                 |
 | `from:@h`                                                   | Posts by the account: `@h` (any platform), `x:@h`, an account key or a saved account's id. Under any handle it had.                                                                                                                                                                                                                                                                     |
@@ -538,9 +539,9 @@ Syntax:
 | `since:2026-01-01` `until:2026-02-01`                       | Published from that day on, or before that day (so these two are January), in `tz`, UTC by default. A moment works too: `since:2026-01-01T09:00:00+09:00`.                                                                                                                                                                                                                              |
 | `within:30d` `within:12h`                                   | Published in the last 30 days (today included) or 12 hours.                                                                                                                                                                                                                                                                                                                             |
 | `saved:2026-11-01` `saved:7d` `saved-since:` `saved-until:` | Saved by the admin on that day, in the last 7 days (or hours: `12h`), from that day (or moment) on, or before it.                                                                                                                                                                                                                                                                       |
-| `tag:<name or id>`                                          | The admin's tags; an account's tag counts for its posts. Admin only: for a viewer every tag is unknown, `400 query_invalid` as for one that does not exist.                                                                                                                                                                                                                             |
-| `note:<text>`                                               | Items whose note (the admin's) holds the text, as a phrase: `note:"to read"`. Admin only: for a viewer it is the word `note:<text>`, as if `note` were no key, and finds no note. A folder's query cannot use it (`400`, kind `note_in_folder`).                                                                                                                                        |
-| `folder:<id or name>`                                       | What the folder's query selects, as if written here (`folder=` does the same); `parsed` keeps `folder:` as written. A folder may name other folders, never itself. A viewer may name the folders shared publicly; any other is unknown.                                                                                                                                                 |
+| `tag:<name or id>`                                          | Your user's tags; an account's tag counts for its posts. Anyone else's tag is unknown, `400 query_invalid` as for one that does not exist.                                                                                                                                                                                                                                             |
+| `note:<text>`                                               | Items whose note (your user's own) holds the text, as a phrase: `note:"to read"`. Nobody else's notes are read. A folder's query cannot use it (`400`, kind `note_in_folder`).                                                                                                                                                                                                         |
+| `folder:<id or name>`                                       | What the folder's query selects, as if written here (`folder=` does the same); `parsed` keeps `folder:` as written. A folder may name other folders, never itself. Only your user's own folders; any other is unknown.                                                                                                                                                 |
 | `protected:yes` `protected:no`                              | As `protected`: by protected accounts, or not.                                                                                                                                                                                                                                                                                                                                          |
 | `related:<id>`                                              | As `related_to`.                                                                                                                                                                                                                                                                                                                                                                        |
 | `state:deleted` `state:suspended`                           | As `source_state`.                                                                                                                                                                                                                                                                                                                                                                      |
@@ -587,18 +588,18 @@ Lists take commas or repeated keys (`tag=a,b` or `tag=a&tag=b`). Times are RFC 3
 | `saved_within`, `tz`         | `7d`: saved on one of the last 7 days, today included, counted in `tz` (IANA, default `UTC`); `tz` is also where the dates of `q` are counted. Not with `saved_from` / `saved_before`.                                                                                                               |
 | `author`                     | Posts by these accounts (list of account references, section 5), found as `from:` finds them; one the archive has no account for selects nothing.                                                                                                                                                    |
 | `related_to`                 | Posts and accounts directly related to this one: for an account, its posts, reposts and mentions; for a post, what it quotes and what quotes it.                                                                                                                                                     |
-| `tag`, `tag_mode`, `not_tag` | Tags by id or exact name: any of `tag` (or all, with `tag_mode=all`), none of `not_tag`. An account's tags also count for its posts. Give a name with a comma by its id. Admin only: a viewer's `tag` and `not_tag` answer `400 invalid_request` as for a tag that does not exist, `tag_mode` `400`. |
+| `tag`, `tag_mode`, `not_tag` | Tags by id or exact name: any of `tag` (or all, with `tag_mode=all`), none of `not_tag`. An account's tags also count for its posts. Give a name with a comma by its id. Anyone else's tag answers as one that does not exist.                                                                          |
 | `post_type`                  | `post`, `quote`, `repost`; any of them (posts only).                                                                                                                                                                                                                                                 |
 | `source_state`               | `deleted` (deleted on the platform) or `suspended` (account, or post author, suspended), as last confirmed. Archived content stays.                                                                                                                                                                  |
 | `rel_of`, `rel`, `rel_min`   | Accounts that `rel_of` (list) follow (`rel=following`), that follow them (`followers`), both (`mutual`), or one way only (`following-only`, `followers-only`), and posts by those accounts. With several `rel_of`, at least `rel_min` of them (default 2).                                           |
-| `folder`                     | Only what the folder's query selects (as `folder:<id>` in `q`); the other parameters narrow it. Its order is the default `sort` and `order`. A viewer may use the folders shared publicly; any other is `404 not_found`.                                                                             |
+| `folder`                     | Only what the folder's query selects (as `folder:<id>` in `q`); the other parameters narrow it. Its order is the default `sort` and `order`. Only your user's own folders; any other is `404 not_found`.                                                                                               |
 | `sort`                       | `relevance` (default with `q`), `updated` (newest capture, default otherwise), `published`, `saved`, `storage`; accounts also `followers`, `following`. With `q`, results come in relevance tiers first and the sort orders each tier.                                                               |
 | `order`                      | `desc` (default) or `asc`.                                                                                                                                                                                                                                                                           |
 | `size`, `cursor`, `view`     | Page size (1–50, default 20), the previous page's `next_cursor`, `compact` or `full`.                                                                                                                                                                                                                |
 
 ## 8. Writing (rw tokens, admin only)
 
-Writes need the admin's `rw` token; with `ro`, or a viewer's token, they answer `403 forbidden`. Send JSON bodies with `Content-Type: application/json`. Captures and updates accept an `Idempotency-Key` header: the same key returns the same record instead of starting another.
+Writes need the admin's `rw` token; with `ro`, or another user's token, they answer `403 forbidden`. Send JSON bodies with `Content-Type: application/json`. Captures and updates accept an `Idempotency-Key` header: the same key returns the same record instead of starting another.
 
 Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists), `max_file_mb` (the largest media file to download, in MiB; default `0`, no limit; with a limit, a larger file keeps only its thumbnail and can be downloaded by hand in the web app).
 
@@ -699,11 +700,11 @@ Rename it or replace its query, order or zone: `{"name": "…"}`, `{"query": "�
 
 ## 9. Data caveats
 
-- **Search** (the words of `q`) folds case, full-width forms and traditional Chinese to simplified on both sides, so `貓` finds `猫`. Words are split at spaces and every word must appear somewhere (name, text, quoted text, alt text, bio, and for the admin's tokens the admin's note, which ranks as the text does); a whole phrase or an exact name ranks higher. Three or more characters match anywhere (trigrams); one or two Chinese characters match as characters and pairs, so `猫` and `猫猫` work. One or two Latin letters (`ai`) are matched by reading every row: slower. When fewer than 20 results match, near misses (half of the trigrams) are added at the end, for the words of the top level.
+- **Search** (the words of `q`) folds case, full-width forms and traditional Chinese to simplified on both sides, so `貓` finds `猫`. Words are split at spaces and every word must appear somewhere (name, text, quoted text, alt text, bio, and your user's own note, which ranks as the text does); a whole phrase or an exact name ranks higher. Three or more characters match anywhere (trigrams); one or two Chinese characters match as characters and pairs, so `猫` and `猫猫` work. One or two Latin letters (`ai`) are matched by reading every row: slower. When fewer than 20 results match, near misses (half of the trigrams) are added at the end, for the words of the top level.
 - **Hashtags, links and languages** are read from the text of each post (an account's bio and website); `lang:` is detected, not given by the platform: kana is Japanese, Hangul Korean, Han characters alone Chinese, and the rest goes to a language identification model (fastText, 176 languages). Text under a few letters, or that the model is unsure of, has none. Posts saved before these existed (or before the detection last changed) are filled in the background, so for a while after an update of the archive a few may be missing or old.
 - **Times are observations.** `updated_at`, `observed_at`, history and relation changes say when the archive saw something, not when it happened on the platform. A change happened between the previous observation and this one.
 - **Metrics are as captured**: the counts the platform showed at each capture. Gaps between captures can be long; counts do not move between them.
 - **Relation lists may be incomplete.** Lists over 5000 accounts are not read; the platform leaves out some accounts; a read can stop part way. Check `lists` (`complete_at`, `partial_at`). Follows also come from other accounts' lists.
 - **Deleted and suspended** content stays in the archive with `source_state`; `source_state_since` is when it was first seen so.
 - **Removed media**: the admin may delete media files to save space (`state: "removed"`); the post and its thumbnail stay. Files over a capture's size limit are left out the same way (`oversize: true`).
-- Notes and tags are the admin's own (viewers never see them), in Chinese or anything else; they are not from the platform.
+- Notes and tags are your user's own (nobody else sees them), in Chinese or anything else; they are not from the platform.

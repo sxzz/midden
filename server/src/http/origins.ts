@@ -88,7 +88,7 @@ function orphanedPasskeys(db: Database, origin: string, others: string[]) {
  * they have one there, none anywhere else, and no Telegram, which is theirs
  * only while the server has a bot (`telegramOn`). Nobody else could then
  * let them back in, so an origin that would do this is not removed. A
- * viewer left with nothing is the admin's to invite again; that is allowed.
+ * user left with nothing is the admin's to invite again; that is allowed.
  */
 function locksAdminOut(db: Executor, host: string, telegramOn: boolean) {
   if (telegramOn) return false

@@ -13,10 +13,13 @@ export interface Principal {
    * A web session, an API token, or `system`: the worker's own reads and
    * the public pages', which see as the admin and are nobody's; or
    * `public`: what a visitor of a share writes (its query, what the query
-   * box completes), read in less sight than a viewer's.
+   * box completes), read in less sight than a user's.
    */
   via: 'session' | 'token' | 'system' | 'public'
-  /** A token's permission as made; a viewer's token reads only, whatever it says. */
+  /**
+   * A token's permission as made; a user's token reads only, whatever it
+   * says, until users' tokens write (docs/design/multi-user.md §10.12, step 3).
+   */
   permission?: Permission
 }
 
@@ -44,28 +47,37 @@ export function systemFor(userId: string): Principal {
 
 /**
  * A share's visitor, for what they write: their query and the query box's
- * completions. Nobody, with a viewer's sight and less (`Sight.wholeLibrary`);
- * what they read is still the share's, read as `SYSTEM` and stripped.
+ * completions. Nobody, with no sight of anyone's own (`Sight`) and not of
+ * the library beyond the share (`wholeLibrary`); what they read is still
+ * the share's, read as `SYSTEM` and stripped.
  */
 export const PUBLIC: Principal = Object.freeze({
   userId: '',
-  role: 'viewer',
+  role: 'user',
   via: 'public',
 })
 
 /**
- * What a principal may see. Code asks this, not the role: in phase B a
- * user's own tags and folders map here. In A the admin sees everything and
- * a viewer none of these.
+ * What a principal may see. Code asks this, not the role. Every user, the
+ * admin too, sees their own tags, notes, folders, records and personal
+ * capture accounts (with the shared ones), never another's
+ * (docs/design/multi-user.md §10.7); the admin alone also sees the site's
+ * records and watches as a whole. A share's visitor sees none of it.
  */
 export interface Sight {
   tags: boolean
   notes: boolean
-  /** Capture records, their progress and jobs. */
+  /** Their own capture records, their progress and jobs. */
   records: boolean
+  /** The shared capture accounts and their own. */
   captureAccounts: boolean
-  /** Folders that are not publicly shared, and what any folder selects by. */
-  allFolders: boolean
+  /**
+   * Folders of their own, in full. Without it (a share's visitor), only
+   * the publicly shared ones, by name, without what they select by.
+   */
+  folders: boolean
+  /** Everyone's records and watches, each with whose it is (`scope=all`). */
+  siteWide: boolean
   /**
    * The library beyond one share: any folder, save dates, follows, what is
    * related to a collection, an account's reposts read from its own
@@ -82,14 +94,15 @@ export interface Seeing {
 }
 
 export function sees(principal: Principal): Sight {
-  const admin = principal.role === 'admin'
+  const someone = principal.via !== 'public'
   return {
-    tags: admin,
-    notes: admin,
-    records: admin,
-    captureAccounts: admin,
-    allFolders: admin,
-    wholeLibrary: principal.via !== 'public',
+    tags: someone,
+    notes: someone,
+    records: someone,
+    captureAccounts: someone,
+    folders: someone,
+    siteWide: principal.role === 'admin' && someone,
+    wholeLibrary: someone,
   }
 }
 
@@ -105,27 +118,34 @@ export function searchesNotes(principal: Principal): boolean {
 }
 
 /**
- * Whether it may write: the admin's session, or the admin's read and write
- * token. A viewer only reads, by session or token; managing their own
- * passkeys, sessions and tokens is the exception (`sessionOnly`).
+ * Whether it may write (capture, organise, watch, its own accounts): any
+ * user's web session, or the admin's read and write token. A user's token
+ * only reads until step 3 (docs/design/multi-user.md §10.12).
  */
 export function writes(principal: Principal): boolean {
-  if (principal.role !== 'admin') return false
-  return principal.via !== 'token' || principal.permission === 'rw'
+  if (principal.via === 'session') return true
+  return (
+    principal.role === 'admin' &&
+    principal.via === 'token' &&
+    principal.permission === 'rw'
+  )
 }
 
 /**
  * What the web app offers this principal (`GET /v1/session`'s `can`): it
  * shows controls by these, never by the role. The server still decides
- * every request.
+ * every request. Deleting from the pool and sharing stay the admin's
+ * (Q123, Q128).
  */
 export function abilities(principal: Principal) {
   const write = writes(principal)
-  const session = principal.role === 'admin' && principal.via === 'session'
+  const admin = principal.role === 'admin'
+  const session = admin && principal.via === 'session'
   return {
-    capture: write,
+    // Users capture from the next commit on; their routes open with it.
+    capture: admin && write,
     organize: write,
-    share: write,
+    share: admin && write,
     delete: session,
     admin: session,
   }

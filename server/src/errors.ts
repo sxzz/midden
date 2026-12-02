@@ -21,6 +21,7 @@ export type ErrorKind =
   | 'no_more_pages'
   | 'collection_stopped'
   | 'dev_only'
+  | 'forbidden'
 
 const messages: Record<ErrorKind, string> = {
   invalid_target: '不支持的链接',
@@ -42,6 +43,7 @@ const messages: Record<ErrorKind, string> = {
   no_more_pages: '没有更多动态了',
   collection_stopped: '采集已中止',
   dev_only: '只在开发模式中可用',
+  forbidden: '没有权限进行此操作',
 }
 
 export class AppError extends Error {

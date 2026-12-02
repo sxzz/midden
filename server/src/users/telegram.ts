@@ -1,8 +1,8 @@
 // Telegram accounts (Settings -> Login Methods): the admin is
-// OWNER_TELEGRAM_ID and needs no row; a viewer binds one account of their
+// OWNER_TELEGRAM_ID and needs no row; a user binds one account of their
 // own, through a one-time link (`t.me/<bot>?startapp=b_<token>`) opened in
 // the Mini App, or by accepting an invite there. A bound account signs its
-// viewer in to the Mini App and gets the bot's commands for them; it never
+// user in to the Mini App and gets the bot's commands for them; it never
 // captures. It is one of a user's login methods (`./login-methods.ts`).
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -50,7 +50,7 @@ const digestOf = (token: string) =>
 const aadOf = (user: string) => `telegram-bind:${user}`
 
 /**
- * Whom a Telegram account is: the admin by OWNER_TELEGRAM_ID, a viewer by
+ * Whom a Telegram account is: the admin by OWNER_TELEGRAM_ID, a user by
  * their binding; nobody for any other account or a revoked user.
  */
 export function telegramPrincipal(
@@ -69,7 +69,7 @@ export function telegramPrincipal(
   return { userId: row.id, role: row.role }
 }
 
-/** The Telegram accounts of viewers not revoked, for the bot's commands. */
+/** The Telegram accounts of users not revoked, for the bot's commands. */
 export function boundAccounts(db: Executor): string[] {
   return db
     .select({ id: telegramBindings.telegramId })

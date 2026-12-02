@@ -129,7 +129,7 @@ const one = (params: Params, key: string) => {
 export function aggregate(r: AgentReader, input: { params: Params }) {
   const { params } = input
   checkKeys(params, ['q', 'by', 'tz', 'limit'])
-  // A viewer has no tags to count by: for them there is no such `by`.
+  // Without tags of one's own (a share's visitor) there is no such `by`.
   const allowed: readonly AggregateBy[] = sees(r.principal).tags
     ? AGGREGATE_BY
     : AGGREGATE_BY.filter((b) => b !== 'tag')

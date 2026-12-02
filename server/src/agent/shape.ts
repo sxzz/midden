@@ -30,7 +30,7 @@ export interface Annotations {
 
 /**
  * The reader's own notes and tags on collections of the pool, for whoever
- * may see them: none for a viewer, so their items carry neither.
+ * may see them: none for a share's visitor, whose items carry neither.
  */
 export function annotationsOf(
   r: Seeing,

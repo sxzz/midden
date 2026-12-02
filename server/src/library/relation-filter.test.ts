@@ -11,7 +11,7 @@ import {
   libraryContext,
 } from '#testing/library.ts'
 import { plannerStats, plansOf } from '#testing/plans.ts'
-import { SYSTEM } from '#users/principal.ts'
+import { PUBLIC, SYSTEM } from '#users/principal.ts'
 import { adminId } from '#users/users.ts'
 import { updateAnnotation } from './annotations.ts'
 import { compareRelations } from './compare.ts'
@@ -348,13 +348,17 @@ for (const name of VIEWS)
           following: {},
           followers: { complete_at: '2026-11-20T00:00:00.000Z' },
         })
-        // A viewer is not told which are the capture accounts: none is
-        // marked, none goes first.
+        // Another user captures with the shared accounts too: the same are
+        // marked for them. A share's visitor is told of none.
         const seen = listPerspectives({
           ...c,
-          principal: { userId: 'v', role: 'viewer', via: 'session' },
+          principal: { userId: 'v', role: 'user', via: 'session' },
         }).items
-        expect(seen.map((item) => item.username)).toEqual([
+        expect(seen.map((item) => item.username)).toEqual(
+          items.map((item) => item.username),
+        )
+        const visitor = listPerspectives({ ...c, principal: PUBLIC }).items
+        expect(visitor.map((item) => item.username)).toEqual([
           'eve',
           'bob',
           'pat',
@@ -362,7 +366,7 @@ for (const name of VIEWS)
           'carol',
           'dan',
         ])
-        expect(seen.filter((item) => 'own' in item)).toEqual([])
+        expect(visitor.filter((item) => 'own' in item)).toEqual([])
       })
 
       test('search, pages and a chosen one', async () => {

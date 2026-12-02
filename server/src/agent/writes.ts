@@ -43,7 +43,7 @@ import type { Reads } from './runner.ts'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type { BlankSchema } from 'hono/types'
 
-/** Writes need the admin's read and write token; a viewer's only reads. */
+/** Writes need the admin's read and write token; a user's only reads (until step 3). */
 const writes: MiddlewareHandler<AgentEnv> = async (c, next) => {
   if (!canWrite(c.get('principal')))
     throw new AgentError(

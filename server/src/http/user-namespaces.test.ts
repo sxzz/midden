@@ -4,8 +4,8 @@
 // strings, the admin's answers never hold the other's, and the other's
 // reads never hold the admin's; a tag or folder of someone else answers as
 // one that does not exist, and no write reaches across. Then who captured
-// what (§10.2). Until users capture and organise (step 2), the other user
-// reads here as the library does for them, with the sight they will have.
+// what (§10.2). The other user reads through the library's reads and the
+// agent API's, and through their own web session.
 import { afterEach, describe, expect, test } from 'vitest'
 import { runRead } from '#agent/reads.ts'
 import { submit } from '#capture/submit.ts'
@@ -18,7 +18,7 @@ import { suggest } from '#library/suggest.ts'
 import { deleteTag, renameTag } from '#library/tags.ts'
 import { agentFixture, post, type AgentFixture } from '#testing/agent.ts'
 import { capture } from '#testing/library.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { createSession } from './sessions.ts'
@@ -39,7 +39,7 @@ async function world() {
   const { ctx, ids } = fixture
   const { db } = ctx
   const admin = adminId(db)
-  const other = addViewer(db, '另一位')
+  const other = addUser(db, '另一位')
   // The admin's: a tag both have a tag of the same name as, a tag and a
   // note of their own, and a folder of a name both use.
   updateAnnotation(db, admin, ids.p1!, {
@@ -119,8 +119,20 @@ async function world() {
     })
     return { status, text: JSON.stringify(json) }
   }
-  // The other user, seeing their own tags, notes and folders as they will.
-  const theirs: Principal = { userId: other, role: 'admin', via: 'session' }
+  // The other user, seeing their own tags, notes and folders.
+  const theirs: Principal = { userId: other, role: 'user', via: 'session' }
+  const otherCookie = createSession(db, other)
+  const theirWeb = async (route: string, init: RequestInit = {}) => {
+    const response = await api.request(route, {
+      ...init,
+      headers: {
+        Cookie: `${SESSION_COOKIE}=${otherCookie}`,
+        Origin: ORIGIN,
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+    })
+    return { status: response.status, text: await response.text() }
+  }
   const read = (name: string, input: unknown) =>
     JSON.stringify(
       runRead({ ...fixture!.reader, principal: theirs }, name, input),
@@ -137,6 +149,7 @@ async function world() {
     tagOf,
     leaks,
     web,
+    theirWeb,
     agent,
     theirs,
     read,
@@ -258,8 +271,7 @@ describe('each user’s tags, notes and folders', () => {
     }
     const r = { db: w.db, principal: theirs }
     expect(listTags(r).map((t) => t.name)).toEqual(['OTHER-TAG-r1', 'both'])
-    const folders = foldersFor(r, w.reader.types)
-    expect('all' in folders && folders.all.map((f) => f.name)).toEqual([
+    expect(foldersFor(r, w.reader.types).map((f) => f.name)).toEqual([
       'Same name',
       'OTHER-FOLDER-r3',
     ])
@@ -397,6 +409,88 @@ describe('each user’s tags, notes and folders', () => {
     expect(() =>
       createShare(w.db, { target: 'folder', id: w.otherOwn.id }),
     ).toThrow()
+  })
+
+  test('the other user’s web session: their own, and nothing of the admin’s, who answers as nobody', async () => {
+    const w = await world()
+    const { ids } = w
+    const q = encodeURIComponent
+    const queries = [
+      '',
+      `?q=${q('tag:both')}`,
+      `?q=${q('-tag:both')}`,
+      `?q=${q('folder:"Same name"')}`,
+      `?q=${q('lighthouse')}`,
+      `?q=${q('note:zebrafinch')}`,
+      `?tag=${w.tagOf(w.other, 'both')}`,
+      `?folder=${w.otherSame.id}`,
+    ]
+    for (const route of [
+      ...queries.flatMap((s) => [`/collections${s}`, `/collections/count${s}`]),
+      '/folders',
+      '/tags',
+      '/query/suggest?kind=tag',
+      '/query/suggest?kind=folder',
+      ...Object.values(ids).flatMap((id) => [
+        `/collections/${id}`,
+        `/collections/${id}/annotation`,
+      ]),
+    ]) {
+      const { status, text } = await w.theirWeb(route)
+      expect([route, status]).toEqual([route, 200])
+      expect([route, w.leaks(w.other, text)]).toEqual([route, []])
+    }
+    expect(
+      ids_((await w.theirWeb(`/collections?q=${q('tag:both')}`)).text),
+    ).toEqual([ids.p2])
+    expect(ids_((await w.theirWeb('/collections?q=lighthouse')).text)).toEqual(
+      [],
+    )
+    // They organise their own: a tag, a note, a folder, a rename.
+    const tagged = await w.theirWeb(`/collections/${ids.p1}/annotation`, {
+      method: 'PATCH',
+      body: JSON.stringify({ tag_names: ['mine'], note: 'their own' }),
+    })
+    expect(tagged.status).toBe(200)
+    const made = await w.theirWeb('/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Theirs', query: 'tag:mine' }),
+    })
+    expect(made.status).toBe(200)
+    const folder = JSON.parse(made.text) as { id: string; count: number }
+    expect(folder.count).toBe(1)
+    const mine = w.tagOf(w.other, 'mine')
+    expect(
+      (
+        await w.theirWeb(`/tags/${mine}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: 'mine too' }),
+        })
+      ).status,
+    ).toBe(200)
+    // The admin's tag and folder are nobody's to them.
+    const adminTag = w.tagOf(w.admin, 'ADMIN-TAG-q1')
+    for (const [method, route, body] of [
+      ['PATCH', `/tags/${adminTag}`, { name: 'mine now' }],
+      ['DELETE', `/tags/${adminTag}`, undefined],
+      ['PATCH', `/folders/${w.adminOwn.id}`, { name: 'mine now' }],
+      ['DELETE', `/folders/${w.adminOwn.id}`, undefined],
+      ['PATCH', `/collections/${ids.p3}/annotation`, { tag_ids: [adminTag] }],
+    ] as const) {
+      const { status } = await w.theirWeb(route, {
+        method,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      expect([method, route, status]).toEqual([method, route, 404])
+    }
+    // Deleting their own: the session may.
+    for (const route of [`/folders/${folder.id}`, `/tags/${mine}`])
+      expect((await w.theirWeb(route, { method: 'DELETE' })).status).toBe(204)
+    // The admin's are as they were.
+    expect(w.tagOf(w.admin, 'ADMIN-TAG-q1')).toBe(adminTag)
+    expect((await w.web(`/folders`)).text.includes('ADMIN-FOLDER-q3')).toBe(
+      true,
+    )
   })
 
   test('each one’s writes leave the other’s as they were', async () => {

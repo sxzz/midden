@@ -273,8 +273,8 @@ export function savedAccount(
 }
 
 /**
- * The reader's own tags by id or exact name. A viewer has none: every name
- * is unknown to them, and anyone else's tag to anyone, answered as an
+ * The reader's own tags by id or exact name. Anyone else's tag is unknown
+ * to them, answered as an
  * unknown one is, so nothing tells them apart.
  */
 export function findTags(
@@ -292,8 +292,8 @@ export function findTags(
 
 function tagNames(r: Seeing, ids: string): { id: string; name: string }[] {
   if (!ids) return []
-  // A viewer's filter never has any: theirs are refused (`findTags`).
-  if (!sees(r.principal).tags) throw new Error('a viewer’s filter has tags')
+  // Without tags of one's own a filter never has any (`findTags`).
+  if (!sees(r.principal).tags) throw new Error('a filter with tags not theirs')
   const { db } = r
   return ids.split(',').map((id) => ({
     id,
@@ -383,7 +383,7 @@ export function filterOf(
   const isProtected = boolean(params, 'protected')
   const sensitive = boolean(params, 'sensitive')
   const tagMode = single(params, 'tag_mode')
-  // Without tags of their own, a viewer has nothing for it to say.
+  // Without tags of their own, the reader has nothing for it to say.
   if (tagMode && !sees(r.principal).tags)
     throw invalid('Unknown parameter: tag_mode. See agent.md.')
   if (tagMode) oneOf('tag_mode', tagMode, ['any', 'all'])
@@ -553,8 +553,8 @@ export interface FolderRef {
 }
 
 /**
- * A folder by id. A viewer sees only the publicly shared ones; the others
- * are not found, as a folder that does not exist.
+ * A folder by id: the reader's own; anyone else's is not found, as a
+ * folder that does not exist.
  */
 export function findFolder(r: Seeing, id: string): FolderRef {
   const row = visibleFolder(r, id)

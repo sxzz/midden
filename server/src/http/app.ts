@@ -19,10 +19,10 @@ import { setNickname, userView } from '#users/users.ts'
 import { accountRoutes } from './account-routes.ts'
 import {
   endpointOf,
-  NOT_FOR_VIEWERS,
-  openToViewers,
+  members,
+  NOT_FOR_MEMBERS,
+  openToMembers,
   sessionOnly,
-  viewers,
 } from './auth.ts'
 import { captureRoutes } from './capture-routes.ts'
 import { Challenges } from './challenges.ts'
@@ -131,9 +131,10 @@ export interface ForwardedEnv {
  * The `/v1` API: passkey or Mini App login, then everything else behind a
  * token or a user's web session. Its type is the web app's API client.
  * `GET` requests run on the read threads (`offload.ts`) unless their route
- * says `inline`, and so do dry runs whose route says `readOnly`. Viewers
- * reach only the routes that say `viewers`, and only with their session:
- * their tokens are for the agent API.
+ * says `inline`, and so do dry runs whose route says `readOnly`. Users
+ * other than the admin reach only the routes that say `members`, and only
+ * with their session: their tokens are for the agent API until step 3
+ * (docs/design/multi-user.md §10.12).
  */
 export function createApi(options: HttpOptions) {
   const { ctx } = options
@@ -224,10 +225,10 @@ export function createApi(options: HttpOptions) {
         c.header('Cache-Control', 'no-store')
       })
       // The Mini App signs in with the launch data Telegram signed, and
-      // binds a viewer's account; a browser signs in with a /login link.
+      // binds a user's account; a browser signs in with a /login link.
       .route('/auth/telegram', telegramAuthRoutes(telegram))
       .route('/auth/passkey', passkeyAuthRoutes(passkeys))
-      // A friend's invite registers them as a viewer, on the web or in
+      // A friend's invite registers them as a user, on the web or in
       // Telegram.
       .route(
         '/auth/invite',
@@ -250,7 +251,7 @@ export function createApi(options: HttpOptions) {
           c.set('principal', forwarded.principal)
           if (forwarded.token) c.set('token', forwarded.token)
           // Checked again here: the same app, so nothing to keep in step.
-          if (!openToViewers(c)) return c.json({ error: NOT_FOR_VIEWERS }, 403)
+          if (!openToMembers(c)) return c.json({ error: NOT_FOR_MEMBERS }, 403)
           return next()
         }
         const header = c.req.header('Authorization')
@@ -267,7 +268,7 @@ export function createApi(options: HttpOptions) {
               401,
             )
           const { token } = auth
-          // A viewer's tokens are for the agent API alone: /v1 is the web
+          // A user's tokens are for the agent API alone: /v1 is the web
           // app's own API, and only the agent API is filtered for scripts.
           if (token.role !== 'admin') {
             usage.record(token.id, endpointOf(c))
@@ -311,7 +312,7 @@ export function createApi(options: HttpOptions) {
         })
         c.set('sessionId', session.id)
         // Before the read threads: a refused request takes none.
-        if (!openToViewers(c)) return c.json({ error: NOT_FOR_VIEWERS }, 403)
+        if (!openToMembers(c)) return c.json({ error: NOT_FOR_MEMBERS }, 403)
         await next()
         // Renewed: the browser keeps the cookie as long as the server. Set
         // on the response made (which may come from a read thread), unless
@@ -324,18 +325,18 @@ export function createApi(options: HttpOptions) {
       .use(toThreads)
       // Who is signed in, and what the web app offers them (`can`); the
       // server still decides each request.
-      .get('/session', inline, viewers, (c) => {
+      .get('/session', inline, members, (c) => {
         const principal = c.get('principal')
         return c.json({
           user: userView(ctx.db, principal.userId),
           can: abilities(principal),
         })
       })
-      // Their own nickname, the admin's too; a viewer's session can.
+      // Their own nickname, the admin's too; any user's session can.
       .patch(
         '/session',
         sessionOnly,
-        viewers,
+        members,
         json(v.strictObject({ name: v.pipe(v.string(), v.maxLength(256)) })),
         (c) => {
           const principal = c.get('principal')
@@ -349,7 +350,7 @@ export function createApi(options: HttpOptions) {
           })
         },
       )
-      .delete('/session', viewers, (c) => {
+      .delete('/session', members, (c) => {
         const cookie = getCookie(c, SESSION_COOKIE)
         if (cookie) deleteSession(ctx.db, cookie)
         deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })

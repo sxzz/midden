@@ -130,8 +130,8 @@ function named<T extends { name: string }>(rows: T[], prefix: string) {
 }
 
 /**
- * Suggestions for whoever asks: a viewer has no tags, and of the folders
- * only the publicly shared ones.
+ * Suggestions for whoever asks: their own tags and folders; a share's
+ * visitor has no tags, and of the folders only the publicly shared ones.
  */
 export function suggest(r: Seeing, kind: SuggestKind, raw = ''): Suggestion[] {
   const { db } = r
@@ -154,7 +154,7 @@ export function suggest(r: Seeing, kind: SuggestKind, raw = ''): Suggestion[] {
       return named(
         db.all<{ name: string }>(sql`SELECT name FROM folders f
           WHERE ${
-            sight.allFolders
+            sight.folders
               ? sql`f.user_id = ${r.principal.userId}`
               : sql`EXISTS (SELECT 1 FROM shares s
                   WHERE s.target_kind = 'folder' AND s.target_id = f.id

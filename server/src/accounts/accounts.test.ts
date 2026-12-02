@@ -7,7 +7,7 @@ import { accountCredentials, captures, connections } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform } from '#testing/fake-platform.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { adminId, deleteUser } from '#users/users.ts'
 import {
   addAccount,
@@ -109,7 +109,7 @@ describe('accounts', () => {
   test("a user's own account is theirs alone, and comes first for their captures", async () => {
     const { ctx } = setup()
     const admin = adminId(ctx.db)
-    const friend = addViewer(ctx.db)
+    const friend = addUser(ctx.db)
     const shared = await addAccount(ctx, 'fake', credential('alice'))
     // The same platform account again, as the admin's own: another row.
     const own = await addAccount(ctx, 'fake', credential('alice'), {
@@ -152,7 +152,7 @@ describe('accounts', () => {
 
   test("a user's own accounts go with their access", async () => {
     const { ctx } = setup()
-    const friend = addViewer(ctx.db)
+    const friend = addUser(ctx.db)
     const { id } = await addAccount(ctx, 'fake', credential('bob'), {
       userId: friend,
       scope: 'personal',

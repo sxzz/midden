@@ -63,12 +63,16 @@ const EDGES = (column: string) =>
     + (SELECT count(*) FROM follow_edges f
       WHERE f.followee_id = ${column} AND f.ended_at IS NULL)`)
 
-/** The accounts the owner captures with, by their platform's account id. */
-const OWN = sql`
+/**
+ * The accounts a user captures with, by their platform's account id: the
+ * shared ones and their own, never another user's.
+ */
+const OWN = (userId: string) => sql`
   SELECT e.id FROM connections c
   JOIN entities e ON e.platform = c.adapter_id
     AND e.kind = c.adapter_id || '.profile' AND e.external_id = c.account_id
-  WHERE c.state <> 'revoked' AND c.account_id <> ''`
+  WHERE c.state <> 'revoked' AND c.account_id <> ''
+    AND (c.user_id IS NULL OR c.user_id = ${userId})`
 
 /**
  * The data an account's name and username come from: its saved profile's
@@ -165,8 +169,10 @@ export function listPerspectives(
     ),
     keyed AS (
       SELECT e.id, e.platform, e.kind, e.external_id, ${
-        // The capture accounts are the admin's: a viewer is not told which.
-        sees(r.principal).captureAccounts ? sql`e.id IN (${OWN})` : sql`0`
+        // The capture accounts one may use: nobody is told another's.
+        sees(r.principal).captureAccounts
+          ? sql`e.id IN (${OWN(r.principal.userId)})`
+          : sql`0`
       } AS own, fetched.at AS fetched_at, c.edges
       FROM (${candidates}) c JOIN entities e ON e.id = c.id
       LEFT JOIN fetched ON fetched.id = e.id

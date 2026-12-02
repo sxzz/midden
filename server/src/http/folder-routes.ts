@@ -9,7 +9,7 @@ import {
   updateFolder,
 } from '#library/folders.ts'
 import { SYSTEM } from '#users/principal.ts'
-import { adminSession, readCtx, viewers } from './auth.ts'
+import { members, readCtx, sessionOnly } from './auth.ts'
 import { json, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { NamedRead } from './offload.ts'
@@ -46,15 +46,14 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
   }
   return (
     new Hono<Env>()
-      // A viewer gets the publicly shared ones, without their queries
-      // (`SharedFolder`), which is how the web app tells them apart.
-      .get('/folders', viewers, (c) => {
-        const seen = foldersFor(readCtx(ctx, c), types())
-        return c.json('all' in seen ? seen.all : seen.shared)
-      })
+      // One's own only: not even the admin's public ones (Q132).
+      .get('/folders', members, (c) =>
+        c.json(foldersFor(readCtx(ctx, c), types())),
+      )
 
       .post(
         '/folders',
+        members,
         // A new folder says what it holds, as a query or a list filter.
         json(
           v.pipe(
@@ -77,6 +76,7 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
 
       .patch(
         '/folders/:id',
+        members,
         json(v.strictObject({ name: v.optional(v.string()), ...FolderBody })),
         async (c) => {
           const input = c.req.valid('json')
@@ -94,7 +94,7 @@ export function folderRoutes(ctx: AccountsContext, read: NamedRead) {
         },
       )
 
-      .delete('/folders/:id', adminSession, (c) => {
+      .delete('/folders/:id', sessionOnly, members, (c) => {
         deleteFolder(ctx.db, c.get('principal').userId, c.req.param('id'))
         return c.body(null, 204)
       })

@@ -1,11 +1,12 @@
-// Viewers (docs/design/multi-user.md): every route refuses them unless it
-// says `viewers`, and which routes say it is fixed by the tables here. A
-// new route is closed to viewers until it is classified.
+// Users who are not the admin (docs/design/multi-user.md §10.7): every
+// route refuses them unless it says `members`, and which routes say it is
+// fixed by the tables here. A new route is closed to them until it is
+// classified.
 import { afterEach, describe, expect, test } from 'vitest'
-import { viewers } from '#http/auth.ts'
+import { members } from '#http/auth.ts'
 import { threadApi } from '#reads/thread.ts'
 import { agentFixture, type AgentFixture } from '#testing/agent.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { createToken } from '#tokens/tokens.ts'
 import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
@@ -19,23 +20,34 @@ const ORIGIN = new URL(WEB).origin
 const ID = '01234567-89ab-cdef-0123-456789abcdef'
 
 /**
- * `/v1` routes a viewer may call, with their session only. What the
- * library reads give them is filtered at its source by who asks
- * (`viewer-leaks.test.ts`).
+ * `/v1` routes a user may call, with their session only, and how: `pool`
+ * reads the shared pool, `own` reaches only their own rows (another's id
+ * answers 404), `self` is about their own login. What the reads give them
+ * is filtered at its source by who asks (`user-leaks.test.ts`,
+ * `user-namespaces.test.ts`).
  */
-const V1_FOR_VIEWERS = [
+const V1_FOR_MEMBERS = [
   'GET /session',
   'PATCH /session',
   'DELETE /session',
-  // The library: lists, counts, searches and what the query box offers,
-  // with tag parameters refused and only shared folders.
+  // The pool: lists, counts, searches and what the query box offers, with
+  // their own tags and folders.
   'GET /collections',
   'GET /collections/count',
   'GET /query/suggest',
   'GET /collections/authors',
   'GET /collections/perspectives',
   'GET /library/stats',
+  // Their own organisation: tags, notes, folders.
+  'GET /tags',
+  'PATCH /tags/:id',
+  'DELETE /tags/:id',
+  'GET /collections/:id/annotation',
+  'PATCH /collections/:id/annotation',
   'GET /folders',
+  'POST /folders',
+  'PATCH /folders/:id',
+  'DELETE /folders/:id',
   // Relations, a collection and its history.
   'GET /collections/compare',
   'GET /collections/graph',
@@ -68,8 +80,8 @@ const V1_FOR_VIEWERS = [
   'DELETE /tokens/:id',
 ]
 
-/** Agent API routes a viewer's token may call: reads, filtered alike. */
-const AGENT_FOR_VIEWERS = [
+/** Agent API routes a user's token may call: reads, filtered alike. */
+const AGENT_FOR_MEMBERS = [
   'GET /whoami',
   'GET /posts',
   'GET /accounts',
@@ -85,9 +97,11 @@ const AGENT_FOR_VIEWERS = [
   'GET /accounts/:id/relation-changes',
   'GET /aggregate',
   'GET /folders',
+  'GET /tags',
+  'GET /capture-accounts',
 ]
 
-/** What needs no login, viewer or not. */
+/** What needs no login. */
 const OPEN = /^\/(?:auth|public)\//
 
 let fixture: AgentFixture | undefined
@@ -98,7 +112,7 @@ afterEach(async () => {
 
 type Routes = { method: string; path: string; handler: unknown }[]
 
-/** `METHOD /path` of every route, and of those that say `viewers`. */
+/** `METHOD /path` of every route, and of those that say `members`. */
 function routesOf(routes: Routes, base = '') {
   const all = new Set<string>()
   const marked = new Set<string>()
@@ -107,7 +121,7 @@ function routesOf(routes: Routes, base = '') {
     const key = `${r.method} ${r.path.slice(base.length)}`
     if (OPEN.test(r.path)) continue
     all.add(key)
-    if (isMarked(r.handler, viewers)) marked.add(key)
+    if (isMarked(r.handler, members)) marked.add(key)
   }
   return { all: [...all], marked: [...marked].toSorted() }
 }
@@ -138,7 +152,7 @@ async function setup() {
   fixture = await agentFixture()
   const { ctx } = fixture
   const api = createApi({ ctx, webAppUrl: WEB })
-  const viewer = addViewer(ctx.db)
+  const user = addUser(ctx.db)
   const request = (
     method: string,
     path: string,
@@ -157,31 +171,31 @@ async function setup() {
         ? {}
         : { body: JSON.stringify(body) }),
     })
-  const viewerToken = (permission: 'ro' | 'rw' = 'ro') =>
-    createToken(ctx.db, { user: viewer, label: 'v', permission }).secret
-  return { ...fixture, ctx, api, viewer, request, viewerToken }
+  const userToken = (permission: 'ro' | 'rw' = 'ro') =>
+    createToken(ctx.db, { user, label: 'v', permission }).secret
+  return { ...fixture, ctx, api, user, request, userToken }
 }
 
-describe('routes open to viewers', () => {
+describe('routes open to users', () => {
   test('are exactly the tables, on /v1 and the agent API', async () => {
     const { api, app } = await setup()
-    expect(routesOf(api.routes).marked).toEqual(V1_FOR_VIEWERS.toSorted())
+    expect(routesOf(api.routes).marked).toEqual(V1_FOR_MEMBERS.toSorted())
     expect(routesOf(app.routes, '/agent/v1').marked).toEqual(
-      AGENT_FOR_VIEWERS.toSorted(),
+      AGENT_FOR_MEMBERS.toSorted(),
     )
   })
 
-  test('a viewer’s session: every other /v1 route is 403 before it reads its input or writes; the open ones answer', async () => {
-    const { ctx, api, viewer, request } = await setup()
+  test('a user’s session: every other /v1 route is 403 before it reads its input or writes; the open ones answer', async () => {
+    const { ctx, api, user, request } = await setup()
     const { all } = routesOf(api.routes)
     expect(all.length).toBeGreaterThan(80)
     const before = rows(ctx.db)
     for (const route of all) {
       const [method, path] = route.split(' ') as [string, string]
       // A session of their own for each: one route signs it out.
-      const cookie = createSession(ctx.db, viewer)
+      const cookie = createSession(ctx.db, user)
       const response = await request(method, fill(path), { cookie })
-      if (V1_FOR_VIEWERS.includes(route)) {
+      if (V1_FOR_MEMBERS.includes(route)) {
         expect([route, response.status !== 403, response.status < 500]).toEqual(
           [route, true, true],
         )
@@ -200,11 +214,11 @@ describe('routes open to viewers', () => {
     expect(changed.toSorted()).toEqual(['web_sessions'])
   })
 
-  test('a viewer’s token: all of /v1 refuses it; the agent API only reads what the table opens', async () => {
-    const { ctx, api, app, request, viewerToken, call } = await setup()
+  test('a user’s token: all of /v1 refuses it; the agent API only reads what the table opens', async () => {
+    const { ctx, api, app, request, userToken, call } = await setup()
     const before = rows(ctx.db)
     for (const permission of ['ro', 'rw'] as const) {
-      const token = viewerToken(permission)
+      const token = userToken(permission)
       for (const route of routesOf(api.routes).all) {
         const [method, path] = route.split(' ') as [string, string]
         const response = await request(method, fill(path), { token })
@@ -221,7 +235,7 @@ describe('routes open to viewers', () => {
           method,
           ...(method === 'GET' ? {} : { body: {} }),
         })
-        if (AGENT_FOR_VIEWERS.includes(route))
+        if (AGENT_FOR_MEMBERS.includes(route))
           expect([
             route,
             response.status !== 403,
@@ -241,7 +255,7 @@ describe('routes open to viewers', () => {
   })
 
   test('a read thread refuses them too: the principal goes with the request', async () => {
-    const { ctx, viewer } = await setup()
+    const { ctx, user } = await setup()
     const thread = threadApi(ctx, { webAppUrl: WEB })
     const asked = (principal: Principal, path: string) =>
       thread({
@@ -256,7 +270,7 @@ describe('routes open to viewers', () => {
       role: 'admin',
       via: 'session',
     }
-    const them: Principal = { userId: viewer, role: 'viewer', via: 'session' }
+    const them: Principal = { userId: user, role: 'user', via: 'session' }
     expect((await asked(admin, '/captures')).status).toBe(200)
     expect((await asked(them, '/collections')).status).toBe(200)
     const refused = await asked(them, '/captures')
@@ -269,7 +283,7 @@ describe('routes open to viewers', () => {
 
 describe('users and their own credentials', () => {
   test('GET /session says who is signed in and what the web app may offer', async () => {
-    const { ctx, viewer, request } = await setup()
+    const { ctx, user, request } = await setup()
     const admin = adminId(ctx.db)
     const asAdmin = await request('GET', '/session', {
       cookie: createSession(ctx.db, admin),
@@ -298,14 +312,14 @@ describe('users and their own credentials', () => {
       delete: false,
       admin: false,
     })
-    const asViewer = await request('GET', '/session', {
-      cookie: createSession(ctx.db, viewer),
+    const asUser = await request('GET', '/session', {
+      cookie: createSession(ctx.db, user),
     })
-    expect(await asViewer.json()).toEqual({
-      user: { id: viewer, name: '朋友', role: 'viewer' },
+    expect(await asUser.json()).toEqual({
+      user: { id: user, name: '朋友', role: 'user' },
       can: {
         capture: false,
-        organize: false,
+        organize: true,
         share: false,
         delete: false,
         admin: false,
@@ -314,18 +328,18 @@ describe('users and their own credentials', () => {
   })
 
   test('each user sees and changes only their own sessions and tokens; another’s id is 404', async () => {
-    const { ctx, viewer, request } = await setup()
+    const { ctx, user, request } = await setup()
     const admin = adminId(ctx.db)
     const adminCookie = createSession(ctx.db, admin)
-    const viewerCookie = createSession(ctx.db, viewer)
-    const otherViewerCookie = createSession(ctx.db, viewer)
+    const userCookie = createSession(ctx.db, user)
+    const otherUserCookie = createSession(ctx.db, user)
     const adminToken = createToken(ctx.db, {
       user: admin,
       label: 'admin’s',
       permission: 'rw',
     }).token
     const made = await request('POST', '/tokens', {
-      cookie: viewerCookie,
+      cookie: userCookie,
     })
     expect(made.status).toBe(400)
     const listed = async (cookie: string, path: string) =>
@@ -335,9 +349,9 @@ describe('users and their own credentials', () => {
           label?: string
         }[]
       ).map((row) => row.label ?? row.id)
-    expect(await listed(viewerCookie, '/tokens')).toEqual([])
+    expect(await listed(userCookie, '/tokens')).toEqual([])
     expect(await listed(adminCookie, '/tokens')).toEqual(['agent', 'admin’s'])
-    expect((await listed(viewerCookie, '/sessions')).length).toBe(2)
+    expect((await listed(userCookie, '/sessions')).length).toBe(2)
     const adminSessions = (await (
       await request('GET', '/sessions', { cookie: adminCookie })
     ).json()) as { id: string }[]
@@ -351,21 +365,16 @@ describe('users and their own credentials', () => {
       ['PATCH', `/login-methods/passkeys/${ID}`, { name: 'x' }],
       ['DELETE', `/login-methods/passkeys/${ID}`],
     ] as const) {
-      const response = await request(
-        method,
-        path,
-        { cookie: viewerCookie },
-        body,
-      )
+      const response = await request(method, path, { cookie: userCookie }, body)
       expect([method, path, response.status]).toEqual([method, path, 404])
     }
     // Signing out the others ends only their own.
     const revoked = await request('POST', '/sessions/revoke-others', {
-      cookie: viewerCookie,
+      cookie: userCookie,
     })
     expect(await revoked.json()).toEqual({ revoked: 1 })
     expect(
-      (await request('GET', '/session', { cookie: otherViewerCookie })).status,
+      (await request('GET', '/session', { cookie: otherUserCookie })).status,
     ).toBe(401)
     expect(
       (await request('GET', '/session', { cookie: adminCookie })).status,
@@ -373,9 +382,9 @@ describe('users and their own credentials', () => {
     expect(await listed(adminCookie, '/tokens')).toEqual(['agent', 'admin’s'])
   })
 
-  test('a viewer makes read-only tokens of their own, for the agent API', async () => {
-    const { ctx, viewer, request, call } = await setup()
-    const cookie = createSession(ctx.db, viewer)
+  test('a user makes read-only tokens of their own, for the agent API', async () => {
+    const { ctx, user, request, call } = await setup()
+    const cookie = createSession(ctx.db, user)
     const asked = (permission: string) =>
       request(
         'POST',
@@ -386,7 +395,7 @@ describe('users and their own credentials', () => {
     const refused = await asked('rw')
     expect([refused.status, await refused.json()]).toEqual([
       403,
-      { error: '查看者只能创建只读令牌' },
+      { error: '只有管理员能创建读写令牌' },
     ])
     const made = await asked('ro')
     expect(made.status).toBe(200)
@@ -394,7 +403,7 @@ describe('users and their own credentials', () => {
     expect(secret).toMatch(/^mdn_ro_/)
     expect(await call('/whoami', { token: secret })).toMatchObject({
       status: 200,
-      json: { user: { id: viewer, role: 'viewer' } },
+      json: { user: { id: user, role: 'user' } },
     })
     expect(
       (await request('GET', '/collections', { token: secret })).status,
@@ -402,14 +411,14 @@ describe('users and their own credentials', () => {
   })
 
   test('a revoked user’s session and tokens answer 401', async () => {
-    const { ctx, viewer, request, viewerToken, call } = await setup()
-    const cookie = createSession(ctx.db, viewer)
-    const token = viewerToken()
+    const { ctx, user, request, userToken, call } = await setup()
+    const cookie = createSession(ctx.db, user)
+    const token = userToken()
     expect((await request('GET', '/session', { cookie })).status).toBe(200)
     expect((await call('/whoami', { token })).status).toBe(200)
     ctx.db.$client
       .prepare('UPDATE users SET revoked_at = ? WHERE id = ?')
-      .run(Date.now(), viewer)
+      .run(Date.now(), user)
     expect((await request('GET', '/session', { cookie })).status).toBe(401)
     expect(await call('/whoami', { token })).toMatchObject({
       status: 401,

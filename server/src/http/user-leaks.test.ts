@@ -1,10 +1,11 @@
-// What viewers read (docs/design/multi-user.md §5, §8.2, §8.3): the routes
-// open to them, asked with many parameters over an archive whose tags,
-// notes, private folders, capture accounts, records, the admin's notes on
-// users and invite labels carry unique strings, never answer with any of
-// them; a tag or a private folder
-// answers exactly as one that does not exist; and what the read caches
-// keep never mixes the admin's answers with a viewer's.
+// What a user who is not the admin reads of the admin's (docs/design/
+// multi-user.md §8.2, §10.12): the routes open to them, asked with many
+// parameters over an archive whose admin's tags, notes, folders (one
+// publicly shared), personal capture account, records, notes on users and
+// invite labels carry unique strings, never answer with any of them; the
+// admin's tag or folder answers exactly as one that does not exist; and
+// what the read caches keep never mixes the admin's answers with theirs.
+// Two users' own organisation against each other: user-namespaces.test.ts.
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
@@ -22,7 +23,7 @@ import { createShare } from '#library/shares.ts'
 import { QueryPool, READ_THREAD } from '#reads/pool.ts'
 import { agentFixture, type AgentFixture } from '#testing/agent.ts'
 import { countedFolders } from '#testing/library.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { createToken } from '#tokens/tokens.ts'
 import { createInvite } from '#users/invites.ts'
 import { adminId } from '#users/users.ts'
@@ -48,9 +49,10 @@ afterEach(async () => {
 /**
  * The agent fixture's archive, and what only the admin may see: a tag on a
  * post and on an account (which covers its posts), notes, a folder kept
- * private (selecting by the tag), a capture account, a shared folder
- * whose own query names the tag and the private folder, the admin's notes
- * on the viewer and on another, and a pending invite's label.
+ * private (selecting by the tag), their personal capture account, a
+ * publicly shared folder whose own query names the tag and the private
+ * folder (Q132: theirs alone too), the admin's notes on the user and on
+ * another, and a pending invite's label.
  */
 async function canaries() {
   fixture = await agentFixture()
@@ -72,10 +74,12 @@ async function canaries() {
     query: `cat OR tag:"${tag}" OR folder:"CANARY-FOLDER-a5b6"`,
   })
   createShare(db, { target: 'folder', id: shared.id })
-  const account = await addAccount(ctx, 'fake', {
-    credential: Buffer.from('alice'),
-    name: 'CANARY-ACCOUNT-g7h8',
-  })
+  const account = await addAccount(
+    ctx,
+    'fake',
+    { credential: Buffer.from('alice'), name: 'CANARY-ACCOUNT-g7h8' },
+    { userId: adminId(db), scope: 'personal' },
+  )
   await countedFolders(db)
   const all = (sql: string) =>
     db.$client
@@ -83,20 +87,27 @@ async function canaries() {
       .all()
       .map((row) => row.id as string)
   const hidden = {
-    strings: [tag, note, 'CANARY-FOLDER-a5b6', 'CANARY-ACCOUNT-g7h8'],
+    strings: [
+      tag,
+      note,
+      'CANARY-FOLDER-a5b6',
+      'Shared cats',
+      'CANARY-ACCOUNT-g7h8',
+    ],
     ids: [
       ...all('SELECT id FROM tags'),
       secret.id,
+      shared.id,
       ...all('SELECT id FROM submissions'),
       ...all('SELECT id FROM updates'),
       account.id,
     ],
   }
   expect(hidden.ids.length).toBeGreaterThan(6)
-  const viewer = addViewer(db)
-  const another = addViewer(db, '另一位')
+  const user = addUser(db)
+  const another = addUser(db, '另一位')
   const notes = {
-    [viewer]: 'CANARY-USERNOTE-i9j0',
+    [user]: 'CANARY-USERNOTE-i9j0',
     [another]: 'CANARY-USERNOTE-k1l2',
   }
   for (const [id, note] of Object.entries(notes))
@@ -104,10 +115,10 @@ async function canaries() {
   createInvite(db, randomBytes(32), 'CANARY-INVITE-m3n4')
   hidden.strings.push(...Object.values(notes), 'CANARY-INVITE-m3n4')
   const api = createApi({ ctx, webAppUrl: WEB })
-  const cookie = createSession(db, viewer)
+  const cookie = createSession(db, user)
   const adminCookie = createSession(db, adminId(db))
   const token = createToken(db, {
-    user: viewer,
+    user,
     label: 'script',
     permission: 'ro',
   }).secret
@@ -135,7 +146,7 @@ async function canaries() {
     secret,
     shared,
     hidden,
-    viewer,
+    user,
     api,
     cookie,
     adminCookie,
@@ -147,7 +158,7 @@ async function canaries() {
 
 type World = Awaited<ReturnType<typeof canaries>>
 
-/** Every route open to viewers, with the parameters worth trying. */
+/** Every route open to them, with the parameters worth trying. */
 function routes(w: World) {
   const { ids, db } = w
   const alice = encodeURIComponent('fake/fake.profile/7')
@@ -162,9 +173,6 @@ function routes(w: World) {
     '',
     '?q=cat',
     '?q=%E7%8C%AB',
-    `?q=${encodeURIComponent('folder:"Shared cats"')}`,
-    `?folder=${w.shared.id}`,
-    `?folder=${w.shared.id}&q=cat`,
     `?rel_of=${alice}&rel=following`,
     '?sort=saved',
     '?sort=storage',
@@ -186,6 +194,7 @@ function routes(w: World) {
     '/library/stats',
     '/library/stats?tz=Asia%2FTokyo',
     '/folders',
+    '/tags',
     '/session',
     '/tokens',
     '/sessions',
@@ -193,6 +202,7 @@ function routes(w: World) {
     `/entities/${entity}`,
     ...Object.values(ids).flatMap((id) => [
       `/collections/${id}`,
+      `/collections/${id}/annotation`,
       `/collections/${id}/history`,
       `/collections/${id}/history/${captureOf(id)}`,
       `/collections/${id}/counts`,
@@ -202,17 +212,12 @@ function routes(w: World) {
       `/collections/${id}/graph`,
     ]),
   ]
-  const searches = [
-    '',
-    '?q=cat',
-    `?q=${encodeURIComponent(`folder:${w.shared.id}`)}`,
-    `?folder=${w.shared.id}`,
-    `?folder=${w.shared.id}&q=cat`,
-    '?sort=saved',
-  ]
+  const searches = ['', '?q=cat', '?sort=saved']
   const agent: [string, unknown?][] = [
     ['/whoami'],
     ['/folders'],
+    ['/tags'],
+    ['/capture-accounts'],
     ...['posts', 'accounts'].flatMap((kind) =>
       searches.flatMap((q) => [
         [`/${kind}${q}`] as [string],
@@ -250,6 +255,7 @@ function routes(w: World) {
       'hashtag',
       'mention',
       'domain',
+      'tag',
     ].flatMap((by): [string][] => [
       [`/aggregate?by=${by}`],
       [`/aggregate?by=${by}&q=cat`],
@@ -258,12 +264,12 @@ function routes(w: World) {
   return { v1, agent }
 }
 
-/** Whether an answer gives away anything the viewer may not see. */
+/** Whether an answer gives away anything they may not see. */
 function leaks(w: World, text: string): string[] {
   return [...w.hidden.strings, ...w.hidden.ids].filter((s) => text.includes(s))
 }
 
-describe('what viewers read', () => {
+describe('what another user reads of the admin’s', () => {
   test('no route open to them answers with a tag, a note, a private folder, a capture account or a record', async () => {
     const w = await canaries()
     const { v1, agent } = routes(w)
@@ -281,6 +287,7 @@ describe('what viewers read', () => {
     // The admin sees them, so the canaries are where a leak would show.
     const own = await w.web('/folders', w.adminCookie)
     expect(own.text).toContain('CANARY-FOLDER-a5b6')
+    expect(own.text).toContain('Shared cats')
     const listed = await w.web('/users', w.adminCookie)
     expect(listed.text).toContain('CANARY-USERNOTE-i9j0')
     expect(listed.text).toContain('CANARY-USERNOTE-k1l2')
@@ -297,7 +304,7 @@ describe('what viewers read', () => {
     ).toContain(w.tag)
   })
 
-  test('a word only in a note finds the item for the admin, and nothing for a viewer', async () => {
+  test('a word only in the admin’s note finds the item for the admin, and nothing for them', async () => {
     const w = await canaries()
     const { ids } = w
     // Words no item's own content holds: the canary note's, whole and in
@@ -344,9 +351,9 @@ describe('what viewers read', () => {
       ]
       for (const [read, expected] of reads) {
         // Both orders, so that neither answer is the other's kept.
-        for (const first of ['viewer', 'admin']) {
+        for (const first of ['user', 'admin']) {
           const answers =
-            first === 'viewer'
+            first === 'user'
               ? [await read(), await read(admin)]
               : [await read(admin), await read()].toReversed()
           const [viewed, owned] = answers as [
@@ -388,17 +395,18 @@ describe('what viewers read', () => {
       query: 'e3f4',
     })
     createShare(w.db, { target: 'folder', id: folder.id })
-    for (const as of [w.cookie, w.adminCookie])
-      expect(
-        ids_((await w.web(`/collections?folder=${folder.id}`, as)).text),
-      ).toEqual([])
+    expect(
+      ids_(
+        (await w.web(`/collections?folder=${folder.id}`, w.adminCookie)).text,
+      ),
+    ).toEqual([])
     // Nor can a folder say note:.
     expect(() =>
       createFolder(w.db, adminId(w.db), { name: 'n', query: 'note:e3f4' }),
     ).toThrow(/note:/)
   })
 
-  test('archive stats: a viewer reads the same counts as the admin, today’s captures and updates included', async () => {
+  test('archive stats: they read the same counts as the admin, today’s captures and updates included', async () => {
     const w = await canaries()
     const route = '/library/stats?tz=Asia%2FTokyo'
     const asViewer = await w.web(route)
@@ -412,7 +420,7 @@ describe('what viewers read', () => {
     expect(Object.values(theirs).every((n) => typeof n === 'number')).toBe(true)
   })
 
-  test('the admin’s notes never reach a viewer: not by setting their nickname, nor by the admin’s routes', async () => {
+  test('the admin’s notes on users never reach them: not by setting their nickname, nor by the admin’s routes', async () => {
     const w = await canaries()
     const asViewer = (method: string, route: string, body?: unknown) =>
       w.api.request(route, {
@@ -432,7 +440,7 @@ describe('what viewers read', () => {
     for (const [method, route, body] of [
       ['GET', '/users'],
       ['GET', '/invites'],
-      ['PATCH', `/users/${w.viewer}`, { note: 'x' }],
+      ['PATCH', `/users/${w.user}`, { note: 'x' }],
     ] as const) {
       const refused = await asViewer(method, route, body)
       const answer = await refused.text()
@@ -444,80 +452,48 @@ describe('what viewers read', () => {
     }
     // Their note stays as the admin left it.
     expect(
-      w.db.select().from(users).where(eq(users.id, w.viewer)).get(),
+      w.db.select().from(users).where(eq(users.id, w.user)).get(),
     ).toMatchObject({ name: '新昵称', note: 'CANARY-USERNOTE-i9j0' })
   })
 
-  test('the shared folder: listed by name and count alone, its query holds and is never said', async () => {
+  test('the admin’s publicly shared folder is not theirs (Q132): it answers as none, its link still opens', async () => {
     const w = await canaries()
-    expect(JSON.parse((await w.web('/folders')).text)).toEqual([
-      {
-        id: w.shared.id,
-        name: 'Shared cats',
-        count: expect.any(Number),
-        types: expect.any(Object),
-        counted_at: expect.any(String),
-        stale: false,
-        created_at: expect.any(String),
-        updated_at: expect.any(String),
-      },
-    ])
-    expect(JSON.parse((await w.agent('/folders')).text)).toEqual({
-      items: [
-        {
-          id: w.shared.id,
-          name: 'Shared cats',
-          posts: expect.any(Number),
-          accounts: expect.any(Number),
-          counted_at: expect.any(String),
-          stale: false,
-          created_at: expect.any(String),
-          updated_at: expect.any(String),
-        },
+    expect(JSON.parse((await w.web('/folders')).text)).toEqual([])
+    expect(JSON.parse((await w.agent('/folders')).text)).toEqual({ items: [] })
+    expect(
+      JSON.parse((await w.web('/query/suggest?kind=folder')).text),
+    ).toEqual({ items: [] })
+    const q = (value: string) => encodeURIComponent(value)
+    for (const [read, present, absent] of [
+      [(v: string) => w.web(`/collections?folder=${v}`), w.shared.id, MISSING],
+      [
+        (v: string) => w.web(`/collections/count?folder=${v}`),
+        w.shared.id,
+        MISSING,
       ],
-    })
-    // Its query selects what the tag does too: the admin's, compiled as
-    // theirs. Both read the same folder alike.
-    const viewed = JSON.parse(
-      (await w.agent(`/posts?folder=${w.shared.id}`)).text,
-    )
-    const admin = createToken(w.db, {
-      user: adminId(w.db),
-      label: 'admin',
-      permission: 'ro',
-    }).secret
-    const owned = JSON.parse(
-      (await w.agent(`/posts?folder=${w.shared.id}`, undefined, admin)).text,
-    )
-    expect(viewed.items.map((i: { id: string }) => i.id)).toEqual(
-      owned.items.map((i: { id: string }) => i.id),
-    )
-    expect(viewed.items.length).toBeGreaterThan(0)
-    expect(viewed.applied.folder).toEqual({
-      id: w.shared.id,
-      name: 'Shared cats',
-    })
-    // `parsed` keeps `folder:` as written.
-    const parsed = JSON.parse(
-      (await w.agent(`/posts?q=${encodeURIComponent('folder:"Shared cats"')}`))
-        .text,
-    )
-    expect(parsed.parsed).toBe('folder:"Shared cats"')
-    // The web app's list starts from it as well, posts and accounts both.
-    const accounts = JSON.parse(
-      (await w.agent(`/accounts?folder=${w.shared.id}`)).text,
-    )
-    const listed = JSON.parse(
-      (await w.web(`/collections?folder=${w.shared.id}`)).text,
-    )
-    expect(listed.items.map((i: { id: string }) => i.id).toSorted()).toEqual(
-      [...viewed.items, ...accounts.items]
-        .map((i: { id: string }) => i.id)
-        .toSorted(),
-    )
+      [(v: string) => w.agent(`/posts?folder=${v}`), w.shared.id, MISSING],
+      [
+        (v: string) => w.web(`/collections?q=${q(`folder:"${v}"`)}`),
+        'Shared cats',
+        'Shared dogs',
+      ],
+      [
+        (v: string) => w.agent(`/posts?q=${q(`folder:${v}`)}`),
+        w.shared.id,
+        MISSING,
+      ],
+    ] as const) {
+      const a = await read(present)
+      const b = await read(absent)
+      expect([present, a.status]).toEqual([present, b.status])
+      expect(a.status).toBeGreaterThanOrEqual(400)
+      expect(a.text.replaceAll(present, '·')).toBe(
+        b.text.replaceAll(absent, '·'),
+      )
+    }
   })
 
-  test('a tag, a private folder and a nonexistent one answer the same; tag parameters and by=tag are refused', async () => {
+  test('the admin’s tag and private folder answer as nonexistent ones, by name and by id', async () => {
     const w = await canaries()
     const same = async (
       read: (value: string) => Promise<{ status: number; text: string }>,
@@ -526,7 +502,7 @@ describe('what viewers read', () => {
     ) => {
       const a = await read(present)
       const b = await read(absent)
-      expect(a.status).toBe(400)
+      expect([present, a.status]).toEqual([present, b.status])
       expect(a.text.replaceAll(present, '·')).toBe(
         b.text.replaceAll(absent, '·'),
       )
@@ -534,7 +510,7 @@ describe('what viewers read', () => {
     }
     const fake = 'CANARY-TAG-zzzz'
     const q = (value: string) => encodeURIComponent(value)
-    // `tag:` in a search, a count, an aggregation.
+    // `tag:` in a search, a count, an aggregation: an unknown tag.
     for (const read of [
       (v: string) => w.agent(`/posts?q=${q(`tag:"${v}"`)}`),
       (v: string) => w.agent(`/accounts?q=${q(`-tag:"${v}" cat`)}`),
@@ -542,17 +518,16 @@ describe('what viewers read', () => {
       (v: string) => w.web(`/collections?q=${q(`tag:"${v}"`)}`),
       (v: string) => w.web(`/collections/count?q=${q(`tag:"${v}" OR cat`)}`),
     ])
-      await same(read, w.tag, fake)
+      expect((await same(read, w.tag, fake)).status).toBe(400)
     // By id as by name.
     const tagId = w.hidden.ids[0]!
     await same((v) => w.agent(`/posts?q=${q(`tag:${v}`)}`), tagId, MISSING)
-    // The agent API's tag parameters.
-    for (const key of ['tag', 'not_tag'])
+    // The tag parameters, of the agent API and the web app's list.
+    for (const key of ['tag', 'not_tag']) {
       await same((v) => w.agent(`/posts?${key}=${q(v)}`), w.tag, fake)
-    expect((await w.agent(`/posts?tag_mode=all`)).status).toBe(400)
-    // The web app's: refused outright, as on the public list.
-    for (const key of ['tag', 'not_tag', 'tag_mode'])
       await same((v) => w.web(`/collections?${key}=${v}`), tagId, MISSING)
+      await same((v) => w.web(`/collections/count?${key}=${v}`), tagId, MISSING)
+    }
     // `folder:` and `folder=`.
     await same(
       (v) => w.agent(`/posts?q=${q(`folder:"${v}"`)}`),
@@ -564,60 +539,65 @@ describe('what viewers read', () => {
       w.secret.id,
       MISSING,
     )
-    for (const [read, status] of [
-      [(v: string) => w.agent(`/posts?folder=${v}`), 404],
-      [(v: string) => w.web(`/collections?folder=${v}`), 404],
-      [(v: string) => w.web(`/collections/count?folder=${v}`), 404],
-    ] as const) {
-      const a = await read(w.secret.id)
-      const b = await read(MISSING)
-      expect(a.status).toBe(status)
-      expect(a.text.replaceAll(w.secret.id, '·')).toBe(
-        b.text.replaceAll(MISSING, '·'),
-      )
-    }
-    // No `by=tag`, and nothing says it exists.
+    for (const read of [
+      (v: string) => w.agent(`/posts?folder=${v}`),
+      (v: string) => w.web(`/collections?folder=${v}`),
+      (v: string) => w.web(`/collections/count?folder=${v}`),
+    ])
+      expect((await same(read, w.secret.id, MISSING)).status).toBe(404)
+    // `by=tag` groups by their own tags: none.
     const by = await w.agent('/aggregate?by=tag')
-    expect(by.status).toBe(400)
+    expect(by.status).toBe(200)
+    expect(leaks(w, by.text)).toEqual([])
+    // The query box has none of the admin's tags or folders.
+    for (const kind of ['tag', 'folder'])
+      expect(
+        JSON.parse((await w.web(`/query/suggest?kind=${kind}`)).text),
+      ).toEqual({ items: [] })
+    // Nor do their writes reach them: not found, as nothing would be.
+    const write = (method: string, route: string, body?: unknown) =>
+      w.api.request(route, {
+        method,
+        headers: {
+          Cookie: `${SESSION_COOKIE}=${w.cookie}`,
+          Origin: ORIGIN,
+          'Content-Type': 'application/json',
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+    for (const [method, route, body] of [
+      ['PATCH', `/tags/${tagId}`, { name: 'x' }],
+      ['DELETE', `/tags/${tagId}`],
+      ['PATCH', `/folders/${w.secret.id}`, { name: 'x' }],
+      ['DELETE', `/folders/${w.shared.id}`],
+      ['PATCH', `/collections/${w.ids.p2}/annotation`, { tag_ids: [tagId] }],
+    ] as const) {
+      const response = await write(method, route, body)
+      expect([method, route, response.status]).toEqual([method, route, 404])
+    }
     expect(
-      (JSON.parse(by.text).message as string)
-        .replace(/^by must be one of: /, '')
-        .replace(/\.$/, '')
-        .split(', '),
-    ).not.toContain('tag')
-    // The query box has no tags for them, and only the shared folder.
-    expect(JSON.parse((await w.web('/query/suggest?kind=tag')).text)).toEqual({
-      items: [],
-    })
-    expect(
-      JSON.parse((await w.web('/query/suggest?kind=folder')).text),
-    ).toEqual({ items: [{ value: 'Shared cats' }] })
+      JSON.parse((await w.web('/folders', w.adminCookie)).text),
+    ).toHaveLength(2)
   })
 
-  test('the read caches keep the admin’s answers and a viewer’s apart', async () => {
+  test('the read caches keep the admin’s answers and theirs apart', async () => {
     const w = await canaries()
     const admin = createToken(w.db, {
       user: adminId(w.db),
       label: 'admin',
       permission: 'ro',
     }).secret
-    const routes = [
-      `/collections?folder=${w.shared.id}`,
-      `/collections/count?folder=${w.shared.id}`,
-      '/collections/count?q=cat',
-      `/collections?q=${encodeURIComponent('folder:"Shared cats"')}`,
-    ]
-    for (const route of routes) {
-      const asViewer = await w.web(route)
+    for (const route of ['/collections/count?q=cat', '/collections?q=cat']) {
+      const theirs = await w.web(route)
       const asAdmin = await w.web(route, w.adminCookie)
-      expect([route, (await w.web(route)).text]).toEqual([route, asViewer.text])
+      expect([route, (await w.web(route)).text]).toEqual([route, theirs.text])
       expect([route, (await w.web(route, w.adminCookie)).text]).toEqual([
         route,
         asAdmin.text,
       ])
       // Read by the same conditions, the answers are the same: no cache
       // holds what one sees and the other does not.
-      expect([route, asViewer.text]).toEqual([route, asAdmin.text])
+      expect([route, theirs.text]).toEqual([route, asAdmin.text])
     }
     // A tag the admin counts by is never answered from what the admin's
     // count kept.
@@ -632,7 +612,7 @@ describe('what viewers read', () => {
   test('on the real read threads, as in place: refused, filtered and answered alike', async () => {
     const w = await canaries()
     const file = path.join(
-      mkdtempSync(path.join(tmpdir(), 'midden-viewer-')),
+      mkdtempSync(path.join(tmpdir(), 'midden-user-')),
       'db',
     )
     await backup(w.db.$client, file)
@@ -662,8 +642,6 @@ describe('what viewers read', () => {
       ...routes(w).v1.filter((r) => !/^\/(?:session|tokens|sessions)$/.test(r)),
       // Refused there as here.
       '/captures',
-      '/tags',
-      `/collections/${w.ids.p1}/annotation`,
       '/shares',
       '/accounts',
     ]) {
@@ -673,14 +651,14 @@ describe('what viewers read', () => {
       expect([route, leaks(w, a.text)]).toEqual([route, []])
     }
     // The agent API's reads by name take the principal to the thread.
-    const viewer: Principal = {
-      userId: w.viewer,
-      role: 'viewer',
+    const user: Principal = {
+      userId: w.user,
+      role: 'user',
       via: 'token',
       permission: 'ro',
     }
     const reads = pooledReads(pool)
-    const found = await reads.run(viewer, 'get', {
+    const found = await reads.run(user, 'get', {
       kind: 'posts',
       refs: [w.ids.p1!],
       view: 'full',
@@ -692,7 +670,7 @@ describe('what viewers read', () => {
     expect(JSON.parse((await there('/collections?q=e3f4')).text).items).toEqual(
       [],
     )
-    const searched = await reads.run(viewer, 'search', {
+    const searched = await reads.run(user, 'search', {
       kind: 'posts',
       params: { q: ['e3f4'] },
       origin: ORIGIN,
@@ -705,7 +683,7 @@ describe('what viewers read', () => {
     )
     expect(owned.items.map((i: { id: string }) => i.id)).toEqual([w.ids.p1])
     const refused = await reads
-      .run(viewer, 'search', {
+      .run(user, 'search', {
         kind: 'posts',
         params: { tag: [w.tag] },
         origin: ORIGIN,

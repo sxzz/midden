@@ -28,7 +28,7 @@ import {
   FakeTelegram,
   type TelegramCall,
 } from '#testing/fake-telegram.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { bindAccount } from '#users/telegram.ts'
 import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
@@ -85,7 +85,7 @@ async function start(options: { telegram?: boolean } = {}) {
       encodeCredential(CREDENTIAL),
       { accountId: SELF.id, username: SELF.username },
     )
-  const viewer = addViewer(ctx.db, '朋友')
+  const viewer = addUser(ctx.db, '朋友')
   bindAccount(ctx.db, viewer, { id: String(VIEWER), name: 'V' }, String(OWNER))
   bot = launchBot({
     ctx,
@@ -469,7 +469,7 @@ describe('the bot', () => {
   test('binding and unbinding an account sets and clears its commands', async () => {
     await start()
     await until('setMyCommands', 2)
-    const other = addViewer(ctx!.db, '另一个')
+    const other = addUser(ctx!.db, '另一个')
     bindAccount(ctx!.db, other, { id: '10', name: 'O' }, String(OWNER))
     bot!.accountChanged('10')
     await until('setMyCommands', 3)

@@ -1355,3 +1355,82 @@ describe('per_user_organisation', () => {
     ).toThrow(/UNIQUE/)
   })
 })
+
+describe('user_capture', () => {
+  test('viewers become users; each user may watch the same account; jobs say whose they are', () => {
+    const db = migratedBefore('user_capture')
+    const one = <T>(sql: string, ...params: string[]) =>
+      db.$client.prepare(sql).get(...params) as T
+    const admin = one<{ id: string }>(
+      `SELECT id FROM users WHERE role = 'admin'`,
+    ).id
+    insertRow(db, 'users', {
+      id: 'friend',
+      name: 'f',
+      role: 'viewer',
+      webauthn_id: 'f',
+      created_at: 1,
+    })
+    insertRow(db, 'collections', { id: 'c1', external_id: 'c1' })
+    insertRow(db, 'library', { collection_id: 'c1', created_at: 1 })
+    insertRow(db, 'watches', {
+      id: 'w1',
+      user_id: admin,
+      collection_id: 'c1',
+      every_count: 1,
+      every_unit: 'day',
+      anchor_at: 1,
+      options: '{}',
+      next_run_at: 1,
+      created_at: 1,
+    })
+    insertRow(db, 'jobs', {
+      type: 'fetch',
+      ref: 'x',
+      queue: 'capture',
+      max_attempts: 3,
+      run_at: 1,
+      created_at: 1,
+    })
+    migrateRest(db)
+    expect(
+      db.$client.prepare('SELECT id, role FROM users ORDER BY role').all(),
+    ).toEqual([
+      { id: admin, role: 'admin' },
+      { id: 'friend', role: 'user' },
+    ])
+    // The job queued before is nobody's, as maintenance is.
+    expect(one('SELECT user_id FROM jobs')).toEqual({ user_id: null })
+    // The other user watches the same account; the admin a second time not.
+    const watch = (id: string, user: string) =>
+      insertRow(db, 'watches', {
+        id,
+        user_id: user,
+        collection_id: 'c1',
+        every_count: 1,
+        every_unit: 'day',
+        anchor_at: 1,
+        options: '{}',
+        next_run_at: 1,
+        created_at: 1,
+      })
+    watch('w2', 'friend')
+    expect(() => watch('w3', admin)).toThrow(/UNIQUE/)
+    expect(
+      db.$client
+        .prepare(
+          `SELECT name FROM sqlite_schema WHERE type = 'index' AND name IN
+            ('library_added_by', 'submissions_user_records',
+             'identity_requests_user_records', 'updates_user_created')
+          ORDER BY name`,
+        )
+        .all()
+        .map((row) => row.name),
+    ).toEqual([
+      'identity_requests_user_records',
+      'library_added_by',
+      'submissions_user_records',
+      'updates_user_created',
+    ])
+  })
+})

@@ -1,5 +1,5 @@
 // Who signs in (docs/design/multi-user.md): the admin, who is the owner,
-// and viewers, who only read. Sessions, passkeys and API tokens each
+// and users, who capture into the same pool. Sessions, passkeys and API tokens each
 // belong to a user and go with them.
 import { randomBytes } from 'node:crypto'
 import { asc, eq, sql } from 'drizzle-orm'
@@ -85,10 +85,10 @@ export function checkNote(raw: string): string | null {
 export const newHandle = () => randomBytes(32).toString('base64url')
 
 /**
- * Make a viewer, as an invite registers them: their own nickname, and the
+ * Make a user, as an invite registers them: their own nickname, and the
  * invite's label as the admin's note; their id.
  */
-export function createViewer(
+export function createUser(
   db: Executor,
   input: { name: string; note: string; webauthnId: string },
   now = Date.now(),
@@ -99,7 +99,7 @@ export function createViewer(
       id,
       name: checkName(input.name),
       note: checkNote(input.note),
-      role: 'viewer',
+      role: 'user',
       webauthnId: input.webauthnId,
       createdAt: new Date(now),
     })
@@ -240,8 +240,8 @@ function revokeAccounts(tx: Executor, userId: string): void {
 /**
  * Delete a user: their sessions, passkeys, tokens and bound Telegram
  * account go with the row (foreign keys), and the invite they used forgets
- * them. In A a viewer has
- * nothing else.
+ * them; their tags, notes, folders and watches go too (foreign keys).
+ * What they captured stays in the pool, its records and versions with it.
  */
 export function deleteUser(db: Database, id: string): void {
   db.transaction((tx) => {

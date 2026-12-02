@@ -1,6 +1,6 @@
 // Telegram on the web (#users/telegram.ts): the Mini App signs in with the
 // launch data Telegram signed, as the admin (OWNER_TELEGRAM_ID) or as the
-// viewer whose account it is; a viewer binds their account with a one-time
+// user whose account it is; a user binds their account with a one-time
 // link the Mini App opens (made in Settings -> Login Methods,
 // `login-method-routes.ts`); a browser signs in with a one-time link the
 // bot's /login gave (#users/login-links.ts).
@@ -109,7 +109,7 @@ function signIn(c: Context, db: Database, user: string, now: number) {
 }
 
 /**
- * Signing the Mini App in, binding a viewer's account, and signing a
+ * Signing the Mini App in, binding a user's account, and signing a
  * browser in with a /login link; no session.
  */
 export function telegramAuthRoutes(o: TelegramRouteOptions) {
@@ -140,7 +140,7 @@ export function telegramAuthRoutes(o: TelegramRouteOptions) {
         signIn(c, db, principal.userId, now())
         return c.json({})
       })
-      // A viewer's bind link opened in the Mini App (`b_<token>`): binds
+      // A user's bind link opened in the Mini App (`b_<token>`): binds
       // the account opening it to them, and signs it in as them.
       .post(
         '/bind',

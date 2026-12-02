@@ -2,8 +2,8 @@
 // sidebar (archive stats): posts and accounts, how many posts carry images or
 // videos, the space used, what was saved today and this week, and the
 // captures and updates started today. Only counts of the whole archive,
-// nobody's tags, notes or capture accounts, so a viewer gets them all, as
-// the admin does. A handful of small reads (about 60 ms
+// nobody's tags, notes or capture accounts, so every user gets them all,
+// as the admin does. A handful of small reads (about 60 ms
 // together on a copy of 60 000 collections), kept for a minute per read
 // thread and time zone while the library does not change, so the sidebar
 // adds next to nothing to a list's own reads.

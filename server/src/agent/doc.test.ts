@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, test } from 'vitest'
 import { MAX_COUNT } from '#capture/watch-schedule.ts'
 import { intervalUnits } from '#db/schema.ts'
-import { viewers } from '#http/auth.ts'
+import { members } from '#http/auth.ts'
 import { isMarked } from '#http/markers.ts'
 import { agentFixture, type AgentFixture } from '#testing/agent.ts'
 import { AGENT_ERRORS } from './errors.ts'
@@ -46,7 +46,7 @@ describe('docs/agent.md', () => {
       `${r.method} ${r.path.replaceAll(/:(\w+)/g, '{$1}')}`
     const routes = fixture.app.routes.filter((r) => r.method !== 'ALL')
     const open = new Set(
-      routes.filter((r) => isMarked(r.handler, viewers)).map(name),
+      routes.filter((r) => isMarked(r.handler, members)).map(name),
     )
     const writing = doc.indexOf('## 8. Writing')
     expect(doc.slice(writing, doc.indexOf('\n', writing))).toContain(

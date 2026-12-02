@@ -17,7 +17,7 @@ import type { Database } from '#db/client.ts'
 
 /**
  * Where an invite's link points: the web app's `invite` page under
- * WEB_APP_URL, the one domain viewers use, the token in the fragment (never
+ * WEB_APP_URL, the one domain users use, the token in the fragment (never
  * sent to a server, never logged).
  */
 export function inviteLink(webAppUrl: string, token: string): string {

@@ -47,7 +47,7 @@ import { suggest, SUGGEST_KINDS } from '#library/suggest.ts'
 import { OWNER_LIMITS } from '#query/ast.ts'
 import { compileQuery } from '#query/compile.ts'
 import { sees } from '#users/principal.ts'
-import { readCtx, viewers } from './auth.ts'
+import { members, readCtx } from './auth.ts'
 import { Cursor, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { ReadContext } from '#library/views.ts'
@@ -190,9 +190,8 @@ export const CompareQuery = v.object({
  * (`folder=<id>`: the folder's query holds and the rest only narrows it,
  * as the agent API's `folder`), and its `q`, a query of the query
  * language (the owner's limits) adding to them. Read in the sight of who
- * asks: a viewer has no tags, so a tag parameter is refused whether the
- * tag exists or not, and only a publicly shared folder is found; a folder's
- * own query is the admin's, compiled as theirs.
+ * asks: their own tags and folders, anyone else's answering as one that
+ * does not exist; a folder's own query is its user's, compiled as theirs.
  */
 function listQuery(
   r: ReadContext,
@@ -311,7 +310,7 @@ const noted = (selection: Selection): { contradiction?: Contradiction } => {
 export function libraryRoutes(ctx: AccountsContext) {
   return (
     new Hono<Env>()
-      .get('/collections', viewers, query(Filters), (c) => {
+      .get('/collections', members, query(Filters), (c) => {
         const input = c.req.valid('query')
         const selection = listQuery(readCtx(ctx, c), input)
         return c.json({
@@ -329,14 +328,14 @@ export function libraryRoutes(ctx: AccountsContext) {
 
       // Cached like the folders' counts; the web asks before splitting a
       // folder into post and account tabs.
-      .get('/collections/count', viewers, query(ListFilters), (c) =>
+      .get('/collections/count', members, query(ListFilters), (c) =>
         c.json(selectionTotals(readCtx(ctx, c), c.req.valid('query'))),
       )
 
       // What the query box offers for the value being typed.
       .get(
         '/query/suggest',
-        viewers,
+        members,
         query(v.object({ kind: v.picklist(SUGGEST_KINDS), prefix: text })),
         (c) => {
           const { kind, prefix } = c.req.valid('query')
@@ -346,7 +345,7 @@ export function libraryRoutes(ctx: AccountsContext) {
 
       // Each with the term the query box writes for it (`from:@alice`)
       // when one names it alone.
-      .get('/collections/authors', viewers, query(AuthorFilters), (c) => {
+      .get('/collections/authors', members, query(AuthorFilters), (c) => {
         const input = c.req.valid('query')
         const author = input.author ?? []
         const page = listAuthors(ctx, {
@@ -369,7 +368,7 @@ export function libraryRoutes(ctx: AccountsContext) {
       // names accounts no share reaches.
       .get(
         '/collections/perspectives',
-        viewers,
+        members,
         query(PerspectiveFilters),
         (c) => {
           const input = c.req.valid('query')
@@ -388,7 +387,7 @@ export function libraryRoutes(ctx: AccountsContext) {
 
       // Several accounts' follows side by side; owner only, like the
       // perspectives it compares.
-      .get('/collections/compare', viewers, query(CompareQuery), (c) => {
+      .get('/collections/compare', members, query(CompareQuery), (c) => {
         const input = c.req.valid('query')
         return c.json(
           compareRelations(readCtx(ctx, c), {
@@ -404,7 +403,7 @@ export function libraryRoutes(ctx: AccountsContext) {
 
       // Relations opens on an account, saved or not; owner only, like the
       // perspectives it is picked from.
-      .get('/collections/graph', viewers, query(AccountGraphQuery), (c) => {
+      .get('/collections/graph', members, query(AccountGraphQuery), (c) => {
         const { of, viewer, ...input } = c.req.valid('query')
         return c.json(
           accountGraph(readCtx(ctx, c), of, {
@@ -414,11 +413,11 @@ export function libraryRoutes(ctx: AccountsContext) {
         )
       })
 
-      .get('/collections/:id', viewers, (c) =>
+      .get('/collections/:id', members, (c) =>
         c.json(getCollection(ctx, c.req.param('id'))),
       )
 
-      .get('/collections/:id/history', viewers, query(Cursor), (c) =>
+      .get('/collections/:id/history', members, query(Cursor), (c) =>
         c.json(
           listHistory(
             ctx,
@@ -428,13 +427,13 @@ export function libraryRoutes(ctx: AccountsContext) {
         ),
       )
 
-      .get('/collections/:id/counts', viewers, query(CountsQuery), (c) =>
+      .get('/collections/:id/counts', members, query(CountsQuery), (c) =>
         c.json(listCounts(ctx, c.req.param('id'), c.req.valid('query').limit)),
       )
 
       .get(
         '/collections/:id/profile-changes',
-        viewers,
+        members,
         query(ChangesQuery),
         (c) =>
           c.json(
@@ -446,13 +445,13 @@ export function libraryRoutes(ctx: AccountsContext) {
           ),
       )
 
-      .get('/collections/:id/follows', viewers, (c) =>
+      .get('/collections/:id/follows', members, (c) =>
         c.json(followCounts(ctx, c.req.param('id'))),
       )
 
       .get(
         '/collections/:id/follow-changes',
-        viewers,
+        members,
         query(FollowChangesQuery),
         (c) =>
           c.json(
@@ -464,7 +463,7 @@ export function libraryRoutes(ctx: AccountsContext) {
           ),
       )
 
-      .get('/collections/:id/graph', viewers, query(OwnGraphQuery), (c) =>
+      .get('/collections/:id/graph', members, query(OwnGraphQuery), (c) =>
         c.json(
           followGraph(readCtx(ctx, c), c.req.param('id'), {
             ...c.req.valid('query'),
@@ -473,11 +472,11 @@ export function libraryRoutes(ctx: AccountsContext) {
         ),
       )
 
-      .get('/collections/:id/history/:capture', viewers, (c) =>
+      .get('/collections/:id/history/:capture', members, (c) =>
         c.json(getHistoryPoint(ctx, c.req.param('id'), c.req.param('capture'))),
       )
 
-      .get('/entities/:id', viewers, (c) =>
+      .get('/entities/:id', members, (c) =>
         c.json(getEntity(ctx, c.req.param('id'))),
       )
   )

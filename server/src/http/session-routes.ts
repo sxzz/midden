@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { deleteCookie } from 'hono/cookie'
-import { sessionOnly, viewers } from './auth.ts'
+import { members, sessionOnly } from './auth.ts'
 import { inline } from './offload.ts'
 import {
   listSessions,
@@ -13,7 +13,7 @@ import type { Env } from './validate.ts'
 
 /**
  * Settings -> Login Methods -> Signed-in Devices: the browsers a user signed in, and signing
- * them out. Each user's own, viewers' too; only a web session sees or ends
+ * them out. Each user's own, users' too; only a web session sees or ends
  * sessions, no API token does.
  */
 export function sessionRoutes(db: Database, now: () => number) {
@@ -21,7 +21,7 @@ export function sessionRoutes(db: Database, now: () => number) {
     new Hono<Env>()
       .use(sessionOnly)
       // Which one is this request's: the cookie stays in this process.
-      .get('/', inline, viewers, (c) =>
+      .get('/', inline, members, (c) =>
         c.json(
           listSessions(
             db,
@@ -31,7 +31,7 @@ export function sessionRoutes(db: Database, now: () => number) {
           ),
         ),
       )
-      .post('/revoke-others', viewers, (c) =>
+      .post('/revoke-others', members, (c) =>
         c.json({
           revoked: revokeOtherSessions(
             db,
@@ -40,7 +40,7 @@ export function sessionRoutes(db: Database, now: () => number) {
           ),
         }),
       )
-      .delete('/:id', viewers, (c) => {
+      .delete('/:id', members, (c) => {
         const id = c.req.param('id')
         if (!revokeSession(db, c.get('principal').userId, id))
           return c.json({ error: '会话不存在' }, 404)

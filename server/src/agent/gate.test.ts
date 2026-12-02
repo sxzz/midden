@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import { afterEach, describe, expect, test } from 'vitest'
 import { agentFixture, type AgentFixture } from '#testing/agent.ts'
-import { addViewer } from '#testing/users.ts'
+import { addUser } from '#testing/users.ts'
 import { createToken } from '#tokens/tokens.ts'
 import { AgentError } from './errors.ts'
 import { Gate, ViewerGates } from './gate.ts'
@@ -58,7 +58,7 @@ describe('in flight', () => {
     const f = fixture
     const tokenOf = (name: string) =>
       createToken(f.ctx.db, {
-        user: addViewer(f.ctx.db, name),
+        user: addUser(f.ctx.db, name),
         label: name,
         permission: 'ro',
       }).secret
@@ -82,7 +82,7 @@ describe('in flight', () => {
     // whoami says the viewer's own limit and their lane's.
     const whoami = await f.call('/whoami', { token: a })
     expect(whoami.json).toMatchObject({
-      user: { name: 'a', role: 'viewer' },
+      user: { name: 'a', role: 'user' },
       token: { permission: 'ro' },
       limits: { in_flight: 1, lane_in_flight: 2, query_timeout_ms: 5000 },
     })

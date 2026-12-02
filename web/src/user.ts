@@ -57,7 +57,7 @@ export interface PlatformUser {
   detail: string
 }
 
-const ROLES: Record<Role, string> = { admin: '管理员', viewer: '查看者' }
+const ROLES: Record<Role, string> = { admin: '管理员', user: '用户' }
 
 export function currentUser(): PlatformUser {
   const role = user.value?.role ?? 'admin'

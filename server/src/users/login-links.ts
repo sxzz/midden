@@ -1,6 +1,6 @@
 // Login links (the bot's /login): a browser signs in as whoever asked the
 // bot, without a passkey. The bot answers only the admin
-// (OWNER_TELEGRAM_ID) and bound viewers, so a link stands for its sender's
+// (OWNER_TELEGRAM_ID) and bound users, so a link stands for its sender's
 // Telegram account, the way the Mini App's launch data does. One origin's,
 // good for 10 minutes and once; only the token's digest is kept.
 import { createHash } from 'node:crypto'

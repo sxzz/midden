@@ -9,8 +9,7 @@ import {
   updateToken,
   type TokenView,
 } from '#tokens/tokens.ts'
-import { writes } from '#users/principal.ts'
-import { sessionOnly, viewers } from './auth.ts'
+import { members, sessionOnly } from './auth.ts'
 import { inline } from './offload.ts'
 import { json, type Env } from './validate.ts'
 import type { Database } from '#db/client.ts'
@@ -26,9 +25,9 @@ const Expiry = v.nullable(
 )
 
 /**
- * Settings -> API Tokens: a user's own tokens, viewers' too, with when each was
- * last used and its requests over the last 30 days. Only a web session
- * manages them.
+ * Settings -> API Tokens: a user's own tokens, the admin's too, with when
+ * each was last used and its requests over the last 30 days. Only a web
+ * session manages them.
  */
 export function tokenRoutes(
   db: Database,
@@ -57,12 +56,12 @@ export function tokenRoutes(
     new Hono<Env>()
       .use(sessionOnly)
       // Usage not written yet is in this process's memory.
-      .get('/', inline, viewers, (c) =>
+      .get('/', inline, members, (c) =>
         c.json(withUsage(listTokens(db, c.get('principal').userId, now()))),
       )
       .post(
         '/',
-        viewers,
+        members,
         json(
           v.strictObject({
             label: v.string(),
@@ -72,9 +71,10 @@ export function tokenRoutes(
         ),
         (c) => {
           const input = c.req.valid('json')
-          // A viewer's tokens read the agent API only.
-          if (input.permission !== 'ro' && !writes(c.get('principal')))
-            return c.json({ error: '查看者只能创建只读令牌' }, 403)
+          // A user's tokens read the agent API only, until step 3
+          // (docs/design/multi-user.md §10.12).
+          if (input.permission !== 'ro' && c.get('principal').role !== 'admin')
+            return c.json({ error: '只有管理员能创建读写令牌' }, 403)
           const issued = createToken(
             db,
             {
@@ -93,7 +93,7 @@ export function tokenRoutes(
       )
       .patch(
         '/:id',
-        viewers,
+        members,
         json(
           v.strictObject({
             label: v.optional(v.string()),
@@ -113,7 +113,7 @@ export function tokenRoutes(
         },
       )
       // A new secret for the same token; the old one stops working now.
-      .post('/:id/roll', viewers, (c) => {
+      .post('/:id/roll', members, (c) => {
         const issued = rollToken(
           db,
           c.get('principal').userId,
@@ -125,7 +125,7 @@ export function tokenRoutes(
           secret: issued.secret,
         })
       })
-      .get('/:id/usage', inline, viewers, (c) => {
+      .get('/:id/usage', inline, members, (c) => {
         const id = c.req.param('id')
         const [token] = withUsage(
           listTokens(db, c.get('principal').userId, now()).filter(
@@ -138,7 +138,7 @@ export function tokenRoutes(
           endpoints: usage.endpoints(db, id),
         })
       })
-      .delete('/:id', viewers, (c) => {
+      .delete('/:id', members, (c) => {
         revokeToken(db, c.get('principal').userId, c.req.param('id'))
         return c.body(null, 204)
       })

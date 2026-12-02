@@ -21,7 +21,7 @@ import {
   planDeletion,
 } from '#library/delete.ts'
 import { deleteTag, renameTag } from '#library/tags.ts'
-import { adminSession, readCtx } from './auth.ts'
+import { adminSession, members, readCtx, sessionOnly } from './auth.ts'
 import { inline, readOnly, type NamedRead } from './offload.ts'
 import { json, type Env } from './validate.ts'
 import type { AccountLogins } from '#accounts/telegram-login.ts'
@@ -176,25 +176,30 @@ export function accountRoutes(
         return c.body(null, 204)
       })
 
-      .get('/tags', (c) => c.json(listTags(readCtx(ctx, c))))
+      .get('/tags', members, (c) => c.json(listTags(readCtx(ctx, c))))
 
-      .patch('/tags/:id', json(v.strictObject({ name: v.string() })), (c) =>
-        c.json(
-          renameTag(
-            ctx.db,
-            c.get('principal').userId,
-            c.req.param('id'),
-            c.req.valid('json').name,
+      .patch(
+        '/tags/:id',
+        members,
+        json(v.strictObject({ name: v.string() })),
+        (c) =>
+          c.json(
+            renameTag(
+              ctx.db,
+              c.get('principal').userId,
+              c.req.param('id'),
+              c.req.valid('json').name,
+            ),
           ),
-        ),
       )
 
-      .delete('/tags/:id', adminSession, (c) => {
+      // One's own tags, by session: what goes is one's organisation, not content.
+      .delete('/tags/:id', sessionOnly, members, (c) => {
         deleteTag(ctx.db, c.get('principal').userId, c.req.param('id'))
         return c.body(null, 204)
       })
 
-      .get('/collections/:id/annotation', (c) =>
+      .get('/collections/:id/annotation', members, (c) =>
         c.json(
           readAnnotation(ctx.db, c.get('principal').userId, c.req.param('id')),
         ),
@@ -202,6 +207,7 @@ export function accountRoutes(
 
       .patch(
         '/collections/:id/annotation',
+        members,
         json(
           v.strictObject({
             note: v.optional(v.string()),

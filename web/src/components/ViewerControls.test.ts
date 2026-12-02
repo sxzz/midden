@@ -31,7 +31,7 @@ const ADMIN: SessionInfo = {
   },
 }
 const VIEWER: SessionInfo = {
-  user: { id: 'viewer', name: '小明', role: 'viewer' },
+  user: { id: 'viewer', name: '小明', role: 'user' },
   can: {
     capture: false,
     organize: false,
@@ -88,7 +88,7 @@ describe('the session', () => {
     expect({ ...can }).toEqual(VIEWER.can)
     expect(currentUser()).toEqual({
       name: '小明',
-      detail: `查看者 · ${location.host}`,
+      detail: `用户 · ${location.host}`,
     })
     // A development server's stand-in answers (the tests' `{}`, a 204).
     setSession(undefined)

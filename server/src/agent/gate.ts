@@ -5,7 +5,7 @@ import { AgentError } from './errors.ts'
  * agent lane hold as many threads (`LANES.agent.max`).
  */
 export const IN_FLIGHT = 2
-/** Viewers' requests in flight, all viewers together; and each viewer's own. */
+/** Users' requests in flight, all users together; and each user's own. */
 export const VIEWERS_IN_FLIGHT = 2
 export const VIEWER_IN_FLIGHT = 1
 /** How long a request beyond them waits for a turn before `busy`. */
@@ -77,9 +77,9 @@ export class Gate {
 }
 
 /**
- * Viewers' requests: each viewer's one at a time (their own gate), and all
+ * Users' requests: each user's one at a time (their own gate), and all
  * of theirs together at most `shared.limit`, apart from the admin's gate so
- * a viewer's script never takes the admin's turns. A request waits for both
+ * a user's script never takes the admin's turns. A request waits for both
  * within one `waitMs`.
  */
 export class ViewerGates {
@@ -108,7 +108,7 @@ export class ViewerGates {
     }
     const gate = own
     const done = () => {
-      // An idle viewer's gate is not kept.
+      // An idle user's gate is not kept.
       if (!gate.running && !gate.waiting && this.#own.get(user) === gate)
         this.#own.delete(user)
     }

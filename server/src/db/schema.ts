@@ -62,6 +62,11 @@ export const jobs = sqliteTable(
     // The rate limit (`rate_limits.scope`) the job waits for, its `run_at`
     // the limit's end; cleared when the job next fails or snoozes.
     rateScope: text(),
+    // Who the work is for (docs/design/multi-user.md §10.5): the initiator
+    // of the submission or update it comes from, inherited like
+    // `update_id`. A user other than the admin runs at most two capture
+    // jobs at once. Null for maintenance. No foreign key.
+    userId: text(),
   },
   (t) => [
     // Also how expired leases are found: running jobs are few, and naming
@@ -202,7 +207,11 @@ export const library = sqliteTable(
     addedBy: text(),
     createdAt: createdAt(),
   },
-  (t) => [index('library_created').on(t.createdAt, t.collectionId)],
+  (t) => [
+    index('library_created').on(t.createdAt, t.collectionId),
+    // `by:me`: what a user brought into the pool, newest first.
+    index('library_added_by').on(t.addedBy, t.createdAt, t.collectionId),
+  ],
 )
 
 /**
@@ -1098,6 +1107,10 @@ export const submissions = sqliteTable(
     index('submissions_records')
       .on(t.createdAt, t.id)
       .where(sql`${t.parentSubmission} IS NULL AND ${t.input} <> ''`),
+    // A user's own records (the captures page shows one's own by default).
+    index('submissions_user_records')
+      .on(t.userId, t.createdAt, t.id)
+      .where(sql`${t.parentSubmission} IS NULL AND ${t.input} <> ''`),
     index('submissions_capture').on(t.captureId),
     index('submissions_update')
       .on(t.updateId)
@@ -1143,6 +1156,9 @@ export const identityRequests = sqliteTable(
   (t) => [
     index('identity_requests_records')
       .on(t.createdAt, t.id)
+      .where(sql`${t.parentSubmission} IS NULL AND ${t.input} <> ''`),
+    index('identity_requests_user_records')
+      .on(t.userId, t.createdAt, t.id)
       .where(sql`${t.parentSubmission} IS NULL AND ${t.input} <> ''`),
   ],
 )
@@ -1194,6 +1210,7 @@ export const updates = sqliteTable(
   },
   (t) => [
     index('updates_created').on(t.createdAt, t.id),
+    index('updates_user_created').on(t.userId, t.createdAt, t.id),
     index('updates_watch')
       .on(t.watchId, t.createdAt)
       .where(sql`${t.watchId} IS NOT NULL`),
@@ -1354,7 +1371,8 @@ export const watches = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex('watches_collection').on(t.collectionId),
+    // Each user may watch the same account: one watch per user and target.
+    uniqueIndex('watches_collection').on(t.userId, t.collectionId),
     uniqueIndex('watches_folder').on(t.folderId),
     index('watches_due').on(t.enabled, t.nextRunAt),
     check(
@@ -1549,13 +1567,15 @@ export const accountSelections = sqliteTable(
   (t) => [primaryKey({ columns: [t.adapterId, t.userId] })],
 )
 
-export const userRoles = ['admin', 'viewer'] as const
+export const userRoles = ['admin', 'user'] as const
 export type UserRole = (typeof userRoles)[number]
 
 /**
  * Who signs in (docs/design/multi-user.md). The admin is the owner, made
  * from the single-user setup by the `users` migration, and there is only
- * one (`users_admin`); viewers come by invite and only read. Sessions,
+ * one (`users_admin`); users come by invite and capture into the same pool
+ * (docs/design/multi-user.md §10; the `user_capture` migration renamed
+ * phase A's `viewer`). Sessions,
  * passkeys and API tokens each belong to one user and go with them.
  */
 export const users = sqliteTable(
@@ -1589,7 +1609,7 @@ export const users = sqliteTable(
 )
 
 /**
- * One-time links that register a new viewer, looked up by the SHA-256 of
+ * One-time links that register a new user, looked up by the SHA-256 of
  * their token. The token itself is kept sealed (`#users/invites.ts`) while
  * the invite is still good, so the admin can show its link again; using or
  * revoking it drops the token. The new user's WebAuthn handle is made with
@@ -1787,7 +1807,7 @@ export interface BucketDay {
 /**
  * Links from the bot's /passkey that register a passkey without signing in,
  * by the SHA-256 of their token: one per origin for whoever sent it (the
- * admin, or a viewer whose Telegram is bound); gone once used.
+ * admin, or a user whose Telegram is bound); gone once used.
  */
 export const passkeyTokens = sqliteTable(
   'passkey_tokens',
@@ -1806,7 +1826,7 @@ export const passkeyTokens = sqliteTable(
 /**
  * Links from the bot's /login that sign a browser in, by the SHA-256 of
  * their token: one origin's, the latest for whoever sent it (the admin, or
- * a viewer whose Telegram is bound), good for 10 minutes and once. They stand for
+ * a user whose Telegram is bound), good for 10 minutes and once. They stand for
  * the sender's Telegram account: unbinding it drops them.
  */
 export const loginTokens = sqliteTable(
@@ -1824,7 +1844,7 @@ export const loginTokens = sqliteTable(
 )
 
 /**
- * A viewer's Telegram account (Settings -> Login Methods): the Mini App
+ * A user's Telegram account (Settings -> Login Methods): the Mini App
  * signs them in by it, and the bot answers them. One per user and one user
  * per Telegram account. The admin has none: OWNER_TELEGRAM_ID is theirs.
  */
@@ -1840,7 +1860,7 @@ export const telegramBindings = sqliteTable('telegram_bindings', {
 })
 
 /**
- * A viewer's one-time link that binds the Telegram account opening it
+ * A user's one-time link that binds the Telegram account opening it
  * (`t.me/<bot>?startapp=b_<token>`), by the SHA-256 of its token, good for
  * 10 minutes. The token is kept sealed as invites' are, so Settings shows the
  * link again; one per user, a new one replaces it, using it deletes it.

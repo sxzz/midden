@@ -33,7 +33,7 @@ export interface InitLink {
 const tokenOf = (key: Buffer, salt: string) =>
   newToken(createHmac('sha256', key).update(salt).digest())
 
-/** Whether the admin has a passkey; a viewer's does not count. */
+/** Whether the admin has a passkey; a user's does not count. */
 function adminHasPasskey(db: Executor): boolean {
   return !!db
     .select({ id: passkeys.id })
