@@ -569,12 +569,18 @@ describe('library search', () => {
         client.exec(statement)
     expect(performance.now() - started).toBeLessThan(1000)
     // The later migrations that add the language, the version of the
-    // facets, and the reposted flag.
+    // facets, the reposted flag, and articles and polls.
     client.exec('ALTER TABLE catalog ADD lang text')
     client.exec(
       'ALTER TABLE catalog ADD facets_version integer DEFAULT 0 NOT NULL',
     )
     client.exec('ALTER TABLE catalog ADD reposted integer DEFAULT 0 NOT NULL')
+    client.exec(
+      'ALTER TABLE catalog ADD has_article integer DEFAULT false NOT NULL',
+    )
+    client.exec(
+      'ALTER TABLE catalog ADD has_poll integer DEFAULT false NOT NULL',
+    )
     indexFacets(
       ctx.db,
       ctx.db

@@ -235,7 +235,14 @@ const PLATFORM = /^[a-z][\w-]*$/
 
 const choices: Partial<Record<Key, Record<string, string>>> = {
   is: { original: 'original', quote: 'quote', repost: 'repost' },
-  has: { image: 'image', video: 'video', media: 'media', link: 'link' },
+  has: {
+    image: 'image',
+    video: 'video',
+    media: 'media',
+    link: 'link',
+    article: 'article',
+    poll: 'poll',
+  },
   state: { deleted: 'deleted', suspended: 'suspended' },
   type: { post: 'post', profile: 'profile', account: 'profile' },
   sensitive: { yes: 'yes', no: 'no', true: 'yes', false: 'no' },

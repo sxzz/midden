@@ -53,7 +53,10 @@ test('basic: no query box, a chip per condition; advanced is remembered', async 
   await tags.getByRole('button', { name: '标签0：不限' }).click()
   await tags.getByRole('button', { name: '标签1：不限' }).click()
   await tags.getByRole('button', { name: '标签1：包含' }).click()
-  await page.getByRole('group', { name: '媒体类型' }).getByText('图片').click()
+  await page
+    .getByRole('group', { name: '内容', exact: true })
+    .getByText('图片')
+    .click()
   const chips = page.locator('.condition-chips li')
   await expect(chips).toHaveText(['「标签0」', '非「标签1」', '图片'])
   await expect(page.locator('.filter-summary')).toHaveCount(0)
@@ -138,6 +141,32 @@ test('basic: platforms and post types are chips of any of them, a condition chip
   await expect(page.getByRole('combobox', { name: '搜索或筛选' })).toHaveValue(
     '-is:original -is:quote -is:repost',
   )
+})
+
+test('articles and polls are chips beside the media', async ({ page }) => {
+  const queries = await mock(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  const media = page.getByRole('group', { name: '内容', exact: true })
+  await expect(media.getByRole('button')).toHaveText([
+    '全部',
+    '图片',
+    '视频',
+    '纯文字',
+    '文章',
+    '投票',
+  ])
+  await media.getByRole('button', { name: '文章：不限' }).click()
+  await media.getByRole('button', { name: '投票：不限' }).click()
+  await expect
+    .poll(() => queries.at(-1)?.get('media_type'))
+    .toBe('article,poll')
+  const chips = page.locator('.condition-chips li')
+  await expect(chips).toHaveText(['文章', '投票'])
+  // A second tap excludes it, said in `q`.
+  await media.getByRole('button', { name: '投票：包含' }).click()
+  await expect.poll(() => queries.at(-1)?.get('q')).toBe('-has:poll')
+  await expect(chips).toHaveText(['文章', '非投票'])
 })
 
 test('the sort direction is a button; the source state segments', async ({

@@ -176,11 +176,11 @@ const setRange = (event: Event) =>
         />
       </div>
       <div :class="GROUP">
-        <span :class="LABEL" aria-hidden="true">媒体</span>
+        <span :class="LABEL" aria-hidden="true">内容</span>
         <FilterChips
           v-model:include="form.media"
           v-model:exclude="form.notMedia"
-          label="媒体类型"
+          label="内容"
           :options="mediaOptions"
         />
       </div>

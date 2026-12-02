@@ -43,7 +43,7 @@ it('reads a query in the app’s words, where it cannot', () => {
     ['()', '括号里是空的', 1],
     ['from:', 'from: 后面缺少值', 0],
     ['is:reply', '收藏库不记录哪些动态是回复，没有is:reply', 0],
-    ['cats has:gif', 'has: 只能是 image、video、media、link', 5],
+    ['cats has:gif', 'has: 只能是 image、video、media、link、article、poll', 5],
   ] as const)
     expect(readQuery(text).error, text).toEqual({ message, position })
 })

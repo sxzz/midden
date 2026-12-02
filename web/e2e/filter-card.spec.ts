@@ -12,7 +12,7 @@ const box = (page: Page) => page.locator('main .query .field')
 /** A choice among the card's chips, named by its state too (e.g. excluded video). */
 const chip = (page: Page, group: string, name: string) =>
   card(page)
-    .getByRole('group', { name: group })
+    .getByRole('group', { name: group, exact: true })
     .getByRole('button', { name: new RegExp(`^${name}：`) })
 /** A chip of a choice that covers everything: chosen or not. */
 const toggle = (page: Page, group: string, name: string) =>
@@ -60,7 +60,7 @@ test.describe('at 1280px', () => {
     await toggle(page, '动态类型', '引用').click()
     await expect(page).toHaveURL(/post_type=quote/)
     await expect(box(page)).toHaveValue('is:quote')
-    await chip(page, '媒体类型', '视频').click()
+    await chip(page, '内容', '视频').click()
     await expect(page).toHaveURL(/media_type=video/)
     await expect(box(page)).toHaveValue(
       /is:quote.*has:video|has:video.*is:quote/,
@@ -73,9 +73,7 @@ test.describe('at 1280px', () => {
       'aria-pressed',
       'true',
     )
-    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
-      '视频：不限',
-    )
+    await expect(chip(page, '内容', '视频')).toHaveAccessibleName('视频：不限')
 
     // It stays in the window as the list scrolls.
     await page.mouse.move(500, 500)
@@ -114,10 +112,8 @@ test.describe('at 1280px', () => {
     await expect.poll(types).toBe('quote,repost')
     await expect.poll(q).toBe('-has:video')
     await expect(box(page)).toHaveValue('-has:video (is:quote OR is:repost)')
-    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
-      '视频：排除',
-    )
-    await expect(chip(page, '媒体类型', '视频')).toHaveCSS(
+    await expect(chip(page, '内容', '视频')).toHaveAccessibleName('视频：排除')
+    await expect(chip(page, '内容', '视频')).toHaveCSS(
       'text-decoration-line',
       'line-through',
     )
@@ -136,26 +132,22 @@ test.describe('at 1280px', () => {
     )
 
     // Excluded, then neither: the term leaves the box.
-    await chip(page, '媒体类型', '视频').click()
-    await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
-      '视频：不限',
-    )
+    await chip(page, '内容', '视频').click()
+    await expect(chip(page, '内容', '视频')).toHaveAccessibleName('视频：不限')
     await expect(box(page)).toHaveValue('(is:quote OR is:repost)')
     await expect.poll(q).toBeNull()
     // Neither, wanted, excluded.
-    await chip(page, '媒体类型', '图片').click()
+    await chip(page, '内容', '图片').click()
     await expect(box(page)).toHaveValue('has:image (is:quote OR is:repost)')
     await expect(page).toHaveURL(/media_type=image/)
-    await chip(page, '媒体类型', '图片').click()
+    await chip(page, '内容', '图片').click()
     await expect(box(page)).toHaveValue('-has:image (is:quote OR is:repost)')
     await expect.poll(q).toBe('-has:image')
     expect(new URL(page.url()).searchParams.get('media_type')).toBeNull()
 
     // A reload reads them back from the address.
     await page.reload()
-    await expect(chip(page, '媒体类型', '图片')).toHaveAccessibleName(
-      '图片：排除',
-    )
+    await expect(chip(page, '内容', '图片')).toHaveAccessibleName('图片：排除')
     await expect(toggle(page, '动态类型', '转发')).toHaveAttribute(
       'aria-pressed',
       'true',

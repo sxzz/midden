@@ -11,6 +11,7 @@ import { FOLLOW_SETS } from '#library/follows.ts'
 import {
   authorKey,
   defaultRelMin,
+  MEDIA_TYPES,
   parseAuthorKey,
   type CollectionFilter,
   type Identity,
@@ -384,7 +385,7 @@ export function filterOf(
       )
   const platform = platforms.length === 1 ? platforms[0] : undefined
   const media = values(params, 'media_type')
-  for (const m of media) oneOf('media_type', m, ['image', 'video', 'text'])
+  for (const m of media) oneOf('media_type', m, MEDIA_TYPES)
   const isProtected = boolean(params, 'protected')
   const sensitive = boolean(params, 'sensitive')
   const tagMode = single(params, 'tag_mode')

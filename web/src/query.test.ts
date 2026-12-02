@@ -155,6 +155,30 @@ it('reads excluded media as the chips they exclude, and post types as the others
   expect(split(text)).toEqual({ controls: {}, q: readQuery(text).parsed })
 })
 
+it('reads articles and polls as media chips, wanted or excluded', () => {
+  expect(split('has:article OR has:image')).toEqual({
+    controls: { media: ['article', 'image'] },
+    q: '',
+  })
+  expect(split('cat -has:poll')).toEqual({
+    controls: { notMedia: ['poll'] },
+    q: 'cat',
+  })
+  const controls: Controls = {
+    ...NONE,
+    media: ['poll', 'article'],
+    notMedia: ['video'],
+  }
+  const shown = composeQuery('', controls, { tagName })
+  expect(shown).toBe('(has:poll OR has:article) -has:video')
+  expect({ ...NONE, ...split(shown).controls }).toEqual(controls)
+  expect(takeExclusions('-has:article dog')).toEqual({
+    notMedia: ['article'],
+    postTypes: [],
+    q: 'dog',
+  })
+})
+
 it('keeps exclusions no selection can say in the query', () => {
   // Every type excluded: no post is left, which no chip says.
   const all = '-is:original -is:quote -is:repost'
@@ -387,7 +411,10 @@ it('completes keys, values and what the library holds', () => {
   expect(at('has:im')).toMatchObject({
     lead: 'has:',
     prefix: 'im',
-    source: { kind: 'values', values: ['image', 'video', 'media', 'link'] },
+    source: {
+      kind: 'values',
+      values: ['image', 'video', 'media', 'link', 'article', 'poll'],
+    },
   })
   // Chinese by its script too, right after Chinese.
   const lang = at('lang:zh')!.source

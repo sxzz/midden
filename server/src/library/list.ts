@@ -271,9 +271,7 @@ function check(input: CollectionFilter): Checked {
     !oneOf(filter.sensitive, ['contains', 'not_contains']) ||
     !oneOf(filter.sourceState, ['deleted', 'suspended']) ||
     runes(filter.q) > MAX_QUERY ||
-    values(filter.mediaType).some(
-      (m) => !['image', 'video', 'text'].includes(m),
-    ) ||
+    values(filter.mediaType).some((m) => !MEDIA_TYPES.includes(m)) ||
     values(filter.entityType).some((t) => !ENTITY_NAME.test(t)) ||
     (filter.relatedTo && !isUUID(filter.relatedTo)) ||
     !oneOf(filter.tagMode, ['any', 'all']) ||
@@ -414,11 +412,17 @@ function visibilitySQL(visibility: string, whole: boolean): SQL {
     : sql`${sql.raw(newest('k.subject_entity_id'))} = ${protectedAs}`
 }
 
+/** What `media_type` takes: any of them. */
+export const MEDIA_TYPES = ['image', 'video', 'text', 'article', 'poll']
+
 export function mediaSQL(kinds: string[]): SQL {
   const any: string[] = []
   if (kinds.includes('text')) any.push('NOT k.has_media')
   if (kinds.includes('image')) any.push('k.has_image')
   if (kinds.includes('video')) any.push('k.has_video')
+  // Not media, but content a post carries as it does them.
+  if (kinds.includes('article')) any.push('k.has_article')
+  if (kinds.includes('poll')) any.push('k.has_poll')
   return sql.raw(`(${any.join(' OR ')})`)
 }
 

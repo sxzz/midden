@@ -60,6 +60,13 @@ const accountCount = (name: 'followers' | 'following') => `(
 const PROFILE = `h.root_kind LIKE '%.profile'`
 
 /**
+ * Whether the root post's data holds this object (`article`, `poll`), as
+ * the shared types keep them; never an account, and false without a root.
+ */
+export const rootHas = (key: 'article' | 'poll', data = 'h.root_data') =>
+  `coalesce((${PROFILE}) = 0 AND json_type(${data}, '$.${key}') = 'object', 0)`
+
+/**
  * What the posts the root at `revision` and `rootKey` quotes or reposts say,
  * folded: their own catalogued names and text where they are saved, else
  * the text the revision captured with the reference.
@@ -233,6 +240,8 @@ export const UPDATE_GROUPS = [
     'has_media',
     'has_image',
     'has_video',
+    'has_article',
+    'has_poll',
     'has_sensitive',
     'search_name',
     'search_text',
@@ -258,6 +267,8 @@ export const COLUMNS = [
   'has_media',
   'has_image',
   'has_video',
+  'has_article',
+  'has_poll',
   'has_sensitive',
   'quotes',
   'reposted',
@@ -335,6 +346,8 @@ export function catalogCollections(db: Executor, ids: readonly string[]) {
       ${sql.raw(content())},
       ${sql.raw(content(`AND m.kind = 'image'`))},
       ${sql.raw(content(`AND m.kind = 'video'`))},
+      ${sql.raw(rootHas('article'))},
+      ${sql.raw(rootHas('poll'))},
       ${sql.raw(content('AND m.sensitive = 1'))},
       EXISTS (SELECT 1 FROM entity_relations edge
         WHERE edge.revision_id = h.revision_id

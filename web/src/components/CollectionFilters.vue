@@ -244,10 +244,13 @@ const postTypeNames: Record<string, string> = {
   quote: '引用',
   repost: '转发',
 }
+// What a post carries: its media, and an article or a poll beside them.
 const mediaNames: Record<string, string> = {
   image: '图片',
   video: '视频',
   text: '纯文字',
+  article: '文章',
+  poll: '投票',
 }
 const visibilityNames: Record<string, string> = {
   public: '公开',
@@ -1280,13 +1283,14 @@ const MODE_INPUT =
               重试
             </button>
           </p>
-          <!-- Chips as the tags', so a type can be excluded too. -->
+          <!-- What a post carries, media and articles and polls: chips as
+               the tags', so one can be excluded too. -->
           <div :class="TAG_FILTER">
-            <p :class="TAG_TITLE">媒体类型</p>
+            <p :class="TAG_TITLE">内容</p>
             <FilterChips
               v-model:include="form.media"
               v-model:exclude="form.notMedia"
-              label="媒体类型"
+              label="内容"
               :options="mediaOptions"
             />
           </div>

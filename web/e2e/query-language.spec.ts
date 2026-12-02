@@ -267,6 +267,9 @@ test('terms are completed: keys, values and handles the library knows', async ({
   await page.keyboard.press('Enter')
   await expect(box(page)).toHaveValue('cat has:')
   await expect(option('image')).toHaveAttribute('aria-selected', 'true')
+  // Articles and polls are content too.
+  await expect(option('article')).toBeVisible()
+  await expect(option('poll')).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await expect(option('video')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
@@ -443,13 +446,13 @@ test('behind a share the box takes the query in a share’s sight: a negation an
   await page.getByRole('button', { name: '筛选' }).click()
   const chip = (group: string, name: string) =>
     page
-      .getByRole('group', { name: group })
+      .getByRole('group', { name: group, exact: true })
       .getByRole('button', { name: new RegExp(`^${name}：`) })
   const type = (name: string) =>
     page
       .getByRole('group', { name: '动态类型' })
       .getByRole('button', { name, exact: true })
-  await expect(chip('媒体类型', '视频')).toHaveAccessibleName('视频：排除')
+  await expect(chip('内容', '视频')).toHaveAccessibleName('视频：排除')
   await expect(type('原创')).toHaveAttribute('aria-pressed', 'true')
   await expect(type('引用')).toHaveAttribute('aria-pressed', 'true')
   // A tap lets a type go, and the box and the list follow.

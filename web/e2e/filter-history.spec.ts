@@ -229,7 +229,7 @@ test('the accounts tab says what it leaves out, on the library, in a folder and 
     expect(from, start).toBe(start.startsWith('/folder/') ? FOLDER : null)
     // Kept in the address, said beside the count.
     await expect(page).toHaveURL(/media_type=image/)
-    await expect(total, start).toHaveText('1个账号 · 已忽略：媒体')
+    await expect(total, start).toHaveText('1个账号 · 已忽略：内容')
     // Back on posts it applies again, and nothing is left out.
     await kindTab(page, '动态').click()
     await expect(page).toHaveURL(/media_type=image/)

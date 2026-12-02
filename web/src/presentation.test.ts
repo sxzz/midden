@@ -624,7 +624,7 @@ it('keeps hashtags and mentions tight, the rest as it is', () => {
 it('says what a list of accounts left out, in words', () => {
   expect(ignoredText()).toBe('')
   expect(ignoredText([])).toBe('')
-  expect(ignoredText(['media', 'author'])).toBe('已忽略：媒体、作者')
+  expect(ignoredText(['media', 'author'])).toBe('已忽略：内容、作者')
   expect(ignoredText(['post_type', 'sensitive', 'reposted_by'])).toBe(
     '已忽略：动态类型、敏感内容、转发者',
   )

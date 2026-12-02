@@ -82,6 +82,9 @@ interface Post {
   mentions: Handle[]
   image: boolean
   video: boolean
+  /** It carries an article or a poll (`has:article`, `has:poll`). */
+  article: boolean
+  poll: boolean
   sensitive: boolean
   quotes?: string
   reposts?: string
@@ -109,6 +112,9 @@ function posts(): Post[] {
       mentions,
       image: next() < 0.4,
       video: next() < 0.15,
+      // By position, so the random draws of every other field stay.
+      article: i % 7 === 3,
+      poll: i % 5 === 2,
       sensitive: next() < 0.15,
       // A post quotes or reposts at most one other, an earlier one.
       ...(i > 3 && next() < 0.35
@@ -167,7 +173,12 @@ function route(id: string): Partial<FetchResponse> {
       'root',
       'fake.post',
       id,
-      { text: post.text },
+      {
+        text: post.text,
+        // Neither has words of its own: search reads the text alone.
+        ...(post.article ? { article: { id, blocks: [] } } : {}),
+        ...(post.poll ? { poll: { choices: [{ label: '' }] } } : {}),
+      },
       resources.map((_, i) => i),
     ),
     entity('author', 'fake.profile', post.author, {
@@ -274,6 +285,8 @@ interface Row {
   lang: string | null
   image: boolean
   video: boolean
+  article: boolean
+  poll: boolean
   sensitive: boolean
   type: 'original' | 'quote' | 'repost'
   quotes?: string
@@ -320,6 +333,8 @@ function rows(): Row[] {
       lang: detectLang(account.bio).lang,
       image: false,
       video: false,
+      article: false,
+      poll: false,
       sensitive: false,
       type: 'original',
       ...(TIMELINE_REPOSTS[id] ? { reposts: TIMELINE_REPOSTS[id] } : {}),
@@ -354,6 +369,8 @@ function rows(): Row[] {
       lang: detectLang(post.text).lang,
       image: post.image,
       video: post.video,
+      article: post.article,
+      poll: post.poll,
       sensitive: post.sensitive && (post.image || post.video),
       // A post that reposts another is the repost; the post it reposts is
       // one only when an account's timeline reposted it.
@@ -420,9 +437,13 @@ function matches(row: Row, node: QueryNode, all: Row[]): boolean {
         ? row.domains.length > 0
         : v === 'media'
           ? row.image || row.video
-          : v === 'image'
-            ? row.image
-            : row.video
+          : v === 'article'
+            ? row.article
+            : v === 'poll'
+              ? row.poll
+              : v === 'image'
+                ? row.image
+                : row.video
     case 'platform':
       return v === 'fake'
     case 'type': {
@@ -502,7 +523,7 @@ function leafText(next: () => number, ref: (id: string) => string): string {
     () => `mentions:@${pick(['alice', 'bob', 'carol'])}`,
     () => `domain:${pick(['a.test', 'b.test', 'alice.test'])}`,
     () => `lang:${pick(['ja', 'zh', 'zh-Hans', 'en', 'es'])}`,
-    () => `has:${pick(['image', 'video', 'media', 'link'])}`,
+    () => `has:${pick(['image', 'video', 'media', 'link', 'article', 'poll'])}`,
     () => `is:${pick(['original', 'quote', 'repost'])}`,
     () => `type:${pick(['post', 'profile'])}`,
     () => `sensitive:${pick(['yes', 'no'])}`,

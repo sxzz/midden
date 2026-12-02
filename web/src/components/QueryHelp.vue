@@ -72,9 +72,9 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
       },
       {
         example: 'has:image',
-        text: '媒体或链接',
+        text: '媒体、链接、文章或投票',
         insert: 'has:',
-        more: 'image、video、media、link',
+        more: 'image、video、media、link、article、poll',
       },
       {
         example: 'is:quote',

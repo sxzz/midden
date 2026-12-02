@@ -249,17 +249,17 @@ it('shows excluded media as excluded chips, and excluded post types as the other
     }).toString(),
   )
   expect(select(el, '排序').value).toBe('published')
-  expect(chip('媒体类型', '视频').className).toContain('exclude')
-  expect(chip('媒体类型', '视频').getAttribute('aria-label')).toBe('视频：排除')
+  expect(chip('内容', '视频').className).toContain('exclude')
+  expect(chip('内容', '视频').getAttribute('aria-label')).toBe('视频：排除')
   expect(pressed(el, '动态类型')).toEqual(['引用', '转发'])
   expect(summary()).toBe('非视频 · 引用、转发')
   expect(box().value).toBe('-has:video (is:quote OR is:repost)')
 
   // Excluded, then neither.
-  chip('媒体类型', '视频').click()
+  chip('内容', '视频').click()
   await nextTick()
   expect(last().get('q')).toBeNull()
-  expect(chip('媒体类型', '视频').className).not.toContain('exclude')
+  expect(chip('内容', '视频').className).not.toContain('exclude')
   // A tap wants a type or lets it go; there is no excluded state.
   chip('动态类型', '引用').click()
   await nextTick()
@@ -283,8 +283,8 @@ it('shows excluded media as excluded chips, and excluded post types as the other
   await nextTick()
   expect(last().get('post_type')).toBeNull()
   // Text-only excluded is any media.
-  chip('媒体类型', '纯文字').click()
-  chip('媒体类型', '纯文字').click()
+  chip('内容', '纯文字').click()
+  chip('内容', '纯文字').click()
   await nextTick()
   expect(last().get('q')).toBe('has:media')
   unmount()
@@ -293,7 +293,7 @@ it('shows excluded media as excluded chips, and excluded post types as the other
   const linked = await mount(
     new URLSearchParams({ q: 'cat -has:image -is:original' }).toString(),
   )
-  expect(chipOf(linked.el, '媒体类型', '图片').className).toContain('exclude')
+  expect(chipOf(linked.el, '内容', '图片').className).toContain('exclude')
   expect(pressed(linked.el, '动态类型')).toEqual(['引用', '转发'])
   expect(
     linked.el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!
@@ -310,6 +310,33 @@ it('shows excluded media as excluded chips, and excluded post types as the other
   expect(none.el.querySelector('.filter-summary')?.textContent).toBe(
     '引用 · 自定义',
   )
+})
+
+it('offers articles and polls beside the media, wanted or excluded', async () => {
+  const { el, search } = await mount('')
+  const chip = (name: string) => chipOf(el, '内容', name)
+  const box = () =>
+    el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!
+  expect(
+    [...el.querySelectorAll('[aria-label="内容"] button')].map((b) =>
+      b.textContent?.trim(),
+    ),
+  ).toEqual(['全部', '图片', '视频', '纯文字', '文章', '投票'])
+  chip('文章').click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith('media_type=article')
+  expect(box().value).toBe('has:article')
+  chip('投票').click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith(
+    `media_type=${encodeURIComponent('article,poll')}`,
+  )
+  expect(el.querySelector('.filter-summary')?.textContent).toBe('文章、投票')
+  // A second tap excludes, said in `q`.
+  chip('文章').click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith(`q=-has%3Aarticle&media_type=poll`)
+  expect(box().value).toBe('has:poll -has:article')
 })
 
 it('filters by any of the platforms chosen, all of them none', async () => {

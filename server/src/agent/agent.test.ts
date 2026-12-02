@@ -282,6 +282,30 @@ describe('posts and accounts', () => {
     expect(full.media).toHaveLength(2)
   })
 
+  test('has:article and has:poll find posts carrying one, as media_type does', async () => {
+    const f = await setup()
+    for (const id of ['p5', 'p6', 'p7'])
+      f.ids[id] = (await capture(f.ctx, postURL(id))).collectionId
+    const found = async (query: string) =>
+      ids((await f.call(`/posts?${query}`)).json.items).toSorted()
+    const of = (...names: string[]) => names.map((n) => f.ids[n]!).toSorted()
+    expect(await found('q=has:article')).toEqual(of('p5'))
+    // X's poll and Telegram's alike.
+    expect(await found('q=has:poll')).toEqual(of('p6', 'p7'))
+    expect(await found('q=is:original -has:poll -has:article')).toEqual(
+      of('p1', 'p3', 'p4'),
+    )
+    // Content beside the media: any of those asked for.
+    expect(await found('media_type=article,poll')).toEqual(of('p5', 'p6', 'p7'))
+    expect(await found('media_type=image&media_type=article')).toEqual(
+      of('p4', 'p5'),
+    )
+    expect(await found('q=has:article OR has:image')).toEqual(of('p4', 'p5'))
+    expect((await f.call('/posts?media_type=quiz')).json.message).toMatch(
+      /media_type must be one of: image, video, text, article, poll/,
+    )
+  })
+
   test('a poll: its choices with their votes, and whether they are final', async () => {
     const f = await setup()
     const id = (await capture(f.ctx, postURL('p6'))).collectionId

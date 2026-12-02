@@ -131,7 +131,7 @@ function navigate(event: KeyboardEvent) {
     </summary>
     <div class="px-inset pb-2.5">
       <!-- Apart from the heading row by what a section's heading leaves
-           above its chips (标签, 媒体类型). -->
+           above its chips (标签, 内容). -->
       <input
         v-if="searchable"
         v-model="query"

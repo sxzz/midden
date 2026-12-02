@@ -143,7 +143,7 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   )
   // An account has no author, media or sensitivity to filter by.
   await expect(page.locator('summary[aria-label="作者"]')).toHaveCount(0)
-  await expect(page.locator('[aria-label="媒体类型"]')).toHaveCount(0)
+  await expect(page.locator('[aria-label="内容"]')).toHaveCount(0)
   await expect(page.getByLabel('敏感内容', { exact: true })).toHaveCount(0)
   await pick(page, VISIBILITY, '私密')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('private')
@@ -232,7 +232,7 @@ test('Chinese filters support multiple media, date bounds and storage order', as
   await page.getByRole('button', { name: /^筛选/ }).click()
   const media = (name: string) =>
     page
-      .getByRole('group', { name: '媒体类型' })
+      .getByRole('group', { name: '内容', exact: true })
       .getByRole('button', { name: new RegExp(`^${name}：`) })
   await media('图片').click()
   await media('视频').click()

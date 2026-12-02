@@ -274,6 +274,12 @@ export const catalog = sqliteTable(
     hasMedia: integer({ mode: 'boolean' }).notNull(),
     hasImage: integer({ mode: 'boolean' }).notNull(),
     hasVideo: integer({ mode: 'boolean' }).notNull(),
+    /**
+     * The root post carries an article (X's long form) or a poll (X's and
+     * Telegram's): content as images are, never an account's.
+     */
+    hasArticle: integer({ mode: 'boolean' }).notNull().default(false),
+    hasPoll: integer({ mode: 'boolean' }).notNull().default(false),
     hasSensitive: integer({ mode: 'boolean' }).notNull(),
     /** The root quotes another post. */
     quotes: integer({ mode: 'boolean' }).notNull(),

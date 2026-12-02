@@ -90,7 +90,7 @@ describe('errors', () => {
       expect((error_ as QueryError).detail).toEqual({
         key: 'has',
         value: 'gif',
-        allowed: 'image, video, media, link',
+        allowed: 'image, video, media, link, article, poll',
       })
     }
   })
@@ -260,7 +260,7 @@ describe('reading', () => {
     expect(error('since:2026-02-30').message).toContain('YYYY-MM-DD')
     expect(error('is:reply').message).toContain('replies')
     expect(error('has:gif').message).toBe(
-      'has: takes image, video, media, link.',
+      'has: takes image, video, media, link, article, poll.',
     )
     expect(error('#ａ（ｂ）').position).toBe(0)
     expect(error('rel:following:3:@a,@b').position).toBe(0)

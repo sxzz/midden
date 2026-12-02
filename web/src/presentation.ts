@@ -279,7 +279,7 @@ export function listsProfiles(query: string | URLSearchParams) {
 /** What only posts have, by the name the server reports leaving it out. */
 const POST_ONLY_NAMES: Record<string, string> = {
   author: '作者',
-  media: '媒体',
+  media: '内容',
   post_type: '动态类型',
   sensitive: '敏感内容',
   quotes: '引用',

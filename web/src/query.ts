@@ -217,12 +217,17 @@ const MEDIA_TERMS: Record<string, string> = {
   image: 'has:image',
   video: 'has:video',
   text: '-has:media',
+  // Content a post carries beside its media, chosen with them.
+  article: 'has:article',
+  poll: 'has:poll',
 }
 const POST_TYPE_TERMS: Record<string, string> = {
   post: 'is:original',
   quote: 'is:quote',
   repost: 'is:repost',
 }
+/** `has:` values that are a media chip's own term. */
+const HAS_MEDIA = new Set(['image', 'video', 'article', 'poll'])
 /** The post types, in the order the chips list them. */
 export const POST_TYPES = Object.keys(POST_TYPE_TERMS)
 /** Each term's opposite: what an excluded choice writes. */
@@ -230,6 +235,8 @@ const NOT_MEDIA_TERMS: Record<string, string> = {
   image: '-has:image',
   video: '-has:video',
   text: 'has:media',
+  article: '-has:article',
+  poll: '-has:poll',
 }
 /** In the order the chips list them, so one set is always written one way. */
 const ordered = (values: string[], terms: Record<string, string>) =>
@@ -280,8 +287,7 @@ function exclusionOf(
     return { media: 'text' }
   if (n.type !== 'not' || n.item.type !== 'atom') return undefined
   const { key, value } = n.item
-  if (key === 'has' && (value === 'image' || value === 'video'))
-    return { media: value }
+  if (key === 'has' && HAS_MEDIA.has(value)) return { media: value }
   // Only its own values: not `constructor` and the like.
   const postType = key === 'is' ? POST_TYPE_OF[value] : undefined
   if (typeof postType === 'string') return { postType }
@@ -473,15 +479,13 @@ export function splitQuery(
     const items = n.type === 'or' ? n.items : [n]
     const v = atom?.value ?? ''
     // Media: one kind, or several as alternatives.
-    const media = items.map((i) =>
-      atomOf(i, 'has')?.value === 'image'
-        ? 'image'
-        : atomOf(i, 'has')?.value === 'video'
-          ? 'video'
-          : i.type === 'not' && atomOf(i.item, 'has')?.value === 'media'
-            ? 'text'
-            : '',
-    )
+    const media = items.map((i) => {
+      const has = atomOf(i, 'has')?.value ?? ''
+      if (HAS_MEDIA.has(has)) return has
+      return i.type === 'not' && atomOf(i.item, 'has')?.value === 'media'
+        ? 'text'
+        : ''
+    })
     if (
       !c.media &&
       media.every(Boolean) &&
@@ -744,7 +748,7 @@ export function highlight(text: string): Token[] {
 /** Values a key takes from a short list, as the help lists them. */
 export const KEY_VALUES: Partial<Record<string, string[]>> = {
   is: ['original', 'quote', 'repost'],
-  has: ['image', 'video', 'media', 'link'],
+  has: ['image', 'video', 'media', 'link', 'article', 'poll'],
   type: ['post', 'profile'],
   state: ['deleted', 'suspended'],
   sensitive: ['yes', 'no'],

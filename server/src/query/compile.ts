@@ -629,10 +629,7 @@ class Compiler {
           }
         }
         return {
-          where:
-            value === 'media'
-              ? sql`k.has_media`
-              : mediaSQL([value === 'image' ? 'image' : 'video']),
+          where: value === 'media' ? sql`k.has_media` : mediaSQL([value]),
           cost: 4,
         }
       case 'lang':
