@@ -210,9 +210,14 @@ function submit() {
   width: var(--sidebar-width);
   margin-left: var(--sidebar-gap);
 }
-/* A long sidebar scrolls on its own, and only up and down. */
+/* A long sidebar scrolls on its own, and only up and down. Scrolling clips
+   it at the sides too, where the boxes' edge (--card-edge, a 1px ring
+   outside them) would be cut off but at the corners: it keeps 1px of room
+   beyond them, the boxes staying where they were. */
 .sidebar-sticky {
   max-height: calc(100dvh - var(--app-inset-top));
+  margin-inline: -1px;
+  padding-inline: 1px;
   padding-bottom: max(32px, var(--app-inset-bottom));
   overflow: hidden auto;
   scrollbar-width: none;

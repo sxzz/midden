@@ -251,6 +251,10 @@ carry an attribute), so do not style one property both ways.
   `<LoadingImage class="… !min-h-0" />`.
 - presetWind4's `text-13` without our rule would be a length (3.25rem);
   `text-<px>` is ours, for font sizes only.
+- A card's edge (`--card-edge`) is a 1px ring outside the box
+  (`0 0 0 1px`). A container that clips (any `overflow` but visible,
+  including a scroller) must keep 1px of room around such cards, as the
+  sidebar's scroller does (`-mx-px px-px`), or their sides disappear.
 - `transition-[a,b]` does not parse; use the property form
   `[transition:…]`.
 - The `group` class is UnoCSS's marker for `group-hover:` /
