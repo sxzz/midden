@@ -18,6 +18,7 @@ import {
   recordStatus,
   recordTitle,
   titleLang,
+  type Tone,
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
 import { useEntryPages } from '../entry-state'
@@ -29,6 +30,12 @@ import ListSection from './ui/ListSection.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
+const TONES: Record<Tone, string> = {
+  active: 'text-link',
+  ok: 'text-subtle',
+  warn: 'text-text',
+  failed: 'text-destructive',
+}
 const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
   saved: []
@@ -190,12 +197,12 @@ async function submit() {
 
 <template>
   <ListSection title="采集链接">
-    <form class="form" @submit.prevent="submit">
+    <form class="m-0" @submit.prevent="submit">
       <!-- No label above it: the section's title and the placeholder say
            what goes in; the name is for assistive technology. -->
       <textarea
         v-model="text"
-        class="row-field links"
+        class="row-field resize-y break-all"
         aria-label="链接"
         rows="3"
         autocomplete="off"
@@ -208,15 +215,15 @@ async function submit() {
       <CaptureOptions v-model="options" collapsible />
       <p
         v-if="notice"
-        class="notice"
-        :class="{ failed: notice.failed }"
+        class="leading-[1.5] m-0 px-inset pb-3 pt-0 text-14"
+        :class="notice.failed ? 'text-destructive' : 'text-subtle'"
         :role="notice.failed ? 'alert' : 'status'"
       >
         {{ notice.text }}
       </p>
       <button
         type="submit"
-        class="submit"
+        class="text-link px-inset py-2.75 text-center min-h-12 w-full block shadow-[inset_0_1px_0_var(--separator)] text-16 disabled:text-subtle not-disabled:active:bg-fill"
         :disabled="submitting || !links.length"
       >
         {{
@@ -230,45 +237,59 @@ async function submit() {
     </form>
   </ListSection>
   <!-- Refresh where the library's toolbar has it, there from the first paint. -->
-  <div class="toolbar">
+  <div class="toolbar mx-gutter mb-2 flex justify-end -mt-2.5">
     <RefreshButton
       :busy="refreshing || (loading && !loaded)"
       @refresh="refreshNow"
     />
   </div>
   <ListSection v-if="error && !items.length">
-    <p class="banner" role="alert">{{ error }}</p>
+    <p class="leading-[1.5] m-0 px-inset py-3.5 text-15" role="alert">
+      {{ error }}
+    </p>
     <ListButton label="重试" @select="refresh" />
   </ListSection>
   <ListSection v-for="group in groups" :key="group.label" :title="group.label">
     <a
       v-for="r in group.items"
       :key="r.id"
-      class="record"
+      class="record text-inherit px-inset py-2.5 hairline-between pressable flex gap-2.5 min-h-14 w-full [--hairline-start:var(--inset)] items-center relative"
       :href="appHref(`/captures/${r.id}`)"
     >
-      <span class="main">
-        <span class="title" :lang="titleLang(r)">{{ recordTitle(r) }}</span>
-        <span class="meta">
+      <span class="flex flex-1 flex-col gap-0.5 min-w-0">
+        <span class="title truncate text-15" :lang="titleLang(r)">{{
+          recordTitle(r)
+        }}</span>
+        <span class="meta text-subtle leading-[1.4] text-13">
           <TimeText
             :at="r.created_at"
             seconds
             :form="groupNamesDay(group.label) ? 'clock' : 'short'"
           /><template v-if="recordCounts(r)"> · {{ recordCounts(r) }}</template>
         </span>
-        <span v-if="r.error" class="meta reason">{{ r.error }}</span>
+        <span
+          v-if="r.error"
+          class="meta text-destructive leading-[1.4] text-13"
+          >{{ r.error }}</span
+        >
         <progress
           v-if="!r.done"
-          class="bar"
+          class="mt-1.25 appearance-none border-0 rounded-0.5 bg-fill h-1 w-full [accent-color:var(--link)] overflow-hidden [&::-moz-progress-bar]:bg-link [&::-webkit-progress-bar]:bg-fill [&::-webkit-progress-value]:(bg-link [transition:width_300ms_ease])"
           :value="recordProgress(r)"
           max="1"
           :aria-label="`${recordTitle(r)} 进度`"
         />
       </span>
-      <span class="state" :class="recordStatus(r).tone">{{
-        recordStatus(r).label
-      }}</span>
-      <span class="chevron" aria-hidden="true">›</span>
+      <span
+        class="state flex-shrink-0 text-13"
+        :class="TONES[recordStatus(r).tone]"
+        >{{ recordStatus(r).label }}</span
+      >
+      <span
+        class="text-subtle leading-none opacity-55 flex-shrink-0 text-22"
+        aria-hidden="true"
+        >›</span
+      >
     </a>
   </ListSection>
   <!-- The first read holds the records' place; reading more is
@@ -287,135 +308,3 @@ async function submit() {
     @more="more"
   />
 </template>
-
-<style scoped>
-/* As the library's toolbar (CollectionView's .layout-bar). */
-.toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin: -10px var(--gutter) 8px;
-}
-.form {
-  margin: 0;
-}
-/* A row of the group (`.row-field`, style.css), as Capture Options below
-   it; links break anywhere, and the field can be pulled taller. */
-.links {
-  resize: vertical;
-  word-break: break-all;
-}
-.notice {
-  margin: 0;
-  padding: 0 var(--inset) 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--subtle);
-}
-.notice.failed {
-  color: var(--destructive);
-}
-.submit {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  padding: 11px var(--inset);
-  font-size: 16px;
-  text-align: center;
-  color: var(--link);
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.submit:disabled {
-  color: var(--subtle);
-}
-.submit:active:not(:disabled),
-.record:active {
-  background: var(--fill);
-}
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.record {
-  color: inherit;
-  text-decoration: none;
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 56px;
-  padding: 10px var(--inset);
-}
-.record + .record::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.title {
-  overflow: hidden;
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.meta {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--subtle);
-}
-.meta.reason {
-  color: var(--destructive);
-}
-.bar {
-  width: 100%;
-  height: 4px;
-  margin-top: 5px;
-  border: 0;
-  border-radius: 2px;
-  background: var(--fill);
-  accent-color: var(--link);
-  appearance: none;
-  overflow: hidden;
-}
-.bar::-webkit-progress-bar {
-  background: var(--fill);
-}
-.bar::-webkit-progress-value {
-  background: var(--link);
-  transition: width 300ms ease;
-}
-.bar::-moz-progress-bar {
-  background: var(--link);
-}
-.state {
-  flex-shrink: 0;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.state.active {
-  color: var(--link);
-}
-.state.warn {
-  color: var(--text);
-}
-.state.failed {
-  color: var(--destructive);
-}
-.chevron {
-  flex-shrink: 0;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--subtle);
-  opacity: 0.55;
-}
-</style>

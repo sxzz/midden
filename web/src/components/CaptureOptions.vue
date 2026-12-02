@@ -35,6 +35,14 @@ const {
   collapsible?: boolean
   disabled?: boolean
 }>()
+// Repeated by every row; `sub` rows (a choice's own options) sit one step in.
+const ROW_BASE =
+  'flex min-h-12 items-center justify-between gap-3 py-1.5 pl-0 pr-inset text-15 shadow-[inset_0_1px_0_var(--separator)] pressable'
+const ROW = `row ${ROW_BASE} ml-inset`
+const SUB = `row ${ROW_BASE} ml-[calc(var(--inset)*2)]`
+const SWITCH =
+  'relative h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill m-0 [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
+const FIELD = 'min-h-8 rounded-lg border-0 bg-fill text-15 text-inherit'
 const model = defineModel<Options>({ required: true })
 const open = ref(false)
 /** The scope and number fetch posts turns back on. */
@@ -78,33 +86,43 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
 <template>
   <component
     :is="collapsible ? 'details' : 'div'"
-    class="capture-options"
+    class="capture-options shadow-[inset_0_1px_0_var(--separator)]"
     @toggle="
       (event: Event) => (open = (event.target as HTMLDetailsElement).open)
     "
   >
-    <summary v-if="collapsible">
-      <span class="title">采集选项</span>
-      <span class="summary">{{ summary }}</span>
+    <summary
+      v-if="collapsible"
+      class="pl-inset pr-[calc(var(--inset)-0.25rem)] list-none pressable flex gap-2 min-h-12 cursor-pointer select-none items-center focus-visible:outline-offset--2 [&::-webkit-details-marker]:hidden"
+    >
+      <span class="title flex-none text-16">采集选项</span>
+      <span
+        class="summary text-subtle text-right flex-1 min-w-0 truncate text-15"
+        >{{ summary }}</span
+      >
       <ChevronIcon :open="open" />
     </summary>
-    <fieldset :disabled="disabled">
+    <fieldset
+      class="m-0 p-0 border-0 min-w-0"
+      :class="collapsible ? '' : '[&>.row:first-child]:shadow-none'"
+      :disabled="disabled"
+    >
       <template v-if="profiles">
-        <label class="row"
+        <label :class="ROW"
           ><span>抓帖子</span
           ><input
-            class="switch"
+            :class="SWITCH"
             type="checkbox"
             role="switch"
             :checked="model.posts !== 'none'"
             @change="setPosts(checked($event))"
         /></label>
         <template v-if="timeline">
-          <label class="row sub"
+          <label :class="SUB"
             ><span>帖子范围</span
-            ><span class="select"
+            ><span class="flex-none relative"
               ><select
-                class="value"
+                :class="`${FIELD} appearance-none py-1 pl-2.5 pr-7.5`"
                 aria-label="帖子范围"
                 :value="scope"
                 @change="model = withScope(model, chosen($event) as Scope)"
@@ -112,12 +130,13 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
                 <option v-for="s in scopes" :key="s.value" :value="s.value">
                   {{ s.label }}
                 </option></select
-              ><ChevronIcon class="select-chevron" /></span
+              ><ChevronIcon
+                class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
           ></label>
-          <label v-if="scope === 'latest' || scope === 'max'" class="row sub"
+          <label v-if="scope === 'latest' || scope === 'max'" :class="SUB"
             ><span>条数</span
             ><input
-              class="value"
+              :class="`${FIELD} w-24 px-2.5 py-1 text-right`"
               type="number"
               inputmode="numeric"
               min="1"
@@ -127,11 +146,11 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
               :value="model.count ?? DEFAULT_COUNT"
               @change="setCount"
           /></label>
-          <label class="row sub"
+          <label :class="SUB"
             ><span>发帖日期</span
-            ><span class="select"
+            ><span class="flex-none relative"
               ><select
-                class="value"
+                :class="`${FIELD} appearance-none py-1 pl-2.5 pr-7.5`"
                 aria-label="发帖日期"
                 :value="String(model.since_days ?? '')"
                 @change="setSince(chosen($event))"
@@ -144,21 +163,22 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
                 >
                   {{ r.label }}
                 </option></select
-              ><ChevronIcon class="select-chevron" /></span
+              ><ChevronIcon
+                class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
           ></label>
-          <label class="row sub"
+          <label :class="SUB"
             ><span>仅采集含图片或视频的帖子</span
             ><input
-              class="switch"
+              :class="SWITCH"
               type="checkbox"
               role="switch"
               :checked="model.media_only"
               @change="set({ media_only: checked($event) })"
           /></label>
-          <label class="row sub"
+          <label :class="SUB"
             ><span>包含引用转帖和纯转发</span
             ><input
-              class="switch"
+              :class="SWITCH"
               type="checkbox"
               role="switch"
               :checked="model.include_shared"
@@ -166,22 +186,24 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
           /></label>
         </template>
       </template>
-      <label v-if="timeline || posts" class="row"
+      <label v-if="timeline || posts" :class="ROW"
         ><span>采集引用、转发的原帖</span
         ><input
-          class="switch"
+          :class="SWITCH"
           type="checkbox"
           role="switch"
           :checked="model.capture_references"
           @change="set({ capture_references: checked($event) })"
       /></label>
-      <label v-if="profiles && relations" class="row"
+      <label v-if="profiles && relations" :class="ROW"
         ><span
-          >抓关系网<small v-if="relationsHint" class="hint">{{
-            relationsHint
-          }}</small></span
+          >抓关系网<small
+            v-if="relationsHint"
+            class="hint text-subtle block text-13"
+            >{{ relationsHint }}</small
+          ></span
         ><input
-          class="switch"
+          :class="SWITCH"
           type="checkbox"
           role="switch"
           :checked="model.relations"
@@ -190,146 +212,3 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
     </fieldset>
   </component>
 </template>
-
-<style scoped>
-.capture-options {
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 calc(var(--inset) - 4px) 0 var(--inset);
-  cursor: pointer;
-  list-style: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-summary::-webkit-details-marker {
-  display: none;
-}
-summary:active {
-  background: var(--fill);
-}
-summary:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-.title {
-  flex: none;
-  font-size: 16px;
-}
-.summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  color: var(--subtle);
-}
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  margin-left: var(--inset);
-  padding: 6px var(--inset) 6px 0;
-  font-size: 15px;
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-div.capture-options > fieldset > .row:first-child {
-  box-shadow: none;
-}
-.row.sub {
-  margin-left: calc(var(--inset) * 2);
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.switch {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: none;
-  width: 46px;
-  height: 28px;
-  margin: 0;
-  border-radius: 14px;
-  background: var(--fill);
-  cursor: pointer;
-  transition: background 160ms ease;
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 160ms ease;
-}
-.switch:checked {
-  background: var(--link);
-}
-.switch:checked::after {
-  transform: translateX(18px);
-}
-.switch:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.switch:focus-visible,
-.value:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.value {
-  min-height: 32px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  font-size: 15px;
-  color: inherit;
-}
-input.value {
-  width: 96px;
-  padding: 4px 10px;
-  text-align: right;
-}
-.select {
-  position: relative;
-  flex: none;
-}
-select.value {
-  appearance: none;
-  -webkit-appearance: none;
-  padding: 4px 30px 4px 10px;
-}
-.select-chevron {
-  position: absolute;
-  right: 4px;
-  top: calc(50% - 12px);
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .switch::after {
-    transition: none;
-  }
-}
-</style>

@@ -592,6 +592,49 @@ test('an update reads as one record in the list', async ({ page }) => {
   const done = page.getByRole('link', { name: /更新3项/ })
   await expect(done).toContainText('已完成')
   await expect(done).toContainText('更新3')
+
+  // A record that opens shades under a hovering pointer, as the feed's rows.
+  const shade = (link: typeof done) =>
+    link.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await page.mouse.move(0, 0)
+  const clear = await shade(done)
+  await done.hover()
+  await expect.poll(() => shade(done)).not.toBe(clear)
+  await running.hover()
+  await expect.poll(() => shade(done)).toBe(clear)
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('a tapped capture record keeps no hover shade', async ({ page }) => {
+    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname
+      if (path === '/v1/session') return r.fulfill({ json: {} })
+      if (path === '/v1/captures')
+        return r.fulfill({
+          json: { items: [record({ state: 'complete', done: true })] },
+        })
+      if (path === `/v1/captures/${post}`)
+        return r.fulfill({
+          json: detail({ state: 'complete', done: true }),
+        })
+      return r.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/captures')
+    expect(
+      await page.evaluate(() => matchMedia('(hover: hover)').matches),
+    ).toBe(false)
+    const row = page.locator('a.record')
+    await row.tap()
+    await expect(page).toHaveURL(new RegExp(`/captures/${post}$`))
+    await page.goBack()
+    await expect(row).toBeVisible()
+    await expect
+      .poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgba(0, 0, 0, 0)')
+  })
 })
 
 test("an update's profile stopped by the post cap reads on in the same record", async ({

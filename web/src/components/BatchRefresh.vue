@@ -25,6 +25,10 @@ const emit = defineEmits<{
   /** Media of the selection was removed: sizes changed. */
   mediaRemoved: []
 }>()
+const ACTION =
+  'grid min-h-11 place-items-center whitespace-nowrap rounded-lg px-2 text-15 text-link disabled:text-subtle not-disabled:pressable'
+const ACTION_ICON = ACTION.replace('px-2', 'px-0')
+const STATUS = 'm-0 min-w-0 flex-1 text-14 leading-[1.4] text-subtle'
 const sheet = shallowRef(false)
 const removing = shallowRef(false)
 const menu = shallowRef(false)
@@ -63,12 +67,19 @@ function onStarted(record: string) {
 </script>
 
 <template>
-  <div class="toolbar" role="region" aria-label="多选">
+  <div
+    class="toolbar mx-gutter p-1 rounded bg-card flex gap-0.5 shadow-[0_0_0_1px_var(--separator),0_0.25rem_1rem_rgba(0,0,0,0.12)] items-center bottom-[max(0.5rem,var(--app-inset-bottom))] sticky z-5"
+    role="region"
+    aria-label="多选"
+  >
     <template v-if="started">
-      <p class="status" role="status">已开始更新{{ started.count }}项</p>
-      <button type="button" class="action" @click="emit('close')">关闭</button>
+      <p :class="`${STATUS} px-1.5`" role="status">
+        已开始更新{{ started.count }}项
+      </p>
+      <button type="button" :class="ACTION" @click="emit('close')">关闭</button>
       <AppLink
-        class="action strong"
+        class="font-semibold"
+        :class="ACTION"
         :to="{ name: 'capture', params: { id: started.record } }"
         @navigate="emit('close')"
       >
@@ -76,12 +87,14 @@ function onStarted(record: string) {
       </AppLink>
     </template>
     <template v-else>
-      <button type="button" class="action" @click="emit('close')">取消</button>
-      <p class="status selection">
-        <span class="count">已选{{ selected.length }}项</span>
+      <button type="button" :class="ACTION" @click="emit('close')">取消</button>
+      <p :class="`${STATUS} flex flex-wrap items-center justify-center`">
+        <span class="text-text whitespace-nowrap"
+          >已选{{ selected.length }}项</span
+        >
         <button
           type="button"
-          class="select-all-button"
+          class="text-link px-1 rounded-lg min-h-11 whitespace-nowrap text-13 disabled:text-subtle not-disabled:pressable"
           :disabled="!listed.length"
           @click="emit('select', allSelected ? [] : listed)"
         >
@@ -91,7 +104,8 @@ function onStarted(record: string) {
       <button
         v-if="can.capture"
         type="button"
-        class="action strong"
+        class="font-semibold"
+        :class="ACTION"
         :disabled="!selected.length"
         @click="sheet = true"
       >
@@ -99,7 +113,8 @@ function onStarted(record: string) {
       </button>
       <button
         type="button"
-        class="action more"
+        class="min-w-10"
+        :class="ACTION_ICON"
         aria-label="更多操作"
         title="更多操作"
         :disabled="!selected.length || (!can.delete && !comparing)"
@@ -147,76 +162,3 @@ function onStarted(record: string) {
     @cancel="removing = false"
   />
 </template>
-
-<style scoped>
-.toolbar {
-  position: sticky;
-  bottom: max(8px, var(--app-inset-bottom));
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0 var(--gutter);
-  padding: 4px;
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow:
-    0 0 0 1px var(--separator),
-    0 4px 16px rgba(0, 0, 0, 0.12);
-}
-.status {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0 6px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--subtle);
-}
-.selection {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  padding: 0;
-}
-.count {
-  white-space: nowrap;
-  color: var(--text);
-}
-.select-all-button {
-  min-height: 44px;
-  padding: 0 4px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: var(--link);
-  white-space: nowrap;
-}
-.action {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 15px;
-  color: var(--link);
-  white-space: nowrap;
-}
-.action.strong {
-  font-weight: 600;
-}
-.action.more {
-  display: grid;
-  place-items: center;
-  min-width: 40px;
-  padding: 0;
-}
-.action:disabled,
-.select-all-button:disabled {
-  color: var(--subtle);
-}
-.action:active:not(:disabled),
-.select-all-button:active:not(:disabled) {
-  background: var(--fill);
-}
-</style>

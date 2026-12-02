@@ -33,6 +33,7 @@ import {
   retryParts,
   stateStatus,
   titleLang,
+  type Tone,
 } from '../captures'
 import { useRetry } from '../composables/useRetry'
 import { useRowOpen } from '../composables/useRowOpen'
@@ -47,6 +48,21 @@ import LoadError from './ui/LoadError.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
+// Only a running and a failed state are coloured; the rest stay subtle.
+const TONES: Record<Tone, string> = {
+  active: 'text-link',
+  ok: 'text-subtle',
+  warn: 'text-subtle',
+  failed: 'text-destructive',
+}
+const LINE =
+  'line relative m-0 flex min-h-11 items-center gap-3 px-inset py-2.5 text-15'
+const MEMBER = 'member relative m-0 flex min-h-11 items-center gap-3 text-15'
+const LINE_TEXT = 'line-text min-w-0 flex-1 break-all'
+const TRAILING = 'line-trailing flex-shrink-0 text-13'
+const HINT = 'hint block break-normal text-13 text-subtle'
+const RETRY =
+  'member-retry min-h-11 flex-shrink-0 pl-1 pr-inset text-15 text-link disabled:text-subtle not-disabled:pressable'
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
@@ -513,21 +529,30 @@ useRetry(() => !!error.value || stalled, load)
   </template>
   <template v-else-if="record">
     <ListSection>
-      <div class="summary">
-        <p class="title" :lang="titleLang(record)">
+      <div class="summary px-inset pb-3 pt-3.5">
+        <p
+          class="title font-semibold m-0 break-all text-16"
+          :lang="titleLang(record)"
+        >
           {{ recordTitle(record) }}
         </p>
-        <p class="state" :class="status?.tone" role="status">
+        <p
+          class="state mx-0 mb-0 mt-1 text-14"
+          :class="status ? TONES[status.tone] : 'text-subtle'"
+          role="status"
+        >
           {{ status?.label }}<template v-if="counts"> · {{ counts }}</template>
         </p>
         <progress
           v-if="!record.done"
-          class="bar"
+          class="mt-2.5 appearance-none border-0 rounded-0.5 bg-fill h-1 w-full block overflow-hidden [&::-moz-progress-bar]:bg-link [&::-webkit-progress-bar]:bg-fill [&::-webkit-progress-value]:(bg-link [transition:width_300ms_ease])"
           :value="recordProgress(record)"
           max="1"
           aria-label="采集进度"
         />
-        <dl class="facts">
+        <dl
+          class="leading-[1.5] mx-0 mb-0 mt-3 text-14 [&_dt]:(text-subtle flex-shrink-0 w-[4.5em]) [&_dd]:(m-0 min-w-0) [&>div]:(flex gap-3)"
+        >
           <div>
             <dt>提交时间</dt>
             <dd><TimeText :at="record.created_at" form="long" /></dd>
@@ -628,9 +653,9 @@ useRetry(() => !!error.value || stalled, load)
       />
     </ListSection>
     <ListSection v-if="reasons.length" title="失败原因">
-      <p v-for="reason in reasons" :key="reason.text" class="line">
-        <span class="line-text">{{ reason.text }}</span>
-        <span v-if="reason.count > 1" class="line-trailing"
+      <p v-for="reason in reasons" :key="reason.text" :class="LINE">
+        <span :class="LINE_TEXT">{{ reason.text }}</span>
+        <span v-if="reason.count > 1" :class="`${TRAILING} text-subtle`"
           >{{ reason.count }}项</span
         >
       </p>
@@ -640,12 +665,12 @@ useRetry(() => !!error.value || stalled, load)
       v-if="failedMedia.length"
       :title="showAllMedia ? '媒体明细' : '未保存的媒体'"
     >
-      <p v-for="m in media" :key="m.position" class="line">
-        <span class="line-text"
+      <p v-for="m in media" :key="m.position" :class="LINE">
+        <span :class="LINE_TEXT"
           >{{ mediaLabel(m)
-          }}<small v-if="m.error" class="hint">{{ m.error }}</small></span
+          }}<small v-if="m.error" :class="HINT">{{ m.error }}</small></span
         >
-        <span class="line-trailing" :class="mediaStates[m.state].tone">{{
+        <span :class="`${TRAILING} ${TONES[mediaStates[m.state].tone]}`">{{
           mediaStates[m.state].label
         }}</span>
       </p>
@@ -662,18 +687,25 @@ useRetry(() => !!error.value || stalled, load)
       />
     </ListSection>
     <template v-if="filters.length">
-      <div v-if="!heading" class="tabs" role="tablist" aria-label="记录明细">
+      <div
+        v-if="!heading"
+        class="tabs mx-gutter mb-3 p-0.5 rounded-2.5 bg-fill flex gap-0.5"
+        role="tablist"
+        aria-label="记录明细"
+      >
         <button
           v-for="option in filters"
           :key="option.value"
           type="button"
           role="tab"
-          class="record-tab"
-          :class="{ on: filter === option.value }"
+          class="record-tab text-subtle font-medium p-1 text-center rounded-lg flex-1 min-h-8 min-w-0 [transition:background_160ms_ease,color_160ms_ease] text-14 aria-[selected=true]:(text-text bg-card) focus-visible:outline-offset-1"
           :aria-selected="filter === option.value"
           @click="setFilter(option.value)"
         >
-          {{ option.label }} <span class="tab-count">{{ option.count }}</span>
+          {{ option.label }}
+          <span class="text-subtle font-normal tabular-nums">{{
+            option.count
+          }}</span>
         </button>
       </div>
       <!-- The profiles, each with how its parts went. -->
@@ -686,35 +718,36 @@ useRetry(() => !!error.value || stalled, load)
       >
         <template v-for="p in record.profiles" :key="p.collection_id">
           <div
-            class="line profile opens"
+            :class="`${LINE} opens cursor-pointer`"
             @pointerdown="press"
             @click="open"
             @auxclick="open"
           >
-            <span class="line-text"
-              ><span class="row-title"
+            <span :class="LINE_TEXT"
+              ><span class="row-title block relative"
                 ><span :lang="p.name ? p.lang : undefined" aria-hidden="true">{{
                   accountTitle(p.url, p.handle, p.name)
                 }}</span
                 ><AppLink
-                  class="row-link"
+                  class="row-link rounded-sm pointer-events-none inset-0 absolute"
                   :to="collectionPage(p.collection_id)"
                   :aria-label="accountTitle(p.url, p.handle, p.name)" /></span
-              ><small class="hint">{{ profilePartText(p) }}</small
-              ><small v-if="p.error" class="hint">{{ p.error }}</small></span
+              ><small :class="HINT">{{ profilePartText(p) }}</small
+              ><small v-if="p.error" :class="HINT">{{ p.error }}</small></span
             >
-            <span class="chevron" aria-hidden="true">›</span>
+            <span class="text-subtle flex-shrink-0" aria-hidden="true">›</span>
           </div>
-          <div v-for="part in retryParts(p)" :key="part.id" class="member part">
-            <span class="member-main"
-              ><span class="line-text"
+          <div v-for="part in retryParts(p)" :key="part.id" :class="MEMBER">
+            <span
+              class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
+              ><span :class="LINE_TEXT"
                 >{{ part.label
-                }}<small class="hint">{{ part.detail }}</small></span
+                }}<small :class="HINT">{{ part.detail }}</small></span
               ></span
             >
             <button
               type="button"
-              class="member-retry"
+              :class="RETRY"
               :aria-label="`重试 ${profileHandle(p.url, p.handle)} ${part.label}`"
               :disabled="busy"
               @click="retryFailed(part.id)"
@@ -735,22 +768,23 @@ useRetry(() => !!error.value || stalled, load)
           <div
             v-for="m in members"
             :key="m.job_id"
-            class="member"
-            :class="{ opens: !!memberLink(m) }"
+            :class="[MEMBER, memberLink(m) ? 'opens cursor-pointer' : '']"
             @pointerdown="press"
             @click="open"
             @auxclick="open"
           >
-            <span class="member-main">
-              <span class="line-text"
-                ><span class="row-title"
+            <span
+              class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
+            >
+              <span :class="LINE_TEXT"
+                ><span class="row-title block relative"
                   ><span
                     :lang="titleLang(m)"
                     :aria-hidden="memberLink(m) ? 'true' : undefined"
                     >{{ memberTitle(m) }}</span
                   ><AppLink
                     v-if="memberLink(m)"
-                    class="row-link"
+                    class="row-link rounded-sm pointer-events-none inset-0 absolute"
                     v-bind="memberLink(m)"
                     :aria-label="memberTitle(m)" /></span
                 ><small
@@ -760,13 +794,12 @@ useRetry(() => !!error.value || stalled, load)
                       ? [m.error]
                       : m.reasons"
                   :key="reason"
-                  class="hint"
+                  :class="HINT"
                   >{{ reason }}</small
                 ></span
               >
               <span
-                class="line-trailing"
-                :class="stateStatus(m.state, m.waiting, m.source_state).tone"
+                :class="`${TRAILING} ${TONES[stateStatus(m.state, m.waiting, m.source_state).tone]}`"
                 >{{
                   stateStatus(m.state, m.waiting, m.source_state).label
                 }}</span
@@ -775,7 +808,7 @@ useRetry(() => !!error.value || stalled, load)
             <button
               v-if="m.retryable"
               type="button"
-              class="member-retry"
+              :class="RETRY"
               :aria-label="`重试 ${memberTitle(m)}`"
               :disabled="busy"
               @click="retryFailed(m.job_id)"
@@ -785,7 +818,7 @@ useRetry(() => !!error.value || stalled, load)
           </div>
           <div
             v-if="!members.length && membersLoading"
-            class="members-skeleton"
+            class="px-inset py-4 gap-5.5 grid"
             role="status"
             aria-busy="true"
             aria-label="正在读取成员"
@@ -810,97 +843,9 @@ useRetry(() => !!error.value || stalled, load)
 </template>
 
 <style scoped>
-/* Bars where the first members will be listed. */
-.members-skeleton {
-  display: grid;
-  gap: 22px;
-  padding: 16px var(--inset);
-}
-.banner {
-  margin: 0;
-  padding: 14px calc(var(--gutter) + 4px);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.summary {
-  padding: 14px var(--inset) 12px;
-}
-.title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  word-break: break-all;
-}
-.state {
-  margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--subtle);
-}
-.active {
-  color: var(--link);
-}
-.failed {
-  color: var(--destructive);
-}
-.bar {
-  display: block;
-  width: 100%;
-  height: 4px;
-  margin-top: 10px;
-  border: 0;
-  border-radius: 2px;
-  background: var(--fill);
-  appearance: none;
-  overflow: hidden;
-}
-.bar::-webkit-progress-bar {
-  background: var(--fill);
-}
-.bar::-webkit-progress-value {
-  background: var(--link);
-  transition: width 300ms ease;
-}
-.bar::-moz-progress-bar {
-  background: var(--link);
-}
-.facts {
-  margin: 12px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.facts > div {
-  display: flex;
-  gap: 12px;
-}
-.facts dt {
-  flex-shrink: 0;
-  width: 4.5em;
-  color: var(--subtle);
-}
-.facts dd {
-  margin: 0;
-  min-width: 0;
-}
-.summary + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.line,
-.member {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  min-height: 44px;
-  font-size: 15px;
-}
-.line {
-  padding: 10px var(--inset);
-}
+/* The hairlines run between rows of different kinds (a line, a member, a
+   ListButton of its own component), which one class cannot say. */
+.summary + :deep(.row)::before,
 .line + .line::before,
 .member + .member::before,
 .line + :deep(.row)::before,
@@ -911,124 +856,20 @@ useRetry(() => !!error.value || stalled, load)
   height: 1px;
   background: var(--separator);
 }
-.opens {
-  cursor: pointer;
-}
-/* The title is text, selectable as the rest of the line. Its link lies
-   over it for the keyboard and screen readers only: Chrome starts no text
-   selection on a link, so the pointer goes through to the text, and the
-   row opens the link (useRowOpen). */
-.row-title {
-  position: relative;
-  display: block;
-}
-.row-link {
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  pointer-events: none;
-}
-.row-link:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-/* Pressed where a click opens the row: anywhere but its retry. */
+/* Shaded where a click opens the row: anywhere but its retry. */
 .opens:active:not(:has(button:active)) {
   background: var(--fill);
 }
-.chevron {
-  flex-shrink: 0;
-  color: var(--subtle);
+@media (hover: hover) {
+  .opens:hover:not(:has(button:hover)) {
+    background: var(--fill);
+  }
 }
-.line.muted {
-  color: var(--subtle);
-}
-.line-text {
-  flex: 1;
-  min-width: 0;
-  word-break: break-all;
-}
-.line-trailing {
-  flex-shrink: 0;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.line-trailing.active {
-  color: var(--link);
-}
-.line-trailing.failed {
-  color: var(--destructive);
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  color: var(--subtle);
-  word-break: normal;
-}
-.member-main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 0 10px var(--inset);
-}
-.member-main:last-child {
-  padding-right: var(--inset);
-}
-.member-retry {
-  flex-shrink: 0;
-  min-height: 44px;
-  padding: 0 var(--inset) 0 4px;
-  font-size: 15px;
-  color: var(--link);
-}
-.member-retry:disabled {
-  color: var(--subtle);
-}
-.member-retry:active:not(:disabled) {
-  background: var(--fill);
-}
-.tabs {
-  display: flex;
-  gap: 2px;
-  margin: 0 var(--gutter) 12px;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.record-tab {
-  flex: 1;
-  /* Four tabs may not fit a narrow phone on one line; the count wraps. */
-  min-width: 0;
-  padding: 4px;
-  min-height: 32px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  text-align: center;
-  color: var(--subtle);
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-.record-tab.on {
-  background: var(--card);
-  color: var(--text);
-  /* The ring keeps it apart in dark themes, where the card is darker than
-     the track. */
+/* The ring keeps the open tab apart in dark themes, where the card is
+   darker than the track. */
+.record-tab[aria-selected='true'] {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
     0 1px 3px rgba(0, 0, 0, 0.12);
-}
-.tab-count {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  color: var(--subtle);
-}
-.record-tab:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
 }
 </style>

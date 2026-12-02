@@ -13,6 +13,10 @@ import TimeText from './ui/TimeText.vue'
 import WatchSheet from './WatchSheet.vue'
 
 // Captures -> Scheduled Updates: every watched profile and folder.
+const SWITCH =
+  'relative mr-1 mb-0 mt-0 ml-0 h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
+const ACTION = 'min-h-12 px-2.5 text-15 not-disabled:pressable last:pr-inset'
+const HINT = 'hint block text-13 leading-[1.45]'
 const items = shallowRef<Watch[]>()
 const error = shallowRef('')
 const busy = shallowRef(false)
@@ -95,33 +99,50 @@ useRetry(() => !!error.value, load)
     label="正在读取定期更新"
   />
   <ListSection v-if="items || error">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton v-if="error" label="重试" @select="load" />
-    <p v-else-if="!items?.length" class="banner empty">没有定期更新</p>
-    <div v-for="w in items" :key="w.id" class="watch">
-      <div class="label">
-        <AppLink class="name" :to="targetRoute(w)">{{ watchTitle(w) }}</AppLink>
-        <small class="hint">{{ watchSummary(w) }}</small>
-        <small class="hint"
+    <p
+      v-else-if="!items?.length"
+      class="text-subtle leading-[1.5] m-0 px-inset py-3.5 text-15"
+    >
+      没有定期更新
+    </p>
+    <div
+      v-for="w in items"
+      :key="w.id"
+      class="watch pl-inset hairline-between flex gap-2 min-h-14 [--hairline-start:var(--inset)] items-center"
+    >
+      <div class="py-2.5 flex-1 min-w-0 [overflow-wrap:anywhere] text-16">
+        <AppLink class="text-text" :to="targetRoute(w)">{{
+          watchTitle(w)
+        }}</AppLink>
+        <small :class="`${HINT} text-subtle`">{{ watchSummary(w) }}</small>
+        <small :class="`${HINT} text-subtle`"
           ><template v-if="w.enabled"
             >下次<TimeText :at="w.next_run_at" /></template
           ><template v-else>已关闭</template></small
         >
-        <small v-if="w.last_run" class="hint">
+        <small v-if="w.last_run" :class="`${HINT} text-subtle`">
           <AppLink
-            class="run"
+            class="text-link"
             :to="{ name: 'capture', params: { id: w.last_run.id } }"
             >上次<TimeText :at="w.last_run.created_at" /> ·
             {{ lastRunStatus(w.last_run).label }}</AppLink
           >
         </small>
-        <small v-if="w.error" class="hint failed"
+        <small v-if="w.error" :class="`${HINT} text-destructive`"
           >上次未开始：{{ w.error }}</small
         >
       </div>
-      <div class="actions">
+      <div class="flex flex-shrink-0 items-center">
         <input
-          class="switch"
+          :class="SWITCH"
           type="checkbox"
           role="switch"
           :aria-label="`开启 ${watchTitle(w)} 的定期更新`"
@@ -131,7 +152,7 @@ useRetry(() => !!error.value, load)
         />
         <button
           type="button"
-          class="action"
+          :class="`${ACTION} text-link`"
           :aria-label="`编辑 ${watchTitle(w)} 的定期更新`"
           :disabled="busy"
           @click="editing = w"
@@ -140,7 +161,7 @@ useRetry(() => !!error.value, load)
         </button>
         <button
           type="button"
-          class="action remove"
+          :class="`${ACTION} text-destructive`"
           :aria-label="`删除 ${watchTitle(w)} 的定期更新`"
           :disabled="busy"
           @click="removing = w"
@@ -170,117 +191,3 @@ useRetry(() => !!error.value, load)
     @cancel="removing = undefined"
   />
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.empty {
-  color: var(--subtle);
-}
-.watch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 56px;
-  padding-left: var(--inset);
-}
-.watch + .watch::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.name {
-  color: var(--text);
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.run {
-  color: var(--link);
-}
-.failed {
-  color: var(--destructive);
-}
-.actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-.action {
-  min-height: 48px;
-  padding: 0 10px;
-  font-size: 15px;
-  color: var(--link);
-}
-.action:last-child {
-  padding-right: var(--inset);
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-.remove {
-  color: var(--destructive);
-}
-.switch {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: none;
-  width: 46px;
-  height: 28px;
-  margin: 0 4px 0 0;
-  border-radius: 14px;
-  background: var(--fill);
-  cursor: pointer;
-  transition: background 160ms ease;
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 160ms ease;
-}
-.switch:checked {
-  background: var(--link);
-}
-.switch:checked::after {
-  transform: translateX(18px);
-}
-.switch:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.switch:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .switch::after {
-    transition: none;
-  }
-}
-</style>
