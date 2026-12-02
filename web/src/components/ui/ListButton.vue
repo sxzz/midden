@@ -25,7 +25,7 @@ const slots = useSlots()
 // `row` stays for the lists that draw a hairline above it themselves
 // (`.entry + :deep(.row)::before`) and for tests.
 const ROW =
-  'row hairline-between flex w-full min-h-12 items-center gap-3 bg-transparent px-inset py-2.75 text-16 [--hairline-start:var(--inset)] not-disabled:active:bg-fill disabled:(text-subtle opacity-100)'
+  'row hairline-between flex w-full min-h-12 items-center gap-3 bg-transparent px-inset py-2.75 text-16 [--hairline-start:var(--inset)] pressable disabled:(text-subtle opacity-100)'
 /** The trailing text or chevron: the link's colour on a link row. */
 const trailingColour = (enabled = true) =>
   props.variant === 'link' && enabled ? 'text-link' : 'text-subtle'

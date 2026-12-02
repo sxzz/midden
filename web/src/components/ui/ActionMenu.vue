@@ -247,6 +247,16 @@ function chose(event: MouseEvent) {
   color: var(--link);
   box-shadow: inset 0 1px 0 var(--separator);
 }
+/* Pressed, or under a pointer where one hovers (a sheet opens from a
+   touch, but a pen or a mouse on a touch screen may hover it). */
+.sheet :deep(.action:not(:disabled):active) {
+  background: var(--sheet-fill);
+}
+@media (hover: hover) {
+  .sheet :deep(.action:not(:disabled):hover) {
+    background: var(--sheet-fill);
+  }
+}
 .sheet .cancel {
   font-weight: 600;
   box-shadow: none;

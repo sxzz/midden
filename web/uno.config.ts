@@ -214,8 +214,9 @@ export default defineConfig({
   ],
   shortcuts: [
     {
-      // A control that shades while pressed, and under a hovering pointer.
-      pressable: 'active:bg-fill hover:bg-fill',
+      // A control that shades while pressed, and under a hovering pointer,
+      // unless disabled (a link is never :disabled, so it always does).
+      pressable: 'not-disabled:active:bg-fill not-disabled:hover:bg-fill',
       // A round icon-only button; its size comes with it (`icon-button size-9`).
       'icon-button':
         'grid place-items-center rounded-full text-subtle pressable',

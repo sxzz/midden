@@ -133,7 +133,16 @@ variables of the root, where `var(--inset)` is resolved once.
 - Hover: `hover:` only applies where the device hovers (`@media (hover:
 hover)`, the rule style.css set before UnoCSS), so it never sticks after
   a tap; give touch the same through `active:`. `pressable` does both with
-  `bg-fill`.
+  `bg-fill`, and neither while disabled.
+- **Every clickable list item shades** (owner's rule): a link or button
+  that is a row of a list, a grouped section (ListSection), the sidebar's
+  boxes, a menu or a sheet has `pressable`, so it shades under a hovering
+  pointer and while pressed on touch. A row that does nothing (a fact, a
+  label beside a switch) has neither. Where a surface has its own fill
+  (a sheet in the dark), shade with that one, as ActionMenu's sheet uses
+  `--sheet-fill`; the feed's rows keep their lighter hover shade under
+  the pressed `--fill`. `e2e/list-hover.spec.ts` hovers the rows of the
+  main screens with a mouse and fails on any that does not change.
 - Prefer the element's own state to a class: `aria-[current=page]:` for
   the open tab, `data-[hidden]:` with `:data-hidden="hidden ? '' :
 undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
@@ -150,7 +159,7 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 
 | Shortcut           | Is                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pressable`        | `active:bg-fill hover:bg-fill`                                                                                                                                     |
+| `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                 |
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                             |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                     |
 | `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton) |
