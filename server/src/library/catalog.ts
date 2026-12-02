@@ -24,11 +24,16 @@ import type { Database, Executor } from '#db/client.ts'
  *
  * The search columns of a post that quotes or reposts another also hold
  * that post's catalogued name and text, so cataloguing a post refreshes them
- * on the posts whose newest revision points at it. `reposted` tracks whether
- * any revision of any saved collection has a `reposted` edge into the row's
- * root entity, so adding a revision or saving/unsaving a collection updates
- * the targets' flags in the same transaction. Triggers keep the search
- * index (`catalog_fts`) in step with every insert, change and delete.
+ * on the posts whose newest revision points at it. `reposted` says the row
+ * is a repost: any revision of any saved collection has an account's
+ * `reposted` edge into the row's root entity (X keeps the reposted post
+ * itself, which a profile's timeline or its own capture says who
+ * reposted), or the post reposts another itself (`repostsItself`: a
+ * Telegram forward is the channel's own message of another's post). The
+ * first depends on other collections, so adding a revision or
+ * saving/unsaving a collection updates the targets' flags in the same
+ * transaction. Triggers keep the search index (`catalog_fts`) in step with
+ * every insert, change and delete.
  */
 
 // Publication time when the payload has a valid one.
@@ -103,9 +108,20 @@ function refreshQuoting(db: Executor, targets: SQL) {
 }
 
 /**
- * Whether any revision of any saved collection has a `reposted` edge into
- * `entityId`. Keeps historical revisions, profile sources and non-root
- * sources so `catalog.reposted` matches the former read-time subquery.
+ * Keeps an `edge` only when its source is an account: who reposted the
+ * target. A post that reposts another is the repost itself; the post it
+ * reposts stays an original.
+ */
+const FROM_ACCOUNT = `JOIN revision_entities src ON src.revision_id = edge.revision_id
+    AND src.entity_key = edge.source_key
+  JOIN entity_versions sv ON sv.id = src.entity_version_id
+  JOIN entities source ON source.id = sv.entity_id
+    AND source.kind LIKE '%.profile'`
+
+/**
+ * Whether any revision of any saved collection has an account's `reposted`
+ * edge into `entityId`. Keeps historical revisions, profile sources and
+ * non-root sources (an X post's own capture says who reposted it).
  */
 const repostedEntity = (entityId: string) => `EXISTS (
   SELECT 1 FROM entity_versions v
@@ -114,12 +130,30 @@ const repostedEntity = (entityId: string) => `EXISTS (
   JOIN library saved ON saved.collection_id = owner.collection_id
   JOIN entity_relations edge ON edge.revision_id = target.revision_id
     AND edge.target_key = target.entity_key AND edge.kind = 'reposted'
+  ${FROM_ACCOUNT}
   WHERE v.entity_id = ${entityId})`
 
 /**
- * Mark as `reposted` any catalog row whose root entity is targeted by a
- * `reposted` edge in any revision of these collections (when saved). Called
- * when a collection gains a revision or enters `library`.
+ * Whether the post at the root of `revision` (an entity of type `kind`) is
+ * a repost by itself, whoever saved what: it has a `reposted` edge of its
+ * own to the post it reposts, or it is a Telegram forward, whose origin
+ * may be hidden and so leave no post to point at (`forwarded_from`). An
+ * account's timeline reposts are the account's edges, not a repost.
+ */
+export const repostsItself = (revision: string, kind: string) => `(
+  ${kind} NOT LIKE '%.profile' AND EXISTS (
+    SELECT 1 FROM revision_entities self
+    JOIN entity_versions self_version ON self_version.id = self.entity_version_id
+    WHERE self.revision_id = ${revision} AND self.is_root = 1
+      AND (json_type(self_version.data, '$.forwarded_from') = 'object'
+        OR EXISTS (SELECT 1 FROM entity_relations own
+          WHERE own.revision_id = self.revision_id
+            AND own.source_key = self.entity_key AND own.kind = 'reposted'))))`
+
+/**
+ * Mark as `reposted` any catalog row whose root entity is targeted by an
+ * account's `reposted` edge in any revision of these collections (when
+ * saved). Called when a collection gains a revision or enters `library`.
  */
 export function markRepostedBy(db: Executor, sourceIds: readonly string[]) {
   if (!sourceIds.length) return
@@ -133,6 +167,7 @@ export function markRepostedBy(db: Executor, sourceIds: readonly string[]) {
       JOIN revisions r ON r.collection_id = saved.collection_id
       JOIN entity_relations edge ON edge.revision_id = r.id
         AND edge.kind = 'reposted'
+      ${sql.raw(FROM_ACCOUNT)}
       JOIN revision_entities target ON target.revision_id = edge.revision_id
         AND target.entity_key = edge.target_key
       JOIN entity_versions v ON v.id = target.entity_version_id
@@ -140,9 +175,10 @@ export function markRepostedBy(db: Executor, sourceIds: readonly string[]) {
 }
 
 /**
- * Clear `reposted` on any catalog row targeted by a `reposted` edge of
- * these collections (just removed from `library`) when no remaining saved
- * collection still has a `reposted` edge into its root entity.
+ * Clear `reposted` on any catalog row targeted by an account's `reposted`
+ * edge of these collections (just removed from `library`) when no remaining
+ * saved collection still has one into its root entity and the post is not
+ * a repost by itself.
  */
 export function refreshRepostedRemoved(
   db: Executor,
@@ -159,11 +195,19 @@ export function refreshRepostedRemoved(
         JOIN revisions r ON r.collection_id = s.value
         JOIN entity_relations edge ON edge.revision_id = r.id
           AND edge.kind = 'reposted'
+        ${sql.raw(FROM_ACCOUNT)}
         JOIN revision_entities target ON target.revision_id = edge.revision_id
           AND target.entity_key = edge.target_key
         JOIN entity_versions v ON v.id = target.entity_version_id
       )
-      AND NOT ${sql.raw(repostedEntity('catalog.root_entity_id'))}`)
+      AND NOT ${sql.raw(repostedEntity('catalog.root_entity_id'))}
+      AND NOT ${sql.raw(repostsItself('catalog.revision_id', 'catalog.root_kind'))}`)
+}
+
+/** With nothing saved, only the posts that are reposts by themselves. */
+export function clearReposted(db: Executor) {
+  db.run(sql`UPDATE catalog SET reposted = 0 WHERE reposted = 1
+    AND NOT ${sql.raw(repostsItself('catalog.revision_id', 'catalog.root_kind'))}`)
 }
 
 // How an existing row's columns are updated: each index's columns
@@ -295,7 +339,8 @@ export function catalogCollections(db: Executor, ids: readonly string[]) {
       EXISTS (SELECT 1 FROM entity_relations edge
         WHERE edge.revision_id = h.revision_id
           AND edge.source_key = h.root_key AND edge.kind = 'quoted'),
-      ${sql.raw(repostedEntity('h.root_entity_id'))},
+      ${sql.raw(repostedEntity('h.root_entity_id'))}
+        OR ${sql.raw(repostsItself('h.revision_id', 'h.root_kind'))},
       -- An account known only from a follow list has no author name.
       search_names(coalesce(nullif(h.payload ->> 'author_name', ''),
           coalesce(h.author_data, h.root_data) ->> 'name'),

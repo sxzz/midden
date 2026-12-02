@@ -3,6 +3,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { ENTITY_NAME } from '#capture/graph.ts'
 import { canonicalJson, sha256Hex } from '#capture/json.ts'
 import { AppError } from '#errors.ts'
+import { repostsItself } from './catalog.ts'
 import { FOLLOW_SETS, followSetSQL, type FollowSet } from './follows.ts'
 import { collectionsById, isUUID } from './read.ts'
 import { searchHits, type SearchHits } from './search.ts'
@@ -559,14 +560,16 @@ const relatedSQL = (requested: string) => sql`
   )`
 
 /**
- * Repost is relative to the requested collection when there is one;
- * otherwise `catalog.reposted` (kept on write for any saved repost edge into
- * the root) tells it. A quote has its own text plus an outgoing quoted edge.
+ * Repost is relative to the requested collection when there is one (an
+ * account's repost is that account's), unless the post is a repost by
+ * itself (a Telegram forward); otherwise `catalog.reposted` (kept on write
+ * for both) tells it. A quote has its own text plus an outgoing quoted edge.
  */
 export const postTypeSQL = (related: boolean) => sql`CASE
   WHEN ${
     related
-      ? sql`EXISTS (SELECT 1 FROM json_each(related.kinds) WHERE value = 'reposted')`
+      ? sql`(EXISTS (SELECT 1 FROM json_each(related.kinds) WHERE value = 'reposted')
+        OR ${sql.raw(repostsItself('k.revision_id', 'k.root_kind'))})`
       : sql`k.reposted`
   } THEN 'repost'
   WHEN k.quotes THEN 'quote'

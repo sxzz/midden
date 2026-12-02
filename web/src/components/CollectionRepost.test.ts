@@ -95,6 +95,51 @@ it('says nothing about a reposter in a list that belongs to no account', () => {
   expect(el.querySelector('.repost')).toBeNull()
   expect(el.querySelector('.meta')?.textContent).toContain('转发')
 })
+it("names where a Telegram forward came from on the same line, under the channel's own name", () => {
+  const forward = (from: Record<string, string | number>) =>
+    collection({
+      id: 'forward',
+      url: 'https://t.me/harbor_notes/9',
+      text: '合成转发正文',
+      author_name: '合成频道',
+      observed_at: '2026-10-01T00:00:00Z',
+      revision_id: 'r1',
+      assets: [],
+      graph: {
+        root: 'post',
+        entities: [
+          entity({
+            key: 'post',
+            type: 'telegram.post',
+            external_id: '1500000001:9',
+            data: { text: '合成转发正文', forwarded_from: from },
+          }),
+          entity({
+            key: 'author',
+            type: 'telegram.profile',
+            external_id: '1500000001',
+            data: { username: 'harbor_notes', name: '合成频道' },
+          }),
+        ],
+        relations: [{ source: 'post', target: 'author', type: 'authored_by' }],
+      },
+    })
+  // In any list, and in its own channel's, where X would name the reposter.
+  for (const repostedBy of [undefined, '合成频道']) {
+    const el = mount(CollectionRow, {
+      collection: forward({ name: '合成来源', post_id: 88 }),
+      repostedBy,
+    })
+    expect(line(el)).toBe('转发自 合成来源')
+    expect(el.querySelector('.repost .i-lucide-repeat')).not.toBeNull()
+    expect(el.querySelector('.name')?.textContent).toBe('合成频道')
+    unmount()
+  }
+  // A source without a name is still a forward.
+  expect(
+    line(mount(CollectionRow, { collection: forward({ date: '' }) })),
+  ).toBe('转发')
+})
 it('reads the name over the handle, the time and the size, and drops media counts', () => {
   const el = mount(CollectionRow, {
     collection: {

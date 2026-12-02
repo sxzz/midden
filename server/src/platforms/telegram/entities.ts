@@ -640,10 +640,17 @@ export interface Peers {
 const peerId = (peer: TL | undefined) =>
   string(peer?.channelId) ?? string(peer?.userId) ?? string(peer?.chatId)
 
-/** Where a forwarded post came from, as far as its header says. */
-function forwardedFrom(header: TL | undefined, peers: Peers) {
+/**
+ * Where a forwarded post came from, as far as its header says. A header
+ * has no text of its own (a comment on a forward is a message of its own),
+ * so a forward is a repost, never a quote. Only a channel's post names a
+ * post to point at (`original`): a user's message, a group's, or one whose
+ * sender hides it leaves a name alone.
+ */
+function forwardedFrom(header: TL | undefined, peers: Peers, channel: Channel) {
   if (header?.className !== 'MessageFwdHeader') return
   const from: Record<string, unknown> = {}
+  let original: Original | undefined
   const id = peerId(header.fromId)
   if (header.fromId?.className === 'PeerChannel' && id) {
     const chat = peers.chats.find((c) => c?.id === id)
@@ -657,6 +664,14 @@ function forwardedFrom(header: TL | undefined, peers: Peers) {
       from.url = username
         ? `https://t.me/${username}/${post}`
         : postLink(id, post)
+      if (chat?.megagroup !== true)
+        original = {
+          id: postId(id, post),
+          channel: id,
+          username,
+          name: string(chat?.title) ?? '',
+          readable: readableBy(chat, id, post, channel),
+        }
     }
   } else if (header.fromId?.className === 'PeerUser' && id) {
     const user = peers.users.find((u) => u?.id === id)
@@ -670,7 +685,104 @@ function forwardedFrom(header: TL | undefined, peers: Peers) {
   if (string(header.postAuthor)) from.signature = header.postAuthor
   const date = timestamp(header.date)
   if (date) from.date = date
-  return Object.keys(from).length ? from : undefined
+  return Object.keys(from).length ? { data: from, original } : undefined
+}
+
+/** The channel post a forward reposts. */
+interface Original {
+  id: string
+  channel: string
+  username: string
+  name: string
+  /** Its address for a capture, when an account can read it. */
+  readable?: string
+}
+
+/**
+ * Where an account reads the post a forward came from: a public channel by
+ * its username (any account can), the forwarding channel itself, or a
+ * private one only when this account is in it (its `chats` entry is whole
+ * and not left); otherwise nothing, and the post stays a reference.
+ */
+function readableBy(
+  chat: TL | undefined,
+  id: string,
+  post: number,
+  channel: Channel,
+): string | undefined {
+  if (id === channel.id)
+    return channel.username
+      ? `https://t.me/${channel.username}/${post}`
+      : postLink(id, post)
+  const username = usernameOf(chat)
+  if (username) return `https://t.me/${username}/${post}`
+  if (chat?.className === 'Channel' && chat.left !== true && chat.min !== true)
+    return postLink(id, post)
+}
+
+/**
+ * The post a forward reposts, kept by reference as X keeps a reposted
+ * post: its content is its own capture's, submitted as related when an
+ * account can read it. Its author is the channel it was posted in.
+ */
+function referOriginal(
+  result: FetchResponse,
+  original: Original,
+  author: Entity,
+) {
+  const graph = result.graph!
+  graph.entities.push(
+    Entity.fromPartial({
+      key: 'original',
+      type: 'telegram.post',
+      externalId: original.id,
+      contextOnly: true,
+      dataJson: Buffer.from(JSON.stringify({ text: '' })),
+    }),
+  )
+  graph.relations.push({
+    source: 'post',
+    target: 'original',
+    type: 'reposted',
+  })
+  let by = author.key
+  if (original.channel !== author.externalId) {
+    by = 'original_author'
+    graph.entities.push(
+      Entity.fromPartial({
+        key: by,
+        type: 'telegram.profile',
+        externalId: original.channel,
+        contextOnly: true,
+        dataJson: Buffer.from(
+          JSON.stringify({
+            username: original.username,
+            name: original.name,
+            metadata: {
+              protected: !original.username,
+              url: original.username
+                ? `https://t.me/${original.username}`
+                : channelLink(original.channel),
+            },
+          }),
+        ),
+      }),
+    )
+  }
+  graph.relations.push({
+    source: 'original',
+    target: by,
+    type: 'authored_by',
+  })
+  if (original.readable)
+    result.relatedTargets.push(
+      RelatedTarget.fromPartial({
+        url: original.readable,
+        // As a post replied to: each read is a limited call, and the
+        // original seldom changes.
+        refreshAfterSeconds: 3600,
+      }),
+    )
 }
 
 /** The post a post replies to: in this channel unless the header says. */
@@ -993,8 +1105,8 @@ export function postResult(
   if (reacted) data.reactions = reacted
   if (media.length) data.media = media
   if (messages.length > 1) data.message_ids = messages.map((m) => m.id)
-  const forwarded = forwardedFrom(first.fwdFrom, peers)
-  if (forwarded) data.forwarded_from = forwarded
+  const forwarded = forwardedFrom(first.fwdFrom, peers, channel)
+  if (forwarded) data.forwarded_from = forwarded.data
   const reply = replyTo(first.replyTo, channel)
   if (reply) data.reply_to = reply.data
   if (preview) data.link_preview = preview
@@ -1034,6 +1146,8 @@ export function postResult(
     }),
   )
   if (reply && reply.id !== id) referReply(result, reply, author.key)
+  if (forwarded?.original && forwarded.original.id !== id)
+    referOriginal(result, forwarded.original, author)
   attachMentions(
     result,
     'post',

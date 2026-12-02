@@ -16,6 +16,7 @@ import {
   photoMedia,
 } from './test-fixtures.ts'
 import { createTelegramPlatform } from './index.ts'
+import type { TL } from './api.ts'
 
 const CHANNEL = '1500000001'
 const signal = () => AbortSignal.timeout(5000)
@@ -490,16 +491,42 @@ describe('a post', () => {
       contextOnly: true,
     })
     expect(data(result, 'replied')).toEqual({ text: '' })
+    // A forward reposts the channel post it came from, kept by reference
+    // like the reply; its author is that channel.
+    expect(
+      result.graph!.entities.find((e) => e.key === 'original'),
+    ).toMatchObject({
+      type: 'telegram.post',
+      externalId: '1500000003:88',
+      contextOnly: true,
+    })
+    expect(
+      result.graph!.entities.find((e) => e.key === 'original_author'),
+    ).toMatchObject({
+      type: 'telegram.profile',
+      externalId: '1500000003',
+      contextOnly: true,
+    })
+    expect(data(result, 'original_author')).toEqual({
+      username: 'tide_office',
+      name: 'Tide Office',
+      metadata: { protected: false, url: 'https://t.me/tide_office' },
+    })
     expect(result.graph!.relations).toEqual([
       { source: 'post', target: 'author', type: 'authored_by' },
       { source: 'post', target: 'replied', type: 'replied' },
       { source: 'replied', target: 'author', type: 'authored_by' },
+      { source: 'post', target: 'original', type: 'reposted' },
+      { source: 'original', target: 'original_author', type: 'authored_by' },
     ])
+    // A public channel's post is read by its username, which any account
+    // can find.
     expect(
       result.relatedTargets.map((t) => [t.url, t.refreshAfterSeconds]),
     ).toEqual([
       [`https://t.me/c/${CHANNEL}`, 3600],
       [`https://t.me/c/${CHANNEL}/5`, 3600],
+      ['https://t.me/tide_office/88', 3600],
     ])
     expect(result.summary).toBe(
       'Harbor Notes：High tide at 6 #tides see t.me/x',
@@ -1013,6 +1040,113 @@ describe('a post', () => {
       url: 'https://t.me/c/1500000002/3',
     })
     expect(data(result, 'author').metadata.protected).toBe(true)
+  })
+
+  test("a forward of a private channel's post is captured only by a member", async () => {
+    const forward = (id: number) =>
+      messageFixture(CHANNEL, id, {
+        fwdFrom: {
+          className: 'MessageFwdHeader',
+          fromId: { className: 'PeerChannel', channelId: '1500000005' },
+          channelPost: 12,
+          date: 1_759_990_000,
+        },
+      })
+    for (const joined of [true, false]) {
+      const { telegram, fetch } = setup()
+      telegram.add(
+        { id: '1500000005', username: '', title: 'Quiet Cove', joined },
+        [],
+      )
+      telegram.add({}, [forward(9)])
+      const result = await fetch('https://t.me/harbor_notes/9')
+      expect(data(result).forwarded_from).toEqual({
+        channel_id: '1500000005',
+        name: 'Quiet Cove',
+        post_id: 12,
+        url: 'https://t.me/c/1500000005/12',
+        date: '2025-10-09T06:06:40.000Z',
+      })
+      expect(result.graph!.relations).toContainEqual({
+        source: 'post',
+        target: 'original',
+        type: 'reposted',
+      })
+      expect(data(result, 'original_author').metadata).toEqual({
+        protected: true,
+        url: 'https://t.me/c/1500000005',
+      })
+      // Not a member: the post stays a reference, not a failed capture.
+      expect(
+        result.relatedTargets.some(
+          (t) => t.url === 'https://t.me/c/1500000005/12',
+        ),
+      ).toBe(joined)
+    }
+  })
+
+  test("a forward of the channel's own post is the channel's", async () => {
+    const { telegram, fetch } = setup()
+    telegram.add({}, [
+      messageFixture(CHANNEL, 9, {
+        fwdFrom: {
+          className: 'MessageFwdHeader',
+          fromId: { className: 'PeerChannel', channelId: CHANNEL },
+          channelPost: 3,
+        },
+      }),
+    ])
+    const result = await fetch('https://t.me/harbor_notes/9')
+    expect(result.graph!.relations).toEqual([
+      { source: 'post', target: 'author', type: 'authored_by' },
+      { source: 'post', target: 'original', type: 'reposted' },
+      { source: 'original', target: 'author', type: 'authored_by' },
+    ])
+    expect(result.relatedTargets.map((t) => t.url)).toContain(
+      'https://t.me/harbor_notes/3',
+    )
+  })
+
+  test("a forward of a user's, a group's or a hidden sender's message names them alone", async () => {
+    const { telegram, fetch } = setup()
+    telegram.add(
+      {
+        id: '1500000006',
+        username: 'pier_chat',
+        title: 'Pier Chat',
+        group: true,
+      },
+      [],
+    )
+    const headers: TL[] = [
+      {
+        className: 'MessageFwdHeader',
+        fromId: { className: 'PeerUser', userId: '4200000001' },
+        date: 1_759_990_000,
+      },
+      { className: 'MessageFwdHeader', fromName: 'Someone', date: 1 },
+      // A group's message has no channel post, whoever sent it.
+      {
+        className: 'MessageFwdHeader',
+        fromId: { className: 'PeerChannel', channelId: '1500000006' },
+        date: 1_759_990_000,
+      },
+    ]
+    telegram.add(
+      {},
+      headers.map((fwdFrom, i) => messageFixture(CHANNEL, 20 + i, { fwdFrom })),
+    )
+    for (const [i] of headers.entries()) {
+      const result = await fetch(`https://t.me/harbor_notes/${20 + i}`)
+      expect(data(result).forwarded_from).toBeDefined()
+      expect(data(result).forwarded_from.post_id).toBeUndefined()
+      expect(
+        result.graph!.relations.filter((r) => r.type === 'reposted'),
+      ).toEqual([])
+      expect(result.relatedTargets.map((t) => t.url)).toEqual([
+        `https://t.me/c/${CHANNEL}`,
+      ])
+    }
   })
 
   test("a reply to another channel's post names that post, without its author", async () => {

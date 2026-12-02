@@ -191,12 +191,17 @@ function namedPeers(messages: readonly TL[], page: TL) {
         ),
       )
   return {
+    // Whether the account is in a private channel decides whether the
+    // post forwarded from it can be captured (`entities.ts`).
     chats: pick(page.chats, [
       'className',
       'id',
       'title',
       'username',
       'usernames',
+      'left',
+      'min',
+      'megagroup',
     ]),
     users: pick(page.users, [
       'className',
@@ -662,7 +667,10 @@ export class CaptureStrategy {
               publishedAt,
               ...entry,
               mediaTypes: mediaTypes(channel, post),
-              // A forward is the channel's own post of another's content.
+              // A forward is the channel's own message of another's post: kept
+              // or left out with quotes and reposts (`include_shared`), but
+              // not dropped with the originals as an X repost, which is the
+              // original itself, is.
               postType: first.fwdFrom ? 'quote' : 'post',
               updatedAt: editedAt(post) || publishedAt,
               ...(prefetch ? { prefetch } : {}),

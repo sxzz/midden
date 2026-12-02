@@ -440,7 +440,10 @@ export class FakeTelegram implements TelegramConnector {
     }
   }
 
-  /** The channels the messages were forwarded from, as a page names them. */
+  /**
+   * The channels the messages were forwarded from, as a page names them:
+   * `left` when the account is not in one.
+   */
   #forwardedChats(messages: TL[]): TL[] {
     const ids = new Set(
       messages.flatMap((m) =>
@@ -451,7 +454,9 @@ export class FakeTelegram implements TelegramConnector {
     )
     return [...ids].flatMap((id) => {
       const entry = this.channels.get(id)
-      return entry ? [entry.channel] : []
+      return entry
+        ? [{ ...entry.channel, ...(entry.joined ? {} : { left: true }) }]
+        : []
     })
   }
 

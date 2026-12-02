@@ -21,6 +21,7 @@ import {
   revisions,
   telegramPeers,
 } from '#db/schema.ts'
+import { listCollections } from '#library/list.ts'
 import { restoreMedia } from '#library/media-restore.ts'
 import { getCollection } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
@@ -647,6 +648,87 @@ describe('capturing a channel', () => {
       saved_collection_id: asked.id,
       saved_text: 'When is high tide?',
     })
+  })
+
+  test('a forward is a repost of the post it came from, captured as asked', async () => {
+    for (const references of [true, false]) {
+      const { ctx, telegram } = setup()
+      telegram.add(
+        { id: '1500000003', username: 'tide_office', title: 'Tide Office' },
+        [messageFixture('1500000003', 88, { message: 'Spring tide' })],
+      )
+      telegram.add({}, [
+        messageFixture(CHANNEL, 1, { message: 'Our own' }),
+        messageFixture(CHANNEL, 2, {
+          message: 'Spring tide',
+          fwdFrom: {
+            className: 'MessageFwdHeader',
+            fromId: { className: 'PeerChannel', channelId: '1500000003' },
+            channelPost: 88,
+          },
+        }),
+        messageFixture(CHANNEL, 3, {
+          message: 'Passed on',
+          fwdFrom: { className: 'MessageFwdHeader', fromName: 'Someone' },
+        }),
+      ])
+      const options = resolveOptions({ capture_references: references })
+      const { collectionId } = captureURL(
+        ctx,
+        'https://t.me/harbor_notes',
+        undefined,
+        options,
+      )
+      // The original waits for the account the forwards' own captures hold.
+      await vi.waitFor(
+        async () => {
+          await ctx.queue.drain()
+          expect(
+            ctx.db
+              .select()
+              .from(collections)
+              .where(eq(collections.externalId, '1500000003:88'))
+              .get()?.id !== undefined,
+          ).toBe(references)
+        },
+        { timeout: 5000, interval: 100 },
+      )
+      const ids = (filter: Parameters<typeof listCollections>[1]) =>
+        listCollections(ctx, filter)
+          .items.map((item) => item.external_id)
+          .toSorted()
+      // Both forwards are reposts, in the library and under the channel;
+      // the post one of them reposts stays an original.
+      expect(ids({ postType: 'repost' })).toEqual([
+        `${CHANNEL}:2`,
+        `${CHANNEL}:3`,
+      ])
+      expect(
+        ids({
+          postType: 'repost',
+          relatedTo: collectionId,
+          entityType: 'telegram.post',
+        }),
+      ).toEqual([`${CHANNEL}:2`, `${CHANNEL}:3`])
+      expect(ids({ postType: 'post', entityType: 'telegram.post' })).toEqual(
+        references ? [`${CHANNEL}:1`, '1500000003:88'] : [`${CHANNEL}:1`],
+      )
+      const forward = getCollection(ctx, collection(ctx, `${CHANNEL}:2`).id)
+      const original = forward.graph!.entities.find(
+        (e) => e.external_id === '1500000003:88',
+      )
+      expect(original?.saved_collection_id).toBe(
+        references ? collection(ctx, '1500000003:88').id : undefined,
+      )
+      if (references)
+        expect(
+          getCollection(
+            ctx,
+            collection(ctx, '1500000003:88').id,
+          ).incoming_relations?.map((r) => [r.type, r.entity.external_id]),
+        ).toEqual([['reposted', `${CHANNEL}:2`]])
+      await ctx.queue.stop()
+    }
   })
 
   test('an update reads until the posts saved before; older pages read on', async () => {

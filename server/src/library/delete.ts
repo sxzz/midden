@@ -5,7 +5,7 @@ import { collections, library, submissions, updates } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { pruneTags } from './annotations.ts'
-import { refreshRepostedRemoved } from './catalog.ts'
+import { clearReposted, refreshRepostedRemoved } from './catalog.ts'
 import { relatedEdgesSQL } from './list.ts'
 import { revokeOrphanedShares } from './shares.ts'
 import { list } from './views.ts'
@@ -459,7 +459,7 @@ export function deleteAll(
     tx.delete(library).where(lte(library.createdAt, before)).run()
     if (tx.get(sql`SELECT 1 FROM library LIMIT 1`))
       refreshRepostedRemoved(tx, saved)
-    else tx.run(sql`UPDATE catalog SET reposted = 0 WHERE reposted = 1`)
+    else clearReposted(tx)
     pruneTags(tx)
     revokeOrphanedShares(tx)
     tx.update(collections)

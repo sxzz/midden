@@ -217,3 +217,44 @@ it('shows a media-only quoted post without the summary’s media markers', () =>
   )
   expect(card?.text).toBe('')
 })
+
+it('draws no card for the post a Telegram forward reposts, which it copies', () => {
+  const forward = entity({
+    key: 'post',
+    type: 'telegram.post',
+    external_id: '1500000001:9',
+    data: { text: 'Spring tide', forwarded_from: { name: 'Tide Office' } },
+  })
+  const original = entity({
+    key: 'original',
+    type: 'telegram.post',
+    external_id: '1500000003:88',
+    saved_collection_id: 'saved-original',
+    data: { text: '' },
+  })
+  const cards = relationCards(
+    withIncoming(
+      [],
+      [{ source: 'post', target: 'original', type: 'reposted' }],
+      [forward, original],
+    ),
+  )
+  expect(cards).toEqual([])
+  // The post it reposts lists the forward as a repost of it.
+  expect(
+    incomingTitle(
+      relationCards(
+        withIncoming(
+          [
+            {
+              type: 'reposted',
+              entity: { ...forward, saved_collection_id: 'f' },
+            },
+          ],
+          [],
+          [{ ...original, key: 'post' }],
+        ),
+      ),
+    ),
+  ).toBe('1次转发')
+})

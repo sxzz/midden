@@ -355,11 +355,14 @@ function rows(): Row[] {
       image: post.image,
       video: post.video,
       sensitive: post.sensitive && (post.image || post.video),
-      type: repostedBy.has(post.id)
-        ? 'repost'
-        : post.quotes
-          ? 'quote'
-          : 'original',
+      // A post that reposts another is the repost; the post it reposts is
+      // one only when an account's timeline reposted it.
+      type:
+        post.reposts || Object.values(TIMELINE_REPOSTS).includes(post.id)
+          ? 'repost'
+          : post.quotes
+            ? 'quote'
+            : 'original',
       ...(post.quotes ? { quotes: post.quotes } : {}),
       ...(post.reposts ? { reposts: post.reposts } : {}),
       repostedBy: repostedBy.get(post.id) ?? [],

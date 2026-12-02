@@ -13,6 +13,7 @@ import {
   postFiles,
   postOrigin,
   reactions,
+  savedOriginal,
   telegramPost,
   topReactions,
 } from './telegram'
@@ -150,12 +151,53 @@ it('says where a post came from', () => {
       )!,
     ),
   ).toEqual({ forwarded: { name: 'Someone' } })
+  // A user has no post to open, whatever their username.
+  expect(
+    postOrigin(
+      telegramPost(
+        post({
+          forwarded_from: {
+            user_id: '4200000001',
+            name: 'Wren',
+            username: 'wren',
+          },
+        }),
+      )!,
+    ),
+  ).toEqual({ forwarded: { name: 'Wren' } })
+  // The original saved here opens here.
+  expect(postOrigin(forwarded, false, '/collection/c9').forwarded).toEqual({
+    name: 'Tide Office',
+    href: '/collection/c9',
+  })
   expect(postOrigin(telegramPost(post({}))!)).toEqual({})
   // With the reply shown as a card, only the text it quotes stays.
   expect(postOrigin(forwarded, true)).toEqual({
     forwarded: { name: 'Tide Office', href: 'https://t.me/tide_office/88' },
     quote: 'When?',
   })
+})
+
+it("finds the forwarded post's collection when it is saved", () => {
+  const item = post({ forwarded_from: { name: 'Tide Office', post_id: 88 } })
+  expect(savedOriginal(item)).toBeUndefined()
+  item.graph!.entities.push(
+    entity({
+      key: 'original',
+      type: 'telegram.post',
+      external_id: '1500000003:88',
+      context_only: true,
+      data: { text: '' },
+    }),
+  )
+  item.graph!.relations.push({
+    source: 'post',
+    target: 'original',
+    type: 'reposted',
+  })
+  expect(savedOriginal(item)).toBeUndefined()
+  item.graph!.entities.at(-1)!.saved_collection_id = 'c9'
+  expect(savedOriginal(item)).toBe('/collection/c9')
 })
 
 it('knows whether a reply has a card of its own', () => {

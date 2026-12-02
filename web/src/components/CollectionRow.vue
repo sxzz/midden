@@ -15,7 +15,7 @@ import {
 } from '../presentation'
 import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
-import { galleryAssets } from '../telegram'
+import { galleryAssets, postOrigin, telegramPost } from '../telegram'
 import ArticleCard from './ArticleCard.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaThumbs from './MediaThumbs.vue'
@@ -94,6 +94,15 @@ const reposter = computed(() =>
     ? props.repostedBy
     : undefined,
 )
+// A Telegram forward is the channel's own message of another's post, so
+// its line names where it came from where an X repost's names who reposted.
+const repostLine = computed(() => {
+  if (reposter.value) return `${reposter.value} 已转发`
+  const post = telegramPost(props.collection)
+  if (!post?.data.forwarded_from) return ''
+  const from = postOrigin(post).forwarded?.name
+  return from ? `转发自 ${from}` : '转发'
+})
 // A post previews its own text and a profile its own bio, at most six lines
 // of it (.preview) until expanded in place.
 // A post that publishes an X Article shows a card of it instead of its
@@ -179,13 +188,14 @@ const storage = computed(() =>
     @auxclick="open"
   >
     <!-- The repost line is a row of its own across the whole item, so the
-         avatar and the name below it stay the original author's. -->
+         avatar and the name below it stay the post's author's: the
+         original's on X, the forwarding channel's on Telegram. -->
     <span
-      v-if="reposter"
+      v-if="repostLine"
       class="repost text-subtle leading-[1.3] mb-1.25 flex gap-1.5 items-center text-13"
     >
       <span class="i-lucide-repeat size-3.5" aria-hidden="true" />
-      <span class="min-w-0 truncate">{{ reposter }} 已转发</span>
+      <span class="min-w-0 truncate">{{ repostLine }}</span>
     </span>
     <span
       class="post gap-x-3 grid grid-rows-[max-content_auto] items-center"

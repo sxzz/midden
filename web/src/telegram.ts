@@ -1,3 +1,4 @@
+import { collectionHref } from './share'
 import type { Asset, Collection, Entity } from './api'
 
 // What a Telegram post has that the shared post card does not show by
@@ -25,7 +26,11 @@ export function telegramPost(collection: Collection): Entity | undefined {
 }
 
 export interface PostOrigin {
-  /** Who it was forwarded from, as far as the post says. */
+  /**
+   * Who it was forwarded from, as far as the post says, and the post it
+   * forwards: saved here, else on Telegram. A user's message, a group's or
+   * a hidden sender's has a name alone.
+   */
   forwarded?: { name: string; href?: string }
   /**
    * The post it replies to, when no card shows it (a capture from before
@@ -45,17 +50,37 @@ export function hasReplyCard(collection: Collection): boolean {
 }
 
 /**
- * Where a post came from: forwarded, or in reply to another, which `card`
- * says is shown as a card of its own.
+ * The collection of the post a forward reposts (its `reposted` relation),
+ * when that post is saved here.
  */
-export function postOrigin(post: Entity, card = false): PostOrigin {
+export function savedOriginal(collection: Collection): string | undefined {
+  const graph = collection.graph
+  const relation = graph?.relations.find(
+    (item) => item.source === graph.root && item.type === 'reposted',
+  )
+  const id = graph?.entities.find(
+    (entity) => entity.key === relation?.target,
+  )?.saved_collection_id
+  return id ? collectionHref(id) : undefined
+}
+
+/**
+ * Where a post came from: forwarded (from the post saved at `original`,
+ * when it is), or in reply to another, which `card` says is shown as a
+ * card of its own.
+ */
+export function postOrigin(
+  post: Entity,
+  card = false,
+  original?: string,
+): PostOrigin {
   const origin: PostOrigin = {}
   const from = record(post.data.forwarded_from)
   if (from) {
     const username = text(from.username)
     const name = text(from.name) ?? (username ? `@${username}` : undefined)
-    const href =
-      https(from.url) ?? (username ? `https://t.me/${username}` : undefined)
+    // Only a channel's post has an address of its own.
+    const href = original ?? https(from.url)
     if (name) origin.forwarded = { name, ...(href ? { href } : {}) }
   }
   const reply = record(post.data.reply_to)

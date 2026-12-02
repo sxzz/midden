@@ -1,4 +1,4 @@
-// Post-type classification via `catalog.reposted`: equivalence with the old
+// Post-type classification via `catalog.reposted`: equivalence with a
 // read-time subquery across filters, query terms, negations, ORs and
 // `relatedTo`, maintenance across every write path, and production-sized
 // query plans.
@@ -59,13 +59,25 @@ const plainPost = (
   extra: {
     author?: string
     quotes?: string
+    /** An account in its graph reposted this post, as on X. */
     reposts?: string
+    /** It reposts this post itself, as a Telegram forward does. */
+    forwards?: string
+    /** A forward whose origin is hidden: no post to point at. */
+    hiddenForward?: boolean
     media?: boolean
     nonRootRepost?: string
     text?: string
   } = {},
 ): Partial<FetchResponse> => {
-  const entities = [entity('root', 'fake.post', id)]
+  const entities = [
+    entity(
+      'root',
+      'fake.post',
+      id,
+      extra.hiddenForward ? { forwarded_from: { name: 'Someone' } } : {},
+    ),
+  ]
   const relations: [string, string, string][] = []
   if (extra.author) {
     entities.push(entity('author', 'fake.profile', extra.author))
@@ -76,12 +88,19 @@ const plainPost = (
     relations.push(['root', 'quoted', 'quoted'])
   }
   if (extra.reposts) {
-    entities.push(entity('reposted', 'fake.post', extra.reposts))
-    relations.push(['root', 'reposted', 'reposted'])
+    entities.push(
+      entity('reposter', 'fake.profile', `reposter-${id}`),
+      entity('reposted', 'fake.post', extra.reposts),
+    )
+    relations.push(['reposter', 'reposted', 'reposted'])
+  }
+  if (extra.forwards) {
+    entities.push(entity('original', 'fake.post', extra.forwards))
+    relations.push(['root', 'reposted', 'original'])
   }
   if (extra.nonRootRepost) {
     entities.push(
-      entity('holder', 'fake.post', `holder-${id}`),
+      entity('holder', 'fake.profile', `holder-${id}`),
       entity('indirect', 'fake.post', extra.nonRootRepost),
     )
     relations.push(
@@ -99,8 +118,10 @@ const plainPost = (
 }
 
 /**
- * The former read-time post-type SQL, run directly against the database to
- * establish ground truth for every saved collection.
+ * The post types as a read-time query, run directly against the database
+ * to establish ground truth for every saved collection: reposted by an
+ * account in any saved collection's revision, or a repost by itself (its
+ * newest revision's root reposts a post, or is a forward).
  */
 function legacyPostTypes(c: CaptureContext): Map<string, string> {
   const rows = c.db.all<{ id: string; post_type: string }>(sql`
@@ -111,9 +132,25 @@ function legacyPostTypes(c: CaptureContext): Map<string, string> {
           JOIN revision_entities target ON target.revision_id = edge.revision_id
             AND target.entity_key = edge.target_key
           JOIN entity_versions version ON version.id = target.entity_version_id
+          JOIN revision_entities source ON source.revision_id = edge.revision_id
+            AND source.entity_key = edge.source_key
+          JOIN entity_versions source_version
+            ON source_version.id = source.entity_version_id
+          JOIN entities account ON account.id = source_version.entity_id
           JOIN revisions owner ON owner.id = edge.revision_id
           JOIN library saved ON saved.collection_id = owner.collection_id
-          WHERE edge.kind = 'reposted') THEN 'repost'
+          WHERE edge.kind = 'reposted' AND account.kind = 'fake.profile')
+          THEN 'repost'
+        WHEN k.root_kind = 'fake.post' AND k.root_entity_id IN (
+          SELECT version.entity_id FROM revision_entities root
+          JOIN entity_versions version ON version.id = root.entity_version_id
+          WHERE root.revision_id = k.revision_id AND root.is_root = 1
+            AND (version.data ->> 'forwarded_from' IS NOT NULL
+              OR EXISTS (SELECT 1 FROM entity_relations own
+                WHERE own.revision_id = root.revision_id
+                  AND own.source_key = root.entity_key
+                  AND own.kind = 'reposted')))
+          THEN 'repost'
         WHEN k.quotes THEN 'quote'
         ELSE 'post' END AS post_type
     FROM catalog k JOIN library l ON l.collection_id = k.collection_id`)
@@ -160,7 +197,7 @@ describe('post_type flag equivalence', () => {
           quotes: 'orig1',
           media: true,
         }),
-      // Target reposted by a saved post
+      // Target reposted by an account a saved post names
       post_target: () => plainPost('post_target', { author: '1' }),
       reposter_post: () =>
         plainPost('reposter_post', { author: '2', reposts: 'post_target' }),
@@ -182,6 +219,14 @@ describe('post_type flag equivalence', () => {
           reposts: changingTarget,
           text: `pointing at ${changingTarget}`,
         }),
+      // A post that reposts another itself (a forward) is the repost; the
+      // post it reposts stays an original.
+      self_target: () => plainPost('self_target', { author: '2' }),
+      self_repost: () =>
+        plainPost('self_repost', { author: '1', forwards: 'self_target' }),
+      // A forward whose origin is hidden points at nothing.
+      hidden_forward: () =>
+        plainPost('hidden_forward', { author: '2', hiddenForward: true }),
       // Target reposted only by an unsaved (deleted) collection
       unsaved_target: () => plainPost('unsaved_target', { author: '1' }),
       deleted_reposter: () =>
@@ -228,6 +273,9 @@ describe('post_type flag equivalence', () => {
       'changing_reposter',
       'unsaved_target',
       'deleted_reposter',
+      'self_target',
+      'self_repost',
+      'hidden_forward',
     ])
       saved[id] = (await capture(ctx, post(id))).collectionId
     saved.p1 = (await capture(ctx, profile('1'))).collectionId
@@ -258,6 +306,10 @@ describe('post_type flag equivalence', () => {
     expect(truth.get(saved.hist_target!)).toBe('repost')
     expect(truth.get(saved.new_target!)).toBe('repost')
     expect(truth.get(saved.unsaved_target!)).toBe('post')
+    expect(truth.get(saved.self_repost!)).toBe('repost')
+    expect(truth.get(saved.self_target!)).toBe('post')
+    expect(truth.get(saved.hidden_forward!)).toBe('repost')
+    expect(truth.get(saved.reposter_post!)).toBe('post')
     expect(truth.get(saved.p1!)).toBe('post')
 
     const kindOf = new Map(
@@ -382,24 +434,32 @@ describe('post_type flag equivalence', () => {
       Object.fromEntries(agg.buckets.map((b) => [b.key, b.count])),
     ).toEqual(expectedBuckets)
 
-    // 4. `relatedTo` judges reposts by the pair relation, not the global flag:
-    // `prof_target` and `quote_reposted` are reposted by `p1` (so repost under
-    // `p1`), while `p2` authored them without reposting them (so `post` and
-    // `quote` under `p2`, even though `catalog.reposted` is 1 globally).
+    // 4. `relatedTo` judges an account's reposts by the pair relation, not
+    // the global flag: `prof_target` and `quote_reposted` are reposted by
+    // `p1` (so repost under `p1`), while `p2` authored them without
+    // reposting them (so `post` and `quote` under `p2`, even though
+    // `catalog.reposted` is 1 globally). A post that is a repost by itself
+    // is one under its author too.
     expect(
       allIds(ctx, {
         relatedTo: saved.p1!,
         postType: 'repost',
         entityType: 'fake.post',
       }),
-    ).toEqual([saved.prof_target!, saved.quote_reposted!].toSorted())
+    ).toEqual(
+      [
+        saved.prof_target!,
+        saved.quote_reposted!,
+        saved.self_repost!,
+      ].toSorted(),
+    )
     expect(
       allIds(ctx, {
         relatedTo: saved.p2!,
         postType: 'repost',
         entityType: 'fake.post',
       }),
-    ).toEqual([])
+    ).toEqual([saved.hidden_forward!])
     expect(
       allIds(ctx, {
         relatedTo: saved.p2!,
@@ -435,6 +495,8 @@ describe('reposted flag write paths', () => {
           reposts: changingTarget,
           text: `reposting ${changingTarget}`,
         }),
+      fw: () => plainPost('fw', { forwards: 't3' }),
+      rt_fw: () => plainPost('rt_fw', { reposts: 'fw' }),
     })
 
     // 1. Save target first, then save reposting post: target flips 0 -> 1,
@@ -531,6 +593,19 @@ describe('reposted flag write paths', () => {
     expect(repostedFlag(ctx, t1)).toBe(true)
     deleteAll(ctx.db, new Date(Date.now() + 60_000))
     expect(repostedFlag(ctx, t1)).toBe(false)
+
+    // 9. A post that reposts another itself stays a repost whatever else
+    //    goes: losing the account that also reposted it, and an emptied
+    //    library. The post it reposts is not one for it.
+    const fw = (await capture(ctx, post('fw'))).collectionId
+    const rtFw = (await capture(ctx, post('rt_fw'))).collectionId
+    const t3Again = (await capture(ctx, post('t3'))).collectionId
+    expect(repostedFlag(ctx, fw)).toBe(true)
+    expect(repostedFlag(ctx, t3Again)).toBe(false)
+    deleteCollection(ctx.db, rtFw)
+    expect(repostedFlag(ctx, fw)).toBe(true)
+    deleteAll(ctx.db, new Date(Date.now() + 120_000))
+    expect(repostedFlag(ctx, fw)).toBe(true)
   })
 })
 

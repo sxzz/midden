@@ -18,7 +18,8 @@ const MEDIA_MARKERS = /(?:\[图片\]|\[视频\])+$/u
 // reposts (outgoing), and the posts and accounts that quote or repost it
 // (incoming). PostRelations draws them; the post's page heads the incoming
 // ones with their counts (`incomingTitle`). A Telegram post's reply is one
-// too: the post it replies to, drawn above its text.
+// too: the post it replies to, drawn above its text. The channel posts
+// that forward a post are its reposts.
 
 export interface RelationCard {
   key: string
@@ -114,6 +115,10 @@ export function relationCards(
     const outgoing = relation.source === graph.root
     // Only the post's own reply: what replies to it is not listed.
     if (relation.type === 'replied' && !outgoing) return []
+    // A Telegram forward is its own copy of the post it reposts and names
+    // where it came from above its text (PostOrigin): no card repeats it.
+    if (relation.type === 'reposted' && outgoing && root.data.forwarded_from)
+      return []
     if (!outgoing && (compact || relation.target !== graph.root)) return []
     const entity = graph.entities.find(
       (item) => item.key === (outgoing ? relation.target : relation.source),
