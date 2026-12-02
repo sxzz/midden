@@ -22,7 +22,8 @@ import {
 import { filterSlot, placeFilterCard } from '../aside'
 import { useFold } from '../composables/useFold'
 import { useEntryState } from '../entry-state'
-import { FILTER_CARD } from '../filter-card'
+import { FILTER_CARD, type Condition } from '../filter-card'
+import { FILTER_MODES, filterMode, type FilterMode } from '../filter-mode'
 import {
   folderFilter,
   kindOf,
@@ -38,15 +39,18 @@ import {
   exclusionTerms,
   hasTerms,
   joinQuery,
+  plainWords,
   readQuery,
   splitQuery,
   takeExclusions,
   takeKind,
+  wordsQuery,
 } from '../query'
 import { readAuthors } from '../reads'
 import { defaultRelMin, isRel, relMinOf, type Rel } from '../relation-filter'
 import { shareSlug } from '../share'
 import { can } from '../user'
+import ConditionChips from './ConditionChips.vue'
 import FilterCard from './FilterCard.vue'
 import QueryBox from './QueryBox.vue'
 import RelationFilter from './RelationFilter.vue'
@@ -55,6 +59,8 @@ import ChevronIcon from './ui/ChevronIcon.vue'
 import FilterChips from './ui/FilterChips.vue'
 import FoldToggle from './ui/FoldToggle.vue'
 import MultiSelect from './ui/MultiSelect.vue'
+import SegmentedControl from './ui/SegmentedControl.vue'
+import WordSearchBox from './WordSearchBox.vue'
 const tags = shallowRef<Tag[]>([])
 const tagError = shallowRef('')
 // Behind a public link there are no tags, save dates or sizes to offer:
@@ -98,6 +104,11 @@ const props = defineProps<{
   aside?: boolean
   /** The list's count, which the card says at its foot. */
   total?: string
+  /**
+   * Why the list is empty without being read: two of its conditions
+   * exclude each other (`contradictionText`).
+   */
+  conflict?: string
 }>()
 const emit = defineEmits<{
   /**
@@ -315,6 +326,18 @@ const open = useEntryState(
     form.within
   ),
 )
+/** The saved dates chosen, in words. */
+const savedSummary = computed(
+  () =>
+    withinLabel(form.within) ||
+    (form.from && form.to
+      ? `${form.from}至${form.to}`
+      : form.from
+        ? `${form.from}起`
+        : form.to
+          ? `${form.to}前`
+          : ''),
+)
 const active = computed(() =>
   [
     form.platform ? (form.platform === 'instagram' ? 'Instagram' : 'X') : '',
@@ -327,20 +350,146 @@ const active = computed(() =>
     visibilityNames[form.visibility],
     sensitiveNames[form.sensitive],
     sourceStateNames.value[form.sourceState],
-    withinLabel(form.within) ||
-      (form.from && form.to
-        ? `${form.from}至${form.to}`
-        : form.from
-          ? `${form.from}起`
-          : form.to
-            ? `${form.to}前`
-            : ''),
+    savedSummary.value,
     // Terms of the query no control shows.
     hasTerms(form.q) ? '自定义' : '',
   ]
     .filter(Boolean)
     .join(' · '),
 )
+// --- Basic and advanced ------------------------------------------------------
+// The same controls either way. Advanced has the query box; basic a box
+// for words alone (WordSearchBox), whose text is searched as words. A list
+// whose address brings a query that is more than words shows the query
+// box whatever the mode chosen, until a mode is chosen here; a query that
+// is more than words keeps it advanced.
+const querying = (query: string) => plainWords(read(query).q) === undefined
+const forced = shallowRef(querying(props.query))
+/** Why the mode chosen cannot be had now, said by the switch. */
+const modeNote = shallowRef('')
+/** Bumped to draw the switch again when it refuses a choice. */
+const modeKey = shallowRef(0)
+const mode = computed<FilterMode>({
+  get: () => (forced.value ? 'advanced' : filterMode.value),
+  set(value) {
+    if (value === mode.value) return
+    if (value === 'basic' && plainWords(form.q) === undefined) {
+      modeNote.value = '查询用到了语法，基本模式只能搜索文字。'
+      modeKey.value++
+      return
+    }
+    modeNote.value = ''
+    // The words being typed go on into the query box, unsearched yet.
+    const typed = value === 'advanced' && words.value !== wordsShown()
+    forced.value = false
+    filterMode.value = value
+    recompose()
+    if (typed)
+      boxText.value = composeQuery(words.value, form, {
+        tagName,
+        authorTerm: (key) => authorTerms.value[key],
+      })
+  },
+})
+const advanced = computed(() => mode.value === 'advanced')
+/** The search's words as the basic box shows them. */
+const wordsShown = () => plainWords(form.q) ?? form.q
+const words = shallowRef(wordsShown())
+watch(
+  () => form.q,
+  () => {
+    words.value = wordsShown()
+    modeNote.value = ''
+  },
+)
+/** Search the basic box's text as words, whatever they look like. */
+function searchWords(text: string) {
+  form.q = wordsQuery(text)
+  words.value = wordsShown()
+  search()
+}
+const without = (list: string[], item: string) =>
+  list.filter((value) => value !== item)
+/** The conditions set, one chip each in the basic mode, in the summary's order. */
+const conditions = computed(() => {
+  const found: Condition[] = []
+  const add = (key: string, label: string | undefined, remove: () => void) => {
+    if (label) found.push({ key, label, remove })
+  }
+  if (form.platform)
+    add(
+      'platform',
+      form.platform === 'instagram' ? 'Instagram' : 'X',
+      () => (form.platform = ''),
+    )
+  // A tag no longer listed has no name to show, as in the summary.
+  for (const id of form.tag)
+    add(
+      `tag:${id}`,
+      tagName(id) && `「${tagName(id)}」`,
+      () => (form.tag = without(form.tag, id)),
+    )
+  for (const id of form.notTag)
+    add(
+      `not-tag:${id}`,
+      tagName(id) && `非「${tagName(id)}」`,
+      () => (form.notTag = without(form.notTag, id)),
+    )
+  if (form.relOf.length && form.rel)
+    add('rel', relationSummary.value, () => {
+      form.relOf = []
+      form.rel = ''
+      form.relMin = 0
+    })
+  const choices = (
+    kind: string,
+    names: Record<string, string>,
+    wanted: 'media' | 'postTypes',
+    excluded: 'notMedia' | 'notPostType',
+  ) => {
+    for (const value of Object.keys(names)) {
+      if (form[wanted].includes(value))
+        add(
+          `${kind}:${value}`,
+          names[value],
+          () => (form[wanted] = without(form[wanted], value)),
+        )
+      if (form[excluded].includes(value))
+        add(
+          `not-${kind}:${value}`,
+          `非${names[value]}`,
+          () => (form[excluded] = without(form[excluded], value)),
+        )
+    }
+  }
+  choices('media', mediaNames, 'media', 'notMedia')
+  for (const id of form.authors)
+    add(
+      `author:${id}`,
+      authorNames.value[id] || id,
+      () => (form.authors = without(form.authors, id)),
+    )
+  choices('post-type', postTypeNames, 'postTypes', 'notPostType')
+  add(
+    'visibility',
+    visibilityNames[form.visibility],
+    () => (form.visibility = ''),
+  )
+  add('sensitive', sensitiveNames[form.sensitive], () => (form.sensitive = ''))
+  add(
+    'source-state',
+    sourceStateNames.value[form.sourceState],
+    () => (form.sourceState = ''),
+  )
+  add('saved', savedSummary.value, () => (range.value = ''))
+  // The words searched, which the basic box says too.
+  add('q', form.q.trim() && `搜索：${wordsShown()}`, () => {
+    form.q = ''
+    search()
+  })
+  return found
+})
+
 function stringify(f: Form) {
   const q = new URLSearchParams()
   for (const [k, v] of [
@@ -593,6 +742,7 @@ watch(
     const incoming = read(query)
     if (stringify(incoming) === settled) return
     settled = stringify(incoming)
+    forced.value = querying(query)
     searching.value = searches(settled)
     Object.assign(form, incoming)
     if (incoming.within || (!incoming.from && !incoming.to))
@@ -809,6 +959,11 @@ provide(FILTER_CARD, {
   total: computed(() => props.total ?? ''),
   // The query box's help, in the column, where the box is.
   openHelp: () => queryBox.value?.openHelp(),
+  mode,
+  modeNote,
+  modeKey,
+  conditions,
+  conflict: computed(() => props.conflict ?? ''),
   foldName,
 })
 // Editing tags lists them all as choosing them does, folded the same way.
@@ -837,18 +992,32 @@ const TAG_FILTER = 'px-inset pb-3 pt-2.5'
 const TAG_TITLE = 'mb-2 mt-0 flex items-center justify-between text-15'
 const MODE_SPAN =
   'block min-w-14 rounded-[0.4375rem] px-3 py-1.25 text-center text-13 peer-checked:(bg-card font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.12)]) peer-focus-visible:[outline:2px_solid_var(--link)] peer-focus-visible:outline-offset-1'
+// The contradiction: no list can come of these conditions.
+const CONFLICT = 'm-0 px-1 text-13 leading-[1.5] text-destructive'
 const MODE_INPUT =
   'peer absolute m-0 size-px overflow-hidden [clip-path:inset(50%)]'
 </script>
 
 <template>
   <form class="filters px-gutter pb-1 pt-2" @submit.prevent="search()">
-    <!-- Behind a share too, in a share's sight. -->
-    <QueryBox
-      ref="queryBox"
-      v-model="boxText"
-      :related-to="relatedTo"
-      @submit="submitQuery"
+    <!-- The advanced mode's; behind a share too, in a share's sight. -->
+    <template v-if="advanced">
+      <QueryBox
+        ref="queryBox"
+        v-model="boxText"
+        :related-to="relatedTo"
+        @submit="submitQuery"
+      />
+      <!-- Where the query is written, which can say it otherwise. -->
+      <p v-if="conflict" :class="CONFLICT" class="mt-1.5" role="status">
+        {{ conflict }}
+      </p>
+    </template>
+    <WordSearchBox
+      v-else
+      v-model="words"
+      @submit="searchWords"
+      @advanced="mode = 'advanced'"
     />
     <!-- Beside the sidebar the controls are its filter card (below). -->
     <template v-if="!inAside">
@@ -909,15 +1078,37 @@ const MODE_INPUT =
       <!-- On its own line: beside the sort pickers a phone has room for a
          word or two of it. -->
       <p
-        v-if="active"
+        v-if="advanced && active"
         class="filter-summary text-subtle leading-[1.5] mb-1.5 px-1 [overflow-wrap:anywhere] text-13 -mt-1"
       >
         {{ active }}
       </p>
+      <template v-if="!advanced">
+        <ConditionChips
+          v-if="conditions.length"
+          class="mb-1.5 -mt-0.5"
+          :conditions="conditions"
+        />
+        <p v-if="conflict" :class="CONFLICT" class="mb-1.5" role="status">
+          {{ conflict }}
+        </p>
+      </template>
       <div
         v-show="open"
         class="panel mt-0.5 rounded bg-card shadow-[0_0_0_1px_var(--card-edge)] overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
       >
+        <div :class="OPTION">
+          模式<SegmentedControl
+            :key="modeKey"
+            v-model="mode"
+            class="w-32"
+            label="筛选模式"
+            :options="FILTER_MODES"
+          />
+        </div>
+        <p v-if="modeNote" :class="HINT" class="pt-2.5" role="status">
+          {{ modeNote }}
+        </p>
         <label v-if="!withinProfile" :class="OPTION_BUTTON">
           平台<span :class="PICKER"
             ><select

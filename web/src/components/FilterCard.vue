@@ -1,6 +1,8 @@
 <script setup vapor lang="ts">
 import { computed, inject, shallowRef } from 'vue'
 import { FILTER_CARD } from '../filter-card'
+import { FILTER_MODES } from '../filter-mode'
+import ConditionChips from './ConditionChips.vue'
 import RelationFilter from './RelationFilter.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import FilterChips from './ui/FilterChips.vue'
@@ -52,6 +54,11 @@ const {
   clear,
   total,
   openHelp,
+  mode,
+  modeNote,
+  modeKey,
+  conditions,
+  conflict,
   foldName,
 } = inject(FILTER_CARD)!
 const all = (options: Record<string, string>) => [
@@ -98,15 +105,35 @@ const setRange = (event: Event) =>
       >
         筛选
       </h2>
-      <button
-        type="button"
-        class="text-link px-2.5 rounded-full min-h-7 text-14 disabled:(text-subtle opacity-100) not-disabled:pressable"
-        :disabled="!clearable"
-        @click="clear"
+      <span class="flex gap-1 items-center"
+        ><SegmentedControl
+          :key="modeKey"
+          v-model="mode"
+          class="w-24"
+          label="筛选模式"
+          :options="FILTER_MODES"
+        /><button
+          type="button"
+          class="text-link px-2.5 rounded-full min-h-7 text-14 disabled:(text-subtle opacity-100) not-disabled:pressable"
+          :disabled="!clearable"
+          @click="clear"
+        >
+          重置
+        </button></span
       >
-        重置
-      </button>
     </header>
+
+    <p v-if="modeNote" :class="HINT" class="px-4 pb-1" role="status">
+      {{ modeNote }}
+    </p>
+    <!-- The basic mode sums the filters up here, a chip per condition. -->
+    <div
+      v-if="mode === 'basic' && (conditions.length || conflict)"
+      :class="GROUP"
+    >
+      <ConditionChips v-if="conditions.length" :conditions="conditions" />
+      <p v-if="conflict" :class="HINT" role="status">{{ conflict }}</p>
+    </div>
 
     <div :class="GROUP">
       <span :class="LABEL">排序</span>
@@ -356,7 +383,7 @@ const setRange = (event: Event) =>
     >
       <span class="total">{{ total }}</span>
       <button
-        v-if="!shared"
+        v-if="!shared && mode === 'advanced'"
         type="button"
         class="text-link text-13"
         @click="openHelp"

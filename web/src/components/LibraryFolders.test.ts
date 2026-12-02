@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import { APIError, type Folder } from '../api'
 import { toastState } from '../composables/useToast'
+import { filterMode } from '../filter-mode'
 import { router } from '../router'
 import { mockApi, type Request } from '../testing/api'
 import CollectionLibrary from './CollectionLibrary.vue'
@@ -33,6 +34,13 @@ const sent = (method: string, path: string) =>
     .filter(([p, r]) => r.method === method && p === path)
     .map(([, r]) => JSON.parse((r as Request).body ?? 'null'))
 
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
+})
 beforeEach(() => {
   vi.spyOn(globalThis, 'scrollTo').mockImplementation(() => {})
   HTMLDialogElement.prototype.showModal = vi.fn(function (

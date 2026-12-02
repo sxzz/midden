@@ -1,5 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
+import { filterMode } from '../filter-mode'
 import { mockApi } from '../testing/api'
 import ProfileCollections from './ProfileCollections.vue'
 vi.mock('vue-router', async () => {
@@ -26,6 +27,13 @@ it('loads Instagram profile members with their own platform entity type', async 
   ).searchParams
   expect(query.get('entity_type')).toBe('instagram.post')
   expect(query.get('related_to')).toBe('instagram-profile')
+})
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
 })
 afterEach(() => {
   unmount()

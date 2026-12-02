@@ -11,6 +11,7 @@ import {
   printQuery,
   QueryError,
   withoutKind,
+  wordTerm,
   type Leaf,
   type QueryKind,
   type QueryNode,
@@ -111,6 +112,44 @@ export function hasTerms(text: string | null | undefined): boolean {
   const { node, error } = readQuery(text)
   if (error || !node) return !!error
   return conjuncts(node).some((n) => n.type !== 'word' && n.type !== 'phrase')
+}
+
+// --- Words only ---------------------------------------------------------------
+// The basic mode's box searches words and reads no syntax: what it is given
+// goes into `q` with anything the language would read otherwise quoted, so
+// `is:repost` there finds the word, not reposts.
+
+const SPACE = /\s/
+const typed = (text: string) => text.trim().split(SPACES).filter(Boolean)
+
+/** Words typed in the basic box as a query that finds those words. */
+export function wordsQuery(text: string): string {
+  return typed(text).map(wordTerm).join(' ')
+}
+
+/** Whether the language would read some of these words as syntax. */
+export function looksLikeSyntax(text: string): boolean {
+  return typed(text).some((word) => wordTerm(word) !== word)
+}
+
+/**
+ * The words a query is, as the basic box shows them: only when it is
+ * nothing but words, which `wordsQuery` writes back as the same query
+ * (a phrase of several words, `-x` or `OR` are not); else undefined.
+ */
+export function plainWords(q: string): string | undefined {
+  if (!q.trim()) return ''
+  const { node, error, parsed } = readQuery(q)
+  if (error || !node) return undefined
+  const items = conjuncts(node)
+  const words: string[] = []
+  for (const item of items) {
+    if (item.type !== 'word' && item.type !== 'phrase') return undefined
+    if (SPACE.test(item.value)) return undefined
+    words.push(item.value)
+  }
+  const text = words.join(' ')
+  return readQuery(wordsQuery(text)).parsed === parsed ? text : undefined
 }
 
 // --- The controls' part -----------------------------------------------------

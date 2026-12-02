@@ -15,7 +15,29 @@ const CDP = process.env.E2E_CDP
  * error. Otherwise a mock that lacks a field the app reads breaks the page
  * where no assertion looks, and the test still passes.
  */
-export const test = base.extend<{ pageErrors: Error[] }>({
+export const test = base.extend<{
+  pageErrors: Error[]
+  /**
+   * The filters' mode the browser starts with (filter-mode.ts). The specs
+   * were written for the advanced one, with its query box and summary; a
+   * spec of the basic mode says so with `test.use({ filterMode: 'basic' })`.
+   * Set once per context, so a mode chosen in a test lasts across reloads.
+   */
+  filterMode: 'basic' | 'advanced'
+}>({
+  filterMode: ['advanced', { option: true }],
+  context: async ({ context, filterMode }, use) => {
+    if (filterMode === 'advanced')
+      await context.addInitScript(() => {
+        // Pages without storage (about:blank, other origins) have no mode.
+        try {
+          if (localStorage.getItem('e2e.filterMode')) return
+          localStorage.setItem('e2e.filterMode', '1')
+          localStorage.setItem('midden.filterMode', 'advanced')
+        } catch {}
+      })
+    await use(context)
+  },
   ...(CDP
     ? {
         browser: [

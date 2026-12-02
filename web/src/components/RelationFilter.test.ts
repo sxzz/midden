@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
+import { filterMode } from '../filter-mode'
 import { shareSlug } from '../share'
 import { mockApi } from '../testing/api'
 import CollectionFilters from './CollectionFilters.vue'
@@ -27,6 +28,13 @@ const accounts: Perspective[] = [
 let api: ReturnType<typeof mockApi>
 let unmount = () => {}
 
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
+})
 beforeEach(() => {
   api = mockApi((path) => {
     if (path === '/tags') return []

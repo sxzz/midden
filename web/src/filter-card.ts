@@ -1,6 +1,15 @@
 import type { Tag } from './api'
+import type { FilterMode } from './filter-mode'
 import type { Rel } from './relation-filter'
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from 'vue'
+
+/** One condition of a list's filters, as the basic mode's chips show it. */
+export interface Condition {
+  key: string
+  label: string
+  /** Lift this condition alone. */
+  remove: () => void
+}
 
 /**
  * What the sidebar's filter card (FilterCard) shows and changes: the list's
@@ -67,6 +76,16 @@ export interface FilterCardContext {
   total: ComputedRef<string>
   /** Open the query box's syntax help. */
   openHelp: () => void
+  /** Basic or advanced, as the list shows its filters now. */
+  mode: WritableComputedRef<FilterMode>
+  /** Why the mode chosen cannot be had now; empty when it can. */
+  modeNote: Ref<string>
+  /** Changes when the switch refused a choice and is drawn again. */
+  modeKey: Ref<number>
+  /** The conditions set, one by one, for the basic mode's chips. */
+  conditions: ComputedRef<Condition[]>
+  /** Why the list is empty without being read: two conditions exclude each other. */
+  conflict: ComputedRef<string>
   /** The name a folding list of the card keeps its state under (useFold). */
   foldName: (list: 'tags' | 'relations') => string
 }

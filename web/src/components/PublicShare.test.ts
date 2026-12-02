@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import { APIError } from '../api'
 import App from '../App.vue'
+import { filterMode } from '../filter-mode'
 import { router } from '../router'
 import { followShare } from '../share'
 import { asset, collection, entity, mockApi } from '../testing/api'
@@ -59,6 +60,13 @@ let share: unknown
 let api: ReturnType<typeof mockApi>
 const paths = () => api.mock.calls.map(([path]) => String(path))
 
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
+})
 beforeEach(() => {
   vi.spyOn(globalThis, 'scrollTo').mockImplementation(() => {})
   api = mockApi((path) => {

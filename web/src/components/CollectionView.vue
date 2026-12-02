@@ -305,6 +305,7 @@ const toolbar = computed(
     :reset="reset"
     :aside="asideFilters"
     :total="totalText"
+    :conflict="contradictionText(contradiction)"
     @search="(value) => emit('search', value)"
     @tags-changed="(change) => emit('tagsChanged', change)"
   />

@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
+import { filterMode } from '../filter-mode'
 import { shareSlug } from '../share'
 import { mockApi } from '../testing/api'
 import CollectionFilters from './CollectionFilters.vue'
 
 let unmount = () => {}
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
+})
 beforeEach(() => {
   mockApi((path) => (path === '/tags' ? [] : { items: [] }))
 })

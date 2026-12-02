@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick } from 'vue'
 import { APIError, type Tag } from '../api'
+import { filterMode } from '../filter-mode'
 import { mockApi, type Request } from '../testing/api'
 import CollectionFilters from './CollectionFilters.vue'
 
@@ -10,6 +11,13 @@ let api: ReturnType<typeof mockApi>
 let refuse: APIError | undefined
 let unmount = () => {}
 
+// Written for the advanced mode's query box and summary (filter-mode.ts).
+beforeEach(() => {
+  filterMode.value = 'advanced'
+})
+afterEach(() => {
+  filterMode.value = 'basic'
+})
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = vi.fn(function (
     this: HTMLDialogElement,
