@@ -23,8 +23,10 @@ const slug = 'AbCdEfGhIjKlMnOpQrStUv_-'
  */
 async function mock(page: Page) {
   const failing: string[] = []
-  // Paths the proxy in front answers for once, as while the server restarts.
-  const down: string[] = []
+  // While the server restarts, the proxy in front answers every request:
+  // from the first request to `stopsAt` until `up`.
+  let stopsAt: string | undefined
+  let away = false
   // The mock answers even offline: no request gets through meanwhile.
   let offline = false
   const reads = new Map<string, number>()
@@ -33,11 +35,8 @@ async function mock(page: Page) {
     const path = new URL(r.request().url()).pathname
     reads.set(path, (reads.get(path) ?? 0) + 1)
     if (offline) return r.abort('internetdisconnected')
-    const away = down.indexOf(path)
-    if (away !== -1) {
-      down.splice(away, 1)
-      return r.fulfill({ status: 502, body: 'Bad Gateway' })
-    }
+    if (path === stopsAt) away = true
+    if (away) return r.fulfill({ status: 502, body: 'Bad Gateway' })
     const at = failing.indexOf(path)
     if (at !== -1) {
       failing.splice(at, 1)
@@ -67,8 +66,17 @@ async function mock(page: Page) {
   return {
     /** Fail the next request to `path`. */
     fail: (path: string) => failing.push(path),
-    /** Answer the next request to `path` from the proxy alone (502). */
-    down: (path: string) => down.push(path),
+    /**
+     * The server stops as the next request to `path` comes: it and every
+     * request after it get the proxy's 502, not only the one path, since
+     * another read answered meanwhile says the server is back.
+     */
+    down: (path: string) => (stopsAt = path),
+    /** The server answers again. */
+    up: () => {
+      stopsAt = undefined
+      away = false
+    },
     /** This device offline, or back online. */
     offline: async (on: boolean) => {
       offline = on
@@ -187,6 +195,7 @@ test('while the server restarts, shows maintenance notice and recovers once it a
   await page.goto('/')
   await expect(alert(page)).toHaveText('停机维护中')
   await expect(retry(page)).toBeVisible()
+  api.up()
   // No click: read again after a few seconds.
   await expect(page.locator('.row')).toHaveCount(3, { timeout: 10_000 })
   await expect(alert(page)).toHaveCount(0)
