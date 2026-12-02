@@ -1149,6 +1149,6 @@ const MODE_INPUT =
 .sort-select:has(select:focus-visible) {
   outline: 2px solid var(--link);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 0.375rem;
 }
 </style>

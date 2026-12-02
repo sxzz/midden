@@ -378,10 +378,3 @@ utility can condition on `:root:not(.dark)` outside the viewer.
   default) and 20px text (`localStorage['midden.textSize'] = '20'`), light
   and dark (`localStorage['midden.theme']`). At 16px only icons may differ;
   at 20px everything grows by a quarter and the layout switches later.
-
-## Until the migration is done
-
-`relativeType` in `vite.config.ts` still turns px `font-size` and
-`line-height` into rem in the components not converted yet, so their text
-follows the text size while their spacing does not. It goes once no
-component writes px.

@@ -83,27 +83,6 @@ function webClip(): Plugin {
   }
 }
 
-// Text size (text-size.ts) scales the root's text alone. Components size their
-// text in px against the 16px default, and their own CSS here has every
-// plain px `font-size` and `line-height` turned to rem, so the text follows
-// while spacing, icons and controls stay as they are. Libraries' CSS and
-// sizes set from script are left alone.
-const PIXELS = /^\d+(?:\.\d+)?px$/
-function relativeType() {
-  const rem = (decl: {
-    value: string
-    source?: { input: { file?: string } }
-  }) => {
-    const file = decl.source?.input.file ?? ''
-    if (PIXELS.test(decl.value) && !file.includes('/node_modules/'))
-      decl.value = `${Number(decl.value.slice(0, -2)) / 16}rem`
-  }
-  return {
-    postcssPlugin: 'midden:relative-type',
-    Declaration: { 'font-size': rem, 'line-height': rem },
-  }
-}
-
 export default defineConfig({
   plugins: [
     vue(),
@@ -114,7 +93,6 @@ export default defineConfig({
     agentDoc(),
     webClip(),
   ],
-  css: { postcss: { plugins: [relativeType()] } },
   optimizeDeps: {
     // The dev server's scan starts from index.html and never reaches a
     // worker's imports. Found later, they make Vite re-bundle and reload

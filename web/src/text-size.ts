@@ -3,9 +3,9 @@ import { computed, shallowRef, watchEffect } from 'vue'
 /**
  * Text size steps, as the browser's default 16px text becomes at each, 10 to
  * 20px as Elk has them. The root's size is a percentage of the reader's own
- * default (`--text-scale`, style.css), which the components' rem sizes
- * follow (vite.config.ts `relativeType`). index.html sets it before the
- * first paint the same way; keep the two alike.
+ * default (`--text-scale`, style.css), which every length of the
+ * interface follows, all of them rem (web/UNOCSS.md). index.html sets it
+ * before the first paint the same way; keep the two alike.
  */
 export const TEXT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const
 export const STANDARD_TEXT_SIZE = 16

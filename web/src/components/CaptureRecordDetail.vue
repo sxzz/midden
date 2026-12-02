@@ -826,7 +826,7 @@ useRetry(() => !!error.value || stalled, load)
             <SkeletonBox
               v-for="i in 3"
               :key="i"
-              height="13px"
+              height="0.8125rem"
               :width="['58%', '44%', '52%'][i - 1]"
             />
           </div>

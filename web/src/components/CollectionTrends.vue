@@ -89,9 +89,9 @@ useRetry(() => !!error.value && !loading.value, load)
       aria-busy="true"
       aria-label="正在读取统计趋势"
     >
-      <SkeletonBox class="mx-1 mb-2.5 mt-0.5" height="14px" width="55%" />
+      <SkeletonBox class="mx-1 mb-2.5 mt-0.5" height="0.875rem" width="55%" />
       <div :class="GRID">
-        <SkeletonBox v-for="i in 4" :key="i" height="196px" />
+        <SkeletonBox v-for="i in 4" :key="i" height="12.25rem" />
       </div>
     </div>
     <template v-if="list.length">
