@@ -15,6 +15,7 @@ import { acceptsMediaType, sniffMediaType } from './media-type.ts'
 import type { Incoming } from '#blob/store.ts'
 import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
+import type { KeptThumbnail } from './size-limit.ts'
 
 // Thumbnails are the platforms' own smaller renditions (see
 // `platforms/x/thumbnails.ts`, `platforms/instagram/thumbnails.ts`), named
@@ -94,6 +95,44 @@ async function storeFile(
     const { remote } = await incoming.keep(mime)
     then(remote ? new Date(ctx.now?.() ?? Date.now()) : null)
   })
+}
+
+/**
+ * Fetch and keep a thumbnail no blob will hold: that of media left out for
+ * its size (`size-limit.ts`), whose removal mark names it. Undefined when
+ * it cannot be had (refused, not an image); an error worth another try is
+ * thrown.
+ */
+export async function keepLooseThumbnail(
+  ctx: CaptureContext,
+  address: string,
+  signal: AbortSignal,
+): Promise<KeptThumbnail | undefined> {
+  let fetched: Fetched
+  try {
+    fetched = await fetchThumbnail(ctx, address, signal)
+  } catch (error) {
+    if (!(error instanceof PermanentError)) throw error
+    ctx.logger.warn({ err: error }, 'thumbnail download failed')
+    return
+  }
+  try {
+    const { incoming, mime, width, height } = fetched
+    let remoteAt: Date | null = null
+    await storeFile(ctx, fetched, (at) => {
+      remoteAt = at
+    })
+    return {
+      key: incoming.hash,
+      mime,
+      width,
+      height,
+      size: incoming.size,
+      remoteAt,
+    }
+  } finally {
+    await fetched.incoming.discard()
+  }
 }
 
 /**

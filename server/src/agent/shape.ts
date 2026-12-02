@@ -129,6 +129,10 @@ export interface MediaItem {
   kind: string
   /** `ready`, `removed` (deleted to save space), `failed`, `pending`. */
   state: string
+  /** `removed` for being over the capture's file size limit, never stored. */
+  oversize?: true
+  /** The size in bytes of such a file, when its server stated it. */
+  source_size?: number
   url?: string
   thumbnail_url?: string
   alt_text?: string
@@ -142,6 +146,8 @@ function mediaItem(origin: string, a: AssetView): MediaItem {
   return {
     kind: a.kind,
     state: a.state,
+    ...(a.oversize ? { oversize: true as const } : {}),
+    ...(a.source_size ? { source_size: a.source_size } : {}),
     ...(a.url ? { url: absolute(origin, a.url) } : {}),
     ...(a.thumbnail_url
       ? { thumbnail_url: absolute(origin, a.thumbnail_url) }

@@ -81,6 +81,13 @@ export interface AssetView {
   /** Removed, and the download a restore started failed for good: why. */
   restore_error?: string
   /**
+   * Removed because a download left it out as larger than its capture's
+   * file size limit, not by the owner: a restore downloads it.
+   */
+  oversize?: true
+  /** The size in bytes of a file left out for its size, when known. */
+  source_size?: number
+  /**
    * The platform's own address of an avatar or banner that was never
    * downloaded (an account known only from a follow list, say), for the
    * web to show from the platform. Absent once the image is saved here,
@@ -246,6 +253,10 @@ interface AssetRow {
   thumb_remote: number
   restore: 'downloading' | 'failed' | null
   restore_error: string | null
+  /** Why its mark says it is not stored (`removed_media.reason`). */
+  reason: 'size' | null
+  /** The size its server stated when it was left out for it. */
+  source_size: number | null
   recoverable: number
   thumb_width: number | null
   thumb_height: number | null
@@ -275,6 +286,7 @@ function assetRows(r: Reader, where: SQL): AssetRow[] {
       coalesce(t.height, rm.thumbnail_height) AS thumb_height,
       a.width, a.height,
       rm.media_key IS NOT NULL AS marked, rm.restore, rm.restore_error,
+      rm.reason, rm.size AS source_size,
       a.state = 'removed' AND rm.blob_hash IS NOT NULL AND (
         EXISTS (SELECT 1 FROM blobs ob WHERE ob.hash = rm.blob_hash)
         OR EXISTS (SELECT 1 FROM media_garbage g
@@ -395,6 +407,12 @@ function assetView(r: Reader, row: AssetRow): AssetView {
     ...(restoring ? { restoring: true as const } : {}),
     ...(removed && row.restore === 'failed'
       ? { restore_error: row.restore_error || '下载失败' }
+      : {}),
+    ...(row.reason === 'size'
+      ? {
+          oversize: true as const,
+          ...(row.source_size ? { source_size: row.source_size } : {}),
+        }
       : {}),
     ...(row.error ? { error: row.error } : {}),
     ...(row.alt_text ? { alt_text: row.alt_text } : {}),

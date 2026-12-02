@@ -33,6 +33,7 @@ const defaults = {
   include_shared: true,
   capture_references: true,
   relations: false,
+  max_file_mb: 500,
 }
 
 /** The API, with watches kept as the server would keep them. */
@@ -136,6 +137,7 @@ test('watch a profile from its detail, then edit the watch', async ({
           posts: 'until_existing',
           count: undefined,
           relations: true,
+          max_file_mb: 500,
         },
       },
     },

@@ -73,6 +73,7 @@ const defaults = {
   include_shared: true,
   capture_references: true,
   relations: false,
+  max_file_mb: 500,
 }
 
 it('a folder: what it covers as the title, every option when it has profiles', async () => {

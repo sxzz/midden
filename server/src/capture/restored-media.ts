@@ -27,6 +27,38 @@ function restoring(tx: Transaction, mediaKey: string): Mark | undefined {
     .get()
 }
 
+/**
+ * Whether this asset's download is the one restoring its media: asked for
+ * by hand, so the file size limit does not apply to it.
+ */
+export function isRestoreOf(
+  tx: Transaction,
+  asset: { id: string; mediaKey: string },
+): boolean {
+  return restoring(tx, asset.mediaKey)?.restoreAsset === asset.id
+}
+
+/**
+ * The mark a download of the media settles: a restore under way, or one
+ * that says the media was left out for its size (a capture whose limit
+ * lets it in downloaded it after all).
+ */
+function settled(tx: Transaction, mediaKey: string): Mark | undefined {
+  return tx
+    .select()
+    .from(removedMedia)
+    .where(
+      and(
+        eq(removedMedia.mediaKey, mediaKey),
+        or(
+          eq(removedMedia.restore, 'downloading'),
+          eq(removedMedia.reason, 'size'),
+        ),
+      ),
+    )
+    .get()
+}
+
 /** The collection an asset belongs to. */
 export function collectionOf(
   tx: Transaction,
@@ -114,17 +146,20 @@ export function linkRestored(
 
 /**
  * An asset was attached to a blob: if its media is being restored, the
- * restore is done, whichever capture's download brought the file.
+ * restore is done, whichever capture's download brought the file; media
+ * left out for its size is in after all.
  */
 export function settleRestored(
   tx: Transaction,
   asset: { id: string; mediaKey: string },
   blobId: string,
 ): void {
-  const mark = restoring(tx, asset.mediaKey)
+  const mark = settled(tx, asset.mediaKey)
   if (!mark) return
   const collection =
-    (mark.restoreAsset && collectionOf(tx, mark.restoreAsset)) ??
+    (mark.restore === 'downloading' &&
+      mark.restoreAsset &&
+      collectionOf(tx, mark.restoreAsset)) ||
     collectionOf(tx, asset.id)
   if (collection) linkRestored(tx, mark, collection, blobId)
 }

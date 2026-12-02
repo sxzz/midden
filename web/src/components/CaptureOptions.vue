@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import {
   DEFAULT_COUNT,
+  DEFAULT_MAX_FILE_MB,
+  fileLimits,
   optionsSummary,
   ranges,
   scopeOf,
@@ -51,6 +53,7 @@ let last: Pick<Options, 'posts' | 'count'> = { posts: 'latest' }
 const timeline = computed(() => profiles && model.value.posts !== 'none')
 const scope = computed(() => scopeOf(model.value))
 const summary = computed(() => optionsSummary(model.value, { profiles, posts }))
+const fileLimit = computed(() => model.value.max_file_mb ?? DEFAULT_MAX_FILE_MB)
 
 function set(patch: Partial<Options>) {
   model.value = { ...model.value, ...patch }
@@ -209,6 +212,28 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
           :checked="model.relations"
           @change="set({ relations: checked($event) })"
       /></label>
+      <label :class="ROW"
+        ><span
+          >文件大小上限<small class="hint text-subtle block text-13"
+            >更大的文件只保存缩略图，可手动下载</small
+          ></span
+        ><span class="flex-none relative"
+          ><select
+            :class="`${FIELD} appearance-none py-1 pl-2.5 pr-7.5`"
+            aria-label="文件大小上限"
+            :value="String(fileLimit)"
+            @change="set({ max_file_mb: Number(chosen($event)) })"
+          >
+            <option
+              v-for="limit in fileLimits(fileLimit)"
+              :key="limit.value"
+              :value="String(limit.value)"
+            >
+              {{ limit.label }}
+            </option></select
+          ><ChevronIcon
+            class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
+      ></label>
     </fieldset>
   </component>
 </template>

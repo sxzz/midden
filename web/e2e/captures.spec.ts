@@ -138,6 +138,7 @@ test('submits links and follows the record until it finishes', async ({
     include_shared: true,
     capture_references: true,
     relations: false,
+    max_file_mb: 500,
   }
   expect(submitted).toEqual([
     { url: 'https://fxtwitter.com/fixture/status/1', options },

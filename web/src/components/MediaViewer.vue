@@ -36,7 +36,7 @@ import {
   mediaKind,
   posterSource,
 } from '../platform-media'
-import { isRemoved, isRestoring } from '../presentation'
+import { isRemoved, isRestoring, keptStatus } from '../presentation'
 import { collectionHref, shareSlug } from '../share'
 import { showSheet } from '../sheet-focus'
 import { kindOf } from '../titles'
@@ -106,7 +106,7 @@ const notSavedStatus = computed(() => {
   const asset = selected.value
   if (!asset || !notSaved(asset)) return []
   return [
-    isRestoring(asset) ? '下载中' : '已移除',
+    keptStatus(asset),
     ...(unloadable.value.has(asset.id) ? ['无法加载'] : []),
   ]
 })

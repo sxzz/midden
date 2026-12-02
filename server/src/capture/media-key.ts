@@ -43,12 +43,15 @@ export function cacheKey(
 }
 
 /**
- * Whether the owner removed this media, so it is not fetched: not while a
- * restore redownloads it, and again once that fails.
+ * Whether this media is not to be fetched: the owner removed it, or a
+ * download left it out for its size (`size-limit.ts`). Not while a restore
+ * redownloads it, and again once that fails. With `limit` (a capture's file
+ * size limit in bytes, 0 for none), media left out for its size is fetched
+ * after all when that limit lets its known size in.
  */
-export function isRemoved(db: Executor, key: string): boolean {
-  return !!db
-    .select({ key: removedMedia.mediaKey })
+export function isRemoved(db: Executor, key: string, limit?: number): boolean {
+  const mark = db
+    .select({ reason: removedMedia.reason, size: removedMedia.size })
     .from(removedMedia)
     .where(
       and(
@@ -60,4 +63,8 @@ export function isRemoved(db: Executor, key: string): boolean {
       ),
     )
     .get()
+  if (!mark) return false
+  if (mark.reason !== 'size' || limit === undefined) return true
+  // A size the server never stated is only tried again without a limit.
+  return limit > 0 && (mark.size === null || mark.size > limit)
 }

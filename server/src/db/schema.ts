@@ -828,6 +828,14 @@ export const removedMedia = sqliteTable(
     // assets of this media come back with it.
     restoreAsset: text(),
     restoreError: text(),
+    // Why it is not stored. Null: the owner removed it. `size`: a download
+    // left it out as larger than its capture's file size limit
+    // (`capture/size-limit.ts`); only its thumbnail was fetched, and a
+    // capture with a limit that lets it in downloads it after all.
+    reason: text({ enum: ['size'] }),
+    // The file's size in bytes as its server stated it when it was left
+    // out for its size; null when the server did not say.
+    size: integer(),
     createdAt: createdAt(),
   },
   (t) => [

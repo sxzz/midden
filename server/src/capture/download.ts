@@ -1,15 +1,31 @@
 import { and, eq } from 'drizzle-orm'
 import { KeyedLock } from '#blob/locks.ts'
 import { newId } from '#db/id.ts'
-import { assets, blobs, captures, mediaGarbage } from '#db/schema.ts'
+import {
+  assets,
+  blobs,
+  captures,
+  mediaGarbage,
+  removedMedia,
+} from '#db/schema.ts'
 import { PermanentError, SnoozeError, type Job } from '#jobs/queue.ts'
 import { finalizeSettled, validateExecution } from './lifecycle.ts'
 import { fetchMedia, mediaURL, RefusedError } from './media-fetch.ts'
 import { isRemoved } from './media-key.ts'
 import { cachedBlob, reuseKey } from './media-reuse.ts'
 import { acceptsMediaType, sniffMediaType } from './media-type.ts'
-import { failRestored, settleRestored } from './restored-media.ts'
-import { downloadThumbnail, failThumbnail } from './thumbnail.ts'
+import { failRestored, isRestoreOf, settleRestored } from './restored-media.ts'
+import {
+  fileLimit,
+  markOversize,
+  OversizeError,
+  type KeptThumbnail,
+} from './size-limit.ts'
+import {
+  downloadThumbnail,
+  failThumbnail,
+  keepLooseThumbnail,
+} from './thumbnail.ts'
 import { enqueueUpload } from './upload.ts'
 import type { Incoming } from '#blob/store.ts'
 import type { Transaction } from '#db/client.ts'
@@ -81,13 +97,16 @@ async function waitFor(lock: KeyedLock, key: string): Promise<boolean> {
 
 /**
  * Media the owner removed after this asset was listed (in this collection
- * or another one listing the same media) settles as removed, unfetched.
+ * or another one listing the same media), or that another download left
+ * out as too large for this capture's limit too, settles as removed,
+ * unfetched.
  */
 function skipRemoved(ctx: CaptureContext, assetId: string): boolean {
   return ctx.db.transaction((tx) => {
     const row = loadAsset(tx, assetId)
     if (row?.asset.state !== 'pending') return true
-    if (!isRemoved(tx, row.asset.mediaKey)) return false
+    const limit = fileLimit(tx, row.asset.captureId)
+    if (!isRemoved(tx, row.asset.mediaKey, limit)) return false
     tx.update(assets)
       .set({ state: 'removed' })
       .where(and(eq(assets.id, assetId), eq(assets.state, 'pending')))
@@ -134,23 +153,36 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
     const found = loadAsset(tx, job.ref)
     if (found?.asset.state !== 'pending') return
     validateExecution(tx, found.capture)
-    return found
+    // A restore is asked for by hand, whatever the file's size.
+    const limit = isRestoreOf(tx, found.asset)
+      ? 0
+      : fileLimit(tx, found.asset.captureId)
+    return { ...found, limit }
   })
   if (!row) return
-  const { asset } = row
+  const { asset, limit } = row
   const signal = AbortSignal.any([
     job.signal,
     AbortSignal.timeout(REQUEST_TIMEOUT),
   ])
-  const { incoming, url } = await fetchRendition(
-    ctx,
-    [
-      asset.sourceUrl,
-      ...fallbacks(ctx, row.capture.adapterId, asset.sourceUrl),
-    ],
-    signal,
-    asset.id,
-  )
+  let fetched: { incoming: Incoming; url: string }
+  try {
+    fetched = await fetchRendition(
+      ctx,
+      [
+        asset.sourceUrl,
+        ...fallbacks(ctx, row.capture.adapterId, asset.sourceUrl),
+      ],
+      signal,
+      asset.id,
+      limit,
+    )
+  } catch (error) {
+    if (!(error instanceof OversizeError)) throw error
+    await leaveOut(ctx, job, asset, error.size, limit)
+    return
+  }
+  const { incoming, url } = fetched
   try {
     if (incoming.size === 0) throw new PermanentError('媒体文件为空')
     const mime = sniffMediaType(incoming.head)
@@ -227,6 +259,62 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
   }
 }
 
+/**
+ * Settle an asset whose file is larger than its capture's limit: removed,
+ * marked as left out for its size, with its thumbnail fetched to show it
+ * by. A thumbnail that fails for now is tried again with the job; the last
+ * attempt goes without one rather than fail the media.
+ */
+async function leaveOut(
+  ctx: CaptureContext,
+  job: Job,
+  asset: Asset,
+  size: number | undefined,
+  limit: number,
+): Promise<void> {
+  let thumbnail: KeptThumbnail | undefined
+  if (asset.thumbnailUrl)
+    try {
+      thumbnail = await keepLooseThumbnail(ctx, asset.thumbnailUrl, job.signal)
+    } catch (error) {
+      if (job.attempt < job.maxAttempts) throw error
+      ctx.logger.warn(
+        { assetId: asset.id, err: error },
+        'thumbnail download failed',
+      )
+    }
+  ctx.db.transaction((tx) => {
+    const current = loadAsset(tx, asset.id)
+    const pending = current?.asset.state === 'pending'
+    if (pending) {
+      validateExecution(tx, current.capture)
+      markOversize(tx, current.asset, size, thumbnail)
+      tx.update(assets)
+        .set({ state: 'removed', error: '' })
+        .where(and(eq(assets.id, asset.id), eq(assets.state, 'pending')))
+        .run()
+      finalizeSettled(ctx, tx, asset.captureId)
+    }
+    // A thumbnail no mark took is garbage, unless something else uses it.
+    if (
+      thumbnail &&
+      !tx
+        .select({ key: removedMedia.mediaKey })
+        .from(removedMedia)
+        .where(eq(removedMedia.thumbnailKey, thumbnail.key))
+        .get()
+    )
+      tx.insert(mediaGarbage)
+        .values({ key: thumbnail.key })
+        .onConflictDoNothing()
+        .run()
+  })
+  ctx.logger.info(
+    { assetId: asset.id, size, limit },
+    'media left out for its size',
+  )
+}
+
 /** The platform's other addresses of a media file (`mediaFallbacks`). */
 function fallbacks(ctx: CaptureContext, adapterId: string, url: string) {
   const platform = ctx.platforms
@@ -245,10 +333,14 @@ async function fetchRendition(
   urls: string[],
   signal: AbortSignal,
   assetId: string,
+  maxBytes: number,
 ): Promise<{ incoming: Incoming; url: string }> {
   for (const [index, url] of urls.entries()) {
     try {
-      return { incoming: await fetchMedia(ctx, mediaURL(url), signal), url }
+      return {
+        incoming: await fetchMedia(ctx, mediaURL(url), signal, maxBytes),
+        url,
+      }
     } catch (error) {
       if (!(error instanceof RefusedError) || index === urls.length - 1)
         throw error

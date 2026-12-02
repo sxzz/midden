@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createVaporApp, nextTick, shallowRef } from 'vue'
 import {
   defaultOptions,
+  fileLimits,
   optionsSummary,
   type Options,
 } from '../capture-options'
@@ -88,6 +89,47 @@ describe('on the link form', () => {
   })
 })
 
+describe('the file size limit', () => {
+  it('defaults to 500 MB and names another choice in the summary', async () => {
+    const { el, model, row, choose } = mount({ collapsible: true })
+    const select = () => row('文件大小上限')!.querySelector('select')!
+    expect(select().value).toBe('500')
+    expect([...select().options].map((o) => o.textContent?.trim())).toEqual([
+      '50 MB',
+      '100 MB',
+      '200 MB',
+      '500 MB',
+      '1 GB',
+      '2 GB',
+      '4 GB',
+      '不限',
+    ])
+    await choose('文件大小上限', '2048')
+    expect(model.value.max_file_mb).toBe(2048)
+    expect(el.querySelector('.summary')?.textContent).toBe('文件上限2 GB')
+    await choose('文件大小上限', '0')
+    expect(model.value.max_file_mb).toBe(0)
+    expect(el.querySelector('.summary')?.textContent).toBe('不限文件大小')
+  })
+
+  it('offers a saved limit that is none of the choices', () => {
+    expect(
+      optionsSummary({ max_file_mb: 300 }, { profiles: false, posts: true }),
+    ).toBe('文件上限300 MB')
+    expect(fileLimits(300).map((l) => l.label)).toEqual([
+      '50 MB',
+      '100 MB',
+      '200 MB',
+      '300 MB',
+      '500 MB',
+      '1 GB',
+      '2 GB',
+      '4 GB',
+      '不限',
+    ])
+  })
+})
+
 describe('in the update sheet', () => {
   it("shows a profile's sub-options only while fetch posts is on", async () => {
     const { model, toggle, labels } = mount({ posts: false })
@@ -100,18 +142,19 @@ describe('in the update sheet', () => {
       '包含引用转帖和纯转发',
       '采集引用、转发的原帖',
       '抓关系网',
+      '文件大小上限',
     ])
     await toggle('抓帖子')
     expect(model.value.posts).toBe('none')
-    expect(labels()).toEqual(['抓帖子', '抓关系网'])
+    expect(labels()).toEqual(['抓帖子', '抓关系网', '文件大小上限'])
     // Back on, with the scope it had.
     await toggle('抓帖子')
     expect(model.value).toMatchObject({ posts: 'latest', count: 100 })
   })
 
-  it('a single post has only its references', () => {
+  it('a single post has only its references and the file size limit', () => {
     const { labels } = mount({ profiles: false })
-    expect(labels()).toEqual(['采集引用、转发的原帖'])
+    expect(labels()).toEqual(['采集引用、转发的原帖', '文件大小上限'])
   })
 
   it('hides fetch relations where no list can be read, and shows sizes where they can', () => {

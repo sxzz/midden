@@ -448,6 +448,10 @@ export function removalEffectText(effect: {
 }
 /** What a removed media item says over its kept thumbnail. */
 export function removedLabel(asset: Asset) {
+  if (asset.oversize)
+    return asset.kind === 'video'
+      ? '视频超过大小上限，未下载'
+      : '文件超过大小上限，未下载'
   return asset.kind === 'video' ? '视频已移除' : '图片已移除'
 }
 /** Removed media, shown by the thumbnail its removal kept. */
@@ -457,9 +461,31 @@ export const isRemoved = (asset: Asset) => asset.state === 'removed'
  * removal's thumbnail, as removed media is.
  */
 export const isRestoring = (asset: Asset) => !!asset.restoring
-/** Label for restoring removed media: restore links the kept original back. */
+/**
+ * The small mark on media not stored here: downloading again, left out as
+ * larger than the file size limit (with its size, when known), or removed.
+ */
+export function keptMark(asset: Asset) {
+  if (isRestoring(asset)) return '下载中'
+  if (!asset.oversize) return '已移除'
+  return asset.source_size
+    ? `未下载 · ${storageSize(asset.source_size)}`
+    : '未下载'
+}
+/** The same in full, where there is room for it (the viewer's status). */
+export function keptStatus(asset: Asset) {
+  if (isRestoring(asset)) return '下载中'
+  if (!asset.oversize) return '已移除'
+  return asset.source_size
+    ? `超过大小上限，未下载（${storageSize(asset.source_size)}）`
+    : '超过大小上限，未下载'
+}
+/**
+ * Label for restoring removed media: restore links the kept original back;
+ * media left out for its size was never downloaded.
+ */
 export const restoreLabel = (asset: Asset) =>
-  asset.recoverable ? '恢复' : '恢复下载'
+  asset.recoverable ? '恢复' : asset.oversize ? '下载' : '恢复下载'
 /** Media state in words. Storage states never reach the reader. */
 export function mediaNotice(asset: Asset) {
   if (asset.state === 'pending') return '媒体保存中'

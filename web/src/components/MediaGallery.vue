@@ -7,6 +7,7 @@ import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
 import {
   isRemoved,
   isRestoring,
+  keptMark,
   mediaNotice,
   removedLabel,
 } from '../presentation'
@@ -172,7 +173,7 @@ const NOTICE = 'm-0 block rounded-lg bg-fill p-3.5 text-14 text-subtle'
             <span
               class="not-saved text-white px-1.5 py-0.25 rounded-md bg-black/60 pointer-events-none whitespace-nowrap bottom-1.5 right-1.5 absolute text-11"
               aria-hidden="true"
-              >{{ isRestoring(item.asset) ? '下载中' : '已移除' }}</span
+              >{{ keptMark(item.asset) }}</span
             >
             <span v-if="hidden(item.asset) && !covered" :class="LABEL"
               ><EyeIcon

@@ -3,7 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { useSensitiveMedia } from '../composables/useSensitiveMedia'
 import { layoutMedia, ratioOf, track } from '../media-layout'
 import { isShown, isViewable, keptSource, mediaKind } from '../platform-media'
-import { isRemoved, isRestoring, removedLabel } from '../presentation'
+import { isRemoved, isRestoring, keptMark, removedLabel } from '../presentation'
 import { collectionHref } from '../share'
 import { detailTitles, kindOf } from '../titles'
 import { useViewerReopen } from '../viewer-restore'
@@ -181,7 +181,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
           />
           <span
             class="removed text-white px-1.5 py-0.25 rounded-md bg-black/60 bottom-1 right-1 absolute text-11"
-            >{{ isRestoring(asset) ? '下载中' : '已移除' }}</span
+            >{{ keptMark(asset) }}</span
           >
         </template>
         <MediaPreview

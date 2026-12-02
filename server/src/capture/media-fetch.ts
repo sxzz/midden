@@ -1,5 +1,7 @@
 import { Readable } from 'node:stream'
+import { TooLargeError } from '#blob/staging.ts'
 import { PermanentError, RetryError } from '#jobs/queue.ts'
+import { OversizeError } from './size-limit.ts'
 import type { Incoming } from '#blob/store.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -46,12 +48,15 @@ export function mediaURL(value: string): URL {
  * Fetch a media file into the media store, not yet kept under its hash.
  * Errors say whether trying again could help: a server that is busy or down
  * may come back (and says when, with `Retry-After`); one that refuses the
- * request will not.
+ * request will not. With `maxBytes` (0 for none), a larger file is not
+ * taken in (`OversizeError`): told by the size the server states, or else
+ * by the bytes as they come.
  */
 export async function fetchMedia(
   ctx: CaptureContext,
   url: URL,
   signal: AbortSignal,
+  maxBytes = 0,
 ): Promise<Incoming> {
   let response: Response
   try {
@@ -78,9 +83,18 @@ export async function fetchMedia(
         : `媒体服务器拒绝了请求（${code}）`,
     )
   }
+  const stated = Number(response.headers.get('content-length') ?? NaN)
+  if (maxBytes > 0 && Number.isSafeInteger(stated) && stated > maxBytes) {
+    await response.body.cancel()
+    throw new OversizeError(stated)
+  }
   try {
-    return await ctx.blobs.receive(Readable.fromWeb(response.body), { signal })
+    return await ctx.blobs.receive(Readable.fromWeb(response.body), {
+      signal,
+      ...(maxBytes > 0 ? { maxBytes } : {}),
+    })
   } catch (error) {
+    if (error instanceof TooLargeError) throw new OversizeError()
     throw new Error('媒体下载被中断', { cause: error })
   }
 }

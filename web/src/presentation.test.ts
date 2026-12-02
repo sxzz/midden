@@ -11,8 +11,12 @@ import {
   contradictionText,
   groupCollections,
   ignoredText,
+  keptMark,
+  keptStatus,
   listSort,
   present,
+  removedLabel,
+  restoreLabel,
   searchTerms,
   sourceStateNotice,
   tightParts,
@@ -597,4 +601,25 @@ it('says which two conditions exclude each other', () => {
   expect(contradictionText({ terms: ['#猫', '-#猫'] })).toBe(
     '#猫 和 -#猫 互斥，没有结果',
   )
+})
+
+it('says of media left out for its size that it was not downloaded, and how large it is', () => {
+  const kept = (patch: object) =>
+    ({ state: 'removed', kind: 'video', ...patch }) as Asset
+  const removed = kept({})
+  expect(keptMark(removed)).toBe('已移除')
+  expect(keptStatus(removed)).toBe('已移除')
+  expect(restoreLabel(removed)).toBe('恢复下载')
+  expect(removedLabel(removed)).toBe('视频已移除')
+
+  const oversize = kept({ oversize: true, source_size: 3 * 1024 ** 3 })
+  expect(keptMark(oversize)).toBe('未下载 · 3.0 GB')
+  expect(keptStatus(oversize)).toBe('超过大小上限，未下载（3.0 GB）')
+  expect(restoreLabel(oversize)).toBe('下载')
+  expect(removedLabel(oversize)).toBe('视频超过大小上限，未下载')
+  // A size the server never stated is left out.
+  expect(keptMark(kept({ oversize: true }))).toBe('未下载')
+  expect(keptStatus(kept({ oversize: true }))).toBe('超过大小上限，未下载')
+  // Downloading by hand reads as any restore under way.
+  expect(keptMark(kept({ oversize: true, restoring: true }))).toBe('下载中')
 })

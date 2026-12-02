@@ -308,6 +308,7 @@ it('updates the open folder from its menu, then links to the progress', async ()
         include_shared: true,
         capture_references: true,
         relations: false,
+        max_file_mb: 500,
       },
     },
   ])

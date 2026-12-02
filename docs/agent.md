@@ -145,7 +145,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
 - Full items add the whole text, `media` (each with `kind`, `state`, `url`, `thumbnail_url`, `alt_text`, `sensitive`, `width`/`height`), `edited_at`, `mentions`, `reposted_by` (accounts whose timelines show it reposted), and tags as `{id, name}`.
 - A post that publishes an X article (a long-form post) has `article`: compact items give its `title`; full items give the whole article: `id`, `title`, `cover`, `published_at`, `edited_at` (only when modified after publication) and `blocks`. A block is `paragraph`, `quote`, `heading` (`level` 1 or 2) or `list_item` (`ordered`; consecutive items make one list), each with `text` and optional `spans` (`{start, end, style}` with `style` `bold`, `italic` or `strikethrough`, or `{start, end, link}`; UTF-16 offsets, end exclusive); `image` (`media`, positions in `media`, and an optional `caption`); `post` (an embedded post's platform `id`); `markdown` (mostly a fenced code block); or `divider`. `cover` is a position in `media` too. Search matches the article's title and body as the post's text.
 - A post with a poll has `poll`: `choices` in the platform's order (`label`, and `votes` as last read; labels may repeat), `ends_at`, and `final` when X said whether the votes are final (only captures made with an X account say it). The total and shares are left to the reader.
-- `media[].url` is the original: a public CDN address, or a link this server signed, valid for at least 12 hours. `thumbnail_url` is a smaller image. `state: "removed"` means the admin deleted the file to save space; the thumbnail may remain.
+- `media[].url` is the original: a public CDN address, or a link this server signed, valid for at least 12 hours. `thumbnail_url` is a smaller image. `state: "removed"` means the admin deleted the file to save space; the thumbnail may remain. With `oversize: true` the file was never stored instead, being larger than its capture's file size limit (`max_file_mb`); `source_size` is its size in bytes when known.
 - Errors: `400 invalid_request`, `400 query_invalid`, `400 cursor_mismatch`, `404 not_found` (unknown `folder`, `rel_of`); an `author` the archive has no account for selects nothing, `503 busy`, `503 query_timeout`.
 
 ### GET /agent/v1/accounts
@@ -600,7 +600,7 @@ Lists take commas or repeated keys (`tag=a,b` or `tag=a&tag=b`). Times are RFC 3
 
 Writes need the admin's `rw` token; with `ro`, or a viewer's token, they answer `403 forbidden`. Send JSON bodies with `Content-Type: application/json`. Captures and updates accept an `Idempotency-Key` header: the same key returns the same record instead of starting another.
 
-Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists).
+Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists), `max_file_mb` (the largest media file to download, in MiB; default 500, `0` for no limit; a larger file keeps only its thumbnail and can be downloaded by hand in the web app).
 
 ### POST /agent/v1/captures
 
@@ -705,5 +705,5 @@ Rename it or replace its query, order or zone: `{"name": "…"}`, `{"query": "�
 - **Metrics are as captured**: the counts the platform showed at each capture. Gaps between captures can be long; counts do not move between them.
 - **Relation lists may be incomplete.** Lists over 5000 accounts are not read; the platform leaves out some accounts; a read can stop part way. Check `lists` (`complete_at`, `partial_at`). Follows also come from other accounts' lists.
 - **Deleted and suspended** content stays in the archive with `source_state`; `source_state_since` is when it was first seen so.
-- **Removed media**: the admin may delete media files to save space (`state: "removed"`); the post and its thumbnail stay.
+- **Removed media**: the admin may delete media files to save space (`state: "removed"`); the post and its thumbnail stay. Files over a capture's size limit are left out the same way (`oversize: true`).
 - Notes and tags are the admin's own (viewers never see them), in Chinese or anything else; they are not from the platform.

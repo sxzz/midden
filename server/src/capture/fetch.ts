@@ -50,6 +50,7 @@ import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { storedOptions } from './options.ts'
 import { isRateLimited, rateGate, rateLimitWait } from './rate-limits.ts'
 import { resolveCaptureScope } from './scope.ts'
+import { fileLimit } from './size-limit.ts'
 import { observeSourceState } from './source-state.ts'
 import { loadStaging, stageResult } from './staging.ts'
 import type { Payload } from './payload.ts'
@@ -523,12 +524,14 @@ function commit(
       if (changes)
         tx.insert(sourceResponseBodies).values({ responseId: id, body }).run()
     }
+    const limit = fileLimit(tx, captureId)
     for (const [position, resource] of staged.resources.entries()) {
       const assetId = newId()
       const key = mediaKey(collection.platform, resource)
       const cache = cacheKey(collection.platform, resource, key)
-      // Media the owner removed is listed but never fetched again.
-      const removed = isRemoved(tx, key)
+      // Media the owner removed is listed but never fetched again, nor is
+      // media known to be larger than this capture's limit.
+      const removed = isRemoved(tx, key, limit)
       // Media stored before under the same immutable key is ready at once,
       // with no download job: most media of a capture made again.
       const reused = removed
