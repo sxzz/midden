@@ -13,7 +13,7 @@ import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Gate, ViewerGates } from '#agent/gate.ts'
 import type { ReadBase } from '#agent/query.ts'
 import type { FetchResponse } from '#platforms/protocol.ts'
-import type { Article } from '@midden/shared'
+import type { Article, Poll } from '@midden/shared'
 
 export const post = (id: string) => `https://fake.test/p/${id}`
 export const profile = (id: string) => `https://fake.test/u/${id}`
@@ -89,6 +89,26 @@ const ROUTES: Record<string, () => Partial<FetchResponse>> = {
     )
     return response
   },
+  // Captured only by the tests that read it (`POLL`).
+  p6: () => {
+    const response = postOf('p6', '8', 'Cats or dogs?')
+    response.graph!.entities[0]!.dataJson = Buffer.from(
+      JSON.stringify({
+        text: response.text,
+        poll: POLL,
+        poll_votes_1: 7,
+        poll_votes_2: 3,
+        poll_final: true,
+      }),
+    )
+    return response
+  },
+}
+
+/** The poll of post `p6`, two choices of the same label. */
+export const POLL: Poll = {
+  choices: [{ label: 'Cats' }, { label: 'Cats' }],
+  ends_at: '2026-01-02T00:00:00.000Z',
 }
 
 /** The article post `p5` publishes. */

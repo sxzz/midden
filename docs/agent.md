@@ -144,6 +144,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
 - `lang` is the language detected from the text (section 9), as `lang:` takes it; absent when unknown. A quoted or reposted post has one when it is saved.
 - Full items add the whole text, `media` (each with `kind`, `state`, `url`, `thumbnail_url`, `alt_text`, `sensitive`, `width`/`height`), `edited_at`, `mentions`, `reposted_by` (accounts whose timelines show it reposted), and tags as `{id, name}`.
 - A post that publishes an X article (a long-form post) has `article`: compact items give its `title`; full items give the whole article: `id`, `title`, `cover`, `published_at`, `edited_at` (only when modified after publication) and `blocks`. A block is `paragraph`, `quote`, `heading` (`level` 1 or 2) or `list_item` (`ordered`; consecutive items make one list), each with `text` and optional `spans` (`{start, end, style}` with `style` `bold`, `italic` or `strikethrough`, or `{start, end, link}`; UTF-16 offsets, end exclusive); `image` (`media`, positions in `media`, and an optional `caption`); `post` (an embedded post's platform `id`); `markdown` (mostly a fenced code block); or `divider`. `cover` is a position in `media` too. Search matches the article's title and body as the post's text.
+- A post with a poll has `poll`: `choices` in the platform's order (`label`, and `votes` as last read; labels may repeat), `ends_at`, and `final` when X said whether the votes are final (only captures made with an X account say it). The total and shares are left to the reader.
 - `media[].url` is the original: a public CDN address, or a link this server signed, valid for at least 12 hours. `thumbnail_url` is a smaller image. `state: "removed"` means the admin deleted the file to save space; the thumbnail may remain.
 - Errors: `400 invalid_request`, `400 query_invalid`, `400 cursor_mismatch`, `404 not_found` (unknown `folder`, `rel_of`); an `author` the archive has no account for selects nothing, `503 busy`, `503 query_timeout`.
 
@@ -283,6 +284,8 @@ Counts of the post (likes, reposts, …) at each capture, oldest first, up to `l
   ]
 }
 ```
+
+A post with a poll also has `poll_votes_1` to `poll_votes_4`, each choice's votes by its position in `poll.choices`.
 
 ### GET /agent/v1/accounts/{id}/metrics
 

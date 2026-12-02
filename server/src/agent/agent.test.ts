@@ -16,6 +16,7 @@ import {
   agentFixture,
   ARTICLE,
   LONG_TEXT,
+  POLL,
   post as postURL,
   profile,
   type AgentFixture,
@@ -279,6 +280,23 @@ describe('posts and accounts', () => {
     expect(full.article).toEqual(ARTICLE)
     // Its positions index the media.
     expect(full.media).toHaveLength(2)
+  })
+
+  test('a poll: its choices with their votes, and whether they are final', async () => {
+    const f = await setup()
+    const id = (await capture(f.ctx, postURL('p6'))).collectionId
+    const poll = {
+      choices: [
+        { label: 'Cats', votes: 7 },
+        { label: 'Cats', votes: 3 },
+      ],
+      ends_at: POLL.ends_at,
+      final: true,
+    }
+    const [compact] = (await f.call('/posts?q=dogs')).json.items
+    expect(compact.id).toBe(id)
+    expect(compact.poll).toEqual(poll)
+    expect((await f.call(`/posts/${id}`)).json.poll).toEqual(poll)
   })
 
   test('a quoted post comes with what the archive has of it', async () => {

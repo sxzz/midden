@@ -249,6 +249,7 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
   // index `media`; its title alone in compact ones.
   const article = record(data.article)
   const articleTitle = text(article.title)
+  const poll = pollOf(data)
   return {
     id: c.id,
     kind: 'post' as const,
@@ -266,6 +267,7 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
     ...(text(article.id)
       ? { article: full ? article : { title: articleTitle } }
       : {}),
+    ...(poll ? { poll } : {}),
     ...(c.saved_at ? { saved_at: c.saved_at } : {}),
     updated_at: c.observed_at,
     ...(full
@@ -284,6 +286,26 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
       : {}),
     ...stateFields(c),
     ...annotationFields(c.id, o),
+  }
+}
+
+/**
+ * A post's poll with each choice's votes as last read (`poll_votes_<n>`
+ * by position), and `final` when X said whether they are.
+ */
+function pollOf(data: Record<string, unknown>) {
+  const poll = record(data.poll)
+  if (!Array.isArray(poll.choices)) return
+  return {
+    choices: poll.choices.map((choice: unknown, i: number) => {
+      const votes = count(data[`poll_votes_${i + 1}`])
+      return {
+        label: text(record(choice).label),
+        ...(votes === undefined ? {} : { votes }),
+      }
+    }),
+    ...(text(poll.ends_at) ? { ends_at: text(poll.ends_at) } : {}),
+    ...(typeof data.poll_final === 'boolean' ? { final: data.poll_final } : {}),
   }
 }
 
