@@ -28,25 +28,62 @@ const request = (options: unknown) =>
 const creation = (options: unknown) =>
   options as PublicKeyCredentialCreationOptionsJSON
 
+// The system's passkey sheet takes longer than this to show and be closed
+// by hand. A refusal sooner came with no sheet at all: the browser has
+// WebAuthn but can't use it, as an app's embedded browser without the
+// entitlement (Telegram's on iOS refuses at once).
+const NO_SHEET_MS = 500
+
+/** A browser that refused a passkey before showing anything. */
+class PasskeysRefused extends Error {}
+
+/** An error's name: DOMException's, or the library's WebAuthnError's. */
+const nameOf = (e: unknown) =>
+  typeof e === 'object' && e !== null && 'name' in e ? e.name : undefined
+
+/**
+ * The browser's part of a passkey step, its quick refusal told apart from
+ * the user's: NotAllowedError (which @simplewebauthn wraps, keeping the
+ * name) or NotSupportedError within NO_SHEET_MS.
+ */
+async function ceremony<T>(run: () => Promise<T>): Promise<T> {
+  const started = performance.now()
+  try {
+    return await run()
+  } catch (e) {
+    const name = nameOf(e)
+    if (
+      (name === 'NotAllowedError' || name === 'NotSupportedError') &&
+      performance.now() - started < NO_SHEET_MS
+    )
+      throw new PasskeysRefused('refused without a sheet', { cause: e })
+    throw e
+  }
+}
+
 /**
  * What to say about a failed passkey step. Closing the browser's prompt is
  * the user's choice, so it says nothing.
  */
 export function passkeyError(e: unknown): string {
   if (e instanceof APIError) return e.message
+  if (e instanceof PasskeysRefused)
+    return '无法使用通行密钥。如果是在应用内置的浏览器中，请在Safari或Chrome中打开。'
   if (e instanceof WebAuthnError) {
     if (e.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED')
       return '这台设备上已有本站的通行密钥。'
     if (e.code === 'ERROR_CEREMONY_ABORTED') return ''
   }
-  if (e instanceof DOMException && e.name === 'NotAllowedError') return ''
+  if (nameOf(e) === 'NotAllowedError') return ''
   return '通行密钥不可用。'
 }
 
 /** Sign in with a passkey made for this domain; the server sets the cookie. */
 export async function signInWithPasskey() {
   const options = await call(client.auth.passkey.options.$post())
-  const response = await startAuthentication({ optionsJSON: request(options) })
+  const response = await ceremony(() =>
+    startAuthentication({ optionsJSON: request(options) }),
+  )
   await call(client.auth.passkey.$post({ json: { response } }))
 }
 
@@ -62,14 +99,18 @@ export async function createPasskey(
     const options = await call(
       client.auth.passkey.register.options.$post({ json: { token } }),
     )
-    const response = await startRegistration({ optionsJSON: creation(options) })
+    const response = await ceremony(() =>
+      startRegistration({ optionsJSON: creation(options) }),
+    )
     return call(
       client.auth.passkey.register.$post({ json: { token, name, response } }),
     )
   }
   const methods = client['login-methods'].passkeys
   const options = await call(methods.options.$post())
-  const response = await startRegistration({ optionsJSON: creation(options) })
+  const response = await ceremony(() =>
+    startRegistration({ optionsJSON: creation(options) }),
+  )
   return call(methods.$post({ json: { name, response } }))
 }
 
@@ -109,7 +150,9 @@ export async function joinWithInvite(
   const options = await call(
     client.auth.invite.options.$post({ json: { token, name } }),
   )
-  const response = await startRegistration({ optionsJSON: creation(options) })
+  const response = await ceremony(() =>
+    startRegistration({ optionsJSON: creation(options) }),
+  )
   return call(
     client.auth.invite.$post({
       json: { token, name, passkey_name: passkeyName, response },

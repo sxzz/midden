@@ -242,6 +242,37 @@ test('where the browser has no passkeys the buttons are disabled and say why', a
   await expect(page.getByText('此浏览器不支持通行密钥。')).toBeVisible()
 })
 
+test('a browser that refuses passkeys at once is told to open another', async ({
+  page,
+}) => {
+  // As an app's embedded browser: WebAuthn is there, but refuses before
+  // any sheet shows.
+  await page.addInitScript(() => {
+    navigator.credentials.get = () =>
+      Promise.reject(new DOMException('Not allowed', 'NotAllowedError'))
+  })
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/v1/auth/telegram') return r.fulfill({ json: { bot: null } })
+    if (path === '/v1/auth/passkey/options')
+      return r.fulfill({
+        json: {
+          challenge: challenge(1),
+          rpId: 'localhost',
+          userVerification: 'required',
+          timeout: 60_000,
+        },
+      })
+    return r.fulfill({ status: 401, json: { error: '需要登录' } })
+  })
+  await page.goto(APP)
+  await page.getByRole('button', { name: '使用通行密钥登录' }).click()
+  await expect(page.getByRole('alert')).toHaveText(
+    '无法使用通行密钥。如果是在应用内置的浏览器中，请在Safari或Chrome中打开。',
+  )
+})
+
 test('a link that no longer works says so', async ({ page }) => {
   await page.route('**/v1/**', (r) =>
     r.fulfill({

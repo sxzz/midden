@@ -1,3 +1,4 @@
+import { WebAuthnError } from '@simplewebauthn/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVaporApp, type Component } from 'vue'
 import {
@@ -71,6 +72,21 @@ const button = (el: HTMLElement, text: string) => {
   if (!found) throw new Error(`no button reading “${text}”`)
   return found
 }
+// The clock passkey steps are timed by, moved on by a test.
+let elapsed = 0
+const elapse = (ms: number) => (elapsed += ms)
+beforeEach(() => {
+  elapsed = 0
+  const now = performance.now.bind(performance)
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + elapsed)
+})
+/** The browser's refusal as @simplewebauthn passes it on. */
+const closed = () =>
+  new WebAuthnError({
+    message: 'The operation either timed out or was not allowed.',
+    code: 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY',
+    cause: new DOMException('closed', 'NotAllowedError'),
+  })
 const bodies = (api: ReturnType<typeof mockApi>, path: string) =>
   api.mock.calls
     .filter(([p, r]) => p === path && r.method !== 'GET')
@@ -105,11 +121,32 @@ describe('login page', () => {
         '找不到这个通行密钥',
       ),
     )
-    browser.startAuthentication.mockRejectedValueOnce(
-      new DOMException('closed', 'NotAllowedError'),
-    )
+    // Closed by hand: the sheet was up for a while.
+    browser.startAuthentication.mockImplementationOnce(() => {
+      elapse(3000)
+      return Promise.reject(closed())
+    })
     button(el, '使用通行密钥登录').click()
     await vi.waitFor(() => expect(el.querySelector('[role=alert]')).toBeNull())
+  })
+
+  it('says to open another browser when it refuses before showing anything', async () => {
+    mockApi((path) =>
+      path === '/auth/passkey/options' ? { challenge: 'c' } : undefined,
+    )
+    const el = mount(PasskeyLogin)
+    // As an app's embedded browser: refused at once, wrapped by the library
+    // or not.
+    for (const error of [closed(), new DOMException('no', 'NotAllowedError')]) {
+      browser.startAuthentication.mockRejectedValueOnce(error)
+      button(el, '使用通行密钥登录').click()
+      await vi.waitFor(() =>
+        expect(el.querySelector('[role=alert]')?.textContent).toBe(
+          '无法使用通行密钥。如果是在应用内置的浏览器中，请在Safari或Chrome中打开。',
+        ),
+      )
+      el.querySelector('[role=alert]')!.remove()
+    }
   })
 
   it('disables the button where passkeys do not work, and says why', async () => {
