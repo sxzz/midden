@@ -67,7 +67,13 @@ for (const width of [390, 1280]) {
       await expect(bandcamp.locator('.source')).toHaveText('Bandcamp')
       await expect(bandcamp.locator('.thumb img')).toHaveCount(0)
       await expect(bandcamp.locator('.play')).toBeVisible()
-      // Opening it leaves the row where it is.
+      // Opening it leaves the row where it is. The new tab never reaches
+      // YouTube: on CI it would answer with a bot check page.
+      await page
+        .context()
+        .route('https://www.youtube.com/**', (route) =>
+          route.fulfill({ contentType: 'text/html', body: '' }),
+        )
       const opened = page.waitForEvent('popup')
       await youtube.click()
       expect((await opened).url()).toContain('youtube.com/watch?v=abcdefghijk')
