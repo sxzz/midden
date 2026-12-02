@@ -31,6 +31,12 @@ export interface Platform {
    */
   mediaFallbacks?: (url: string) => string[]
   /**
+   * What is still to set up before the platform can have an account (a
+   * setting the admin makes), when something is: said where a capture
+   * needs an account and there is none.
+   */
+  setup?: () => string | undefined
+  /**
    * Media the platform hands out itself, where a file has no HTTP address
    * to download (Telegram's, read through an account).
    */

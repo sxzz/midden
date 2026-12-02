@@ -2,6 +2,7 @@ import process from 'node:process'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { telegramLogins } from '#accounts/telegram-login.ts'
 import { createAgentApi } from '#agent/app.ts'
 import { pooledReads, typeCatalog } from '#agent/runner.ts'
 import { mediaRoutes } from '#blob/route.ts'
@@ -55,6 +56,8 @@ function withoutOldPrefix(href: string) {
  */
 export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
   const { config, logger, db, ctx, signer, cleanups } = rt
+  const accountLogins = telegramLogins(ctx, rt.telegram)
+  cleanups.push(() => accountLogins.close())
 
   const load = new WebLoad({ logger })
   load.start()
@@ -134,6 +137,7 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
     tokenUsage,
     reads: pooledWebReads(pool),
     onWrite: forget,
+    accountLogins,
     ...(config.telegram
       ? {
           botState: () => bot?.state() ?? 'starting',

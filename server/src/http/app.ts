@@ -60,6 +60,7 @@ import { userRoutes } from './user-routes.ts'
 import { json, type Env } from './validate.ts'
 import { watchRoutes } from './watch-routes.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
+import type { AccountLogins } from '#accounts/telegram-login.ts'
 import type { LitestreamWatch } from '#litestream.ts'
 import type { BotState } from '#telegram/launch.ts'
 import type { BotLink } from '#telegram/links.ts'
@@ -117,6 +118,8 @@ export interface HttpOptions {
   trusted?: boolean
   /** After every request that may have written (not a `GET` or dry run). */
   onWrite?: () => void
+  /** Signs Telegram capture accounts in by QR code, in this process. */
+  accountLogins?: AccountLogins
 }
 
 /** What a read thread's API finds in each request's env. */
@@ -430,7 +433,7 @@ export function createApi(options: HttpOptions) {
         ),
       )
       .route('/', captureRoutes(ctx, read, { dev: !!options.dev }))
-      .route('/', accountRoutes(ctx, read))
+      .route('/', accountRoutes(ctx, read, options.accountLogins))
       .route('/', libraryRoutes(ctx))
       .route('/', folderRoutes(ctx, read))
       .route('/', watchRoutes(ctx))

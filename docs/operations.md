@@ -260,9 +260,49 @@ root 安装的是系统单元 `/etc/systemd/system/midden-deploy-webhook.service
 
 部署前的数据库备份在 ext4 上是普通复制，服务停止的时间随数据库大小增加；Btrfs 或开启 reflink 的 XFS 上与 APFS 一样立即完成。
 
+## Telegram 频道
+
+Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleproto），服务器直接连接 Telegram 的数据中心（TCP 443），不经 `SESSION_PROXY`，也不需要任何环境变量。结构见架构文档「Telegram 频道」。
+
+### 配置应用
+
+每个 MTProto 客户端都以一个应用的 `api_id` 和 `api_hash` 登录，它们在管理员面板中填写，不是环境变量：
+
+1. 在 <https://my.telegram.org> 用一个 Telegram 账号登录，「API development tools」中创建一个应用，得到 `api_id`（数字）和 `api_hash`（32 位十六进制）。
+2. 网页「设置 → 管理员面板 → Telegram」中分别填入并保存。两项都有后，这一页写「已配置，可以添加Telegram采集账号」。
+3. 留空保存即清除。已登录的账号各自记着登录时所用的应用，之后改填别的应用不影响它们，只影响之后的登录。
+
+没有配置时，添加 Telegram 账号和采集 Telegram 链接都会提示去这里填写。
+
+### 添加账号
+
+用专门的账号，不要用主号：会话等同于这个账号的登录凭证，采集的请求量也可能让账号被 Telegram 限制。
+
+1. 「采集 → 采集账号」中 Telegram 一栏点「扫码登录」，选择范围（所有用户可用，或仅自己）。
+2. 页面显示二维码（约 30 秒换一个）。在这个账号的 Telegram 手机应用中打开「设置 → 设备 → 连接桌面设备」，扫描它。
+3. 账号开启了两步验证时，页面接着要求输入密码。密码只在这一次请求中发给 Telegram，不保存、不写日志。
+4. 完成后账号出现在列表中并被选中。它在 Telegram 的「设备」中显示为一个名为 `midden` 的会话，在那里终止它，或在采集账号页删除，都会使它失效；失效的账号状态变为「需要重新授权」，重新扫码即可（同一账号会更新原来的一项）。
+
+登录在网页进程的内存中进行，5 分钟内没有完成就失败；这期间网页进程重启（部署）也要重新开始。会话用 `SECRET_KEY` 派生的密钥加密存在 `account_credentials`，与其他平台的凭据相同。
+
+### 采集
+
+- 链接：`t.me/<频道>`、`t.me/s/<频道>`（频道），`t.me/<频道>/<编号>`、`t.me/c/<内部编号>/<编号>`（帖子）。只支持频道：群组、机器人、用户和邀请链接（`t.me/+…`）不支持。私有频道要账号先在 Telegram 中加入，之后用 `t.me/c/<内部编号>/<编号>` 采集其中的帖子，或在帖子的作者页更新整个频道。
+- 频道可以像账号一样更新和定期更新（最新若干条、抓到已有数据为止、更早的帖子）。
+- 大文件：超过采集选项中「文件大小上限」（默认 500 MB）的文件只保存缩略图和文件信息，可以在查看器的「⋯ → 下载」手动下载。
+- 限流：Telegram 要求等待时（`FLOOD_WAIT`），用到这个方法的任务等到时间再继续，「后台任务」页的「限流」一栏写着「Telegram @账号 · 方法」和恢复时间。按用户名查找频道（`contacts.resolveUsername`）限得最严，所以每个账号查到的结果存在 `telegram_peers` 表中，重启后不再查。
+
+### 排查
+
+- 「Telegram 不接受这个 api_id 或 api_hash」：管理员面板中的值不对。
+- 「Telegram 登录已失效，请重新添加账号」：会话在 Telegram 一侧被终止，重新扫码。
+- 「采集账号看不到这个频道：私有频道需要账号先加入」：链接是 `t.me/c/…` 而账号不在这个频道里。
+- 任务日志中 Telegram 的请求记为 `upstream`，`provider` 为 `telegram`、`operation` 为方法名（如 `messages.getHistory`），没有地址；会话、登录 token 和密码从不出现在日志中。
+- teleproto 不随 Renovate 自动合并（`.github/renovate.json5`），它的更新 PR 需要人看过再合并。
+
 ## 依赖更新
 
-Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（仓库内置的 Atmosphere）不在更新范围内。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
+Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（仓库内置的 Atmosphere）不在更新范围内。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
 
 预设不会更新 `package.json` 的 `devEngines`（Node、pnpm 版本）和 Dockerfile 的 `ALPINE_VERSION`，这些需要手动升级。
 

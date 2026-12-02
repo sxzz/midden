@@ -3,4 +3,12 @@
   automerge: true,
   // Vendored fork; updated by hand from upstream.
   ignorePaths: ['third_party/**'],
+  packageRules: [
+    {
+      // Speaks MTProto with the Telegram capture accounts' sessions: an
+      // update is read before it runs, not merged by itself.
+      matchPackageNames: ['teleproto'],
+      automerge: false,
+    },
+  ],
 }

@@ -1431,6 +1431,31 @@ export const connections = sqliteTable(
   ],
 )
 
+/**
+ * The Telegram channels each capture account knows
+ * (`#accounts/telegram-peers.ts`): MTProto names a channel by its id and a
+ * hash that is the account's own, and looking that up by username is
+ * tightly limited, so it is kept. Rows go with the account's requests,
+ * not with the account: a revoked account is asked nothing.
+ */
+export const telegramPeers = sqliteTable(
+  'telegram_peers',
+  {
+    connectionId: text().notNull(),
+    channelId: text().notNull(),
+    accessHash: text().notNull(),
+    // Lower case; '' for a private channel.
+    username: text().notNull().default(''),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connectionId, t.channelId] }),
+    index('telegram_peers_username')
+      .on(t.connectionId, t.username)
+      .where(sql`${t.username} <> ''`),
+  ],
+)
+
 /** Encrypted credentials (AES-256-GCM, see accounts/vault.ts). */
 export const accountCredentials = sqliteTable('account_credentials', {
   id: text().primaryKey(),

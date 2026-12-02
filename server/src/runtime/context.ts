@@ -1,3 +1,4 @@
+import { databasePeers } from '#accounts/telegram-peers.ts'
 import { Vault } from '#accounts/vault.ts'
 import { KeyedLock } from '#blob/locks.ts'
 import { openMediaStore } from '#blob/open.ts'
@@ -13,12 +14,16 @@ import { catalogMissing } from '#library/catalog.ts'
 import { createInstagramPlatform } from '#platforms/instagram/index.ts'
 import { Platforms } from '#platforms/registry.ts'
 import { checkSessionProxy, useSessionProxy } from '#platforms/session-proxy.ts'
+import { createTelegramPlatform } from '#platforms/telegram/index.ts'
+import { MtprotoConnector } from '#platforms/telegram/mtproto.ts'
 import { createXPlatform } from '#platforms/x/index.ts'
 import { openRawStore, type RawStore } from '#raw/store.ts'
+import { TELEGRAM_APP_MISSING, telegramApp } from '#settings.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { BlobStore } from '#blob/store.ts'
 import type { Config } from '#config.ts'
 import type { Logger } from '#log.ts'
+import type { TelegramConnector } from '#platforms/telegram/api.ts'
 
 /** What both processes share: the database, the stores, the job queue. */
 export interface Runtime {
@@ -29,6 +34,8 @@ export interface Runtime {
   signer: MediaSigner
   /** The worker's; absent in the web process, which runs no jobs. */
   throttle?: Throttle
+  /** Where Telegram capture accounts' MTProto clients come from. */
+  telegram: TelegramConnector
   /** How to end what was started, newest last; main.ts runs them. */
   cleanups: (() => unknown)[]
 }
@@ -40,6 +47,8 @@ export interface RuntimeOverrides {
   raw?: RawStore
   /** For media downloads. */
   fetch?: typeof fetch
+  /** Instead of connecting to Telegram. */
+  telegram?: TelegramConnector
 }
 
 export const CONCURRENCY = {
@@ -106,6 +115,10 @@ export async function openRuntime(
     checkSessionProxy(logger).catch(() => {})
   }
 
+  // Nothing connects until an account is used: a capture in the worker, a
+  // sign-in or an account check in the web process.
+  const telegram = overrides.telegram ?? new MtprotoConnector()
+  cleanups.push(() => telegram.close())
   const throttle = role === 'web' ? undefined : new Throttle()
   let ctx!: AccountsContext
   const queue = new JobQueue({
@@ -126,7 +139,16 @@ export async function openRuntime(
     logger,
     platforms:
       overrides.platforms ??
-      new Platforms([createXPlatform(), createInstagramPlatform()]),
+      new Platforms([
+        createXPlatform(),
+        createInstagramPlatform(),
+        createTelegramPlatform({
+          connector: telegram,
+          peers: databasePeers(db),
+          // Said where a capture finds no account: what to set up first.
+          setup: () => (telegramApp(db) ? undefined : TELEGRAM_APP_MISSING),
+        }),
+      ]),
     blobs,
     vault,
     openCredential: (ref) => vault.open(db, ref),
@@ -134,5 +156,5 @@ export async function openRuntime(
     ...(raw ? { raw } : {}),
     ...(overrides.fetch ? { fetch: overrides.fetch } : {}),
   }
-  return { config, logger, db, ctx, signer, throttle, cleanups }
+  return { config, logger, db, ctx, signer, throttle, telegram, cleanups }
 }

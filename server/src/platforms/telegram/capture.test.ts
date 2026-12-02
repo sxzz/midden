@@ -1,0 +1,470 @@
+import { Buffer } from 'node:buffer'
+import { eq } from 'drizzle-orm'
+import { afterEach, describe, expect, test } from 'vitest'
+import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
+import { databasePeers } from '#accounts/telegram-peers.ts'
+import { captureHandlers } from '#capture/handlers.ts'
+import { DEFAULT_OPTIONS, resolveOptions } from '#capture/options.ts'
+import { captureURL } from '#capture/records.ts'
+import { startUpdate } from '#capture/updates.ts'
+import {
+  assets,
+  blobs,
+  blobThumbnails,
+  captureMetrics,
+  captures,
+  collections,
+  rateLimits,
+  removedMedia,
+  revisions,
+  telegramPeers,
+} from '#db/schema.ts'
+import { restoreMedia } from '#library/media-restore.ts'
+import { getCollection } from '#library/read.ts'
+import { testContext } from '#testing/context.ts'
+import { jpegOf } from '#testing/images.ts'
+import { encodeCredential } from './credential.ts'
+import {
+  CREDENTIAL,
+  documentMedia,
+  FakeTelegram,
+  messageFixture,
+  photoMedia,
+  SELF,
+} from './test-fixtures.ts'
+import { createTelegramPlatform, TELEGRAM_PROVIDER } from './index.ts'
+
+// Telegram through the whole capture pipeline: the queue, the downloads
+// (which come from the platform, not from an address) and the library.
+
+const CHANNEL = '1500000001'
+const PHOTO = jpegOf(1280, 853, 'photo')
+const PHOTO_THUMB = jpegOf(320, 213, 'photo-thumb')
+const POSTER = jpegOf(320, 180, 'poster')
+const AVATAR = jpegOf(640, 640, 'avatar')
+const AVATAR_SMALL = jpegOf(160, 160, 'avatar-small')
+const PDF = Buffer.from('%PDF-1.7\nfixture')
+/** An MP4 header and some bytes after it. */
+const VIDEO = (() => {
+  const file = Buffer.alloc(64, 7)
+  Buffer.from([0, 0, 0, 0x18]).copy(file, 0)
+  file.write('ftypmp42', 4, 'latin1')
+  file.write('mp42isom', 16, 'latin1')
+  return file
+})()
+
+let ctx: AccountsContext | undefined
+afterEach(async () => {
+  await ctx?.queue.stop()
+  ctx = undefined
+})
+
+function setup(options: { account?: boolean; setup?: string } = {}) {
+  const telegram = new FakeTelegram()
+  const made: AccountsContext = testContext({
+    platforms: [
+      createTelegramPlatform({
+        connector: telegram,
+        // Lazily: the database comes with the context.
+        peers: {
+          get: (...a) => databasePeers(made.db).get(...a),
+          byUsername: (...a) => databasePeers(made.db).byUsername(...a),
+          put: (...a) => databasePeers(made.db).put(...a),
+          forget: (...a) => databasePeers(made.db).forget(...a),
+        },
+        ...(options.setup ? { setup: () => options.setup } : {}),
+      }),
+    ],
+    handlers: captureHandlers,
+  })
+  ctx = made
+  const account =
+    options.account === false
+      ? undefined
+      : storeAccount(
+          made,
+          'telegram',
+          TELEGRAM_PROVIDER,
+          encodeCredential(CREDENTIAL),
+          { accountId: SELF.id, username: SELF.username },
+        ).id
+  made.queue.start()
+  telegram.files.set(`${CHANNEL}/photo`, AVATAR)
+  telegram.files.set(`${CHANNEL}/photo/small`, AVATAR_SMALL)
+  return { ctx: made, telegram, account }
+}
+
+/** A channel with a photo post, a video post and a document post. */
+function channel(telegram: FakeTelegram) {
+  const entry = telegram.add({}, [
+    messageFixture(CHANNEL, 1, {
+      message: 'Dawn',
+      media: photoMedia('7001'),
+    }),
+    messageFixture(CHANNEL, 2, {
+      message: 'A film',
+      media: documentMedia('7002', { size: VIDEO.length }),
+    }),
+    messageFixture(CHANNEL, 3, {
+      message: 'The tables',
+      media: documentMedia('7003', {
+        mime: 'application/pdf',
+        size: PDF.length,
+        thumbs: false,
+        attributes: [
+          { className: 'DocumentAttributeFilename', fileName: 'tides.pdf' },
+        ],
+      }),
+    }),
+  ])
+  telegram.files.set(`${CHANNEL}/1/7001`, PHOTO)
+  telegram.files.set(`${CHANNEL}/1/7001/m`, PHOTO_THUMB)
+  telegram.files.set(`${CHANNEL}/2/7002`, VIDEO)
+  telegram.files.set(`${CHANNEL}/2/7002/m`, POSTER)
+  telegram.files.set(`${CHANNEL}/3/7003`, PDF)
+  return entry
+}
+
+const collection = (c: AccountsContext, externalId: string) =>
+  c.db
+    .select()
+    .from(collections)
+    .where(eq(collections.externalId, externalId))
+    .get()!
+
+describe('capturing a channel', () => {
+  test('saves the channel under its id, its posts and their files', async () => {
+    const { ctx, telegram, account } = setup()
+    channel(telegram)
+    const job = captureURL(ctx, 'https://t.me/harbor_notes')
+    expect(job.connectionId).toBe(account)
+    await ctx.queue.drain()
+
+    expect(
+      ctx.db
+        .select()
+        .from(captures)
+        .all()
+        .map((c) => [c.state, c.error]),
+    ).toEqual(Array.from({ length: 4 }, () => ['complete', '']))
+    // The channel moved from its username to its id; the posts were listed
+    // by id and took their public address when captured.
+    expect(
+      ctx.db
+        .select({
+          kind: collections.kind,
+          externalId: collections.externalId,
+          url: collections.url,
+        })
+        .from(collections)
+        .all()
+        .toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
+    ).toEqual([
+      {
+        kind: 'profile',
+        externalId: CHANNEL,
+        url: 'https://t.me/harbor_notes',
+      },
+      {
+        kind: 'post',
+        externalId: `${CHANNEL}:1`,
+        url: 'https://t.me/harbor_notes/1',
+      },
+      {
+        kind: 'post',
+        externalId: `${CHANNEL}:2`,
+        url: 'https://t.me/harbor_notes/2',
+      },
+      {
+        kind: 'post',
+        externalId: `${CHANNEL}:3`,
+        url: 'https://t.me/harbor_notes/3',
+      },
+    ])
+    // One request for the channel, one for its history: the posts came
+    // from the listing, and the name was asked for once.
+    expect(telegram.count('contacts.resolveUsername')).toBe(1)
+    expect(telegram.count('channels.getFullChannel')).toBe(1)
+    expect(telegram.count('messages.getHistory')).toBe(1)
+    expect(telegram.count('channels.getMessages')).toBe(0)
+    expect(ctx.db.select().from(telegramPeers).all()).toMatchObject([
+      { connectionId: account, channelId: CHANNEL, username: 'harbor_notes' },
+    ])
+
+    // The avatar hangs on the channel's entity, as any account's does.
+    const profile = getCollection(ctx, collection(ctx, CHANNEL).id)
+    expect(profile.graph!.entities[0]!.assets).toMatchObject([
+      {
+        purpose: 'avatar',
+        state: 'ready',
+        mime: 'image/jpeg',
+        thumbnail: true,
+      },
+    ])
+    expect(profile.graph!.entities[0]!.data).toMatchObject({
+      username: 'harbor_notes',
+      metadata: { followers: 1280 },
+    })
+
+    const photo = getCollection(ctx, collection(ctx, `${CHANNEL}:1`).id)
+    expect(photo.assets.filter((a) => !a.purpose)).toMatchObject([
+      {
+        kind: 'image',
+        state: 'ready',
+        mime: 'image/jpeg',
+        size: PHOTO.length,
+        thumbnail: true,
+        width: 320,
+        height: 213,
+      },
+    ])
+    const film = getCollection(ctx, collection(ctx, `${CHANNEL}:2`).id)
+    expect(film.assets.filter((a) => !a.purpose)).toMatchObject([
+      {
+        kind: 'video',
+        state: 'ready',
+        mime: 'video/mp4',
+        file_name: 'harbour.mp4',
+        thumbnail: true,
+      },
+    ])
+    const tables = getCollection(ctx, collection(ctx, `${CHANNEL}:3`).id)
+    expect(tables.assets.filter((a) => !a.purpose)).toMatchObject([
+      {
+        kind: 'file',
+        state: 'ready',
+        mime: 'application/pdf',
+        size: PDF.length,
+        file_name: 'tides.pdf',
+      },
+    ])
+    expect(tables.assets[0]!.download_url).toContain('tides.pdf')
+    // The avatar is one file, whichever capture listed it.
+    expect(ctx.db.select().from(blobs).all()).toHaveLength(4)
+  })
+
+  test('an edit is a new version; views and reactions are not', async () => {
+    const { ctx, telegram } = setup()
+    const entry = channel(telegram)
+    captureURL(ctx, 'https://t.me/harbor_notes')
+    await ctx.queue.drain()
+    const post = collection(ctx, `${CHANNEL}:1`)
+    const versions = () =>
+      ctx.db
+        .select()
+        .from(revisions)
+        .where(eq(revisions.collectionId, post.id))
+        .all().length
+    expect(versions()).toBe(1)
+
+    // Seen more, and reacted to.
+    entry.messages.set(1, {
+      ...entry.messages.get(1)!,
+      views: 9000,
+      editDate: 1_760_050_000,
+      editHide: true,
+      reactions: {
+        className: 'MessageReactions',
+        results: [
+          {
+            className: 'ReactionCount',
+            reaction: { className: 'ReactionEmoji', emoticon: '🌊' },
+            count: 5,
+          },
+        ],
+      },
+    })
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes/1',
+      undefined,
+      DEFAULT_OPTIONS,
+      true,
+    )
+    await ctx.queue.drain()
+    expect(versions()).toBe(1)
+    const metrics = ctx.db
+      .select()
+      .from(captureMetrics)
+      .all()
+      .map((row) => row.metrics[`telegram.post/${CHANNEL}:1`])
+      .filter(Boolean)
+    expect(metrics.at(-1)).toMatchObject({
+      '/views': 9000,
+      '/reactions': [{ emoji: '🌊', count: 5 }],
+    })
+
+    // Rewritten by its author.
+    entry.messages.set(1, {
+      ...entry.messages.get(1)!,
+      message: 'Dawn, corrected',
+      editDate: 1_760_060_000,
+      editHide: false,
+    })
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes/1',
+      undefined,
+      DEFAULT_OPTIONS,
+      true,
+    )
+    await ctx.queue.drain()
+    expect(versions()).toBe(2)
+    const view = getCollection(ctx, post.id)
+    expect(view.text).toBe('Dawn, corrected')
+    // The photo is the same one: nothing was downloaded again.
+    expect(telegram.read.filter((key) => key === `${CHANNEL}/1/7001`)).toEqual([
+      `${CHANNEL}/1/7001`,
+    ])
+  })
+
+  test('a file over the size limit is not read: its poster and size are kept', async () => {
+    const { ctx, telegram } = setup()
+    const entry = channel(telegram)
+    // Telegram states five gigabytes for the film.
+    entry.messages.get(2)!.media.document.size = String(5 * 1024 ** 3)
+    captureURL(ctx, 'https://t.me/harbor_notes/2')
+    await ctx.queue.drain()
+    expect(telegram.read).not.toContain(`${CHANNEL}/2/7002`)
+    expect(telegram.read).toContain(`${CHANNEL}/2/7002/m`)
+    expect(ctx.db.select().from(removedMedia).get()).toMatchObject({
+      kind: 'video',
+      reason: 'size',
+      size: 5 * 1024 ** 3,
+      thumbnailWidth: 320,
+    })
+    const post = collection(ctx, `${CHANNEL}:2`)
+    const film = getCollection(ctx, post.id).assets.find((a) => !a.purpose)
+    expect(film).toMatchObject({
+      state: 'removed',
+      oversize: true,
+      source_size: 5 * 1024 ** 3,
+      file_name: 'harbour.mp4',
+      thumbnail: true,
+    })
+    expect(
+      ctx.db
+        .select()
+        .from(captures)
+        .where(eq(captures.collectionId, post.id))
+        .get(),
+    ).toMatchObject({ state: 'complete' })
+
+    // By hand it is downloaded whatever its size.
+    const asset = ctx.db
+      .select()
+      .from(assets)
+      .where(eq(assets.purpose, ''))
+      .get()!
+    await restoreMedia(ctx, post.id, asset.id)
+    await ctx.queue.drain()
+    expect(telegram.read).toContain(`${CHANNEL}/2/7002`)
+    expect(ctx.db.select().from(removedMedia).all()).toEqual([])
+    expect(
+      ctx.db
+        .select()
+        .from(blobThumbnails)
+        .all()
+        .some((t) => t.width === 320),
+    ).toBe(true)
+  })
+
+  test('a file Telegram no longer has fails that media alone', async () => {
+    const { ctx, telegram } = setup()
+    channel(telegram)
+    telegram.files.delete(`${CHANNEL}/3/7003`)
+    captureURL(ctx, 'https://t.me/harbor_notes/3')
+    await ctx.queue.drain()
+    const post = collection(ctx, `${CHANNEL}:3`)
+    expect(
+      ctx.db
+        .select()
+        .from(captures)
+        .where(eq(captures.collectionId, post.id))
+        .get(),
+    ).toMatchObject({ state: 'partial' })
+    expect(
+      getCollection(ctx, post.id).assets.filter((a) => !a.purpose),
+    ).toMatchObject([{ state: 'failed', error: 'Telegram 上已没有这个文件' }])
+  })
+
+  test('a flood wait is a rate limit the job waits out, by method', async () => {
+    const { ctx, telegram, account } = setup()
+    channel(telegram)
+    telegram.fail('channels.getFullChannel', 'FLOOD_WAIT_300')
+    const job = captureURL(ctx, 'https://t.me/harbor_notes')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(ctx.db.select().from(rateLimits).all()).toMatchObject([
+      {
+        scope: `telegram:session:${account}:channels.getFullChannel`,
+        hits: 1,
+      },
+    ])
+    // Still queued, with no attempt spent: it runs when the limit ends.
+    expect(
+      ctx.db.select().from(captures).where(eq(captures.id, job.id)).get(),
+    ).toMatchObject({ state: 'queued' })
+  })
+
+  test('an update reads until the posts saved before; older pages read on', async () => {
+    const { ctx, telegram } = setup()
+    const entry = telegram.add(
+      {},
+      Array.from({ length: 250 }, (_, i) => messageFixture(CHANNEL, i + 1)),
+    )
+    const posts = () =>
+      ctx.db
+        .select({ id: collections.externalId })
+        .from(collections)
+        .where(eq(collections.kind, 'post'))
+        .all()
+        .map((row) => Number(row.id.split(':', 2)[1]))
+        .toSorted((a, b) => a - b)
+    // The newest five, to begin with.
+    const { collectionId } = captureURL(
+      ctx,
+      'https://t.me/harbor_notes',
+      undefined,
+      resolveOptions({ count: 5 }),
+    )
+    await ctx.queue.drain()
+    expect(posts()).toEqual([246, 247, 248, 249, 250])
+
+    // Three more are posted. An update reads pages of a hundred until one
+    // holds posts saved before, and one page more: 253 down to 54.
+    for (const id of [251, 252, 253])
+      entry.messages.set(id, messageFixture(CHANNEL, id))
+    startUpdate(
+      ctx,
+      { target: 'collection', id: collectionId },
+      { options: resolveOptions({ posts: 'until_existing' }) },
+    )
+    await ctx.queue.drain()
+    expect(posts()).toHaveLength(200)
+    expect(posts()[0]).toBe(54)
+
+    // Older posts read on from there.
+    startUpdate(
+      ctx,
+      { target: 'collection', id: collectionId },
+      { options: resolveOptions({ count: 100 }), older: true },
+    )
+    await ctx.queue.drain()
+    expect(posts()).toHaveLength(253)
+    expect(posts()[0]).toBe(1)
+    // The name was asked for once; every post came from a listing.
+    expect(telegram.count('contacts.resolveUsername')).toBe(1)
+    expect(telegram.count('channels.getMessages')).toBe(0)
+  }, 30_000)
+
+  test('without an account it says what to set up', () => {
+    const { ctx } = setup({ account: false, setup: '先配置 Telegram 应用' })
+    expect(() => captureURL(ctx, 'https://t.me/harbor_notes')).toThrow(
+      '先配置 Telegram 应用',
+    )
+    const plain = setup({ account: false })
+    expect(() => captureURL(plain.ctx, 'https://t.me/harbor_notes')).toThrow(
+      '此平台需要账号',
+    )
+  })
+})

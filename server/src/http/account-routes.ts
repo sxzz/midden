@@ -9,6 +9,7 @@ import {
   selectAccount,
   type AccountsContext,
 } from '#accounts/accounts.ts'
+import { AppError } from '#errors.ts'
 import {
   listTags,
   readAnnotation,
@@ -23,6 +24,7 @@ import { deleteTag, renameTag } from '#library/tags.ts'
 import { adminSession, readCtx } from './auth.ts'
 import { inline, readOnly, type NamedRead } from './offload.ts'
 import { json, type Env } from './validate.ts'
+import type { AccountLogins } from '#accounts/telegram-login.ts'
 
 const accountJson = (
   a: ReturnType<typeof listAccounts>['accounts'][number],
@@ -48,7 +50,16 @@ const Deletion = v.strictObject({
   with_posts: v.optional(v.boolean()),
 })
 
-export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
+export function accountRoutes(
+  ctx: AccountsContext,
+  read: NamedRead,
+  /** Telegram's sign-in by QR code; absent where the process has none. */
+  logins?: AccountLogins,
+) {
+  const login = () => {
+    if (!logins) throw new AppError('unsupported')
+    return logins
+  }
   const accounts = (userId: string) => {
     const { platforms, accounts } = listAccounts(ctx, userId)
     return {
@@ -58,6 +69,7 @@ export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
         ...(p.help ? { help: p.help } : {}),
         public: p.public,
         can_add: p.canAdd,
+        ...(p.login ? { login: p.login } : {}),
         ...(p.selected ? { selected_account_id: p.selected } : {}),
       })),
       accounts: accounts.map(accountJson),
@@ -97,6 +109,51 @@ export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
           return c.json(accountJson(account))
         },
       )
+
+      // Signing an account in where the platform does it itself
+      // (Telegram's QR code, `platforms/telegram/login.ts`). A login is
+      // this process's own state: its reads stay here too.
+      .post(
+        '/account-logins',
+        json(
+          v.strictObject({
+            platform: v.literal('telegram'),
+            name: v.optional(v.pipe(v.string(), v.maxLength(100))),
+            scope: v.optional(Scope),
+          }),
+        ),
+        (c) => {
+          const { name, scope } = c.req.valid('json')
+          return c.json(
+            login().start(c.get('principal').userId, { name, scope }),
+          )
+        },
+      )
+      .get('/account-logins/:id', inline, (c) =>
+        c.json(login().view(c.req.param('id'), c.get('principal').userId)),
+      )
+      // The account's two-step verification password, which goes to the
+      // check with Telegram and nowhere else.
+      .post(
+        '/account-logins/:id/password',
+        json(
+          v.strictObject({
+            password: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
+          }),
+        ),
+        (c) =>
+          c.json(
+            login().password(
+              c.req.param('id'),
+              c.get('principal').userId,
+              c.req.valid('json').password,
+            ),
+          ),
+      )
+      .delete('/account-logins/:id', (c) => {
+        login().cancel(c.req.param('id'), c.get('principal').userId)
+        return c.body(null, 204)
+      })
 
       .put(
         '/accounts/selection',

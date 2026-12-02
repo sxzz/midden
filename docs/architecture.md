@@ -15,7 +15,7 @@ flowchart LR
     end
     subgraph Worker[worker 进程 midden-worker]
         Queue[任务队列]
-        Platforms[X / Instagram 采集]
+        Platforms[X / Instagram / Telegram 采集]
     end
     API -->|写入| DB[(SQLite)]
     API -->|GET：读取线程，只读连接| DB
@@ -24,7 +24,7 @@ flowchart LR
     Queue --> DB
     Worker -.->|通知，Bot API| TG
     Queue --> Platforms
-    Platforms --> Upstream[FxTwitter / X / Instagram]
+    Platforms --> Upstream[FxTwitter / X / Instagram / Telegram]
     Queue --> Media[(media/ 目录)]
     Queue -.->|上传，可选| R2[(R2 存储桶)]
     Web -->|签名链接| Media
@@ -36,7 +36,7 @@ flowchart LR
 
 | 目录                    | 内容                                                                                                       |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `server/src/platforms/` | X 与 Instagram 采集，由旧版适配器移植，在进程内直接调用；`third_party/atmosphere` 是其依赖的上游库      |
+| `server/src/platforms/` | X、Instagram 与 Telegram 频道的采集，在进程内直接调用；`third_party/atmosphere` 是 X 与 Instagram 依赖的上游库 |
 | `server/src/capture/`   | 采集链路：提交、抓取、下载、缩略图、版本、related 展开与续页、关系网列表、记录与进度、更新、定期更新、维护 |
 | `server/src/library/`   | 读取：收藏详情、筛选列表与搜索、作者、版本、删除、标签备注、收藏夹、公开分享、关注变化、关系图谱           |
 | `server/src/accounts/`  | 采集账号与加密凭据                                                                                         |
@@ -461,6 +461,7 @@ node:sqlite 是同步的：查询在网页进程的事件循环上运行时整�
   - `fxtwitter:public`：公共 FxTwitter 实例，我们所有的请求共用一个限额（它只为防滥用而限流）。X 的抓取（无论是否用采集账号）先向它读作者资料，所以它限流时这些抓取都等待；只用采集账号读的关系网列表不受影响。
   - `x:session:<账号>:<接口>`：X 按账号、按接口限流：每个响应带各自接口的 `x-rate-limit-limit/remaining/reset`，一个 GraphQL 查询 429 时另一个仍可用（关注、粉丝列表的两个查询就是这样切换的）。接口是 GraphQL 的查询名（`TweetResultByRestId`、`UserTweets`、`Following`…），网页接口是路径。没有账号时为 `x:public:<接口>`。
   - `instagram:session:<账号>`：Instagram 按账号限流，不给出接口和结束时间。
+  - `telegram:session:<账号>:<方法>`：Telegram 按账号、按方法限流（`FLOOD_WAIT_X`，带等待的秒数）。它的请求不是 HTTP，经 `upstreamCall` 走同一套闸门，见「Telegram 频道」。
   - 其他地址（媒体服务器、头像）不在范围内，下载的 429 仍按 `retry-after` 重试。
 - 什么算限流：HTTP 429，以及写在成功响应里的限流（X 的错误 88、Instagram 的「please wait」）。平台代码给这些失败加 `rate-limited` 尾注；429 在 `upstream()` 中就记下，写在响应体里的记在这次调用最后一个有范围的请求上。
 - 账号的时间线：还没读到帖子就遇到限流时（第一页，或续页的第一页），这次调用失败为限流，任务等到限流结束后重新读，帖子一条不少。已经读到帖子之后才中断的，平台把读到的标为中断（`FetchResponse.interrupted`，`platforms/x/profile.ts` 的 `interrupted`），并在 `interruption` 上带回中断的错误（只在进程内）；抓取任务（`capture/fetch.ts` 的 `readAgain`）看这个错误：限流时同样不保存读到的，等到限流结束后重新读这一页（不用次数；一页只有几次请求，每次等待之后是新的窗口，所以不设上限）；超时、来源或代理暂时不可用（`passingFailure`：`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`TimeoutError`、代理不可达）时按任务的退避重试；只有最后一次尝试仍这样中断时才保留读到的，抓取不完整，警告如「帖子获取中断：请求超时。」，之后可以手动重试（见「重试」）。因来源本身（翻页上限、资源超限）而停下的照旧直接保存。锁推账号的时间线只能用采集账号读（`UserTweets`，每个账号 15 分钟 50 次），一次更新的锁推账号多于这个数时，其余的就这样排队到下一个窗口，而不是保存为没有帖子的不完整抓取。
@@ -574,10 +575,30 @@ X 的文章（Articles，长文）由一条帖子发布：帖子正文通常只�
 
 ## Telegram 频道
 
-Telegram 频道用一个 Telegram 用户账号经 MTProto 读取（userbot，库是 teleproto）。Bot（见「Telegram Bot」）与此无关。
+Telegram 频道用一个 Telegram 用户账号经 MTProto 读取（userbot，库是 teleproto）。Bot（见「Telegram Bot」）与此无关。第一版只做频道：公开频道，以及账号已加入的私有频道；群组、评论区、把帖子转发给 Bot 来采集都不做。
 
-- 应用：MTProto 的每个客户端都要有一个应用的 `api_id` 与 `api_hash`（my.telegram.org）。它们是管理员设置，不是环境变量：「设置 → 管理员面板 → Telegram」分别填写，存在 `settings` 表（`telegram_api_id`、`telegram_api_hash`，`server/src/settings.ts`），是应用公开的标识，所以不加密，按原样保存和显示。接口是 `GET /v1/instance` 的 `telegram_app`（`api_id`、`api_hash`，没填的为 `null`）和 `PUT /v1/instance/telegram-app`（两项可以分别给出，`null` 清除；`api_id` 是正整数，`api_hash` 是 32 位十六进制）。两项都有才算配置好（`telegramApp`）；没有时添加账号和采集都回答「还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash」。仓库、测试和文档中不出现任何真实的值。
+- 应用：MTProto 的每个客户端都要有一个应用的 `api_id` 与 `api_hash`（my.telegram.org）。它们是管理员设置，不是环境变量：「设置 → 管理员面板 → Telegram」分别填写，存在 `settings` 表（`telegram_api_id`、`telegram_api_hash`，`server/src/settings.ts`），是应用公开的标识，所以不加密，按原样保存和显示。接口是 `GET /v1/instance` 的 `telegram_app`（`api_id`、`api_hash`，没填的为 `null`）和 `PUT /v1/instance/telegram-app`（两项可以分别给出，`null` 清除；`api_id` 是正整数，`api_hash` 是 32 位十六进制）。两项都有才算配置好（`telegramApp`）；没有时开始登录回答「还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash」，没有账号时采集 Telegram 链接也这样回答（平台的 `setup()`，`submit` 在 `account_required` 时带上它），而不只是「此平台需要账号」。仓库、测试和文档中不出现任何真实的值。
+- 代码（`server/src/platforms/telegram/`）：只有 `mtproto.ts` 引用 teleproto，其余代码面向 `api.ts` 的小接口：`TelegramApi`（一个已登录账号的几个方法，结果是按 Telegram 的 schema 命名的普通 JSON：每个对象带 `className`，64 位数是十进制字符串，字节是 base64）和 `TelegramConnector`（连接、扫码登录、关闭）。测试用 `test-fixtures.ts` 的 `FakeTelegram` 实现同一接口，夹具都是编造的，测试不连接 Telegram。`resolve.ts` 解析链接，`entities.ts` 把对象转成实体，`strategy.ts` 是抓取，`login.ts` 是登录的状态，`calls.ts` 把每次方法调用接到请求日志与限流上。
+- 连接：`MtprotoConnector` 为每个账号（按会话的哈希）保留一个 teleproto 客户端，120 秒不用就断开；直接连接 Telegram（不经 `SESSION_PROXY`）。库自己的日志关掉，失败以错误返回。5 秒以内的 `FLOOD_WAIT` 由库等待后重试，更长的失败为限流。
+- 账号与登录：账号的范围、选择见「采集账号」。Telegram 的来源 `telegram-session` 声明 `credential.login` 而不是 `credential.prepare`：不接受粘贴的凭据，由网页扫码登录（MTProto 的 login token）。
+  - `POST /v1/account-logins`（`{ platform: 'telegram', scope?, name? }`）开始一次登录：网页进程以管理员填写的应用连接 Telegram，`auth.exportLoginToken` 得到 token，接口给出 `tg://login?token=…`，网页画成二维码；token 约 30 秒过期，库会换新的，网页轮询 `GET /v1/account-logins/:id`（这个读取留在网页进程，不进读取线程：状态在它的内存里）得到新的。状态依次是 `starting`、`qr`、（账号有两步验证时）`password`、`checking`、`done` 或 `failed`。
+  - 两步验证：`password` 状态带上账号设置的提示（`password_hint`），`POST /v1/account-logins/:id/password` 提交密码；Telegram 拒绝时回到 `password` 并带 `password_wrong`。`DELETE /v1/account-logins/:id` 取消。
+  - 完成时凭据是会话字符串连同登录所用的 `api_id`、`api_hash`（之后管理员改填别的应用不影响已登录的账号），与其他平台的凭据一样用 `Vault` 加密存入 `account_credentials`，账号按 `scope` 存为共享或个人的并被选中（`accounts/telegram-login.ts` 调用 `storeAccount`）；名称默认是 Telegram 账号的名字。
+  - 一次登录只在网页进程的内存中，5 分钟不完成就失败，结束后 2 分钟删去；同一用户重新开始会结束他上一次未完成的；同时进行的不超过 3 个。会话、token 和密码不写日志：密码从请求直接交给与 Telegram 的校验，登录的失败原因只取我们自己的错误文字。
+  - 会话失效（在 Telegram 的「设备」中终止等，`AUTH_KEY_UNREGISTERED` 一类）是 `UNAUTHENTICATED`，账号按现有的规则变为 `reauth_required`，重新扫码更新同一行。
+- 链接（`resolve.ts`）：`t.me/<频道>` 与 `t.me/s/<频道>` 是频道，`t.me/<频道>/<编号>`、`t.me/s/<频道>/<编号>`、`t.me/c/<内部编号>/<编号>` 是帖子，`t.me/c/<内部编号>` 是按 id 写的频道（Telegram 自己不打开这种地址，用作私有频道的地址）；`telegram.me` 同样。邀请链接（`t.me/+…`、`joinchat`）、话题链接（多一段）和 Telegram 自己的页面（`addstickers` 等）不支持。
+- 身份：频道是 `profile` 收藏，按它的数字 id 保存；帖子是 `post` 收藏，身份是 `<频道 id>:<消息编号>`。按用户名给出的链接先是 `handle:<用户名>`（帖子为 `handle:<用户名>:<编号>`），抓到后以 `canonicalTarget` 移到 id 上，与 Instagram 按用户名保存的账号走同一条路（别名、`renameInPlace`）。公开频道的地址保持 `t.me/<用户名>[/<编号>]`，私有频道是 `t.me/c/<id>[/<编号>]`。时间线列出的帖子以 `t.me/c/<id>/<编号>` 提交（不发请求就能解析成身份），抓到后地址改为公开的写法。
+- 找到频道：MTProto 用频道 id 加一个 access hash 指名频道，这个 hash 是每个账号自己的。按用户名查（`contacts.resolveUsername`）是 Telegram 限得最严的方法之一，所以每个账号查到的结果存在 `telegram_peers`（账号、频道 id、access hash、用户名；迁移 `telegram_peers`，`accounts/telegram-peers.ts`），内容没变时不写。按 id 找时依次：这张表、地址中的用户名、账号的对话列表（`messages.getDialogs`，私有频道就这样找到，顺便记下账号加入的所有频道）。记下的 hash 失效，或用户名已转给别的频道时，忘掉这一行重新查一次。不是广播频道的（群组、用户、机器人）回答「只支持频道」。
+- 频道资料（`channels.getFullChannel`）：实体 `telegram.profile` 与其他平台的账号同形：`username`（私有频道为空）、`name`（标题）、头像、`metadata.description`（简介）、`metadata.followers`（订阅数，是计数，不产生新版本）、`verified`、`protected`（没有用户名，即私有；列表的公开 / 私密筛选按它）、`url`、`created_at`，以及第一页时的 `pinned_posts`（置顶帖子，取 `pinnedMsgId`）。
+- 帖子：实体 `telegram.post`。`text` 与 `entities`（粗体、斜体、下划线、删除线、剧透、代码、代码块及其语言、引用、链接、提及、话题标签、自定义表情等，偏移是 UTF-16 单位，与 JavaScript 字符串相同；超出正文范围的略去）、`published_at`、`edited_at`（只在 Telegram 显示「已编辑」时：`editHide` 的编辑是回应、投票之类，不算）、`media`（每个内容媒体是什么：照片、视频、GIF、圆形视频、音频、语音、贴纸、文档，以及文件名、类型、大小、时长）、`forwarded_from`（转发来源：频道或用户的名称、用户名、原帖编号与地址、时间；隐藏来源的只有名称）、`reply_to`（回复的帖子：身份、地址、引用的文字）、`link_preview`（链接预览只存链接、站名、标题、描述）、`author_signature`。浏览数、转发数、评论数、各表情的回应数（`views`、`forwards`、`replies`、`reactions`）是计数（`metricPaths`），随每次抓取记下，不产生新版本；编辑改了正文或媒体，所以是新版本。投票、位置、联系人、付费媒体等不保存，抓取为不完整，警告「不支持此类内容：投票。」。系统通知（`MessageService`）不是帖子；消息已不存在时是「原帖已删除」（`source-state` 为 `deleted`，照常经二次确认）。
+- 相册：同一 `grouped_id` 的几条消息是一条帖子，身份取其中最小的消息编号，链接到其中任一条都移到它上；正文是各条的说明文字依次相连，媒体按消息顺序。单独抓一条帖子时把它前后各 9 个编号一起读（一次 `channels.getMessages`），相册就在其中。
+- 作者：帖子的 `authored_by` 指向频道的 `telegram.profile`（context-only），带完整的资料（单独抓帖子时读一次频道资料，同一进程 10 分钟内复用），并以 `refreshAfterSeconds` 3600 把频道作为 related 提交。
+- 媒体：文件没有 http 地址，资产的地址写成 `https://t.me/c/<频道>/<编号>?file=<文件 id>`（缩略图再加 `thumb=<尺寸>`，频道头像是 `https://t.me/c/<频道>?photo=<id>&dc=<n>`，公开频道另带 `via=<用户名>`，供别的账号找到频道），由「平台自己给出的媒体」一节的 `Platform.media` 读出：每次下载先重新读这条消息，取得当时有效的 file reference，再按 1 MB 一块流式下载。照片是图片（取最大的尺寸，缩略图是不小于 320 宽的最小一档），带视频属性的 MP4 / WebM 是视频（缩略图是它的封面），图片类型的文档（贴纸、不压缩发送的图片）是图片，其余是文件（`media.file`）。不可变键是 `telegram:photo:<id>` / `telegram:document:<id>`，所以转发到别的频道的同一文件只存一份。Telegram 在下载前就说明大小，超过文件大小上限的不读取。
+- 时间线：频道是 collection，时间线用 `messages.getHistory` 从新到旧读，游标是消息编号（`offset`：读它之前的）。一页按还需要的条数请求（最多 100），回答止于相册中间时把相册剩下的几条一并读来；系统通知不算帖子。每条帖子带预取（它的消息、频道与资料、转发来源的名称，不超过 60 KiB），所以时间线上的帖子不再各发一次请求，也不需要账号（`credential.deferred`：没有预取时才借用账号），一页的帖子不会因为「同一账号一次一个」而排成一串。转发的帖子在列表中记为 `quote`（选项「包含引用转帖和纯转发」关掉时不采集），「采集原帖」不影响它。最新若干条、抓到已有数据为止、发帖日期、更早的帖子、继续抓取、定期更新都是现有的页面机制，没有 Telegram 专门的代码。
+- 限流：`FLOOD_WAIT_X` 就是现有的限流（见「限流」）：范围是 `telegram:session:<账号>:<方法>`（Telegram 按账号、按方法限），方法调用经 `upstreamCall`（`platforms/upstream.ts`，与 HTTP 的 `upstream()` 同一套记录与闸门）；还没读到帖子时任务等到结束时间、不消耗次数，已读到帖子之后才遇到的标为中断。下载中遇到的按 `retry-after` 重试。
+- 原始响应：每次方法的回答按 JSON 存为原始响应，地址写作 `mtproto://telegram/<方法>?<参数>`（只是说明，不能打开）。
 
+## 原始响应
 ## 原始响应
 
 - 每次抓取保存平台的原始响应（每次抓取最多 4 MiB）：`source_responses` 是元数据（抓取、序号、类型、地址、`sha256`、大小），逐字节的正文在 `source_response_bodies`（以 `response_id` 为主键，随元数据行级联删除），用于排查和以后重新解析，不在任何接口中提供。产生了新版本的抓取的原始响应一直保留；其余的保留 3 天，之后只要不是这个收藏最新一次的抓取就由维护任务删除：每次最多找出 500 次抓取，每 50 次一个写事务（删去原始响应、重算这些收藏的 catalog 行，因为它们计入占用空间），事务之间 `pace()`。以前 500 次在一个事务里，生产上每次占写锁 0.5–2.4 秒（12-01 部署后连续 8 分钟每分钟一次 `slow write transaction`，约 4 毫秒一次抓取），现在一个事务约 0.2 秒。

@@ -1,8 +1,12 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, test } from 'vitest'
+import { telegramLogins } from '#accounts/telegram-login.ts'
 import { captureHandlers } from '#capture/handlers.ts'
+import { accountCredentials } from '#db/schema.ts'
 import { watchLitestream, type LitestreamWatch } from '#litestream.ts'
-import { telegramApp } from '#settings.ts'
+import { createTelegramPlatform } from '#platforms/telegram/index.ts'
+import { FakeTelegram } from '#platforms/telegram/test-fixtures.ts'
+import { setTelegramApp, telegramApp } from '#settings.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
 import { tokenSecret } from '#testing/tokens.ts'
@@ -34,15 +38,23 @@ afterEach(async () => {
 function setup({
   dev = false,
   litestream,
-}: { dev?: boolean; litestream?: boolean } = {}) {
+  telegram,
+}: {
+  dev?: boolean
+  litestream?: boolean
+  /** Telegram alone, signed in to through this. */
+  telegram?: FakeTelegram
+} = {}) {
   ctx = testContext({
     platforms: [
-      fakePlatform({
-        current: (req) =>
-          req.kind === 'profile'
-            ? fakeProfile(req.externalId)
-            : { text: 'post', graph: postGraph(req.externalId, {}) },
-      }),
+      telegram
+        ? createTelegramPlatform({ connector: telegram })
+        : fakePlatform({
+            current: (req) =>
+              req.kind === 'profile'
+                ? fakeProfile(req.externalId)
+                : { text: 'post', graph: postGraph(req.externalId, {}) },
+          }),
     ],
     handlers: captureHandlers,
   })
@@ -62,6 +74,7 @@ function setup({
     webAppUrl: WEB,
     dev,
     litestream: watch,
+    ...(telegram ? { accountLogins: telegramLogins(ctx, telegram) } : {}),
   })
   // The owner in the web app, signed in: what most of the API is for.
   const session = createSession(ctx.db, adminId(ctx.db))
@@ -366,6 +379,79 @@ describe('api', () => {
     expect(await (await call('/accounts')).json()).toMatchObject({
       accounts: [],
     })
+  })
+
+  test('signs a Telegram account in by QR code, with its password', async () => {
+    const telegram = new FakeTelegram()
+    telegram.login_ = { password: 'correct horse', hint: 'a horse' }
+    const { call } = setup({ telegram })
+    const post = (path: string, body: unknown) =>
+      call(path, { method: 'POST', body: JSON.stringify(body) })
+    // Nothing to sign in as, to begin with.
+    const unset = await post('/account-logins', { platform: 'telegram' })
+    expect(unset.status).toBe(400)
+    expect(await unset.json()).toEqual({
+      error:
+        '还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash',
+    })
+    setTelegramApp(ctx!.db, { apiId: 123456, apiHash: 'a'.repeat(32) })
+    expect(await (await call('/accounts')).json()).toMatchObject({
+      platforms: [{ id: 'telegram', can_add: false, login: 'qr' }],
+    })
+
+    const started = (await (
+      await post('/account-logins', {
+        platform: 'telegram',
+        scope: 'personal',
+      })
+    ).json()) as { id: string }
+    const poll = async (...states: string[]) => {
+      for (let i = 0; i < 200; i++) {
+        const view = (await (
+          await call(`/account-logins/${started.id}`)
+        ).json()) as { state: string; account_id?: string }
+        if (states.includes(view.state)) return view
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      throw new Error(`never ${states.join('/')}`)
+    }
+    expect(await poll('password')).toEqual({
+      id: started.id,
+      state: 'password',
+      password_hint: 'a horse',
+    })
+    expect(
+      (await post(`/account-logins/${started.id}/password`, { password: '' }))
+        .status,
+    ).toBe(400)
+    await post(`/account-logins/${started.id}/password`, {
+      password: 'correct horse',
+    })
+    const done = await poll('done')
+    expect(await (await call('/accounts')).json()).toMatchObject({
+      platforms: [{ id: 'telegram', selected_account_id: done.account_id }],
+      accounts: [
+        {
+          id: done.account_id,
+          name: 'Orla Fixture',
+          username: 'orla_fixture',
+          state: 'ready',
+          platform: 'telegram',
+          scope: 'personal',
+          selected: true,
+        },
+      ],
+    })
+    // The session is sealed like any credential: not readable at rest.
+    const [credential] = ctx!.db.select().from(accountCredentials).all()
+    expect(credential!.ciphertext.toString('latin1')).not.toContain(
+      'fixture-session',
+    )
+    expect(
+      (await call(`/account-logins/${started.id}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(204)
+    expect((await call(`/account-logins/${started.id}`)).status).toBe(404)
   })
 
   test('keeps the Telegram application the admin enters, part by part', async () => {

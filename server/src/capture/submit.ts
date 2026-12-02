@@ -158,7 +158,9 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       fallback = defaultProvider(platform, 'none').id
     } catch (error) {
       if (error instanceof AppError && error.kind === 'account_required')
-        throw error
+        // What the platform needs set up before it can have an account
+        // says more than that it needs one.
+        throw new AppError('account_required', platform.setup?.())
       if (!input.providerId) throw error
     }
     input.providerId ||= fallback

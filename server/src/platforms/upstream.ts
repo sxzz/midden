@@ -340,6 +340,76 @@ export async function upstream(
   return response
 }
 
+/** A platform request that is not an HTTP request. */
+export interface UpstreamCall {
+  provider: string
+  /** The method called, as the logs and the rate limit name it. */
+  operation: string
+  /** The rate limit it counts against, for the call's account. */
+  scope: (connectionId: string | null) => string | undefined
+  /** The seconds an error says to wait, when it is a rate limit. */
+  wait: (error: unknown) => number | undefined
+  /** The error a request to a limited scope fails with, unasked. */
+  limited: (seconds: number) => Error
+}
+
+/**
+ * Send a platform request that is no HTTP request (Telegram's MTProto)
+ * under the same trace and rate limits as `upstream()`: it is recorded, a
+ * rate limit it runs into is kept for every job that asks the same method,
+ * and while that lasts it fails here without being sent.
+ */
+export async function upstreamCall<T>(
+  call: UpstreamCall,
+  run: () => Promise<T>,
+): Promise<T> {
+  const trace = traces.getStore()
+  if (!trace) return run()
+  const gate = trace.gate
+  const scope = gate && call.scope(gate.connectionId)
+  if (gate && scope) {
+    const until = gate.store.until(scope)
+    if (until !== undefined) {
+      gate.hits.push({ scope, until, known: true })
+      throw call.limited(Math.max(1, Math.ceil((until - gate.now()) / 1000)))
+    }
+  }
+  const started = performance.now()
+  const exchange: Exchange = {
+    provider: call.provider,
+    operation: call.operation,
+    method: 'RPC',
+    url: `${call.provider}:${call.operation}`,
+    durationMs: 0,
+  }
+  trace.exchanges.push(exchange)
+  if (trace.exchanges.length > MAX_EXCHANGES) {
+    const index = trace.exchanges.findIndex((e) => !failed(e))
+    trace.exchanges.splice(index === -1 ? 0 : index, 1)
+  }
+  try {
+    const result = await run()
+    exchange.status = 200
+    return result
+  } catch (error) {
+    exchange.error =
+      error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    const seconds = call.wait(error)
+    if (gate && scope && seconds !== undefined) {
+      const now = gate.now()
+      const until = Math.min(
+        now + Math.max(seconds, 1) * 1000,
+        now + MAX_LIMIT_MS,
+      )
+      gate.hits.push({ scope, until, known: false })
+      gate.store.record({ scope, until, reason: exchange.error })
+    }
+    throw error
+  } finally {
+    exchange.durationMs = Math.round(performance.now() - started)
+  }
+}
+
 /**
  * Note an error platform code went on past: it kept what it had and said so
  * in its result (a warning), so the call still succeeds. The trace logs it
