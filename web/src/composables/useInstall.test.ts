@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { fakeHost } from '../testing/host'
+import type { Host } from '../host'
+
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('../host', async (original) => ({
+  ...(await original<typeof import('../host')>()),
+  host: () => telegram.host,
+}))
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
@@ -20,6 +28,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  telegram.host = undefined
   vi.resetModules()
 })
 
@@ -93,15 +102,15 @@ it('offers nothing in an installed app', async () => {
 })
 
 it('offers nothing inside Telegram', async () => {
-  vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+  telegram.host = fakeHost()
   const { useInstall } = await load({ ua: IPHONE })
   firePrompt()
   expect(useInstall().way.value).toBeUndefined()
 })
 
 it("offers Safari's profile on an iPhone, and nothing in its home screen app", async () => {
-  // Telegram's script in a browser: no launch data, not the Mini App.
-  vi.stubGlobal('Telegram', { WebApp: { initData: '' } })
+  // Telegram without launch data: not the Mini App.
+  telegram.host = fakeHost({ initData: '' })
   const { useInstall } = await load({ ua: IPHONE })
   expect(useInstall().way.value).toBe('profile')
   vi.stubGlobal('navigator', { userAgent: IPHONE, standalone: true })

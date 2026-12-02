@@ -41,7 +41,6 @@ const post = {
 }
 
 async function mock(page: Page) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/media/**', (r) =>
     r.fulfill({ body: png, contentType: 'image/png' }),
   )

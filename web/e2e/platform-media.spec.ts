@@ -79,7 +79,6 @@ async function mock(page: Page, assets: object[], gone: Set<string>) {
     assets,
   }
   const cdn: { url: string; referer?: string }[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route(/^https:\/\/(pbs|video)\.twimg\.com\//, async (r) => {
     const url = r.request().url()
     cdn.push({

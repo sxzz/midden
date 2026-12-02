@@ -116,9 +116,6 @@ const older = {
 test('lists a profile’s changes from its detail and returns to it', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/media/**', (route) =>
     route.fulfill({ body: png, contentType: 'image/png' }),
   )

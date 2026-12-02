@@ -1,4 +1,5 @@
 import { mockDesktop } from './desktop-mock'
+import { miniApp } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // Add to Home Screen: Chrome's install prompt, or Safari's home screen profile
@@ -125,23 +126,7 @@ test('offers nothing in an installed app', async ({ page }) => {
 })
 
 test('offers nothing inside Telegram', async ({ page }) => {
-  await page.addInitScript(() => {
-    const noop = () => {}
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'signed',
-          themeParams: {},
-          colorScheme: 'light',
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        },
-      },
-    })
-  })
+  await miniApp(page)
   await mockDesktop(page)
   await page.goto('/settings')
   await expect(list(page).getByRole('link', { name: /关于/ })).toBeVisible()

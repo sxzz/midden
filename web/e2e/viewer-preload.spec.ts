@@ -98,7 +98,6 @@ async function mock(page: Page, origin: string) {
     ],
   }
   const originals: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {

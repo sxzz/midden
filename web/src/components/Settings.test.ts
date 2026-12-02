@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick, type Component } from 'vue'
 import { mockApi } from '../testing/api'
+import { fakeHost } from '../testing/host'
 import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import AdminView from './AdminView.vue'
 import SettingsView from './SettingsView.vue'
+import type { Host } from '../host'
 
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('../host', async (original) => ({
+  ...(await original<typeof import('../host')>()),
+  host: () => telegram.host,
+}))
 const route = vi.hoisted(() => ({
   params: {} as Record<string, string>,
 }))
@@ -28,6 +35,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  telegram.host = undefined
   route.params = {}
   unmount()
   document.body.replaceChildren()
@@ -178,7 +186,7 @@ describe('Settings', () => {
   })
 
   it('turns Show Sensitive Media on and off for every page, also in the Mini App', async () => {
-    vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+    telegram.host = fakeHost()
     const { showSensitive } = await import('../sensitive')
     showSensitive.value = false
     mockApi()
@@ -197,7 +205,7 @@ describe('Settings', () => {
   })
 
   it('has no logout in the Mini App, which signs in on every open', () => {
-    vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+    telegram.host = fakeHost()
     mockApi()
     const el = mount(SettingsView)
     expect(el.textContent).not.toContain('退出登录')

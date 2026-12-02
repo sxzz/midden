@@ -61,7 +61,6 @@ async function mock(page: Page, size = 3): Promise<Mock> {
     updated_at: '2026-11-05T08:00:00.000Z',
   }
   const folders: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -404,7 +403,6 @@ test('behind a share the box takes the query in a share’s sight: a negation an
   const lists: URLSearchParams[] = []
   const suggested: string[] = []
   const base = '/v1/public/cats-share'
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     if (!url.pathname.startsWith(base))

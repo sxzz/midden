@@ -50,7 +50,7 @@ import {
   type ListTab,
 } from '../folders'
 import { headerRefresh } from '../header-actions'
-import { backButton, host, miniApp } from '../host'
+import { backButton, host } from '../host'
 import { hasSidebar, isRail } from '../layout'
 import {
   mediaRemovals,
@@ -90,16 +90,17 @@ import WatchSheet from './WatchSheet.vue'
 const route = useRoute()
 const router = useRouter()
 // Settings in the Mini App's menu opens the Settings tab at its start.
-const settingsButton = miniApp('7.0')?.SettingsButton
-const openSettings = () => {
-  void resetTab(router, 'settings')
-}
+const settingsButton = host()?.initData ? host()?.settingsButton : undefined
+let stopSettings = () => {}
 onMounted(() => {
-  settingsButton?.onClick(openSettings)
+  stopSettings =
+    settingsButton?.onClick(() => {
+      void resetTab(router, 'settings')
+    }) ?? stopSettings
   settingsButton?.show()
 })
 onUnmounted(() => {
-  settingsButton?.offClick(openSettings)
+  stopSettings()
   settingsButton?.hide()
 })
 // Posts and accounts are one set of filters on two lists: a tab carries the

@@ -1,10 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createVaporApp } from 'vue'
 import { shareSlug } from '../../share'
+import { fakeHost } from '../../testing/host'
 import AppLink from './AppLink.vue'
 import BackLink from './BackLink.vue'
 import ListButton from './ListButton.vue'
+import type { Host } from '../../host'
 
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('../../host', async (original) => ({
+  ...(await original<typeof import('../../host')>()),
+  host: () => telegram.host,
+}))
 const { router } = vi.hoisted(() => ({
   router: {
     push: vi.fn(),
@@ -24,6 +31,7 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
+  telegram.host = undefined
   router.options.history.state.back = null
   shareSlug.value = ''
 })
@@ -90,7 +98,7 @@ it.each([
 })
 
 it('navigates in place on any click inside the Mini App', () => {
-  vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+  telegram.host = fakeHost()
   const el = mount(AppLink, { to: COLLECTION })
   for (const options of [{ metaKey: true }, { button: 1 }]) {
     expect(click(el.querySelector('a')!, options).defaultPrevented).toBe(true)

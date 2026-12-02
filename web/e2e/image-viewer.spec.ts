@@ -1,3 +1,4 @@
+import { miniApp, telegramState } from './mini-app'
 import { expect, ICON, test, type Page } from './test'
 import { swipeImage } from './touch'
 import { thumb } from './viewer'
@@ -45,7 +46,6 @@ const collection = {
 
 /** Answers the API with `item` as the one saved collection. */
 async function serve(page: Page, item: typeof collection) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/tags') return r.fulfill({ json: [] })
@@ -78,13 +78,16 @@ async function serve(page: Page, item: typeof collection) {
   })
 }
 
+/** The post's first image in the viewer. */
+async function openViewer(page: Page) {
+  await serve(page, collection)
+  await page.goto('/')
+  await page.locator('.head').filter({ hasText: '相册测试' }).click()
+  await page.getByRole('button', { name: '放大图片' }).first().click()
+}
+
 test.describe('from a post', () => {
-  test.beforeEach(async ({ page }) => {
-    await serve(page, collection)
-    await page.goto('/')
-    await page.locator('.head').filter({ hasText: '相册测试' }).click()
-    await page.getByRole('button', { name: '放大图片' }).first().click()
-  })
+  test.beforeEach(({ page }) => openViewer(page))
 
   test('icon controls, keyboard navigation and native image context menu', async ({
     page,
@@ -157,69 +160,6 @@ test.describe('from a post', () => {
     await expect(thumb(page, 2)).toHaveCSS('transition-property', 'none')
   })
 
-  test('save sends the selected image to Telegram native download', async ({
-    page,
-  }) => {
-    await page.evaluate(() => {
-      Object.assign(globalThis, {
-        Telegram: {
-          WebApp: {
-            initData: 'fixture',
-            isVersionAtLeast: () => true,
-            downloadFile: (params: unknown) => {
-              document.body.dataset.download = JSON.stringify(params)
-            },
-          },
-        },
-      })
-    })
-    await thumb(page, 2).click()
-    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
-      '2 / 3',
-    )
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: '下载', exact: true })
-      .click()
-    await expect(page.locator('body')).toHaveAttribute(
-      'data-download',
-      JSON.stringify({
-        url: new URL('/v1/assets/photo-1?download=1', page.url()).href,
-        file_name: 'photo-1.png',
-      }),
-    )
-  })
-
-  test('save reports download failures and can retry', async ({ page }) => {
-    await page.evaluate(() => {
-      Object.assign(globalThis, {
-        Telegram: {
-          WebApp: {
-            initData: 'fixture',
-            isVersionAtLeast: () => true,
-            downloadFile: () => {
-              throw new Error('下载失败')
-            },
-          },
-        },
-      })
-    })
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: '下载', exact: true })
-      .click()
-    // The page behind the viewer carries alerts of its own; only the one inside
-    // the dialog reports this save.
-    await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
-      '下载失败',
-    )
-    await expect(
-      page
-        .getByRole('dialog')
-        .getByRole('button', { name: '下载', exact: true }),
-    ).toBeEnabled()
-  })
-
   test('opens the clicked list image without navigating and restores focus', async ({
     page,
   }) => {
@@ -253,6 +193,50 @@ test.describe('from a post', () => {
     const focused = dialog.locator(':focus')
     await expect(focused).toHaveCount(1)
     await expect(focused).not.toHaveCSS('outline-style', 'none')
+  })
+})
+
+test.describe('from a post in the Mini App', () => {
+  test('save sends the selected image to Telegram native download', async ({
+    page,
+  }) => {
+    await miniApp(page)
+    await openViewer(page)
+    await thumb(page, 2).click()
+    await expect(page.getByRole('dialog').getByRole('status')).toHaveText(
+      '2 / 3',
+    )
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '下载', exact: true })
+      .click()
+    await expect
+      .poll(async () => (await telegramState(page)).downloads)
+      .toEqual([
+        {
+          url: new URL('/v1/assets/photo-1?download=1', page.url()).href,
+          file_name: 'photo-1.png',
+        },
+      ])
+  })
+
+  test('save reports download failures and can retry', async ({ page }) => {
+    await miniApp(page, { downloadFails: '下载失败' })
+    await openViewer(page)
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '下载', exact: true })
+      .click()
+    // The page behind the viewer carries alerts of its own; only the one inside
+    // the dialog reports this save.
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+      '下载失败',
+    )
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByRole('button', { name: '下载', exact: true }),
+    ).toBeEnabled()
   })
 })
 

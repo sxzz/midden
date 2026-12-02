@@ -1,3 +1,4 @@
+import { miniApp, telegramEvent, telegramState } from './mini-app'
 import { expect, test } from './test'
 
 const post = '11111111-1111-4111-8111-111111111111'
@@ -34,7 +35,6 @@ test('submits links and follows the record until it finishes', async ({
   let records: ReturnType<typeof record>[] = []
   let polls = 0
   let listReloads = 0
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -211,7 +211,6 @@ test('shows collection progress, member failures, stop and retry', async ({
   })
   const memberQueries: string[] = []
   const posted: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const url = new URL(request.url())
@@ -413,7 +412,6 @@ test('a finished profile record fetches more pages as its own record', async ({
   })
   const ops: string[] = []
   const memberQueries: (string | null)[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -573,7 +571,6 @@ test('an update reads as one record in the list', async ({ page }) => {
       skipped: 0,
     },
   })
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -608,7 +605,6 @@ test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true })
 
   test('a tapped capture record keeps no hover shade', async ({ page }) => {
-    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
     await page.route('**/v1/**', (r) => {
       const path = new URL(r.request().url()).pathname
       if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -696,7 +692,6 @@ test("an update's profile stopped by the post cap reads on in the same record", 
       ],
     })
   const sent: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -797,7 +792,6 @@ test("an update's failed parts are retried one at a time or all at once", async 
       ],
     })
   const sent: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const url = new URL(request.url())
@@ -934,7 +928,6 @@ test("a retried part's result shows without reloading, its reason and count gone
     reasons: [],
     retryable: false,
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const url = new URL(request.url())
@@ -991,7 +984,6 @@ test("a member's text selects like a post's; a click opens it", async ({
   page,
 }) => {
   const reason = '媒体服务器上没有这个文件（HTTP 404）'
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     const path = url.pathname
@@ -1151,7 +1143,6 @@ test("an update's profile whose posts were cut short is retried from the record"
         },
       ],
     })
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const url = new URL(request.url())
@@ -1208,52 +1199,16 @@ test("an update's profile whose posts were cut short is retried from the record"
 test('Mini App submits from the form, gives feedback and opens settings', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const noop = () => {}
-    const events = new EventTarget()
-    function button(name: string) {
-      return {
-        show: noop,
-        hide: () => {
-          document.documentElement.removeAttribute(`data-${name}`)
-        },
-        onClick: (fn: () => void) => events.addEventListener(name, fn),
-        offClick: (fn: () => void) => events.removeEventListener(name, fn),
-      }
-    }
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'test',
-          platform: 'ios',
-          themeParams: {},
-          colorScheme: 'light',
-          isVersionAtLeast: () => true,
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: button('back'),
-          SettingsButton: button('settings'),
-          HapticFeedback: {
-            notificationOccurred: (type: string) => {
-              document.documentElement.dataset.feedback = type
-            },
-          },
-        },
-      },
-    })
-    document.addEventListener('test-settings', () =>
-      events.dispatchEvent(new Event('settings')),
-    )
-  })
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await miniApp(page, { platform: 'ios' })
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [] } }))
   await page.goto('/captures')
   await page.getByLabel('链接').fill('https://x.com/fixture/status/1')
   await page.getByRole('button', { name: '采集', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-feedback', 'success')
+  await expect
+    .poll(async () => (await telegramState(page)).haptics)
+    .toContain('notification success')
+  expect((await telegramState(page)).settingsButton).toBe(true)
   await page.getByLabel('链接').fill('https://x.com/fixture/status/2')
-  await page.evaluate(() => document.dispatchEvent(new Event('test-settings')))
+  await telegramEvent(page, 'settings_button_pressed')
   await expect(page).toHaveURL(/\/settings$/)
 })

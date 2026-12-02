@@ -5,33 +5,35 @@ import {
   hapticsAvailable,
   hapticsEnabled,
 } from './haptics'
+import { fakeHost } from './testing/host'
+import type { Host } from './host'
+
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('./host', async (original) => ({
+  ...(await original<typeof import('./host')>()),
+  host: () => telegram.host,
+}))
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  telegram.host = undefined
   hapticsEnabled.value = true
 })
 
-function telegram(platform: string) {
+function inTelegram(platform: string) {
   const native = {
     impactOccurred: vi.fn(),
     selectionChanged: vi.fn(),
     notificationOccurred: vi.fn(),
   }
-  vi.stubGlobal('Telegram', {
-    WebApp: {
-      initData: 'test',
-      platform,
-      isVersionAtLeast: () => true,
-      HapticFeedback: native,
-    },
-  })
+  telegram.host = fakeHost({ platform, haptics: native })
   return native
 }
 
 it("uses Telegram's feedback on a phone, never the browser's", () => {
   const vibrate = vi.fn()
   vi.stubGlobal('navigator', { vibrate })
-  const native = telegram('ios')
+  const native = inTelegram('ios')
   expect(hapticsAvailable()).toBe(true)
   haptic('impact')
   haptic('selection')
@@ -45,7 +47,7 @@ it("uses Telegram's feedback on a phone, never the browser's", () => {
 it('has none in Telegram on a computer', () => {
   const vibrate = vi.fn()
   vi.stubGlobal('navigator', { vibrate })
-  const native = telegram('tdesktop')
+  const native = inTelegram('tdesktop')
   expect(hapticsAvailable()).toBe(false)
   haptic('selection')
   expect(native.selectionChanged).not.toHaveBeenCalled()

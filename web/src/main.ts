@@ -20,8 +20,8 @@ trackInput()
 watchInstall()
 // Text size as it changes; index.html applies the stored one before the first paint.
 applyTextSize()
-// Telegram's script reads the Mini App's launch data from the address
-// (`#tgWebAppData=…`), so the router loads only after the script.
+// The Mini App's SDK reads its launch data from the address
+// (`#tgWebAppData=…`), so the router loads only after the SDK.
 void loadHost()
   .then(() => {
     // A Mini App link names a page (startapp): the first address is it.

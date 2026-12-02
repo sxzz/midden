@@ -42,7 +42,6 @@ async function mock(page: Page, { slow = false } = {}) {
   const sent: string[] = []
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname

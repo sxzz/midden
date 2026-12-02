@@ -28,7 +28,15 @@ import {
   trackTabs,
   type Page,
 } from './tab-state'
+import { fakeHost } from './testing/host'
 import { viewerShown, viewerToReopen } from './viewer-restore'
+import type { Host } from './host'
+
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('./host', async (original) => ({
+  ...(await original<typeof import('./host')>()),
+  host: () => telegram.host,
+}))
 
 /** Pages by their addresses; `*` marks a tab's own root page. */
 const pages = (...paths: string[]): Page[] =>
@@ -482,7 +490,10 @@ describe('following the router', () => {
 })
 
 describe('swipesBack', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    telegram.host = undefined
+  })
   const agent = (userAgent: string, maxTouchPoints = 0) =>
     vi.stubGlobal('navigator', { userAgent, maxTouchPoints })
   it("is Safari's on an iPhone or iPad, not elsewhere nor in Telegram", () => {
@@ -499,7 +510,7 @@ describe('swipesBack', () => {
     agent(
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148',
     )
-    vi.stubGlobal('Telegram', { WebApp: { initData: 'test' } })
+    telegram.host = fakeHost()
     expect(swipesBack()).toBe(false)
   })
 })

@@ -54,9 +54,6 @@ const graph = (limit: number) => ({
 test('opens a profile’s follow graph, with kinds to choose and more to load', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   const asked: string[] = []
   const fixed: Record<string, unknown> = {
     '/v1/collections': { items: [] },
@@ -149,9 +146,6 @@ test('opens a profile’s follow graph, with kinds to choose and more to load', 
 test('marks the graph by a viewer account, and starts a comparison from it', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   const OWN = 'x/x.profile/9'
   const OTHER = 'x/x.profile/8'
   const perspectives = [

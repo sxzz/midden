@@ -1,5 +1,6 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
-import { expect, test, type Page } from './test'
+import { INIT_DATA, miniApp } from './mini-app'
+import { expect, test } from './test'
 
 // Telegram on the web: a viewer binds their Telegram account in Settings -> Login Methods,
 // the admin's invites have a Telegram link too, and the Mini App opens what
@@ -28,31 +29,6 @@ const ADMIN = {
 const TOKEN = 'B'.repeat(43)
 const BIND_LINK = `https://t.me/MiddenBot?startapp=b_${TOKEN}`
 const INVITE_LINK = `https://t.me/MiddenBot?startapp=i_${TOKEN}`
-
-/** Inside Telegram, opened from a Mini App link with `param`. */
-async function miniApp(page: Page, param?: string) {
-  await page.addInitScript((start) => {
-    const noop = () => {}
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'signed',
-          initDataUnsafe: {
-            ...(start ? { start_param: start } : {}),
-            user: { first_name: 'Ann' },
-          },
-          themeParams: {},
-          colorScheme: 'light',
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        },
-      },
-    })
-  }, param)
-}
 
 test.describe('Settings -> Login Methods -> Telegram', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
@@ -297,7 +273,7 @@ test('the admin’s invite has a Telegram link beside the web one', async ({
 
 test.describe('a Mini App link', () => {
   test('to a collection opens it, once', async ({ page }) => {
-    await miniApp(page, `c_${POST_ID}`)
+    await miniApp(page, { startParam: `c_${POST_ID}` })
     await mockDesktop(page)
     await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
     await page.goto('/')
@@ -310,7 +286,7 @@ test.describe('a Mini App link', () => {
 
   test('to a capture record opens it', async ({ page }) => {
     const record = '01a20000-0000-7000-8000-000000000009'
-    await miniApp(page, `r_${record}`)
+    await miniApp(page, { startParam: `r_${record}` })
     await mockDesktop(page)
     await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
     await page.goto('/')
@@ -320,7 +296,7 @@ test.describe('a Mini App link', () => {
   test('to an invite joins with a nickname alone, bound and signed in', async ({
     page,
   }) => {
-    await miniApp(page, `i_${TOKEN}`)
+    await miniApp(page, { startParam: `i_${TOKEN}` })
     await mockDesktop(page)
     let session = false
     const joined: unknown[] = []
@@ -349,13 +325,13 @@ test.describe('a Mini App link', () => {
     await page.getByRole('button', { name: '加入' }).click()
     await expect(page.locator('h1')).toHaveText('收藏库')
     await expect(page).toHaveURL(/\/$/)
-    expect(joined).toEqual([{ token: TOKEN, name: '安', init_data: 'signed' }])
+    expect(joined).toEqual([{ token: TOKEN, name: '安', init_data: INIT_DATA }])
   })
 
   test('to an invite they used already signs them in and goes home', async ({
     page,
   }) => {
-    await miniApp(page, `i_${TOKEN}`)
+    await miniApp(page, { startParam: `i_${TOKEN}` })
     await mockDesktop(page)
     // The web view kept no cookie: the launch data says who asks, then
     // signs them in.
@@ -381,11 +357,11 @@ test.describe('a Mini App link', () => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('收藏库')
     await expect(page).toHaveURL(/\/$/)
-    expect(checked).toEqual([{ token: TOKEN, init_data: 'signed' }])
+    expect(checked).toEqual([{ token: TOKEN, init_data: INIT_DATA }])
   })
 
   test('to a bind link binds the account, then signs in', async ({ page }) => {
-    await miniApp(page, `b_${TOKEN}`)
+    await miniApp(page, { startParam: `b_${TOKEN}` })
     await mockDesktop(page)
     let session = false
     const bound: unknown[] = []
@@ -408,11 +384,11 @@ test.describe('a Mini App link', () => {
       page.getByRole('status').filter({ hasText: '已绑定Telegram' }),
     ).toBeVisible()
     await expect(page.locator('h1')).toHaveText('收藏库')
-    expect(bound).toEqual([{ token: TOKEN, init_data: 'signed' }])
+    expect(bound).toEqual([{ token: TOKEN, init_data: INIT_DATA }])
   })
 
   test('to a bind link no longer good says why', async ({ page }) => {
-    await miniApp(page, `b_${TOKEN}`)
+    await miniApp(page, { startParam: `b_${TOKEN}` })
     await mockDesktop(page)
     await page.route('**/v1/auth/telegram/bind', (r) =>
       r.fulfill({ status: 403, json: { error: '绑定链接已失效' } }),

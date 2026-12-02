@@ -30,7 +30,6 @@ async function mock(page: Page) {
   // The mock answers even offline: no request gets through meanwhile.
   let offline = false
   const reads = new Map<string, number>()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     reads.set(path, (reads.get(path) ?? 0) + 1)

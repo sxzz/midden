@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { host, miniApp } from './host'
+import { host } from './host'
 
 /**
  * The feedback the app gives, and only here:
@@ -39,9 +39,9 @@ export const hapticsEnabled = computed({
 
 /** Telegram's own haptics, on a phone (Bot API 6.1); elsewhere they do nothing. */
 function telegramHaptics() {
-  const tg = miniApp('6.1')
-  return tg?.platform === 'ios' || tg?.platform === 'android'
-    ? tg.HapticFeedback
+  const tg = host()
+  return tg?.initData && (tg.platform === 'ios' || tg.platform === 'android')
+    ? tg.haptics
     : undefined
 }
 

@@ -43,7 +43,6 @@ async function serve(
     200,
 ) {
   const sent: Record<string, unknown>[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })

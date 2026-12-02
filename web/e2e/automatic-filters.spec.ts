@@ -4,7 +4,6 @@ test('filter changes apply immediately without collapsing controls', async ({
   page,
 }) => {
   const queries: URLSearchParams[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections/authors')

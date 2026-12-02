@@ -1,3 +1,4 @@
+import { miniApp, telegramEvent, telegramState } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // The bottom bar's tabs as browser tabs of their own in one history
@@ -49,7 +50,6 @@ const record = {
  */
 async function mock(page: Page, gone = new Set<string>()) {
   const lists: URL[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     const path = url.pathname
@@ -88,58 +88,19 @@ async function mock(page: Page, gone = new Set<string>()) {
   return lists
 }
 
-/** Telegram's Mini App, its back button pressed with `telegramBack()`. */
+/** Telegram's Mini App on a phone, its back button pressed with `telegramBack()`. */
 async function telegram(page: Page) {
-  await page.addInitScript(() => {
-    const noop = () => {}
-    const shown = (value: string) => {
-      document.documentElement.dataset.telegramBack = value
-    }
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'test',
-          platform: 'android',
-          themeParams: {},
-          colorScheme: 'light',
-          isVersionAtLeast: () => true,
-          HapticFeedback: {
-            impactOccurred: noop,
-            notificationOccurred: noop,
-            // Each tick is counted on the page, for `ticks`.
-            selectionChanged: () => {
-              const root = document.documentElement
-              root.dataset.ticks = String(Number(root.dataset.ticks ?? 0) + 1)
-            },
-          },
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: {
-            show: () => shown('shown'),
-            hide: () => shown('hidden'),
-            offClick: noop,
-            onClick: (back: () => void) => {
-              Object.assign(globalThis, { telegramBack: back })
-            },
-          },
-        },
-      },
-    })
-  })
+  await miniApp(page, { platform: 'android' })
   // The Mini App signs in with its launch data.
   await page.route('**/v1/auth/telegram', (r) => r.fulfill({ json: {} }))
 }
-const telegramBack = (page: Page) =>
-  page.evaluate(() =>
-    (globalThis as unknown as { telegramBack: () => void }).telegramBack(),
-  )
-const telegramButton = (page: Page) =>
-  page.evaluate(() => document.documentElement.dataset.telegramBack)
+const telegramBack = (page: Page) => telegramEvent(page, 'back_button_pressed')
+const telegramButton = async (page: Page) =>
+  (await telegramState(page)).backButton ? 'shown' : 'hidden'
 /** How many times this document ticked for a selection. */
-const ticks = (page: Page) =>
-  page.evaluate(() => Number(document.documentElement.dataset.ticks ?? 0))
+const ticks = async (page: Page) =>
+  (await telegramState(page)).haptics.filter((h) => h === 'selection_change')
+    .length
 
 const bar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
 const tab = (page: Page, name: string) =>
@@ -319,11 +280,11 @@ test('Back pressed again before the first step has arrived stays in the tab', as
   // Captures' records: there Back has nowhere to go, Explore's post is the
   // entry behind.
   await page.evaluate(() => {
-    const { telegramBack } = globalThis as unknown as {
-      telegramBack: () => void
+    const { fakeTelegram } = globalThis as unknown as {
+      fakeTelegram: { emit: (name: string) => void }
     }
-    telegramBack()
-    telegramBack()
+    fakeTelegram.emit('back_button_pressed')
+    fakeTelegram.emit('back_button_pressed')
   })
   await expect(page).toHaveURL(/\/captures$/)
   await page.waitForTimeout(200)

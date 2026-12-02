@@ -284,7 +284,7 @@ export const previewURL = (a: Asset) =>
 /** What Telegram's downloadFile needs: an absolute URL and a file name. */
 export const telegramDownload = (a: Asset) => ({
   url: new URL(assetURL(a, false), location.href).href,
-  file_name: a.file_name ?? a.id,
+  fileName: a.file_name ?? a.id,
 })
 export function safeURL(value: string) {
   try {

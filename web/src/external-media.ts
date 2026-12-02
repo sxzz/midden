@@ -105,7 +105,7 @@ export function externalEmbed(
  */
 export function openOutside(event: MouseEvent, href: string) {
   const telegram = host()
-  if (!inMiniApp() || !telegram?.openLink) return
+  if (!inMiniApp() || !telegram) return
   event.preventDefault()
   telegram.openLink(href)
 }

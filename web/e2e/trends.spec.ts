@@ -45,9 +45,6 @@ const readings = [
 test('charts a profile’s counts from its detail and returns to it', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname

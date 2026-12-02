@@ -38,7 +38,6 @@ test('Storage Usage says when the database was counted and counts again', async 
     new Date(Date.now() - n * 3_600_000).toISOString()
   let current = report(null, hoursAgo(3))
   let posts = 0
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname

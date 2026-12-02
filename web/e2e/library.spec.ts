@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { INIT_DATA, launchParams, miniApp } from './mini-app'
 import { expect, test } from './test'
 import { swipeImage } from './touch'
 import { thumb } from './viewer'
@@ -24,7 +25,6 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   const captureBodies: unknown[] = []
   /** The order each list request asked for. */
   const sorts: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const u = new URL(r.request().url())
     const path = u.pathname
@@ -200,22 +200,10 @@ test('browse, filter, history, refresh and remove a saved post', async ({
 test('the Mini App signs in with the launch data in its address', async ({
   page,
 }) => {
-  // Stands in for Telegram's script, which reads the launch data from the
-  // address as it loads: it must run before the router rewrites it.
-  await page.route('https://telegram.org/js/telegram-web-app.js', (r) =>
-    r.fulfill({
-      contentType: 'text/javascript',
-      body: `(() => {
-        const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''
-        const noop = () => {}
-        window.Telegram = { WebApp: {
-          initData: data, themeParams: {}, colorScheme: 'dark',
-          ready: noop, expand: noop, onEvent: noop, offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        } }
-      })()`,
-    }),
-  )
+  // Telegram's bridge; the launch data is in the address, which the SDK
+  // reads before the router rewrites it.
+  const dark = { bg_color: '#212d3b', secondary_bg_color: '#151e27' }
+  await miniApp(page, { launch: 'address', theme: dark })
   const logins: unknown[] = []
   let session = false
   await page.route('**/v1/**', (r) => {
@@ -232,9 +220,9 @@ test('the Mini App signs in with the launch data in its address', async ({
     if (path === '/v1/collections') return r.fulfill({ json: { items: [] } })
     return r.fulfill({ json: {} })
   })
-  await page.goto('/#tgWebAppData=user%3D42%26hash%3Dabc')
+  await page.goto(`/#${launchParams({ theme: dark })}`)
   await expect(page.locator('h1')).toHaveText('收藏库')
-  expect(logins).toEqual([{ init_data: 'user=42&hash=abc' }])
+  expect(logins).toEqual([{ init_data: INIT_DATA }])
   // Its theme is applied from the start.
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
 })
@@ -256,7 +244,6 @@ test('sensitive image stays blurred until revealed and opens inside the page', a
       },
     ],
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {
@@ -317,7 +304,6 @@ test('loading skeletons, one revision and touch image navigation', async ({
     Promise.withResolvers<void>()
   const { promise: imageGate, resolve: releaseImage } =
     Promise.withResolvers<void>()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {
@@ -385,7 +371,6 @@ test('scroll loads the next page and retries without losing existing items', asy
 }) => {
   let attempts = 0
   const cursors: (string | null)[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections') {
@@ -439,7 +424,6 @@ test('sort selection resets pagination and carries into subsequent pages', async
   page,
 }) => {
   const requests: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const url = new URL(r.request().url())
     if (url.pathname !== '/v1/collections') {
@@ -488,7 +472,6 @@ test('sort selection resets pagination and carries into subsequent pages', async
 
 test('a failed update says why every time it is tried', async ({ page }) => {
   let attempts = 0
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -546,7 +529,6 @@ test('a private collection shows a lock beside the name, not a detail line', asy
       relations: [{ source: 'post', target: 'author', type: 'authored_by' }],
     },
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -612,7 +594,6 @@ test('a post reads its author as last seen and notes when it was deleted', async
       relations: [{ source: 'post', target: 'author', type: 'authored_by' }],
     },
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -672,7 +653,6 @@ test('list media loads only near the viewport and leaves the API ahead', async (
     ],
   }))
   const requested = new Set<string>()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {
@@ -735,7 +715,6 @@ test('lists show thumbnails; the open post loads the originals', async ({
     ],
   }
   const requested: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {

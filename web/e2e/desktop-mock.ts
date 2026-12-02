@@ -163,7 +163,6 @@ const DIGITS = /\d+/
 /** Answer the app's requests from the library above. */
 export async function mockDesktop(page: Page) {
   const searches: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     let path = url.pathname

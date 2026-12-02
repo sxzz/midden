@@ -27,20 +27,24 @@
     </style>
     <script>
       // Before the first paint, so a dark page never flashes light. In
-      // Telegram its scheme (host.ts), known before its script loads from
-      // the launch parameters, or on a reload from what that script kept:
-      // dark when its background is, as telegram-web-app.js decides.
+      // Telegram its scheme (host.ts), known before the SDK loads from the
+      // launch parameters, or on a reload from what @tma.js/sdk kept for
+      // the visit (the theme as last changed, else the launch parameters):
+      // dark when its background is, as the SDK decides (isColorDark).
       // Elsewhere the theme chosen in this browser (theme.ts, as useDark
       // stores it), else the system's.
       try {
         var telegramDark = (function () {
           try {
-            var raw = new URLSearchParams(location.hash.slice(1)).get(
-              'tgWebAppThemeParams',
-            )
+            var launched = function (params) {
+              return new URLSearchParams(params || '').get(
+                'tgWebAppThemeParams',
+              )
+            }
             var theme = JSON.parse(
-              raw ||
-                sessionStorage.getItem('__telegram__themeParams') ||
+              launched(location.hash.slice(1)) ||
+                sessionStorage.getItem('tma.js/sdk/themeParams') ||
+                launched(sessionStorage.getItem('tma.js/launch-params')) ||
                 'null',
             )
             var bg = theme && theme.bg_color

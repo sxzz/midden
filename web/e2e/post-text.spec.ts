@@ -76,7 +76,6 @@ const quoted = {
 
 async function mock(page: Page) {
   const context = page.context()
-  await context.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await context.route(/^https:\/\/example\.(com|org)\//, (r) =>
     r.fulfill({ contentType: 'text/html', body: '<title>外站</title>' }),
   )

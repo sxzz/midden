@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { telegramRequests } from './mini-app'
 import { expect, test, type Page } from './test'
 
 const slug = 'AbCdEfGhIjKlMnOpQrStUv_-'
@@ -72,12 +73,8 @@ const profile = {
 async function serve(page: Page) {
   const requested: string[] = []
   const lists: URLSearchParams[] = []
-  // A visitor's page never asks telegram.org for anything.
-  const telegram: string[] = []
-  await page.route('https://telegram.org/**', (route) => {
-    telegram.push(route.request().url())
-    return route.fulfill({ body: '' })
-  })
+  // A visitor's page loads nothing of Telegram's.
+  const telegram = telegramRequests(page)
   await page.route('**/media/**', (route) =>
     route.fulfill({ body: png, contentType: 'image/png' }),
   )
@@ -168,9 +165,6 @@ test('a public link opens a folder and its items without login', async ({
 })
 
 test('a revoked link says so', async ({ page }) => {
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/v1/**', (route) =>
     route.fulfill({ status: 404, json: { error: '内容不存在或已删除' } }),
   )

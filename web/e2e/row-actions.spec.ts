@@ -133,7 +133,6 @@ const VIEWER = {
 
 async function mock(page: Page, session = ADMIN, shares: unknown[] = []) {
   const context = page.context()
-  await context.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await context.route('**/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {

@@ -77,9 +77,6 @@ async function mock(page: Page) {
     },
     '2026-11-22T08:00:00Z',
   )
-  await page
-    .context()
-    .route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.context().route('**/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     const fixed: Record<string, unknown> = {

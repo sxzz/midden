@@ -212,15 +212,18 @@ function save() {
   if (!image || saving.value) return
   saveError.value = ''
   const tg = host()
-  if (tg?.initData && tg.downloadFile && tg.isVersionAtLeast?.('8.0')) {
+  if (tg?.initData && tg.downloadFile) {
+    if (disposed) return
+    const { url, fileName } = telegramDownload(image)
+    // Until the user answers Telegram's dialog.
     saving.value = true
-    try {
-      if (!disposed) tg.downloadFile(telegramDownload(image))
-    } catch (error) {
-      saveError.value = errorText(error)
-    } finally {
-      saving.value = false
-    }
+    tg.downloadFile(url, fileName)
+      .catch((error: unknown) => {
+        if (!disposed) saveError.value = errorText(error)
+      })
+      .finally(() => {
+        saving.value = false
+      })
   } else {
     const link = document.createElement('a')
     link.href = assetURL(image, false)

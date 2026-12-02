@@ -42,7 +42,6 @@ const profile = {
 
 /** The library, a folder of both kinds and a share of it, as a mock. */
 async function mock(page: Page) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(`/public/${SLUG}`, '')

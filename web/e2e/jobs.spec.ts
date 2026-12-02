@@ -26,7 +26,6 @@ test('background jobs lists rate limits and ends one early', async ({
   }
   let limits: unknown[] = [limit]
   const cleared: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -79,7 +78,6 @@ test('background jobs lists the slow queries, newest first', async ({
       rows: 1,
     },
   ]
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })

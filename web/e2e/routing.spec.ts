@@ -1,3 +1,4 @@
+import { miniApp, telegramEvent } from './mini-app'
 import { expect, test } from './test'
 
 const items = Array.from({ length: 30 }, (_, index) => ({
@@ -23,7 +24,6 @@ for (const back of ['button', 'history'] as const) {
     page,
   }) => {
     let listRequests = 0
-    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
     await page.route('**/v1/**', (r) => {
       const path = new URL(r.request().url()).pathname
       if (path.startsWith('/v1/assets/'))
@@ -80,31 +80,7 @@ for (const back of ['button', 'history'] as const) {
 test('Telegram back from a directly opened collection returns home', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const noop = () => {}
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'test',
-          themeParams: {},
-          colorScheme: 'light',
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: {
-            show: noop,
-            hide: noop,
-            offClick: noop,
-            onClick: (back: () => void) => {
-              Object.assign(globalThis, { telegramBack: back })
-            },
-          },
-        },
-      },
-    })
-  })
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await miniApp(page)
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     return r.fulfill({
@@ -122,9 +98,7 @@ test('Telegram back from a directly opened collection returns home', async ({
   })
   await page.goto(`/collection/${items[0]!.id}`)
   await expect(page.locator('h1')).toHaveText('帖子')
-  await page.evaluate(() =>
-    (globalThis as unknown as { telegramBack: () => void }).telegramBack(),
-  )
+  await telegramEvent(page, 'back_button_pressed')
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(page).toHaveURL(/\/$/)
 })

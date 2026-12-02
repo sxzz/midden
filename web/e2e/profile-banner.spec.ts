@@ -86,7 +86,6 @@ interface Options {
 }
 
 async function serve(page: Page, collection: object, options: Options = {}) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route(REMOTE, (r) => {
     options.remoteRequests?.push(r.request().url())
     return r.fulfill({
@@ -279,9 +278,6 @@ for (const [label, viewport] of sizes) {
 
     test('a public link shows the banner and opens it', async ({ page }) => {
       // The same page through a link, which answers under /v1/public/<slug>.
-      await page.route('https://telegram.org/**', (r) =>
-        r.fulfill({ body: '' }),
-      )
       await page.route('**/v1/**', (r) => {
         const path = new URL(r.request().url()).pathname
         if (path === '/v1/assets/banner-original')

@@ -1,4 +1,5 @@
 import { FOLDER_SLUG, mockDesktop } from './desktop-mock'
+import { launchParams, miniApp, telegramRequests } from './mini-app'
 import { expect, test } from './test'
 
 // The app's addresses are plain paths under /; old hash addresses
@@ -39,10 +40,7 @@ test('an old public link leads to the share, without Telegram', async ({
   page,
 }) => {
   await mockDesktop(page)
-  const telegram: string[] = []
-  page.on('request', (r) => {
-    if (r.url().startsWith('https://telegram.org/')) telegram.push(r.url())
-  })
+  const telegram = telegramRequests(page)
   await page.goto(`/#/s/${FOLDER_SLUG}?q=%E6%B9%96`)
   await expect(page).toHaveURL(`/s/${FOLDER_SLUG}?q=%E6%B9%96`)
   await expect(page.locator('h1')).toHaveText('公开的风景')
@@ -64,39 +62,39 @@ test('a passkey link keeps its token in the fragment', async ({ page }) => {
   expect(seen.filter((url) => url.includes(token))).toEqual([])
 })
 
-test('a browser Telegram did not open never asks telegram.org for its script', async ({
+test('a browser Telegram did not open loads none of Telegram’s SDK', async ({
   page,
 }) => {
-  const asked: string[] = []
-  page.on('request', (r) => {
-    if (r.url().startsWith('https://telegram.org/')) asked.push(r.url())
-  })
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  const telegram = telegramRequests(page)
   await mockDesktop(page)
   await page.goto('/captures')
   await expect(page.locator('h1')).toHaveText('采集')
+  await page.goto('/settings')
+  await expect(page.locator('h1')).toHaveText('设置')
+  expect(telegram).toEqual([])
+})
+
+test('the Mini App asks telegram.org for nothing', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (new URL(r.url()).hostname.endsWith('telegram.org')) asked.push(r.url())
+  })
+  const telegram = telegramRequests(page)
+  await miniApp(page)
+  await mockDesktop(page)
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  await page.goto('/settings')
+  await expect(page.locator('h1')).toHaveText('设置')
+  // The SDK came from this app's own files.
+  expect(telegram.length).toBeGreaterThan(0)
   expect(asked).toEqual([])
 })
 
 test('the Mini App’s launch data is no route', async ({ page }) => {
-  await page.route('https://telegram.org/js/telegram-web-app.js', (r) =>
-    r.fulfill({
-      contentType: 'text/javascript',
-      body: `(() => {
-        const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''
-        const noop = () => {}
-        window.Telegram = { WebApp: {
-          initData: data, themeParams: {},
-          ready: noop, expand: noop, onEvent: noop, offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        } }
-      })()`,
-    }),
-  )
+  await miniApp(page, { launch: 'address' })
   await mockDesktop(page)
-  await page.goto(
-    '/captures?dialog=accounts#tgWebAppData=user%3D42%26hash%3Dabc',
-  )
+  await page.goto(`/captures?dialog=accounts#${launchParams()}`)
   await expect(page.locator('h1')).toHaveText('采集')
   await expect(page.getByRole('dialog', { name: '采集账号' })).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/captures')

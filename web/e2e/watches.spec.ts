@@ -42,7 +42,6 @@ async function serve(page: Page) {
   // The page's clock is fixed at noon, so the next run is today at 23:05 at any hour.
   await page.clock.setFixedTime(NOW)
   const next = new Date(2026, 10, 24, 23, 5)
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -232,7 +231,6 @@ test('watch a folder from its menu', async ({ page }) => {
   }
   let watch: Record<string, unknown> | undefined
   let sent: unknown
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -321,7 +319,6 @@ test.describe('on a phone that can vibrate', () => {
       updated_at: '2026-11-01T00:00:00.000Z',
     }
     let readFails = true
-    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
     await page.route('**/v1/**', (route) => {
       const request = route.request()
       const path = new URL(request.url()).pathname

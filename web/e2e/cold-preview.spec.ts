@@ -21,7 +21,6 @@ test('first list preview fits the image after dimensions arrive during opening',
       },
     ],
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/')) {

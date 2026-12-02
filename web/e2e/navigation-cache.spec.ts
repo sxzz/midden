@@ -64,9 +64,6 @@ const details = [profile, ...related, ...fillers, album]
 /** Mocks the whole API from synthetic records and records every request. */
 async function setup(page: Page) {
   const requests: URL[] = []
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname

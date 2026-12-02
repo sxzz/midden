@@ -6,6 +6,7 @@ import {
   embedPost,
   mockPosts,
 } from './external-mock'
+import { miniApp, telegramState } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // A post's media hosted elsewhere (a YouTube or Bandcamp player card): a
@@ -83,32 +84,12 @@ for (const width of [390, 1280]) {
 }
 
 test('in the Mini App, Telegram opens it', async ({ page }) => {
-  await page.addInitScript(() => {
-    const noop = () => {}
-    const opened: string[] = []
-    Object.assign(globalThis, {
-      opened,
-      Telegram: {
-        WebApp: {
-          initData: 'signed',
-          initDataUnsafe: {},
-          themeParams: {},
-          colorScheme: 'light',
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          openLink: (url: string) => opened.push(url),
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        },
-      },
-    })
-  })
+  await miniApp(page)
   await mockExternal(page)
   await page.goto(`/collection/${EMBED_ID}`)
   await page.locator('.external-media').click()
   await expect
-    .poll(() => page.evaluate(() => (globalThis as any).opened))
+    .poll(async () => (await telegramState(page)).opened)
     .toEqual(['https://www.youtube.com/watch?v=abcdefghijk'])
   await expect(page).toHaveURL(new RegExp(`/collection/${EMBED_ID}$`))
 })

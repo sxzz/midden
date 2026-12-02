@@ -6,9 +6,19 @@ import {
   sourceName,
 } from './external-media'
 import { asset, collection, entity } from './testing/api'
+import { fakeHost } from './testing/host'
 import type { Entity } from './api'
+import type { Host } from './host'
 
-afterEach(() => vi.unstubAllGlobals())
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('./host', async (original) => ({
+  ...(await original<typeof import('./host')>()),
+  host: () => telegram.host,
+}))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  telegram.host = undefined
+})
 
 const post = (
   data: Entity['data'],
@@ -88,7 +98,7 @@ it('opens outside through Telegram in the Mini App, else leaves it to the link',
   openOutside(browser, 'https://example.org/')
   expect(browser.defaultPrevented).toBe(false)
   const openLink = vi.fn()
-  vi.stubGlobal('Telegram', { WebApp: { initData: 'x', openLink } })
+  telegram.host = fakeHost({ openLink })
   const inApp = new MouseEvent('click', { cancelable: true })
   openOutside(inApp, 'https://example.org/')
   expect(inApp.defaultPrevented).toBe(true)

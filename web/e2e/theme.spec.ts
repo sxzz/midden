@@ -1,4 +1,5 @@
 import { mockDesktop } from './desktop-mock'
+import { launchParams, miniApp } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // One toggle between light and dark: following the system until the reader
@@ -116,23 +117,11 @@ test('inside Telegram there is no toggle: its scheme rules, in the page’s colo
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ colorScheme: 'light' })
   await mockDesktop(page)
-  await page.route('https://telegram.org/js/telegram-web-app.js', (r) =>
-    r.fulfill({
-      contentType: 'text/javascript',
-      body: `(() => {
-        const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || ''
-        const noop = () => {}
-        window.Telegram = { WebApp: {
-          initData: data, colorScheme: 'dark',
-          themeParams: { bg_color: '#212d3b', secondary_bg_color: '#151e27' },
-          ready: noop, expand: noop, onEvent: noop, offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        } }
-      })()`,
-    }),
-  )
+  await miniApp(page, {
+    theme: { bg_color: '#212d3b', secondary_bg_color: '#151e27' },
+  })
   await page.route('**/v1/auth/telegram', (r) => r.fulfill({ json: {} }))
-  await page.goto('/#tgWebAppData=user%3D42%26hash%3Dabc')
+  await page.goto('/')
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(html(page)).toHaveClass(/\bdark\b/)
   await expect(page.locator('body')).toHaveCSS(
@@ -140,7 +129,7 @@ test('inside Telegram there is no toggle: its scheme rules, in the page’s colo
     'rgb(18, 18, 18)',
   )
   await expect(page.getByRole('button', { name: /^切换到/ })).toHaveCount(0)
-  await page.goto('/settings#tgWebAppData=user%3D42%26hash%3Dabc')
+  await page.goto('/settings')
   await expect(page.getByRole('switch', { name: '深色模式' })).toHaveCount(0)
 })
 
@@ -175,42 +164,29 @@ test('dark chosen on a light system is dark from the first frame', async ({
   await dark()
 })
 
-test('a dark Telegram is dark from the first frame, before its script loads', async ({
+test('a dark Telegram is dark from the first frame, before the SDK loads', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await mockDesktop(page)
-  // Telegram's script arrives late, as over a slow network.
-  await page.route('https://telegram.org/js/telegram-web-app.js', async (r) => {
+  const theme = { bg_color: '#212121' }
+  await miniApp(page, { launch: 'address', theme })
+  // The SDK arrives late, as over a slow network.
+  await page.route(/\/mini-app\.ts/, async (r) => {
     await new Promise((resolve) => setTimeout(resolve, 500))
-    await r.fulfill({
-      contentType: 'text/javascript',
-      body: `(() => {
-        const noop = () => {}
-        window.Telegram = { WebApp: {
-          initData: 'user%3D42%26hash%3Dabc', colorScheme: 'dark', themeParams: {},
-          ready: noop, expand: noop, onEvent: noop, offEvent: noop,
-          BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-        } }
-      })()`,
-    })
+    await r.fallback()
   })
   await page.route('**/v1/auth/telegram', (r) => r.fulfill({ json: {} }))
   const dark = await firstFrame(page)
-  const theme = encodeURIComponent(JSON.stringify({ bg_color: '#212121' }))
-  await page.goto(
-    `/#tgWebAppData=user%3D42%26hash%3Dabc&tgWebAppThemeParams=${theme}`,
-  )
+  await page.goto(`/#${launchParams({ theme })}`)
   await dark()
-  // Reloaded, with the launch parameters gone from the address: what
-  // Telegram's script kept for the visit.
-  await page.evaluate(() => {
-    sessionStorage.setItem(
-      '__telegram__themeParams',
-      JSON.stringify({ bg_color: '#212121' }),
-    )
-    history.replaceState(null, '', '/settings')
-  })
+  await expect(page.locator('h1')).toHaveText('收藏库')
+  // Reloaded, with the launch parameters gone from the address: what the
+  // SDK kept for the visit.
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('tma.js/sdk/themeParams')),
+  ).toBe(JSON.stringify(theme))
+  await page.evaluate(() => history.replaceState(null, '', '/settings'))
   await page.reload()
   await dark()
 })

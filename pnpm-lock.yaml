@@ -316,6 +316,9 @@ importers:
       '@simplewebauthn/browser':
         specifier: ^14.0.0
         version: 14.0.0
+      '@tma.js/sdk':
+        specifier: 4.0.0-rc.3
+        version: 4.0.0-rc.3(typescript@6.0.3)
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.6.0-rc.16(typescript@6.0.3))
@@ -1415,6 +1418,16 @@ packages:
       prettier-plugin-astro:
         optional: true
 
+  '@tma.js/bridge@4.0.0-rc.3':
+    resolution: {integrity: sha512-dmyDLswSt08jub/lCIRy4yY9wpAnklcgS2/lQkXwd5oRhfhzkgZ2VE/aW1nwDZmuXcACYu/o8RFQaVW0obt5Tg==}
+
+  '@tma.js/init-data@4.0.0-rc.3':
+    resolution: {integrity: sha512-uVMdru5cHThr2BasMmMUa70zRHhmEnQQV4ZPgVrWXF6p7rHvjp7H1Mhk11HuGxkWNFnaSlqjZjnLFJFYSm+0EQ==}
+    engines: {node: '>=20'}
+
+  '@tma.js/sdk@4.0.0-rc.3':
+    resolution: {integrity: sha512-SkgcF78utSwiI4jiAfEozOmm34OfbeAo4uc3fOUnwFAJ6LeoKJxSHWkMooNyWMO1gU85ihNEJTifikYja15/LQ==}
+
   '@tsrs/darwin-arm64@7.1.0-beta.tsrs4':
     resolution: {integrity: sha512-Be1McQGyHipWIjnkvytZmh7Wi4YVATvTfiEuPX34kfk+W7QCtTdUUHnuLZ7bzwy8LgL9VDCmyvQtWiF3MENxBQ==}
     engines: {node: '>=16.20.0'}
@@ -2374,6 +2387,9 @@ packages:
   entities@9.0.0:
     resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
     engines: {node: '>=20.19.0'}
+
+  error-kid@3.1.0:
+    resolution: {integrity: sha512-MCUnDB4xQr9lhZBsLDAoGdLJbpfw+DCFX/0MBI4e9frnP7UQMHIoSHjBI8LTC25VPToVescMqMt7Ir57+xBI7A==}
 
   error-stack-parser-es@1.0.5:
     resolution: {integrity: sha512-5qucVt2XcuGMcEGgWI7i+yZpmpByQ8J1lHhcL7PwqCwu9FPP3VUXzT4ltHe5i2z9dePwEHcDVOAfSnHsOlCXRA==}
@@ -5135,6 +5151,29 @@ snapshots:
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
 
+  '@tma.js/bridge@4.0.0-rc.3(typescript@6.0.3)':
+    dependencies:
+      error-kid: 3.1.0
+      valibot: 1.5.0(typescript@6.0.3)
+    transitivePeerDependencies:
+      - typescript
+
+  '@tma.js/init-data@4.0.0-rc.3(typescript@6.0.3)':
+    dependencies:
+      error-kid: 3.1.0
+      valibot: 1.5.0(typescript@6.0.3)
+    transitivePeerDependencies:
+      - typescript
+
+  '@tma.js/sdk@4.0.0-rc.3(typescript@6.0.3)':
+    dependencies:
+      '@tma.js/bridge': 4.0.0-rc.3(typescript@6.0.3)
+      '@tma.js/init-data': 4.0.0-rc.3(typescript@6.0.3)
+      error-kid: 3.1.0
+      valibot: 1.5.0(typescript@6.0.3)
+    transitivePeerDependencies:
+      - typescript
+
   '@tsrs/darwin-arm64@7.1.0-beta.tsrs4':
     optional: true
 
@@ -6079,6 +6118,8 @@ snapshots:
   entities@8.1.0: {}
 
   entities@9.0.0: {}
+
+  error-kid@3.1.0: {}
 
   error-stack-parser-es@1.0.5: {}
 

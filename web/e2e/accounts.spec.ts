@@ -37,7 +37,6 @@ test('Instagram and X choose their accounts independently', async ({
     ],
   }
   const selected: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -147,7 +146,6 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   const accounts: Record<string, unknown>[] = []
   let state = { platforms: [platform], accounts }
   const posted: unknown[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -294,7 +292,6 @@ test('deleting everything shows what goes and needs the phrase typed', async ({
       assets: [],
     },
   ]
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
@@ -357,7 +354,6 @@ test('deleting everything is not offered outside development', async ({
   page,
 }) => {
   let asked = false
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })

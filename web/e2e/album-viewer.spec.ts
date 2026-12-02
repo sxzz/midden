@@ -35,7 +35,6 @@ async function setup(page: Page, pages: ReturnType<typeof record>[][]) {
   const removals: unknown[] = []
   const gate = Promise.withResolvers<void>()
   let hold = false
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', async (r) => {
     const u = new URL(r.request().url())
     if (u.pathname.startsWith('/v1/assets/'))
@@ -224,7 +223,6 @@ test('deleting in the viewer from a post keeps it open, and the post shows the m
     })),
   }
   const loads: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/'))

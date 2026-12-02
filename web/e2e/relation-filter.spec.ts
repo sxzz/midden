@@ -24,7 +24,6 @@ test('the relations filter picks an account, then whose follows to list', async 
   page,
 }) => {
   const queries: URLSearchParams[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/tags' || url.pathname === '/v1/folders')

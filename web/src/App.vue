@@ -65,7 +65,7 @@ async function enter() {
   ready.value = true
 }
 async function signIn() {
-  // Opened on a public link first, the Mini App script is not loaded yet.
+  // Opened on a public link first, the Mini App's SDK is not loaded yet.
   await loadHost()
   try {
     await enter()

@@ -56,9 +56,6 @@ for (const scheme of ['light', 'dark'] as const) {
     }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme: scheme })
-      await page.route('https://telegram.org/**', (r) =>
-        r.fulfill({ body: '' }),
-      )
       await page.route('**/v1/**', (r) => {
         const path = new URL(r.request().url()).pathname
         if (path === '/v1/session') return r.fulfill({ json: {} })

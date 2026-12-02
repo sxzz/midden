@@ -359,7 +359,6 @@ test('Capture Accounts is a card on the page’s grey, closed by a swipe down', 
 test('updating, whose options come after loading, is a card too', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })

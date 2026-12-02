@@ -15,7 +15,6 @@ const ACCOUNTS = Array.from({ length: 30 }, (_, i) => ({
 test('tags and accounts show two rows, then all of them, as the entry left them', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/tags') return r.fulfill({ json: TAGS })

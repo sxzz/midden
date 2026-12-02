@@ -1,4 +1,5 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
+import { miniApp, telegramState } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // Navigating back by swiping right in Telegram on an iPhone (EdgeBack): from anywhere,
@@ -7,35 +8,7 @@ import { expect, test, type Page } from './test'
 test.use({ hasTouch: true, isMobile: true })
 
 async function telegram(page: Page, platform = 'ios') {
-  await page.addInitScript((platform) => {
-    const noop = () => {}
-    const button = { show: noop, hide: noop, onClick: noop, offClick: noop }
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'test',
-          platform,
-          themeParams: {},
-          colorScheme: 'light',
-          isVersionAtLeast: () => true,
-          ready: noop,
-          expand: noop,
-          onEvent: noop,
-          offEvent: noop,
-          BackButton: button,
-          SettingsButton: button,
-          HapticFeedback: {
-            selectionChanged: noop,
-            notificationOccurred: noop,
-            impactOccurred: (style: string) => {
-              const root = document.documentElement
-              root.dataset.impacts = `${root.dataset.impacts ?? ''}${style};`
-            },
-          },
-        },
-      },
-    })
-  }, platform)
+  await miniApp(page, { platform })
   // Telegram's web view has no swipe back of its own. Chrome with a touch
   // screen has one (a sideways pan past the page's edge steps through its
   // history; the full browser, not the headless shell), which would take a
@@ -52,6 +25,10 @@ async function telegram(page: Page, platform = 'ios') {
   await page.goto(`/collection/${POST_ID}`)
   await expect(page.locator('h1')).toHaveText('帖子')
 }
+
+/** The impacts Telegram gave on this page. */
+const impacts = async (page: Page) =>
+  (await telegramState(page)).haptics.filter((h) => h.startsWith('impact'))
 
 /** A finger along `points`, as Telegram's web view on an iPhone gets it. */
 async function drag(page: Page, points: [number, number][]) {
@@ -92,7 +69,7 @@ test('a swipe from the middle of the screen along an arc goes back, with one tap
   // Starts mid-screen, rises and falls by some 40px as it goes.
   await drag(page, path(120, 500, 16, 12, 0.6))
   await expect(page.locator('h1')).not.toHaveText('帖子')
-  await expect(page.locator('html')).toHaveAttribute('data-impacts', 'medium;')
+  await expect.poll(() => impacts(page)).toEqual(['impact medium'])
 })
 
 test('a short swipe, or one that set off up or down, stays', async ({
@@ -110,7 +87,7 @@ test('a short swipe, or one that set off up or down, stays', async ({
     [300, 390],
   ])
   await expect(page.locator('h1')).toHaveText('帖子')
-  await expect(page.locator('html')).not.toHaveAttribute('data-impacts')
+  expect(await impacts(page)).toEqual([])
 })
 
 test('what scrolls sideways, a slider, an open menu keep the swipe', async ({

@@ -135,9 +135,6 @@ test('updates a profile with its lists and lists its follow changes', async ({
     referers.push(route.request().headers().referer)
     return route.fulfill({ body: PNG, contentType: 'image/png' })
   })
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   // Fixed answers by path; the rest depend on the request.
   const fixed: Record<string, unknown> = {
     '/v1/collections': { items: [] },

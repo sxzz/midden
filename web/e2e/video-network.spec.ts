@@ -83,7 +83,6 @@ async function mock(page: Page, origin: string) {
     revision_id: 'r1',
     assets: [asset('a'), asset('b'), asset('c')],
   }
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     return r.fulfill({

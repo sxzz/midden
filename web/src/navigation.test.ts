@@ -6,14 +6,21 @@ import {
   openInNewTab,
 } from './navigation'
 import { shareSlug } from './share'
+import { fakeHost } from './testing/host'
+import type { Host } from './host'
 import type { Router } from 'vue-router'
+const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
+vi.mock('./host', async (original) => ({
+  ...(await original<typeof import('./host')>()),
+  host: () => telegram.host,
+}))
 afterEach(() => {
   vi.unstubAllGlobals()
+  telegram.host = undefined
   shareSlug.value = ''
 })
 /** Inside Telegram's Mini App, signed in. */
-const miniApp = () =>
-  vi.stubGlobal('Telegram', { WebApp: { initData: 'signed' } })
+const miniApp = () => (telegram.host = fakeHost())
 function fixture(back: string | null = null) {
   return {
     push: vi.fn(),

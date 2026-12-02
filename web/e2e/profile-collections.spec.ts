@@ -131,7 +131,6 @@ test('Instagram profile queries Instagram posts and links dotted mentions', asyn
     },
   }
   let query = new URLSearchParams()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections') {
@@ -177,9 +176,6 @@ test('profile shows related collection rows and total storage, with internal bio
   const queries: URLSearchParams[] = []
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -270,9 +266,6 @@ test('profile update links to its record and shows new posts on return', async (
   let listLoads = 0
   const started: unknown[] = []
   const recordId = '77777777-7777-4777-8777-777777777777'
-  await page.route('https://telegram.org/**', (route) =>
-    route.fulfill({ body: '' }),
-  )
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname

@@ -15,6 +15,7 @@
     "@midden/shared": "workspace:*",
     "@sigma/node-image": "^4.0.2",
     "@simplewebauthn/browser": "^14.0.0",
+    "@tma.js/sdk": "4.0.0-rc.3",
     "@vueuse/core": "^15.1.0",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",

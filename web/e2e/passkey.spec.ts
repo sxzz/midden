@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import process from 'node:process'
+import { miniApp, telegramRequests } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // A passkey's RP ID must be a domain name, so these pages run on localhost
@@ -42,11 +43,7 @@ test('a /passkey link adds a passkey, which then signs in', async ({
   page,
 }) => {
   const { cdp, authenticatorId } = await virtualAuthenticator(page)
-  const scripts: string[] = []
-  await page.route('https://telegram.org/**', (r) => {
-    scripts.push(r.request().url())
-    return r.fulfill({ body: '', contentType: 'text/javascript' })
-  })
+  const scripts = telegramRequests(page)
   let session = false
   let issued = 0
   const registered: {
@@ -151,8 +148,8 @@ test('a /passkey link adds a passkey, which then signs in', async ({
     isResidentCredential: true,
     rpId: 'localhost',
   })
-  // The link page itself asked telegram.org for nothing.
-  expect(scripts.filter((s) => s.includes('telegram-widget'))).toEqual([])
+  // The link page itself loaded nothing of Telegram's.
+  expect(scripts).toEqual([])
 
   // Signed out, the same passkey signs in again with no name to type.
   session = false
@@ -193,7 +190,6 @@ test('a /passkey link adds a passkey, which then signs in', async ({
 test('without a bot the login page has no Telegram option', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   const asked: string[] = []
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
@@ -290,11 +286,10 @@ test('a link that no longer works says so', async ({ page }) => {
 test('a /login link signs this browser in once pressed; a dead one says so', async ({
   page,
 }) => {
-  const scripts: string[] = []
-  await page.route('https://telegram.org/**', (r) => {
-    scripts.push(r.request().url())
-    return r.fulfill({ body: '', contentType: 'text/javascript' })
-  })
+  // Telegram's bridge in the page, as if Telegram had opened it: the
+  // address alone keeps the SDK away.
+  await miniApp(page, { launch: 'address' })
+  const scripts = telegramRequests(page)
   let session = false
   let good = true
   const used: unknown[] = []
@@ -322,8 +317,8 @@ test('a /login link signs this browser in once pressed; a dead one says so', asy
   good = false
   await page.goto(`${APP}login#${TOKEN}`)
   await expect(page.locator('h1')).toHaveText('登录Midden')
-  // Opening the page spends nothing, and asks telegram.org for nothing:
-  // its script would read the token from the address and keep it.
+  // Opening the page spends nothing, and loads none of Telegram's SDK,
+  // which reads launch parameters from the address and keeps them.
   expect(used).toEqual([])
   expect(scripts).toEqual([])
   expect(
@@ -345,7 +340,6 @@ test('a /login link signs this browser in once pressed; a dead one says so', asy
 test('a /login link opened where someone is signed in asks before switching; one with no token goes home', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   let name = '小明'
   const used: unknown[] = []
   await page.route('**/v1/**', (r) => {
@@ -401,7 +395,6 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
   page,
 }) => {
   const { cdp, authenticatorId } = await virtualAuthenticator(page)
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   let passkeys = [
     {
       id: 'a',
@@ -508,7 +501,6 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
 test('the settings page adds a domain and removes it with its passkeys', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   let origins: {
     id?: string
     origin: string

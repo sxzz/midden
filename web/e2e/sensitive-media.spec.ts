@@ -24,7 +24,6 @@ const collection = (assets: ReturnType<typeof image>[]) => ({
 
 async function serve(page: import('@playwright/test').Page, assets: unknown[]) {
   const item = collection(assets as ReturnType<typeof image>[])
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path.startsWith('/v1/assets/'))

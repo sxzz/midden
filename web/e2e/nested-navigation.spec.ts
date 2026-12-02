@@ -56,9 +56,6 @@ for (const deep of [false, true]) {
   test(`returns through nested details ${deep ? 'from a deep link then home' : 'to the filtered list'}`, async ({
     page,
   }) => {
-    await page.route('https://telegram.org/**', (route) =>
-      route.fulfill({ body: '' }),
-    )
     await page.route('**/v1/**', (route) => {
       const url = new URL(route.request().url())
       const path = url.pathname

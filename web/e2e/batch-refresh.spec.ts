@@ -13,7 +13,6 @@ const items = [item(1), item(2), item(3)]
 
 test('select collections and update them as one record', async ({ page }) => {
   let started: unknown
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -64,7 +63,6 @@ test('select collections and update them as one record', async ({ page }) => {
 })
 
 test('select all toggles every listed collection', async ({ page }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -91,7 +89,6 @@ test("delete a selection, with the accounts' posts only when asked", async ({
 }) => {
   const sent: unknown[] = []
   let listed = items
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -147,7 +144,6 @@ test("delete a selection, with the accounts' posts only when asked", async ({
 })
 
 async function mockList(page: Page) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/v1/session') return r.fulfill({ json: {} })
@@ -222,7 +218,6 @@ test.describe('on a phone that can vibrate', () => {
         },
       })
     })
-    await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
     await page.route('**/v1/**', (r) => {
       const path = new URL(r.request().url()).pathname
       if (path === '/v1/session') return r.fulfill({ json: {} })

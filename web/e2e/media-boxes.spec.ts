@@ -27,7 +27,6 @@ const collection = (assets: unknown[]) => ({
 
 async function serve(page: Page, assets: unknown[]) {
   const item = collection(assets)
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     const shape = /\/v1\/assets\/shape-\d+-(\d+)x(\d+)/.exec(path)

@@ -53,7 +53,6 @@ test('a folder shows posts and accounts in tabs, and updates as expanded', async
   page,
 }) => {
   const lists: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const accounts = (url.searchParams.get('entity_type') ?? '').includes(
@@ -106,7 +105,6 @@ test('a folder shows posts and accounts in tabs, and updates as expanded', async
 
 /** The library as a mock: lists and counts answer by the kinds asked for. */
 async function mockKinds(page: Page, folders: unknown[], lists: string[]) {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const types = (url.searchParams.get('entity_type') ?? '')

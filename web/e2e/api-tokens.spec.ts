@@ -37,7 +37,6 @@ const research: Token = {
 async function mock(page: Page) {
   const tokens: Token[] = [structuredClone(research)]
   const sent: { method: string; path: string; body?: unknown }[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname

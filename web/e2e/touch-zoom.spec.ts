@@ -4,7 +4,6 @@ import { expect, test } from './test'
 test.use({ hasTouch: true, isMobile: true })
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) =>
     r.fulfill({ json: { items: [], count: 0, types: {} } }),
   )

@@ -4,13 +4,14 @@ import { assetURL, errorText, telegramDownload, type Asset } from '../api'
 import { host } from '../host'
 const props = defineProps<{ asset: Asset }>()
 const error = shallowRef('')
-function download(event: MouseEvent) {
+async function download(event: MouseEvent) {
   const tg = host()
-  if (!tg?.initData || !tg.downloadFile || !tg.isVersionAtLeast?.('8.0')) return
+  if (!tg?.initData || !tg.downloadFile) return
   event.preventDefault()
   error.value = ''
+  const { url, fileName } = telegramDownload(props.asset)
   try {
-    tg.downloadFile(telegramDownload(props.asset))
+    await tg.downloadFile(url, fileName)
   } catch (e) {
     error.value = errorText(e)
   }

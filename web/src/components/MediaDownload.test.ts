@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createVaporApp } from 'vue'
-import { host } from '../host'
+import { host, type Host } from '../host'
+import { fakeHost } from '../testing/host'
 import MediaDownload from './MediaDownload.vue'
 vi.mock('../host', () => ({ host: vi.fn() }))
 let unmount = () => {}
@@ -32,26 +33,21 @@ function click(el: HTMLElement) {
   el.querySelector('a')!.dispatchEvent(event)
   return event
 }
-function inTelegram(downloadFile: (params: unknown) => void) {
-  vi.mocked(host).mockReturnValue({
-    initData: 'fixture',
-    isVersionAtLeast: () => true,
-    downloadFile,
-  } as unknown as ReturnType<typeof host>)
+function inTelegram(downloadFile: NonNullable<Host['downloadFile']>) {
+  vi.mocked(host).mockReturnValue(fakeHost({ downloadFile }))
 }
 it('hands the signed download link to Telegram and suppresses navigation', () => {
-  const downloadFile = vi.fn()
+  const downloadFile = vi.fn(async () => {})
   inTelegram(downloadFile)
   const el = mount()
   expect(click(el).defaultPrevented).toBe(true)
-  expect(downloadFile).toHaveBeenCalledWith({
-    url: new URL('/media/abc?t=video%2Fmp4&n=video-1.mp4&s=y', location.href)
-      .href,
-    file_name: 'video-1.mp4',
-  })
+  expect(downloadFile).toHaveBeenCalledWith(
+    new URL('/media/abc?t=video%2Fmp4&n=video-1.mp4&s=y', location.href).href,
+    'video-1.mp4',
+  )
 })
 it('shows download errors', async () => {
-  inTelegram(() => {
+  inTelegram(async () => {
     throw new Error('下载失败')
   })
   const el = mount()

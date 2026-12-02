@@ -61,7 +61,6 @@ const profile = {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === `/v1/collections/${post.id}`) return r.fulfill({ json: post })

@@ -1,98 +1,107 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { Frame, Host } from './host'
+
+// The SDK behind it (mini-app.ts) is a fake: these are host.ts's rules.
+const connect = vi.hoisted(() => vi.fn<() => Host | undefined>())
+vi.mock('./mini-app', () => ({ connect }))
 
 afterEach(() => {
   document.head.replaceChildren()
   vi.unstubAllGlobals()
   vi.resetModules()
+  connect.mockReset()
   history.replaceState(null, '', '/')
   sessionStorage.clear()
 })
 
 // Opened by Telegram, which puts its launch parameters in the address.
 const inTelegram = () =>
-  history.replaceState(null, '', '/#tgWebAppData=signed&tgWebAppVersion=9.0')
+  history.replaceState(
+    null,
+    '',
+    '/#tgWebAppData=signed&tgWebAppVersion=9.0&tgWebAppPlatform=ios',
+  )
 
-const scripts = () =>
-  [...document.head.querySelectorAll('script')].map((s) => s.src)
-const SDK = 'https://telegram.org/js/telegram-web-app.js'
-
-it('never loads the Telegram script for a public link', async () => {
+it('never loads the SDK for a public link', async () => {
   inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/s/AbCdEfGhIjKlMnOpQrStUv_-/collection/1')
-  expect(scripts()).toEqual([])
+  expect(connect).not.toHaveBeenCalled()
 })
 
-it('never loads the Telegram script for a /passkey link', async () => {
+it('never loads the SDK for a /passkey link', async () => {
   inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/passkey')
-  expect(scripts()).toEqual([])
+  expect(connect).not.toHaveBeenCalled()
 })
 
-it('never loads the Telegram script for a /login link, whose token it would keep', async () => {
+it('never loads the SDK for a /login link, whose token it would keep', async () => {
   inTelegram()
   const { loadHost } = await import('./host')
   await loadHost('/login')
-  expect(scripts()).toEqual([])
+  expect(connect).not.toHaveBeenCalled()
 })
 
-it('loads the Telegram script for an invite and a bind link, opened in the Mini App too', async () => {
+it('loads the SDK for an invite and a bind link, opened in the Mini App too', async () => {
   inTelegram()
   for (const path of ['/invite', '/bind', '/logins']) {
     const { loadHost } = await import('./host')
-    void loadHost(path)
-    expect([path, scripts()]).toEqual([path, [SDK]])
-    document.head.replaceChildren()
+    await loadHost(path)
+    expect([path, connect.mock.calls.length]).toEqual([path, 1])
+    connect.mockReset()
     vi.resetModules()
   }
 })
 
-it('loads the Telegram script once for the owner, settling even if it fails', async () => {
+it('loads the SDK once for the owner, settling even if it fails', async () => {
   inTelegram()
-  const { loadHost } = await import('./host')
-  let settled = false
-  const first = loadHost('/').then(() => (settled = true))
-  void loadHost('/')
-  expect(scripts()).toEqual([SDK])
-  await Promise.resolve()
-  expect(settled).toBe(false)
-  document.head.querySelector('script')!.dispatchEvent(new Event('error'))
-  await first
-  expect(settled).toBe(true)
+  connect.mockImplementation(() => {
+    throw new Error('unreachable')
+  })
+  const { host, loadHost } = await import('./host')
+  await Promise.all([loadHost('/'), loadHost('/')])
+  expect(connect).toHaveBeenCalledOnce()
+  expect(host()).toBeUndefined()
   await loadHost('/collection/1')
-  expect(scripts()).toEqual([SDK])
+  expect(connect).toHaveBeenCalledOnce()
 })
 
-it('never loads the Telegram script in a browser Telegram did not open', async () => {
+it('is the Mini App the SDK found, and a browser when it found none', async () => {
+  inTelegram()
+  connect.mockReturnValue(fakeHost().tg)
+  const { host, loadHost } = await import('./host')
+  await loadHost('/')
+  expect(host()?.initData).toBe('signed')
+  vi.resetModules()
+  connect.mockReturnValue(undefined)
+  const again = await import('./host')
+  await again.loadHost('/')
+  expect(again.host()).toBeUndefined()
+})
+
+it('never loads the SDK in a browser Telegram did not open', async () => {
   const { loadHost } = await import('./host')
   await loadHost('/')
   await loadHost('/collection/1')
-  expect(scripts()).toEqual([])
+  expect(connect).not.toHaveBeenCalled()
 })
 
-it('tells Telegram opened the page by what it leaves, without its script', async () => {
+it('tells Telegram opened the page by what it leaves, without the SDK', async () => {
   const { openedInTelegram } = await import('./host')
   expect(openedInTelegram()).toBe(false)
   inTelegram()
   expect(openedInTelegram()).toBe(true)
   // Reloaded within the visit: the parameters are gone from the address,
-  // kept by Telegram's script.
+  // kept by the SDK.
   history.replaceState(null, '', '/settings')
   expect(openedInTelegram()).toBe(false)
-  sessionStorage.setItem('__telegram__initParams', '{}')
+  sessionStorage.setItem('tma.js/launch-params', 'tgWebAppVersion=9.0')
   expect(openedInTelegram()).toBe(true)
   sessionStorage.clear()
   // The bridge Telegram's apps put in the page.
   vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {} })
   expect(openedInTelegram()).toBe(true)
-})
-
-it('leaves a Telegram already present alone', async () => {
-  vi.stubGlobal('Telegram', { WebApp: { initData: 'fixture' } })
-  const { loadHost } = await import('./host')
-  await loadHost('/')
-  expect(scripts()).toEqual([])
 })
 
 const ID = '01a20000-0000-7000-8000-000000000001'
@@ -108,69 +117,82 @@ it('reads where a Mini App link leads from its start parameter', async () => {
     expect(startAddress(param)).toBeUndefined()
 })
 
+/** Signed in to the Mini App `tg`, as `loadHost` finds it. */
+async function open(tg: Host) {
+  inTelegram()
+  connect.mockReturnValue(tg)
+  const host = await import('./host')
+  await host.loadHost('/')
+  return host
+}
+
 it('follows a start parameter once, before the router reads the address', async () => {
-  vi.stubGlobal('Telegram', {
-    WebApp: {
-      initData: 'signed',
-      initDataUnsafe: { start_param: `c_${ID}` },
-    },
-  })
-  sessionStorage.clear()
+  const { followStartParam } = await open(
+    fakeHost({ startParam: `c_${ID}` }).tg,
+  )
   history.replaceState(null, '', '/')
-  const { followStartParam } = await import('./host')
   followStartParam()
   expect(location.pathname).toBe(`/collection/${ID}`)
   // Reloaded later elsewhere, with the same launch data: stays.
   history.replaceState(null, '', '/settings')
   followStartParam()
   expect(location.pathname).toBe('/settings')
-  // An unknown parameter opens the app as it is.
-  vi.stubGlobal('Telegram', {
-    WebApp: { initData: 'signed', initDataUnsafe: { start_param: 'nope' } },
-  })
-  followStartParam()
-  expect(location.pathname).toBe('/settings')
-  history.replaceState(null, '', '/')
 })
 
-/** A Mini App with Bot API 8.0's insets, whose events `emit` fires. */
-function fakeMiniApp(state: Record<string, unknown> = {}) {
-  const handlers = new Map<string, Set<() => void>>()
+it('opens the app as it is for an unknown start parameter', async () => {
+  const { followStartParam } = await open(fakeHost({ startParam: 'nope' }).tg)
+  history.replaceState(null, '', '/settings')
+  followStartParam()
+  expect(location.pathname).toBe('/settings')
+})
+
+const ZERO = { top: 0, right: 0, bottom: 0, left: 0 }
+/**
+ * A Mini App with Bot API 8.0's insets: `set` changes its frame or theme
+ * and tells the page, as the SDK does when Telegram sends an event.
+ */
+function fakeHost(state: Partial<Host> = {}) {
   const calls: string[] = []
+  const listeners = {
+    theme: new Set<() => void>(),
+    frame: new Set<() => void>(),
+  }
+  const listen = (to: Set<() => void>) => (fn: () => void) => {
+    to.add(fn)
+    return () => {
+      to.delete(fn)
+    }
+  }
+  let frame: Frame = { fullscreen: false, safe: ZERO, content: ZERO }
+  let dark = false
   const noop = () => {}
-  const tg = {
+  const tg: Host = {
     initData: 'signed',
-    // Telegram's own colours, which the page does not take.
-    themeParams: {
-      bg_color: '#f5f5f5',
-      secondary_bg_color: '#f4f4f5',
-      text_color: '#222222',
-    } as Record<string, string>,
-    colorScheme: 'light',
-    isVersionAtLeast: () => true,
-    ready: noop,
-    expand: () => calls.push('expand'),
+    platform: 'tdesktop',
+    dark: () => dark,
+    frame: () => frame,
+    onTheme: listen(listeners.theme),
+    onFrame: listen(listeners.frame),
+    start: () => calls.push('start'),
     requestFullscreen: () => calls.push('requestFullscreen'),
-    disableVerticalSwipes: noop,
-    setHeaderColor: (color: string) => calls.push(`header ${color}`),
-    setBackgroundColor: (color: string) => calls.push(`background ${color}`),
-    setBottomBarColor: (color: string) => calls.push(`bottom bar ${color}`),
-    onEvent: (name: string, fn: () => void) => {
-      if (!handlers.has(name)) handlers.set(name, new Set())
-      handlers.get(name)!.add(fn)
-    },
-    offEvent: (name: string, fn: () => void) => handlers.get(name)?.delete(fn),
-    BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-    isFullscreen: false,
-    safeAreaInset: { top: 0, right: 0, bottom: 0, left: 0 },
-    contentSafeAreaInset: { top: 0, right: 0, bottom: 0, left: 0 },
+    paint: (color) => calls.push(`paint ${color}`),
+    backButton: { show: noop, hide: noop, onClick: () => noop },
+    openLink: noop,
     ...state,
   }
-  vi.stubGlobal('Telegram', { WebApp: tg })
-  const emit = (name: string) => {
-    for (const fn of handlers.get(name) ?? []) fn()
+  const set = (change: { frame?: Partial<Frame>; dark?: boolean }) => {
+    if (change.frame) {
+      frame = { ...frame, ...change.frame }
+      for (const fn of listeners.frame) fn()
+    }
+    if (change.dark === undefined) {
+      return
+    }
+
+    dark = change.dark
+    for (const fn of listeners.theme) fn()
   }
-  return { tg, emit, calls, handlers }
+  return { tg, set, calls, listeners }
 }
 const prop = (name: string) =>
   document.documentElement.style.getPropertyValue(name)
@@ -180,91 +202,74 @@ const row = () =>
 it('reads the insets of fullscreen, its top counting only there', async () => {
   const { hostInsets } = await import('./host')
   const iphone = {
-    safeAreaInset: { top: 59, right: 0, bottom: 34, left: 0 },
-    contentSafeAreaInset: { top: 46, right: 0, bottom: 0, left: 0 },
+    safe: { top: 59, right: 0, bottom: 34, left: 0 },
+    content: { top: 46, right: 0, bottom: 0, left: 0 },
   }
-  expect(hostInsets({ ...iphone, isFullscreen: true } as never)).toEqual({
+  expect(hostInsets({ ...iphone, fullscreen: true })).toEqual({
     safe: { top: 59, right: 0, bottom: 34, left: 0 },
     content: { top: 46, right: 0, bottom: 0, left: 0 },
   })
   // Fullsize: Telegram's header is above the page.
-  expect(hostInsets({ ...iphone, isFullscreen: false } as never)).toEqual({
+  expect(hostInsets({ ...iphone, fullscreen: false })).toEqual({
     safe: { top: 0, right: 0, bottom: 34, left: 0 },
     content: { top: 0, right: 0, bottom: 0, left: 0 },
   })
   // An older client has none.
-  expect(hostInsets({} as never)).toEqual({
-    safe: { top: 0, right: 0, bottom: 0, left: 0 },
-    content: { top: 0, right: 0, bottom: 0, left: 0 },
+  expect(hostInsets({ fullscreen: false, safe: ZERO, content: ZERO })).toEqual({
+    safe: ZERO,
+    content: ZERO,
   })
 })
 
 it('follows the insets as Telegram changes them, and lets go', async () => {
-  const { tg, emit, calls, handlers } = fakeMiniApp()
-  const { setupHost } = await import('./host')
+  const { tg, set, calls, listeners } = fakeHost()
+  const { setupHost } = await open(tg)
   const stop = setupHost()
-  expect(calls).toContain('expand')
+  expect(calls).toContain('start')
   expect(prop('--host-safe-top')).toBe('0px')
   expect(prop('--host-content-top')).toBe('0px')
   // Gone fullscreen: the status bar, then Telegram's controls under it.
-  Object.assign(tg, {
-    isFullscreen: true,
-    safeAreaInset: { top: 59, right: 0, bottom: 34, left: 0 },
+  set({
+    frame: {
+      fullscreen: true,
+      safe: { top: 59, right: 0, bottom: 34, left: 0 },
+    },
   })
-  emit('fullscreenChanged')
-  emit('safeAreaChanged')
   expect(prop('--host-safe-top')).toBe('59px')
   expect(prop('--host-safe-bottom')).toBe('34px')
   expect(prop('--host-content-top')).toBe('0px')
-  tg.contentSafeAreaInset = { top: 46, right: 0, bottom: 0, left: 0 }
-  emit('contentSafeAreaChanged')
+  set({ frame: { content: { top: 46, right: 0, bottom: 0, left: 0 } } })
   expect(prop('--host-content-top')).toBe('46px')
   // The page's top control goes into the row of Telegram's controls.
   expect(row()).toBe(true)
   // Turned sideways: the notch at the left.
-  Object.assign(tg, {
-    safeAreaInset: { top: 0, right: 0, bottom: 21, left: 59 },
-  })
-  emit('safeAreaChanged')
+  set({ frame: { safe: { top: 0, right: 0, bottom: 21, left: 59 } } })
   expect(prop('--host-safe-left')).toBe('59px')
   expect(prop('--host-safe-top')).toBe('0px')
   // Back to fullsize: nothing at the top.
-  tg.isFullscreen = false
-  emit('fullscreenChanged')
+  set({ frame: { fullscreen: false } })
   expect(prop('--host-content-top')).toBe('0px')
   expect(row()).toBe(false)
-  tg.isFullscreen = true
-  emit('fullscreenChanged')
+  set({ frame: { fullscreen: true } })
   expect(row()).toBe(true)
   stop()
   expect(prop('--host-safe-left')).toBe('')
   expect(row()).toBe(false)
-  for (const name of [
-    'safeAreaChanged',
-    'contentSafeAreaChanged',
-    'fullscreenChanged',
-  ])
-    expect(handlers.get(name)?.size).toBe(0)
+  expect(listeners.frame.size).toBe(0)
+  expect(listeners.theme.size).toBe(0)
 })
 
-const chrome = (color: string) => [
-  `header ${color}`,
-  `background ${color}`,
-  `bottom bar ${color}`,
-]
 const root = document.documentElement
 
 it('keeps the page’s own colours in Telegram, only taking light or dark', async () => {
-  const { setupHost } = await import('./host')
-  const { tg, emit } = fakeMiniApp()
+  const { tg, set } = fakeHost()
+  const { setupHost } = await open(tg)
   root.classList.add('dark')
   const stop = setupHost()
   expect(root.classList.contains('dark')).toBe(false)
   for (const name of ['--page', '--card', '--text', '--fill'])
     expect(root.style.getPropertyValue(name)).toBe('')
-  tg.themeParams = { bg_color: '#212d3b', secondary_bg_color: '#151e27' }
-  tg.colorScheme = 'dark'
-  emit('themeChanged')
+  set({ dark: true })
   expect(root.classList.contains('dark')).toBe(true)
   expect(root.style.getPropertyValue('--page')).toBe('')
   stop()
@@ -276,57 +281,45 @@ it('gives Telegram’s edges the page colour, black while the viewer is open', a
   const style = document.createElement('style')
   style.textContent = ':root { --page: #ffffff } :root.dark { --page: #121212 }'
   document.head.append(style)
-  const { calls, tg, emit } = fakeMiniApp()
-  const { darkHostChrome, setupHost } = await import('./host')
+  const { tg, calls, set } = fakeHost()
+  const { darkHostChrome, setupHost } = await open(tg)
   const stop = setupHost()
-  expect(calls).toEqual(expect.arrayContaining(chrome('#ffffff')))
+  expect(calls).toContain('paint #ffffff')
   calls.length = 0
   const release = darkHostChrome()
-  expect(calls).toEqual(chrome('#000000'))
+  expect(calls).toEqual(['paint #000000'])
   calls.length = 0
   release()
   release()
-  expect(calls).toEqual(chrome('#ffffff'))
+  expect(calls).toEqual(['paint #ffffff'])
   calls.length = 0
-  tg.colorScheme = 'dark'
-  emit('themeChanged')
-  expect(calls).toEqual(chrome('#121212'))
+  set({ dark: true })
+  expect(calls).toEqual(['paint #121212'])
   stop()
   root.classList.remove('dark')
 })
 
-it('leaves the header and bottom bar alone on a client too old for them', async () => {
-  const style = document.createElement('style')
-  style.textContent = ':root { --page: #ffffff }'
-  document.head.append(style)
-  const { calls } = fakeMiniApp({
-    isVersionAtLeast: (version: string) => version === '6.1',
-  })
-  const { setupHost } = await import('./host')
-  setupHost()()
-  expect(calls.filter((c) => !c.startsWith('background'))).toEqual(['expand'])
-  expect(calls).toContain('background #ffffff')
-})
-
 it('requests fullscreen on mobile Telegram (Bot API 8.0+) when not already fullscreen', async () => {
-  const { setupHost } = await import('./host')
   for (const platform of ['ios', 'android']) {
-    const { calls } = fakeMiniApp({ platform, isFullscreen: false })
+    const { tg, calls } = fakeHost({ platform })
+    const { setupHost } = await open(tg)
     setupHost()()
     expect(calls).toContain('requestFullscreen')
+    vi.resetModules()
   }
-  for (const state of [
-    { platform: 'ios', isFullscreen: true },
-    { platform: 'macos', isFullscreen: false },
-    { platform: 'tdesktop', isFullscreen: false },
-    {
-      platform: 'ios',
-      isFullscreen: false,
-      isVersionAtLeast: (v: string) => v < '8.0',
-    },
-  ]) {
-    const { calls } = fakeMiniApp(state)
+  for (const [platform, fullscreen, requestFullscreen] of [
+    ['ios', true, true],
+    ['macos', false, true],
+    ['tdesktop', false, true],
+    // Before Bot API 8.0 the SDK has none.
+    ['ios', false, false],
+  ] as const) {
+    const { tg, calls, set } = fakeHost({ platform })
+    set({ frame: { fullscreen } })
+    if (!requestFullscreen) delete tg.requestFullscreen
+    const { setupHost } = await open(tg)
     setupHost()()
     expect(calls).not.toContain('requestFullscreen')
+    vi.resetModules()
   }
 })

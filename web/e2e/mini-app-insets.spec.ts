@@ -1,4 +1,5 @@
 import { mockDesktop } from './desktop-mock'
+import { miniApp, telegramEvent, telegramState } from './mini-app'
 import { expect, test, type Page } from './test'
 
 // Telegram's fullscreen Mini App (Bot API 8.0): the page fills the screen,
@@ -28,44 +29,14 @@ type Insets = typeof PORTRAIT
 
 /** Inside Telegram in fullscreen, with `insets`, and signed in. */
 async function fullscreen(page: Page, insets: Insets) {
-  await page.addInitScript((given) => {
-    const noop = () => {}
-    const handlers: Record<string, (() => void)[]> = {}
-    const app = {
-      initData: 'signed',
-      initDataUnsafe: {},
-      platform: 'ios',
-      // Telegram's own colours, which the page does not take.
-      themeParams: { bg_color: '#ffffff', secondary_bg_color: '#f4f4f5' },
-      colorScheme: 'light',
-      isVersionAtLeast: () => true,
-      isFullscreen: true,
-      safeAreaInset: given.safe,
-      contentSafeAreaInset: given.content,
-      HapticFeedback: {
-        selectionChanged: () => {
-          const root = document.documentElement
-          root.dataset.selections = String(
-            Number(root.dataset.selections || 0) + 1,
-          )
-        },
-      },
-      headerColor: '',
-      ready: noop,
-      expand: noop,
-      disableVerticalSwipes: noop,
-      setHeaderColor: (color: string) => (app.headerColor = color),
-      setBackgroundColor: noop,
-      onEvent: (name: string, fn: () => void) =>
-        (handlers[name] ??= []).push(fn),
-      offEvent: noop,
-      BackButton: { show: noop, hide: noop, onClick: noop, offClick: noop },
-      openTelegramLink: noop,
-      /** What Telegram does when the insets change. */
-      emit: (name: string) => handlers[name]?.forEach((fn) => fn()),
-    }
-    Object.assign(globalThis, { Telegram: { WebApp: app } })
-  }, insets)
+  await miniApp(page, {
+    platform: 'ios',
+    fullscreen: true,
+    safe: insets.safe,
+    content: insets.content,
+    // Telegram's own colours, which the page does not take.
+    theme: { bg_color: '#ffffff', secondary_bg_color: '#f4f4f5' },
+  })
   await mockDesktop(page)
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
@@ -137,7 +108,9 @@ test.describe('fullscreen on a phone', () => {
     await slider.focus()
     await page.keyboard.press('ArrowRight')
     await expect(page.locator('html')).toHaveCSS('font-size', '17px')
-    await expect(page.locator('html')).toHaveAttribute('data-selections', '1')
+    await expect
+      .poll(async () => (await telegramState(page)).haptics)
+      .toEqual(['selection_change'])
   })
 
   test('tapping another chip segment gives one selection pulse', async ({
@@ -150,7 +123,9 @@ test.describe('fullscreen on a phone', () => {
     await watches.tap()
     await expect(watches).toHaveAttribute('aria-current', 'page')
     await watches.tap()
-    await expect(page.locator('html')).toHaveAttribute('data-selections', '1')
+    await expect
+      .poll(async () => (await telegramState(page)).haptics)
+      .toEqual(['selection_change'])
   })
 
   test('the tabs are a chip in the row of Telegram’s controls, the content right under it', async ({
@@ -194,13 +169,7 @@ test.describe('fullscreen on a phone', () => {
       })
       .toBe(844 - PORTRAIT.safe.bottom)
     // The status bar's text takes the page's colour to stand out from.
-    expect(
-      await page.evaluate(
-        () =>
-          (globalThis.Telegram!.WebApp as unknown as { headerColor: string })
-            .headerColor,
-      ),
-    ).toBe('#ffffff')
+    expect((await telegramState(page)).header).toBe('#ffffff')
   })
 
   test('a page without tabs has its title there, and its actions below', async ({
@@ -250,12 +219,7 @@ test.describe('fullscreen on a phone', () => {
     const close = viewer.getByRole('button', { name: '关闭图片' })
     await expect(close).toBeVisible()
     expect((await box(close)).y).toBeGreaterThanOrEqual(top(PORTRAIT))
-    const header = () =>
-      page.evaluate(
-        () =>
-          (globalThis.Telegram!.WebApp as unknown as { headerColor: string })
-            .headerColor,
-      )
+    const header = async () => (await telegramState(page)).header
     expect(await header()).toBe('#000000')
     await close.click()
     await expect(viewer).toBeHidden()
@@ -268,14 +232,7 @@ test.describe('fullscreen on a phone', () => {
     const tabs = page.getByRole('navigation', { name: '类型' })
     await expect(tabs).toBeVisible()
     await expectInRow(tabs)
-    await page.evaluate(() => {
-      const app = globalThis.Telegram!.WebApp as unknown as {
-        isFullscreen: boolean
-        emit: (name: string) => void
-      }
-      app.isFullscreen = false
-      app.emit('fullscreenChanged')
-    })
+    await telegramEvent(page, 'fullscreen_changed', { is_fullscreen: false })
     await expect.poll(async () => (await box(tabs)).y).toBe(0)
     // Across the column again.
     expect((await box(tabs)).width).toBeGreaterThan(360)

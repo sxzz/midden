@@ -28,7 +28,6 @@ async function setup(page: Page, paginated = false) {
     item(first, [asset('one'), asset('video', 'video/mp4', true)]),
     item(second, [asset('two')]),
   ]
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const u = new URL(r.request().url())
     if (u.pathname.startsWith('/v1/assets/'))

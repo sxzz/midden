@@ -1,3 +1,4 @@
+import { miniApp } from './mini-app'
 import { expect, test, type Locator, type Page } from './test'
 
 // Every internal destination is a real link: Cmd/Ctrl-click or the middle
@@ -125,7 +126,6 @@ const folder = {
 /** The API for this page and every tab it opens. */
 async function mock(page: Page) {
   const context = page.context()
-  await context.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await context.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -318,28 +318,7 @@ test('the graph card and the compare page open in a new tab', async ({
 })
 
 test('the Mini App follows a modified click in place', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.assign(globalThis, {
-      Telegram: {
-        WebApp: {
-          initData: 'signed',
-          themeParams: {},
-          colorScheme: 'light',
-          ready() {},
-          expand() {},
-          onEvent() {},
-          offEvent() {},
-          BackButton: {
-            show() {},
-            hide() {},
-            onClick() {},
-            offClick() {},
-          },
-          openTelegramLink() {},
-        },
-      },
-    })
-  })
+  await miniApp(page)
   await mock(page)
   const tabs: Page[] = []
   page.context().on('page', (tab) => tabs.push(tab))

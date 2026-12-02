@@ -554,7 +554,6 @@ async function virtualAuthenticator(page: Page) {
 
 test('an invite registers a viewer, who lands signed in', async ({ page }) => {
   await virtualAuthenticator(page)
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   let session = false
   const checked: object[] = []
   const options: object[] = []
@@ -637,7 +636,6 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
 })
 
 test("an invite no longer good says the server's reason", async ({ page }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) =>
     new URL(r.request().url()).pathname === '/v1/auth/invite/check'
       ? r.fulfill({ status: 403, json: { error: '邀请链接已失效' } })
@@ -661,7 +659,6 @@ test("an invite no longer good says the server's reason", async ({ page }) => {
 test('a used invite opened again by the user it made goes home', async ({
   page,
 }) => {
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   const checked: object[] = []
   await page.route('**/v1/**', (r) => {
     const request = r.request()

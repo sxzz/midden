@@ -94,7 +94,6 @@ test('remove a post’s media, then see it as removed and restore it', async ({
 }) => {
   let shown: Shown = 'ready'
   const sent: { path: string; body: unknown }[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/media/video', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     if (r.request().method() === 'POST')
@@ -159,7 +158,6 @@ test('restore media past the grace period: downloading until it is in', async ({
   let shown: Shown = 'removed'
   let looks = 0
   const sent: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/media/video', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     if (r.request().method() === 'POST')
@@ -204,7 +202,6 @@ test('remove the media of a selection from the multi-select bar', async ({
   page,
 }) => {
   const sent: { path: string; body: unknown }[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (r.request().method() === 'POST')
@@ -275,7 +272,6 @@ test('remove all videos of a profile, stated first and run as a job', async ({
   }
   let state: 'none' | 'queued' | 'complete' = 'none'
   const sent: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     const method = r.request().method()

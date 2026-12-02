@@ -22,9 +22,7 @@ import ListSection from './ui/ListSection.vue'
 const props = defineProps<{ token: string }>()
 const emit = defineEmits<{ done: [] }>()
 const initData = host()?.initData
-const name = shallowRef(
-  (initData && host()?.initDataUnsafe?.user?.first_name?.slice(0, 32)) || '',
-)
+const name = shallowRef((initData && host()?.firstName?.slice(0, 32)) || '')
 const passkeyName = shallowRef(defaultPasskeyName())
 const busy = shallowRef(true)
 // In Telegram the account joins, so only the browser needs a passkey.

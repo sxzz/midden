@@ -96,7 +96,6 @@ function compare(url: URL) {
 async function mock(page: Page) {
   const asked: URLSearchParams[] = []
   const listed: URLSearchParams[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url())
     if (url.pathname === '/v1/collections/compare') {

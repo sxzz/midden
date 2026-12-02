@@ -42,7 +42,6 @@ test('platform filter merges Instagram and X and preserves legacy X links', asyn
   page,
 }) => {
   let query = new URLSearchParams()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections') query = url.searchParams
@@ -82,7 +81,6 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   page,
 }) => {
   const queries: URLSearchParams[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections') queries.push(url.searchParams)
@@ -196,7 +194,6 @@ test('Chinese filters support multiple media, date bounds and storage order', as
   page,
 }) => {
   let query = new URLSearchParams()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections') query = url.searchParams
@@ -264,7 +261,6 @@ test('author dropdown searches names but filters by stable identity', async ({
     { id: 'x/x.profile/2', name: "作者乙, O'Reilly", count: 2 },
     { id: 'x/x.profile/3', name: "作者乙, O'Reilly", count: 1 },
   ]
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     // Searches and resolves selections like the server.
@@ -318,7 +314,6 @@ test('author dropdown searches names but filters by stable identity', async ({
 
 test('sensitive filter applies immediately and clears', async ({ page }) => {
   let query = new URLSearchParams()
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     if (url.pathname === '/v1/collections/authors')

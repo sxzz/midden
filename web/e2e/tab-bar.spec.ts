@@ -56,7 +56,6 @@ const graphOf = (key: string) => ({
 
 async function mock(page: Page, perspectives = [OWN, OTHER]) {
   const graphs: string[] = []
-  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
   await page.route('**/v1/**', (r) => {
     const url = new URL(r.request().url())
     const path = url.pathname
