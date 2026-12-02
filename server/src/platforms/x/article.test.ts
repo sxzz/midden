@@ -146,7 +146,7 @@ test('an article is kept in its post: title, cover, body, times and media', () =
   )
   assert.ok(
     result.relatedTargets.some(
-      (t) => t.url === 'https://x.com/i/web/status/900000000000000201',
+      (t) => t.url === 'https://x.com/x/status/900000000000000201',
     ),
   )
   // A post that only links its article is summarized by the title.

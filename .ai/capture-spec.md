@@ -544,7 +544,7 @@ The TS rewrite already calls platforms in-process. The interface is `Platform` w
   - **Hosts:** `x.com`, `twitter.com`, each with `www.` and `mobile.`; and `fxtwitter.com`, `fixupx.com`, each with `www.`, `d.`, `dl.`, `g.` and `t.`.
   - On mirror hosts a trailing language segment after `/status/<id>[/photo|video/<n>]` is stripped.
   - Ports and userinfo are rejected.
-  - **Post:** `/<user>/status/<id>[/(photo|video)/<n>]` or `/i/web/status/<id>` gives `url = https://x.com/<user or i/web>/status/<id>`, `platform x`, `kind post`, `externalId <id>`, `collection=false`, `refresh=false`. The query string is dropped.
+  - **Post:** `/<user>/status/<id>[/(photo|video)/<n>]`, `/i/web/status/<id>` or `/i/status/<id>` gives `url = https://x.com/<user>/status/<id>` (`x` in place of `i/web` and `i`), `platform x`, `kind post`, `externalId <id>`, `collection=false`, `refresh=false`. The query string is dropped. X opens a post under any name, so `<user>` stays in the link only and is never read as the author.
   - **Profile:** `/i/user/<id>` gives `externalId <id>`. `/<handle>` (1–15 chars, lowercased, not reserved: home, explore, search, settings, messages, notifications, compose, intent, share, i, login, logout, signup, tos, privacy, about, jobs, download) gives `externalId "handle:<handle>"`. Both have `kind profile`, `collection=true`, `refreshOnSubmit=true`.
 - **Instagram** (`ig/resolve.ts:6-75`):
   - **Hosts:** `instagram.com`, `www.`, `m.`.

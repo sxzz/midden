@@ -222,7 +222,7 @@ test("quote and repost references keep only the referenced post's identity and s
   )
   assert.deepEqual(result.relatedTargets.map((t) => t.url).toSorted(), [
     'https://x.com/i/user/123',
-    'https://x.com/i/web/status/21',
+    'https://x.com/x/status/21',
   ])
   assert.equal(result.resources.length, 0)
 })
@@ -252,6 +252,6 @@ test('unavailable quotes retain known IDs without inventing content; invalid and
       url,
       refreshAfterSeconds,
     })),
-    [{ url: 'https://x.com/i/web/status/21', refreshAfterSeconds: 60 }],
+    [{ url: 'https://x.com/x/status/21', refreshAfterSeconds: 60 }],
   )
 })

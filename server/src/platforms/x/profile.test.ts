@@ -318,7 +318,7 @@ test('timeline retains repost relations across pages and still collects original
   for (const id of ['1', '2'])
     assert.ok(
       profile.relatedTargets.some(
-        (t) => t.url === `https://x.com/i/web/status/${id}`,
+        (t) => t.url === `https://x.com/x/status/${id}`,
       ),
     )
 })

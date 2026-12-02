@@ -77,7 +77,7 @@ it('says when a field was added, cleared or removed', () => {
 
 it('reads a pinned post as its text, else its address', () => {
   expect(
-    postLabel({ id: '1', text: '你好', url: 'https://x.com/i/web/status/1' }),
+    postLabel({ id: '1', text: '你好', url: 'https://x.com/x/status/1' }),
   ).toBe('你好')
   expect(postLabel({ id: '2', url: 'https://www.instagram.com/p/B/' })).toBe(
     'instagram.com/p/B/',

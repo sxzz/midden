@@ -65,7 +65,7 @@ const changes = {
           after: [
             {
               id: '9',
-              url: 'https://x.com/i/web/status/9',
+              url: 'https://x.com/x/status/9',
               collection_id: postId,
               text: '置顶的合成帖子',
             },

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { stateHistory, type SourceState } from '#capture/source-state.ts'
 import { shortcodeFromPk } from '#platforms/instagram/resolve.ts'
+import { postURL } from '#platforms/x/links.ts'
 import { assertSaved } from './read.ts'
 import { profileVerification } from './verification.ts'
 import {
@@ -416,7 +417,7 @@ type RawFieldChange =
 
 /** A post on its platform, by the platform's id of it. */
 const postURLs: Record<string, (id: string) => string> = {
-  x: (id) => `https://x.com/i/web/status/${id}`,
+  x: (id) => postURL(id),
   instagram: (id) => `https://www.instagram.com/p/${shortcodeFromPk(id)}/`,
 }
 

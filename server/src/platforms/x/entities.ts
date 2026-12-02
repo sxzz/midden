@@ -5,6 +5,7 @@ import {
   Resource,
   type FetchResponse,
 } from '../protocol.ts'
+import { postURL } from './links.ts'
 import { avatarThumbnail } from './thumbnails.ts'
 import type { ParsedPoll } from './poll.ts'
 import type { Article, ExternalMedia, PhotoTags } from '@midden/shared'
@@ -251,7 +252,7 @@ export function referencePost(
     result.graph!.entities.push(entity)
   }
   addRelation(result, source, entity.key, relation)
-  const url = `https://x.com/i/web/status/${id}`
+  const url = postURL(id)
   if (result.relatedTargets.every((target) => target.url !== url))
     result.relatedTargets.push(
       RelatedTarget.fromPartial({ url, refreshAfterSeconds: 60 }),

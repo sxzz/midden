@@ -104,7 +104,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
       "id": "01a2…",
       "kind": "post",
       "platform": "x",
-      "url": "https://x.com/i/status/1861…",
+      "url": "https://x.com/x/status/1861…",
       "platform_id": "1861…",
       "author": {
         "id": "01a1…",
@@ -121,7 +121,7 @@ GET /agent/v1/posts?q=猫&platform=x&saved_within=30d&size=2
       "metrics": { "likes": 120, "reposts": 4, "replies": 3 },
       "quoted": {
         "id": "01a0…",
-        "url": "https://x.com/i/status/1850…",
+        "url": "https://x.com/x/status/1850…",
         "platform_id": "1850…",
         "author": { "key": "x/x.profile/9", "handle": "bob" },
         "text": "…"
@@ -311,7 +311,7 @@ How the profile changed, newest first, up to `limit` (1–1000, default 100):
           "after": [
             {
               "platform_id": "1861…",
-              "url": "https://x.com/i/status/1861…",
+              "url": "https://x.com/x/status/1861…",
               "id": "01a2…",
               "text": "…"
             }

@@ -195,7 +195,7 @@ test('ID-only posts discover their author, then refresh profile without fetching
     },
   )
   await strategy.fetch(
-    { ...request('post', 'fxtwitter'), url: 'https://x.com/i/web/status/42' },
+    { ...request('post', 'fxtwitter'), url: 'https://x.com/x/status/42' },
     AbortSignal.timeout(1000),
   )
   assert.deepEqual(calls, ['post-discovery', 'profile'])
@@ -253,7 +253,7 @@ test('ID-only public 401 falls back to selected account then refreshes profile p
     },
   )
   const r = await strategy.fetch(
-    { ...request(), url: 'https://x.com/i/web/status/42' },
+    { ...request(), url: 'https://x.com/x/status/42' },
     AbortSignal.timeout(1000),
     credential,
   )
@@ -273,7 +273,7 @@ test('ID-only public 401 falls back to selected account then refreshes profile p
     )
     await assert.rejects(() =>
       failing.fetch(
-        { ...request(), url: 'https://x.com/i/web/status/42' },
+        { ...request(), url: 'https://x.com/x/status/42' },
         AbortSignal.timeout(1000),
         credential,
       ),
@@ -613,7 +613,7 @@ test('posts listed by a public timeline are captured without a request of their 
   // The core hands each target's prefetch to the capture it creates.
   const member = (id: string) => ({
     ...request('post', 'fxtwitter'),
-    url: `https://x.com/i/web/status/${id}`,
+    url: `https://x.com/x/status/${id}`,
     externalId: id,
     automatic: true,
     prefetch: profile.relatedTargets.find((t) => t.url.endsWith(`/${id}`))!
@@ -691,7 +691,7 @@ test('a deferred account is asked for only when the fetch needs it', async () =>
   now = 61_000
   await assert.rejects(
     strategy.fetch(
-      { ...deferred, url: 'https://x.com/i/web/status/42' },
+      { ...deferred, url: 'https://x.com/x/status/42' },
       AbortSignal.timeout(1000),
     ),
     (error: any) =>
@@ -974,7 +974,7 @@ test("a post listed by an account's timeline needs neither its own request nor t
   const listed = (node: any) =>
     FetchRequest.fromPartial({
       ...request(),
-      url: 'https://x.com/i/web/status/42',
+      url: 'https://x.com/x/status/42',
       automatic: true,
       credentialDeferred: true,
       prefetch: Buffer.from(

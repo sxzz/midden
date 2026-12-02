@@ -13,6 +13,7 @@ import { upstream } from '../upstream.ts'
 import { normalizeArticle } from './article.ts'
 import { attachEntities, attachMentions, referencePost } from './entities.ts'
 import { externalMedia } from './external.ts'
+import { postURL } from './links.ts'
 import { postPoll } from './poll.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
@@ -459,7 +460,7 @@ export function asRepost(result: FetchResponse, id: string): FetchResponse {
   const original = result.externalId
   result.externalId = id
   result.canonicalTarget = ResolveResponse.fromPartial({
-    url: `https://x.com/i/web/status/${original}`,
+    url: postURL(original),
     platform: 'x',
     kind: 'post',
     objectScope: '',

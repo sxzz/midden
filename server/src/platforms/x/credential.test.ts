@@ -59,6 +59,23 @@ test('adapter owns X target identity', () => {
   ])
     assert.equal(resolveTarget(input).url, 'https://x.com/fixture/status/123')
   assert.equal(resolveTarget('https://fxtwitter.com/Fixture').handle, 'Fixture')
+  // Links without a name take `x`, as this server links posts.
+  for (const input of [
+    'https://x.com/i/web/status/123',
+    'https://twitter.com/i/status/123/',
+    'https://fxtwitter.com/i/web/status/123/photo/1',
+  ])
+    assert.equal(resolveTarget(input).url, 'https://x.com/x/status/123')
+  // X opens a post under any name, so `x` (an account of its own) or any
+  // other is part of the link only: never a handle to identify or an author.
+  for (const name of ['x', 'X', 'someone_else']) {
+    const r = resolveTarget(`https://x.com/${name}/status/123`)
+    assert.equal(r.url, `https://x.com/${name}/status/123`)
+    assert.equal(r.kind, 'post')
+    assert.equal(r.externalId, '123')
+    assert.equal(r.handle, undefined)
+  }
+  assert.equal(resolveTarget('https://x.com/x').handle, 'x')
   for (const input of [
     'https://x.com/fixture/status/123/en',
     'https://api.fxtwitter.com/fixture/status/123',

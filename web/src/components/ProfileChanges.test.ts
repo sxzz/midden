@@ -226,11 +226,11 @@ it('links each pinned post to its collection, else to the platform', async () =>
         fields: [
           {
             field: 'pinned',
-            before: [{ id: '7', url: 'https://x.com/i/web/status/7' }],
+            before: [{ id: '7', url: 'https://x.com/x/status/7' }],
             after: [
               {
                 id: '8',
-                url: 'https://x.com/i/web/status/8',
+                url: 'https://x.com/x/status/8',
                 collection_id: 'saved',
                 text: '置顶的话',
               },
@@ -247,7 +247,7 @@ it('links each pinned post to its collection, else to the platform', async () =>
           {
             field: 'pinned',
             before: [],
-            after: [{ id: '7', url: 'https://x.com/i/web/status/7' }],
+            after: [{ id: '7', url: 'https://x.com/x/status/7' }],
           },
         ],
       },
@@ -259,7 +259,7 @@ it('links each pinned post to its collection, else to the platform', async () =>
         fields: [
           {
             field: 'pinned',
-            before: [{ id: '6', url: 'https://x.com/i/web/status/6' }],
+            before: [{ id: '6', url: 'https://x.com/x/status/6' }],
             after: [],
           },
         ],
@@ -270,9 +270,9 @@ it('links each pinned post to its collection, else to the platform', async () =>
   const [changed, set, unset] = [...el.querySelectorAll('.entry')]
   expect(text(changed!.querySelector('.label'))).toBe('置顶帖子')
   const links = [...changed!.querySelectorAll('a')]
-  expect(links.map(text)).toEqual(['x.com/i/web/status/7', '置顶的话'])
+  expect(links.map(text)).toEqual(['x.com/x/status/7', '置顶的话'])
   expect(links.map((a) => a.getAttribute('href'))).toEqual([
-    'https://x.com/i/web/status/7',
+    'https://x.com/x/status/7',
     '/collection/saved',
   ])
   expect(links[0]!.getAttribute('target')).toBe('_blank')

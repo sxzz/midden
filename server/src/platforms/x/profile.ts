@@ -25,6 +25,7 @@ import {
   attachProfileReference,
   postUpdatedAt,
 } from './entities.ts'
+import { postURL } from './links.ts'
 import {
   profileRef,
   ProviderError,
@@ -196,7 +197,7 @@ export function attachTimeline(
       ids.set(
         post.id,
         RelatedTarget.fromPartial({
-          url: `https://x.com/i/web/status/${post.id}`,
+          url: postURL(post.id),
           updatedAt: postUpdatedAt(post),
           publishedAt,
           listedAt: listed?.listedAt ?? '',

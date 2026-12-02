@@ -999,7 +999,7 @@ test("a member's text selects like a post's; a click opens it", async ({
               collection_id: collection,
               library_id: collection,
               saved: true,
-              url: 'https://x.com/i/web/status/9',
+              url: 'https://x.com/x/status/9',
               state: 'partial',
               error: '',
               reasons: [reason],
@@ -1032,16 +1032,16 @@ test("a member's text selects like a post's; a click opens it", async ({
     return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
   })
   await page.goto(`/captures/${profile}`)
-  const row = page.locator('.member', { hasText: 'x.com/i/web/status/9' })
+  const row = page.locator('.member', { hasText: 'x.com/x/status/9' })
   // The link is named by the title; the title, the reason and the state
   // read apart, as
   // text copied from the row does (laid out, which `textContent` is not).
   await expect(
-    row.getByRole('link', { name: 'x.com/i/web/status/9', exact: true }),
+    row.getByRole('link', { name: 'x.com/x/status/9', exact: true }),
   ).toBeVisible()
   // eslint-disable-next-line unicorn/prefer-dom-node-text-content
   expect(await row.locator('.member-main').evaluate((el) => el.innerText)).toBe(
-    `x.com/i/web/status/9\n${reason}\n部分缺失`,
+    `x.com/x/status/9\n${reason}\n部分缺失`,
   )
 
   // Dragging over the reason selects it and opens nothing.

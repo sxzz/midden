@@ -10,6 +10,7 @@ import {
   type CollectionView,
   type EntityView,
 } from '#library/views.ts'
+import { postURL as xPostURL } from '#platforms/x/links.ts'
 import { authorEntity, isProfile, profileURL } from '#telegram/presentation.ts'
 import { sees, type Seeing } from '#users/principal.ts'
 
@@ -160,7 +161,7 @@ function mediaCounts(assets: AssetView[]) {
 
 /** The platform's address of a post known only by reference. */
 function postURL(e: EntityView): string | undefined {
-  if (e.type === 'x.post') return `https://x.com/i/status/${e.external_id}`
+  if (e.type === 'x.post') return xPostURL(e.external_id)
   const shortcode = text(e.data.shortcode)
   if (e.type === 'instagram.post' && shortcode)
     return `https://www.instagram.com/p/${shortcode}/`

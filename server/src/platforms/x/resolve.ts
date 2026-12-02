@@ -1,4 +1,5 @@
 import { status } from '../rpc.ts'
+import { postURL } from './links.ts'
 import { ProviderError } from './provider.ts'
 import type { ResolveResponse } from '../protocol.ts'
 // FxEmbed mirrors X paths on its own domains. A subdomain only picks how the
@@ -40,9 +41,14 @@ export function resolveTarget(raw: string): ResolveResponse {
       !hosts.includes(url.hostname)
     )
       throw new Error()
-    if (match)
+    if (match) {
+      // The name before /status/ is kept in the link only, never read as the
+      // author (see `postURL`). `/i/web/` and `/i/` links name no one and
+      // take the stand-in, so submitting an old `/i/web/` link does not turn
+      // a saved post's link back to it.
+      const name = url.pathname.split('/', 2)[1]!
       return {
-        url: `https://x.com/${url.pathname.split('/', 2)[1] === 'i' ? 'i/web' : url.pathname.split('/', 2)[1]}/status/${match[1]}`,
+        url: postURL(match[1]!, name === 'i' ? undefined : name),
         platform: 'x',
         kind: 'post',
         objectScope: '',
@@ -50,6 +56,7 @@ export function resolveTarget(raw: string): ResolveResponse {
         refreshOnSubmit: false,
         collection: false,
       }
+    }
     // No source looks an article up by its own id; its post carries it.
     article = /^\/\w{1,20}\/article\/\d+\/?$/.test(url.pathname)
     if (article) throw new Error()

@@ -110,7 +110,7 @@ it('gives an article’s embedded post a card of its own, and a link to X withou
   expect(relationCards(shown).map((item) => item.type)).toEqual(['quoted'])
   expect(relationCards(shown, { embedded: '88' })[0]).toMatchObject({
     text: '帖子88',
-    href: 'https://x.com/i/web/status/88',
+    href: 'https://x.com/x/status/88',
     external: true,
   })
 })

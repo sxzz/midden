@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import {
   captures,
   collections,
+  identityRequests,
   jobs,
   library,
   revisions,
@@ -144,6 +145,31 @@ describe('submit', () => {
     expect(reference('fresh').id).toBe(first.id)
     now += 61_000
     expect(reference('stale').id).not.toBe(first.id)
+  })
+
+  test('an X post link is the post whatever name it has, never an account', () => {
+    const ctx = testContext()
+    const first = submit(ctx, { url: 'https://x.com/x/status/55' })
+    // An old `/i/web/` link and one under the author's name find the same
+    // collection and leave its link alone.
+    for (const url of [
+      'https://x.com/i/web/status/55',
+      'https://x.com/someone/status/55',
+    ])
+      expect(submit(ctx, { url }).collectionId).toBe(first.collectionId)
+    expect(
+      ctx.db
+        .select({
+          kind: collections.kind,
+          externalId: collections.externalId,
+          url: collections.url,
+        })
+        .from(collections)
+        .all(),
+    ).toEqual([
+      { kind: 'post', externalId: '55', url: 'https://x.com/x/status/55' },
+    ])
+    expect(ctx.db.select().from(identityRequests).all()).toEqual([])
   })
 
   test('refresh requires a saved collection and keeps its source', () => {

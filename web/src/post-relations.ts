@@ -167,7 +167,7 @@ function buildCards(
           ? `https://www.instagram.com/${handle}/`
           : ''
       : NUMERIC_ID.test(externalId)
-        ? `https://x.com/i/${postLink ? 'web/status' : 'user'}/${externalId}`
+        ? `https://x.com/${postLink ? 'x/status' : 'i/user'}/${externalId}`
         : !postLink && X_HANDLE.test(handle)
           ? `https://x.com/${handle}`
           : ''

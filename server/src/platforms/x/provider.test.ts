@@ -603,7 +603,7 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
   )
   assert.ok(
     result.relatedTargets.some(
-      (t) => t.url === 'https://x.com/i/web/status/900124',
+      (t) => t.url === 'https://x.com/x/status/900124',
     ),
   )
   // The quoted post's author belongs to the quoted post's own capture.
@@ -697,7 +697,7 @@ test("a repost's link is saved as the reposted post", async () => {
     )
     assert.equal(result.externalId, '20')
     assert.equal(result.canonicalTarget?.externalId, '21')
-    assert.equal(result.canonicalTarget?.url, 'https://x.com/i/web/status/21')
+    assert.equal(result.canonicalTarget?.url, 'https://x.com/x/status/21')
     const graph = result.graph!
     assert.equal(
       graph.entities.find((e) => e.key === graph.root)?.externalId,

@@ -126,7 +126,7 @@ it('shows a quoted post kept by reference with its saved summary, or as an X lin
   const unsaved = quote(false)
   unexplained(document.body)
   expect(named(unsaved)).toContain('帖子456')
-  expect(unsaved.getAttribute('href')).toBe('https://x.com/i/web/status/456')
+  expect(unsaved.getAttribute('href')).toBe('https://x.com/x/status/456')
 })
 it('heads a quoted post kept by reference with its saved author', () => {
   const el = mount({
@@ -172,7 +172,7 @@ it('links an unsaved repost to its X status without using untrusted payload URLs
   })
   const link = el.querySelector<HTMLAnchorElement>('.relation')!
   unexplained(el)
-  expect(link.getAttribute('href')).toBe('https://x.com/i/web/status/456')
+  expect(link.getAttribute('href')).toBe('https://x.com/x/status/456')
   expect(link.getAttribute('target')).toBe('_blank')
   expect(link.getAttribute('rel')).toBe('noopener noreferrer')
 })
@@ -523,7 +523,7 @@ it('shows saved incoming repost accounts and quote/repost posts without duplicat
   expect(links.map((link) => link.getAttribute('href'))).toEqual([
     '/collection/saved-quote',
     '/collection/saved-profile',
-    'https://x.com/i/web/status/567',
+    'https://x.com/x/status/567',
   ])
   expect(el.querySelector('article.post .relation')).toBeNull()
 })

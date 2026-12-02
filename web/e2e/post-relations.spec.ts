@@ -96,7 +96,7 @@ for (const width of [390, 1280]) {
       )
       await expect(links.nth(1)).toHaveAttribute(
         'href',
-        'https://x.com/i/web/status/1001',
+        'https://x.com/x/status/1001',
       )
       await expect(links.nth(2)).toHaveAttribute(
         'href',
