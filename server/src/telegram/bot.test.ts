@@ -15,6 +15,7 @@ import { addViewer } from '#testing/users.ts'
 import { bindAccount } from '#users/telegram.ts'
 import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
+import { loginStartParam } from './login-start.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
 const OWNER = 7
@@ -200,24 +201,34 @@ describe('the bot', () => {
     }
   })
 
-  test('/start login, as the login page’s link sends it, answers with login links', async () => {
+  test('/start login_<id>, as the login page’s link sends it, answers with that domain’s login link', async () => {
     await start()
-    send(VIEWER, privateChat(VIEWER), '/start login')
+    const param = loginStartParam('https://midden.test')
+    send(VIEWER, privateChat(VIEWER), `/start ${param}`)
     await until('sendMessage', 1)
-    send(STRANGER, privateChat(STRANGER), '/start login')
+    send(STRANGER, privateChat(STRANGER), `/start ${param}`)
     await until('sendMessage', 2)
-    const [viewer, stranger] = sent()
+    send(VIEWER, privateChat(VIEWER), '/start login_unknown')
+    await until('sendMessage', 3)
+    const [viewer, stranger, unknown] = sent()
     expect(viewer).toMatchObject({
       chat_id: String(VIEWER),
-      text: '在浏览器中登录，10 分钟内有效，只能用一次。',
+      text: '登录 midden.test，10 分钟内有效，只能用一次。',
     })
-    const [[button]] = (
-      viewer!.reply_markup as { inline_keyboard: { url: string }[][] }
-    ).inline_keyboard as [[{ url: string }]]
-    expect(button.url).toMatch(/^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/)
+    const { inline_keyboard: keyboard } = viewer!.reply_markup as {
+      inline_keyboard: { text: string; url: string }[][]
+    }
+    expect(keyboard).toHaveLength(1)
+    expect(keyboard[0]).toHaveLength(1)
+    expect(keyboard[0]![0]!.url).toMatch(
+      /^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/,
+    )
     // Not bound: where to bind, and no link.
     expect(stranger!.text).toBe(
       '先在网页的「设置 → 登录方式」中绑定 Telegram。',
+    )
+    expect(unknown!.text).toBe(
+      '无法识别要登录的网页地址，请从网页的登录页重新打开。',
     )
   })
 

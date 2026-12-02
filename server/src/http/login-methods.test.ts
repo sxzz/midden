@@ -14,7 +14,7 @@ import {
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { addPasskey, addViewer } from '#testing/users.ts'
-import { createLoginTokens, LOGIN_TTL } from '#users/login-links.ts'
+import { createLoginToken, LOGIN_TTL } from '#users/login-links.ts'
 import { adminId, revokeUser } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { addOrigin } from './origins.ts'
@@ -378,17 +378,16 @@ describe('login methods', () => {
     addPasskey(s.db, s.viewer)
     await s.bind(99)
     createPasskeyTokens(s.db, s.viewer, [MAIN], s.clock.now())
-    const [link] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const link = createLoginToken(s.db, s.viewer, MAIN, s.clock.now())
     // The admin's are their own.
-    createLoginTokens(s.db, s.admin, [MAIN], s.clock.now())
+    createLoginToken(s.db, s.admin, MAIN, s.clock.now())
     expect((await s.unbind()).status).toBe(204)
     expect(s.db.select().from(passkeyTokens).all()).toEqual([])
     expect(
       s.db.select({ user: loginTokens.userId }).from(loginTokens).all(),
     ).toEqual([{ user: s.admin }])
     expect(
-      (await s.call('POST', '/auth/telegram/link', { token: link!.token }))
-        .status,
+      (await s.call('POST', '/auth/telegram/link', { token: link })).status,
     ).toBe(403)
   })
 })
@@ -411,9 +410,9 @@ describe('unbinding Telegram', () => {
       )!
     const phone = await miniApp('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)')
     const desktop = await miniApp(CHROME)
-    const [link] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const link = createLoginToken(s.db, s.viewer, MAIN, s.clock.now())
     const browser = s.cookieOf(
-      await s.call('POST', '/auth/telegram/link', { token: link!.token }),
+      await s.call('POST', '/auth/telegram/link', { token: link }),
     )!
     const other = createSession(s.db, s.viewer, {
       method: 'passkey',
@@ -454,14 +453,14 @@ describe('unbinding Telegram', () => {
         init_data: initData(99, s.clock.now()),
       }),
     )!
-    const [link] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const link = createLoginToken(s.db, s.viewer, MAIN, s.clock.now())
     const browser = s.cookieOf(
-      await s.call('POST', '/auth/telegram/link', { token: link!.token }),
+      await s.call('POST', '/auth/telegram/link', { token: link }),
     )!
     // Telegram is all they have: nothing is unbound, nothing ends.
     expect((await s.unbind(miniApp)).status).toBe(409)
     expect(await s.whoami(browser)).toBe(s.viewer)
-    const [again] = createLoginTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    const again = createLoginToken(s.db, s.viewer, MAIN, s.clock.now())
     addPasskey(s.db, s.viewer)
     expect((await s.unbind(miniApp)).status).toBe(204)
     expect(await s.whoami(miniApp)).toBe(s.viewer)
@@ -469,8 +468,7 @@ describe('unbinding Telegram', () => {
       (await s.call('GET', '/session', undefined, { cookie: browser })).status,
     ).toBe(401)
     expect(
-      (await s.call('POST', '/auth/telegram/link', { token: again!.token }))
-        .status,
+      (await s.call('POST', '/auth/telegram/link', { token: again })).status,
     ).toBe(403)
   })
 })
@@ -603,24 +601,20 @@ describe('login links', () => {
     token: string,
     init: { origin?: string; userAgent?: string } = {},
   ) => s.call('POST', '/auth/telegram/link', { token }, init)
-  const linksOf = (s: ReturnType<typeof setup>, user: string) =>
-    Object.fromEntries(
-      createLoginTokens(s.db, user, [MAIN, OTHER], s.clock.now()).map(
-        ({ origin, token }) => [origin, token],
-      ),
-    )
+  const linkOf = (s: ReturnType<typeof setup>, user: string, origin = MAIN) =>
+    createLoginToken(s.db, user, origin, s.clock.now())
 
   test('sign a browser in as whoever asked the bot, once, on the link’s own origin', async () => {
     const s = setup()
-    const links = linksOf(s, s.viewer)
-    // The other origin's link is nothing here, and is not spent by it.
-    const elsewhere = await open(s, links[OTHER]!)
+    const link = linkOf(s, s.viewer)
+    // On another of the web app's origins it is nothing, and is not spent.
+    const elsewhere = await open(s, link, { origin: OTHER })
     expect([elsewhere.status, await elsewhere.json()]).toEqual([403, GONE])
     // Nor from a site that is not the web app's.
-    expect(
-      (await open(s, links[MAIN]!, { origin: 'https://evil.test' })).status,
-    ).toBe(403)
-    const signedIn = await open(s, links[MAIN]!, { userAgent: CHROME })
+    expect((await open(s, link, { origin: 'https://evil.test' })).status).toBe(
+      403,
+    )
+    const signedIn = await open(s, link, { userAgent: CHROME })
     expect(signedIn.status).toBe(204)
     expect(await s.whoami(s.cookieOf(signedIn))).toBe(s.viewer)
     // A browser's session, named as one.
@@ -632,40 +626,37 @@ describe('login links', () => {
         .all(),
     ).toEqual([{ method: 'telegram_link', device: 'Chrome · macOS' }])
     // Once.
-    const again = await open(s, links[MAIN]!)
+    const again = await open(s, link)
     expect([again.status, await again.json()]).toEqual([403, GONE])
     expect(s.cookieOf(again)).toBeUndefined()
-    // Signed in, the links /login made with it for other domains go too.
     expect(s.db.select().from(loginTokens).all()).toEqual([])
-    expect((await open(s, links[OTHER]!, { origin: OTHER })).status).toBe(403)
     // A viewer's sign-in says nothing to the bot's owner.
     expect(s.notices).toEqual([])
   })
 
-  test('a link of another domain, before any is used, works there; only its own user’s others go', async () => {
+  test('a link for another domain works there; another user’s is left alone', async () => {
     const s = setup()
-    const links = linksOf(s, s.viewer)
-    const admins = linksOf(s, s.admin)
-    const there = await open(s, links[OTHER]!, { origin: OTHER })
+    const link = linkOf(s, s.viewer, OTHER)
+    const admins = linkOf(s, s.admin)
+    expect((await open(s, link)).status).toBe(403)
+    const there = await open(s, link, { origin: OTHER })
     expect(there.status).toBe(204)
     expect(await s.whoami(s.cookieOf(there))).toBe(s.viewer)
-    expect((await open(s, links[MAIN]!)).status).toBe(403)
-    // The admin's two are untouched.
     expect(
       s.db.select({ user: loginTokens.userId }).from(loginTokens).all(),
-    ).toEqual([{ user: s.admin }, { user: s.admin }])
-    expect((await open(s, admins[MAIN]!)).status).toBe(204)
+    ).toEqual([{ user: s.admin }])
+    expect((await open(s, admins)).status).toBe(204)
   })
 
   test('opened where someone is signed in, the switch ends that session; a dead link ends none', async () => {
     const s = setup()
-    const links = linksOf(s, s.viewer)
+    const link = linkOf(s, s.viewer)
     const cookie = s.cookies.admin
     const openAs = (token: string) =>
       s.call('POST', '/auth/telegram/link', { token }, { cookie })
     expect((await openAs('x'.repeat(43))).status).toBe(403)
     expect(await s.whoami(cookie)).toBe(s.admin)
-    const switched = await openAs(links[MAIN]!)
+    const switched = await openAs(link)
     expect(switched.status).toBe(204)
     expect(await s.whoami(s.cookieOf(switched))).toBe(s.viewer)
     // The admin's session in this browser is over, not left behind.
@@ -678,37 +669,37 @@ describe('login links', () => {
 
   test('a sign-in that cannot be finished leaves the link good', async () => {
     const s = setup()
-    const links = linksOf(s, s.viewer)
+    const link = linkOf(s, s.viewer)
     // The session cannot be written, as when the database is busy.
     s.db.run(
       sql`CREATE TRIGGER no_sessions BEFORE INSERT ON web_sessions
         BEGIN SELECT RAISE(ABORT, 'database is locked'); END`,
     )
-    const failed = await open(s, links[MAIN]!)
+    const failed = await open(s, link)
     expect(failed.status).toBeGreaterThanOrEqual(500)
     expect(s.cookieOf(failed)).toBeUndefined()
-    // Neither spent nor signed in; the other domain's link is there too.
-    expect(s.db.select().from(loginTokens).all()).toHaveLength(2)
+    // Neither spent nor signed in.
+    expect(s.db.select().from(loginTokens).all()).toHaveLength(1)
     expect(s.db.select().from(webSessions).all()).toHaveLength(2)
     s.db.run(sql`DROP TRIGGER no_sessions`)
-    const retried = await open(s, links[MAIN]!)
+    const retried = await open(s, link)
     expect(retried.status).toBe(204)
     expect(await s.whoami(s.cookieOf(retried))).toBe(s.viewer)
   })
 
   test('expire after 10 minutes; asking again ends the last; a token never issued is nothing', async () => {
     const s = setup()
-    const first = linksOf(s, s.viewer)
-    const second = linksOf(s, s.viewer)
-    expect((await open(s, first[MAIN]!)).status).toBe(403)
+    const first = linkOf(s, s.viewer)
+    const second = linkOf(s, s.viewer)
+    expect((await open(s, first)).status).toBe(403)
     s.clock.advance(LOGIN_TTL - 1)
-    const third = linksOf(s, s.admin)
+    const third = linkOf(s, s.admin)
     s.clock.advance(1)
-    const late = await open(s, second[MAIN]!)
+    const late = await open(s, second)
     expect([late.status, await late.json()]).toEqual([403, GONE])
     expect(s.cookieOf(late)).toBeUndefined()
     // The admin's, a millisecond old, is good; the bot tells them of it.
-    const admin = await open(s, third[MAIN]!, { userAgent: CHROME })
+    const admin = await open(s, third, { userAgent: CHROME })
     expect(admin.status).toBe(204)
     expect(await s.whoami(s.cookieOf(admin))).toBe(s.admin)
     expect(s.notices).toEqual([
@@ -718,17 +709,17 @@ describe('login links', () => {
     expect((await open(s, 'short')).status).toBe(400)
     // Only digests are kept.
     expect(JSON.stringify(s.db.select().from(loginTokens).all())).not.toContain(
-      third[OTHER]!,
+      third,
     )
   })
 
   test('a revoked user’s links are gone, and a removed domain’s', async () => {
     const s = setup()
-    const links = linksOf(s, s.viewer)
+    const link = linkOf(s, s.viewer)
     revokeUser(s.db, s.viewer)
     expect(s.db.select().from(loginTokens).all()).toEqual([])
-    expect((await open(s, links[MAIN]!)).status).toBe(403)
-    const admins = linksOf(s, s.admin)
+    expect((await open(s, link)).status).toBe(403)
+    const admins = linkOf(s, s.admin, OTHER)
     const origins = (await (
       await s.call('GET', '/origins', undefined, { cookie: s.cookies.admin })
     ).json()) as { id?: string; origin: string }[]
@@ -740,18 +731,14 @@ describe('login links', () => {
         })
       ).status,
     ).toBe(200)
-    expect(
-      s.db.select({ origin: loginTokens.origin }).from(loginTokens).all(),
-    ).toEqual([{ origin: MAIN }])
-    expect((await open(s, admins[OTHER]!, { origin: OTHER })).status).toBe(403)
+    expect(s.db.select().from(loginTokens).all()).toEqual([])
+    expect((await open(s, admins, { origin: OTHER })).status).toBe(403)
   })
 
   test('the Mini App’s next launch leaves a link’s session alone', async () => {
     const s = setup()
-    const links = linksOf(s, s.admin)
-    const browser = s.cookieOf(
-      await open(s, links[MAIN]!, { userAgent: CHROME }),
-    )
+    const link = linkOf(s, s.admin)
+    const browser = s.cookieOf(await open(s, link, { userAgent: CHROME }))
     for (let i = 0; i < 2; i++)
       await s.call(
         'POST',
@@ -773,8 +760,7 @@ describe('login links', () => {
 
   test('without a bot there is no such sign-in, and the login page is told of none', async () => {
     const s = setup({ telegram: false })
-    const links = linksOf(s, s.admin)
-    expect((await open(s, links[MAIN]!)).status).toBe(404)
+    expect((await open(s, linkOf(s, s.admin))).status).toBe(404)
     expect(await (await s.call('GET', '/auth/telegram')).json()).toEqual({
       bot: null,
     })

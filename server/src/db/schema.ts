@@ -1671,8 +1671,8 @@ export const passkeyTokens = sqliteTable(
 
 /**
  * Links from the bot's /login that sign a browser in, by the SHA-256 of
- * their token: one per origin for whoever sent it (the admin, or a viewer
- * whose Telegram is bound), good for 10 minutes and once. They stand for
+ * their token: one origin's, the latest for whoever sent it (the admin, or
+ * a viewer whose Telegram is bound), good for 10 minutes and once. They stand for
  * the sender's Telegram account: unbinding it drops them.
  */
 export const loginTokens = sqliteTable(

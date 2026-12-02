@@ -11,6 +11,7 @@ import { addViewer } from '#testing/users.ts'
 import { adminId } from '#users/users.ts'
 import { handle, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, enqueueDelivery } from './delivery.ts'
+import { loginStartParam } from './login-start.ts'
 import { Media } from './media.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Api } from 'grammy'
@@ -350,32 +351,34 @@ describe('telegram commands', () => {
     )
   })
 
-  test('/login makes one-time links for whoever sent it, in private only', () => {
+  const buttonsOf = (reply: { keyboard?: unknown[][] }) =>
+    reply.keyboard!.flat() as { text: string; url: string }[]
+
+  test('/login makes one one-time link, on the primary domain, for whoever sent it, in private only', () => {
     const { ctx, admin } = setup(0)
     const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
+    // Another domain makes no second link, nor a choice.
     addOrigin(ctx.db, WEB, 'https://other.test')
     const mine = handle(c, request(viewer, { command: 'login' }))
-    expect(mine.text).toBe('在浏览器中登录，10 分钟内有效，只能用一次。')
-    const buttons = mine.keyboard!.flat() as { text: string; url: string }[]
-    expect(buttons.map((b) => b.text)).toEqual(['midden.test', 'other.test'])
-    for (const button of buttons)
-      expect(button.url).toMatch(
-        new RegExp(String.raw`^https://${button.text}/login#[A-Za-z\d]{43}$`),
-      )
-    // Only digests are kept, each under the sender.
+    expect(mine.text).toBe('登录 midden.test，10 分钟内有效，只能用一次。')
+    const buttons = buttonsOf(mine)
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]!.text).toBe('在浏览器中登录')
+    expect(buttons[0]!.url).toMatch(
+      /^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/,
+    )
+    // Only the digest is kept, under the sender.
     const kept = ctx.db.select().from(loginTokens).all()
-    expect(kept.map((row) => row.userId)).toEqual([
-      viewer.userId,
-      viewer.userId,
+    expect(kept.map((row) => [row.userId, row.origin])).toEqual([
+      [viewer.userId, 'https://midden.test'],
     ])
-    for (const button of buttons)
-      expect(JSON.stringify(kept)).not.toContain(button.url.split('#', 2)[1])
-    // The admin's links did not end the viewer's; asking again ends one's own.
+    expect(JSON.stringify(kept)).not.toContain(buttons[0]!.url.split('#', 2)[1])
+    // The admin's link did not end the viewer's; asking again ends one's own.
     handle(c, request(admin, { command: 'login' }))
     handle(c, request(viewer, { command: 'login' }))
     const after = ctx.db.select().from(loginTokens).all()
-    expect(after).toHaveLength(4)
+    expect(after).toHaveLength(2)
     expect(after.map((row) => row.digest)).not.toContain(kept[0]!.digest)
     // Not in a group, where the link would show to everyone.
     expect(
@@ -385,7 +388,7 @@ describe('telegram commands', () => {
     expect(handle(c, request(undefined, { command: 'login' })).text).toBe(
       '先在网页的「设置 → 登录方式」中绑定 Telegram。',
     )
-    expect(ctx.db.select().from(loginTokens).all()).toHaveLength(4)
+    expect(ctx.db.select().from(loginTokens).all()).toHaveLength(2)
   })
 
   test('link commands make links for https domains only, and take them back unsent', () => {
@@ -400,12 +403,9 @@ describe('telegram commands', () => {
     })
     for (const command of ['login', 'passkey'] as const) {
       const reply = handle(c, request(viewer, { command }))
-      expect(
-        (reply.keyboard!.flat() as { text: string; url: string }[]).map((b) => [
-          b.text,
-          new URL(b.url).origin,
-        ]),
-      ).toEqual([['midden.test', 'https://midden.test']])
+      expect(buttonsOf(reply).map((b) => new URL(b.url).origin)).toEqual([
+        'https://midden.test',
+      ])
       expect(kept()[command].map((row) => row.origin)).toEqual([
         'https://midden.test',
       ])
@@ -414,9 +414,19 @@ describe('telegram commands', () => {
       reply.unsent!()
       expect(kept()[command].map((row) => row.userId)).toEqual([admin.userId])
     }
+    // The login page on the http domain names it: said, with no link made.
+    ctx.db.delete(loginTokens).run()
+    expect(
+      handle(
+        c,
+        request(admin, {
+          command: 'start',
+          arg: loginStartParam('http://localhost:5173'),
+        }),
+      ),
+    ).toEqual({ text: '网页地址不是 https，无法发送链接。' })
     // No https domain at all: said, with no link made.
     const local = { ctx, version: 'dev', webAppUrl: 'http://localhost:5173/' }
-    ctx.db.delete(loginTokens).run()
     ctx.db.delete(passkeyTokens).run()
     for (const command of ['login', 'passkey'])
       expect(handle(local, request(admin, { command }))).toEqual({
@@ -429,29 +439,66 @@ describe('telegram commands', () => {
     ).toBe('网页地址不是 https，无法发送链接。')
   })
 
-  test('/start login, the login page’s link to the bot, is /login', () => {
+  test('a bare /login with WEB_APP_URL on http takes the first https domain', () => {
+    const { ctx, admin } = setup(0)
+    const c = { ctx, version: 'dev', webAppUrl: 'http://localhost:5173/' }
+    addOrigin(ctx.db, c.webAppUrl, 'https://first.test')
+    addOrigin(ctx.db, c.webAppUrl, 'https://second.test')
+    const reply = handle(c, request(admin, { command: 'login' }))
+    expect(buttonsOf(reply).map((b) => new URL(b.url).origin)).toEqual([
+      'https://first.test',
+    ])
+  })
+
+  test('/start login_<id>, the login page’s link to the bot, is /login for that page’s domain', () => {
     const { ctx, admin } = setup(0)
     const viewer: Sender = { role: 'viewer', userId: addViewer(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB, miniApp: 'MiddenBot' }
+    addOrigin(ctx.db, WEB, 'https://other.test')
     for (const sender of [admin, viewer]) {
       const reply = handle(
         c,
-        request(sender, { command: 'start', arg: 'login' }),
+        request(sender, {
+          command: 'start',
+          arg: loginStartParam('https://other.test'),
+        }),
       )
-      expect(reply.text).toBe('在浏览器中登录，10 分钟内有效，只能用一次。')
-      const [button] = reply.keyboard!.flat() as { text: string; url: string }[]
-      expect(button!.url).toMatch(
-        /^https:\/\/midden\.test\/login#[A-Za-z\d]{43}$/,
+      expect(reply.text).toBe('登录 other.test，10 分钟内有效，只能用一次。')
+      const buttons = buttonsOf(reply)
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]!.url).toMatch(
+        /^https:\/\/other\.test\/login#[A-Za-z\d]{43}$/,
       )
     }
     expect(
       ctx.db
-        .select({ user: loginTokens.userId })
+        .select({ user: loginTokens.userId, origin: loginTokens.origin })
         .from(loginTokens)
         .all()
-        .map((row) => row.user)
-        .toSorted(),
-    ).toEqual([admin.userId, viewer.userId].toSorted())
+        .toSorted((a, b) => a.user.localeCompare(b.user)),
+    ).toEqual(
+      [admin.userId, viewer.userId]
+        .toSorted()
+        .map((user) => ({ user, origin: 'https://other.test' })),
+    )
+    // An older page's bare `login` is /login.
+    expect(
+      buttonsOf(
+        handle(c, request(viewer, { command: 'start', arg: 'login' })),
+      ).map((b) => new URL(b.url).origin),
+    ).toEqual(['https://midden.test'])
+    // A domain that is not the web app's: said, no link, the last kept.
+    const unknown = handle(
+      c,
+      request(viewer, {
+        command: 'start',
+        arg: loginStartParam('https://elsewhere.test'),
+      }),
+    )
+    expect(unknown).toEqual({
+      text: '无法识别要登录的网页地址，请从网页的登录页重新打开。',
+    })
+    expect(ctx.db.select().from(loginTokens).all()).toHaveLength(2)
     // Any other parameter, and none, is the plain /start.
     for (const arg of ['', 'Login', 'login now', 'x'])
       expect(
@@ -462,12 +509,13 @@ describe('telegram commands', () => {
       handle(c, request(viewer, { command: 'help', arg: 'login' })).text,
     ).toContain('/help — 查看使用帮助')
     // Not in a group; and whoever is not bound gets the pointer, no link.
+    const param = loginStartParam('https://midden.test')
     expect(
-      handle(c, request(admin, { command: 'start', arg: 'login', group: true }))
+      handle(c, request(admin, { command: 'start', arg: param, group: true }))
         .text,
     ).toBe('请在私聊中使用此命令。')
     expect(
-      handle(c, request(undefined, { command: 'start', arg: 'login' })).text,
+      handle(c, request(undefined, { command: 'start', arg: param })).text,
     ).toBe('先在网页的「设置 → 登录方式」中绑定 Telegram。')
     expect(ctx.db.select().from(loginTokens).all()).toHaveLength(2)
   })

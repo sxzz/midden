@@ -7,6 +7,7 @@ import {
   type WebOrigin,
 } from '../api'
 import { defaultPasskeyName } from '../passkey'
+import { loginStartParam } from '../telegram-login'
 import { mockApi } from '../testing/api'
 import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import LinkLogin from './LinkLogin.vue'
@@ -135,7 +136,11 @@ describe('login page', () => {
       expect.objectContaining({ method: 'GET' }),
     )
     const link = telegram(el)!
-    expect(link.href).toBe('https://t.me/MiddenBot?start=login')
+    // Start asks for a login link on this page's own domain.
+    expect(link.href).toBe(
+      `https://t.me/MiddenBot?start=${await loginStartParam(location.origin)}`,
+    )
+    expect(link.href).toMatch(/\?start=login_[\w-]{16}$/)
     expect(link.target).toBe('_blank')
     expect(link.rel).toBe('noopener noreferrer')
     // What to do there shows once the link is followed.

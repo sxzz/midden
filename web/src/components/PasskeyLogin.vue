@@ -6,6 +6,7 @@ import {
   passkeysUnavailable,
   signInWithPasskey,
 } from '../passkey'
+import { telegramLoginLink } from '../telegram-login'
 import ListSection from './ui/ListSection.vue'
 const emit = defineEmits<{ done: [] }>()
 const busy = shallowRef(false)
@@ -14,13 +15,10 @@ const error = shallowRef('')
 const unavailable = passkeysUnavailable()
 // Telegram signs a browser in by a link its bot gives (/login). The server
 // names its bot to anyone (`GET /v1/auth/telegram`): the link opens it with
-// Start, which sends `/start login`. Without a bot, or while that is not
-// known, there is no Telegram option at all.
-const bot = shallowRef<string>()
-const telegramLink = computed(
-  () =>
-    bot.value && `https://t.me/${encodeURIComponent(bot.value)}?start=login`,
-)
+// Start, which sends `/start login_<id>`, the id naming this page's origin,
+// so the bot answers with the link for this domain alone. Without a bot,
+// or while that is not known, there is no Telegram option at all.
+const telegramLink = shallowRef<string>()
 /** The link was followed: what to do there shows under the buttons. */
 const asked = shallowRef(false)
 const footnote = computed(
@@ -36,7 +34,8 @@ const footnote = computed(
 )
 onMounted(async () => {
   try {
-    bot.value = (await call(client.auth.telegram.$get())).bot ?? undefined
+    const { bot } = await call(client.auth.telegram.$get())
+    if (bot) telegramLink.value = await telegramLoginLink(bot)
   } catch {
     // Not offered; the passkey still signs in.
   }

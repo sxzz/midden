@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import process from 'node:process'
 import { expect, test, type Page } from './test'
 
@@ -8,6 +9,12 @@ import { expect, test, type Page } from './test'
 const HOST = `localhost:${process.env.E2E_PORT}`
 const APP = `http://${HOST}/`
 const TOKEN = 'T'.repeat(43)
+// The login page's link names its origin as the bot reads it
+// (server/src/telegram/login-start.ts), worked out here on its own.
+const LOGIN_START = `login_${createHash('sha256')
+  .update(`http://${HOST}`)
+  .digest('base64url')
+  .slice(0, 16)}`
 const challenge = (n: number) =>
   Buffer.from(`challenge-${n}-${'x'.repeat(20)}`).toString('base64url')
 
@@ -154,18 +161,18 @@ test('a /passkey link adds a passkey, which then signs in', async ({
     page.getByRole('button', { name: '使用通行密钥登录' }),
   ).toBeVisible()
   // Telegram signs a browser in too: a link to the server's bot, whose
-  // Start asks it for a login link.
+  // Start asks it for a login link on this page's own domain.
   const telegram = page.getByRole('link', { name: '使用Telegram登录' })
   await expect(telegram).toHaveAttribute(
     'href',
-    'https://t.me/MiddenBot?start=login',
+    `https://t.me/MiddenBot?start=${LOGIN_START}`,
   )
   await page.context().route('https://t.me/**', (r) => r.fulfill({ body: '' }))
   const [opened] = await Promise.all([
     page.waitForEvent('popup'),
     telegram.click(),
   ])
-  expect(opened.url()).toBe('https://t.me/MiddenBot?start=login')
+  expect(opened.url()).toBe(`https://t.me/MiddenBot?start=${LOGIN_START}`)
   await opened.close()
   await expect(page.getByRole('region', { name: '登录' })).toContainText(
     '在Telegram中点「开始」，再打开Bot回复的链接。',

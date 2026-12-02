@@ -6,9 +6,10 @@ import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
 import { createPasskeyTokens, dropPasskeyTokens } from '#http/passkeys.ts'
 import { libraryStats } from '#library/stats.ts'
-import { createLoginTokens, dropLoginTokens } from '#users/login-links.ts'
+import { createLoginToken, dropLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
 import { appURL, miniAppLink } from './links.ts'
+import { parseLoginStart, type LoginStart } from './login-start.ts'
 import {
   COMMANDS,
   commandsFor,
@@ -63,6 +64,7 @@ export interface CommandContext {
 const MAX_LINKS = 200
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 const GENERIC = '操作失败，使用 /help 查看用法。'
+const NOT_HTTPS = '网页地址不是 https，无法发送链接。'
 
 const REPOSITORY = 'https://github.com/sxzz/midden'
 const REVISION = /^([\da-f]{40})(-dirty)?$/
@@ -191,29 +193,36 @@ function linkOrigins(c: CommandContext): string[] | string {
   const all = allowedOrigins(c.ctx.db, c.webAppUrl)
   if (all.length === 0) return '服务器未配置网页地址。'
   const secure = all.filter((origin) => origin.startsWith('https://'))
-  return secure.length ? secure : '网页地址不是 https，无法发送链接。'
+  return secure.length ? secure : NOT_HTTPS
 }
 
 /**
- * Links that sign a browser in as the sender, one per domain, for a new
- * device or one with no passkey: Telegram is their login method there too.
- * Good once; the token sits in the fragment, as a /passkey link's does.
+ * A link that signs a browser in as the sender, for a new device or one
+ * with no passkey: Telegram is their login method there too. One domain's,
+ * good once; the token sits in the fragment, as a /passkey link's does.
+ * The login page's link names its own origin (`start`); a bare /login
+ * gets the web app's primary one, WEB_APP_URL's, which comes first among
+ * the origins (or the first https one when that is not https).
  */
-function login(c: CommandContext, sender: Sender): Reply {
-  const origins = linkOrigins(c)
-  if (typeof origins === 'string') return { text: origins }
+function login(c: CommandContext, sender: Sender, start: LoginStart): Reply {
+  const all = allowedOrigins(c.ctx.db, c.webAppUrl)
+  if (all.length === 0) return { text: '服务器未配置网页地址。' }
+  if (start === 'unknown')
+    return { text: '无法识别要登录的网页地址，请从网页的登录页重新打开。' }
+  // Telegram takes no button to a plain http or local address.
+  const https = (origin: string) => origin.startsWith('https://')
+  const origin = start === 'unsaid' ? all.find(https) : start.origin
+  if (!origin || !https(origin)) return { text: NOT_HTTPS }
   const { db } = c.ctx
-  const links = createLoginTokens(
+  const token = createLoginToken(
     db,
     sender.userId,
-    origins,
+    origin,
     (c.now ?? Date.now)(),
   )
   return {
-    text: '在浏览器中登录，10 分钟内有效，只能用一次。',
-    keyboard: links.map(({ origin, token }) => [
-      { text: new URL(origin).host, url: `${origin}/login#${token}` },
-    ]),
+    text: `登录 ${new URL(origin).host}，10 分钟内有效，只能用一次。`,
+    keyboard: [[{ text: '在浏览器中登录', url: `${origin}/login#${token}` }]],
     unsent: () => dropLoginTokens(db, sender.userId),
   }
 }
@@ -240,10 +249,15 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
   switch (request.command) {
     case 'start':
     case 'help': {
-      // The login page's link to the bot (`t.me/<bot>?start=login`), whose
-      // Start button sends this: the same as /login.
-      if (request.command === 'start' && request.arg === 'login')
-        return login(c, sender)
+      // The login page's link to the bot (`t.me/<bot>?start=login_<id>`),
+      // whose Start button sends this: /login for the page's origin.
+      if (request.command === 'start') {
+        const start = parseLoginStart(
+          request.arg,
+          allowedOrigins(c.ctx.db, c.webAppUrl),
+        )
+        if (start) return login(c, sender, start)
+      }
       let text = helpText(sender.role, request.group)
       const entities: MessageEntity[] = []
       if (request.command === 'start') {
@@ -259,7 +273,7 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
     case 'passkey':
       return passkey(c, sender)
     case 'login':
-      return login(c, sender)
+      return login(c, sender, 'unsaid')
     case 'usage':
       return usage(c)
     // Stop button on a running profile capture's message: a button, no command.
