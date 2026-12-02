@@ -19,6 +19,7 @@ import ArticleCard from './ArticleCard.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaThumbs from './MediaThumbs.vue'
 import PhotoTags from './PhotoTags.vue'
+import PostPoll from './PostPoll.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
@@ -306,6 +307,7 @@ const storage = computed(() =>
           :show-sensitive="showSensitive"
         />
         <PhotoTags :collection="collection" />
+        <PostPoll :collection="collection" compact />
         <PostRelations
           :collection="collection"
           :show-sensitive="showSensitive"

@@ -19,6 +19,7 @@ import ExternalCard from './ExternalCard.vue'
 import MediaGallery from './MediaGallery.vue'
 import MediaViewer from './MediaViewer.vue'
 import PhotoTags from './PhotoTags.vue'
+import PostPoll from './PostPoll.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
@@ -338,6 +339,7 @@ const warnings = computed(() =>
     />
     <ExternalCard :collection="collection" :show-sensitive="showSensitive" />
     <PhotoTags :collection="collection" />
+    <PostPoll :collection="collection" />
     <PostRelations
       :collection="collection"
       :captured="captured"

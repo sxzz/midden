@@ -55,6 +55,36 @@ describe('trends', () => {
     expect(change(list[1]!)).toBe(2)
   })
 
+  it('draws a poll’s votes by choice, named with their position', () => {
+    const points = [
+      point('c1', '2026-11-01T00:00:00Z', {
+        '/likes': 1,
+        '/poll_votes_1': 3,
+        '/poll_votes_2': 4,
+      }),
+      point('c2', '2026-11-02T00:00:00Z', {
+        '/likes': 1,
+        '/poll_votes_1': 5,
+        '/poll_votes_2': 9,
+      }),
+    ]
+    const list = trends({
+      entity_type: 'x.post',
+      points,
+      poll_choices: ['同一个', '同一个'],
+    })
+    expect(list.map((t) => [t.key, t.label])).toEqual([
+      ['likes', '点赞'],
+      ['poll_votes_1', '投票选项1：同一个'],
+      ['poll_votes_2', '投票选项2：同一个'],
+    ])
+    expect(list[2]!.points.map((p) => p.value)).toEqual([4, 9])
+    // Without the labels the votes have no name, and no chart.
+    expect(trends({ entity_type: 'x.post', points }).map((t) => t.key)).toEqual(
+      ['likes'],
+    )
+  })
+
   it('reads a post’s counts on the post, and nothing it cannot name', () => {
     const counts = { '/likes': 3, '/replies': 1, '/views': 9 }
     const points = [

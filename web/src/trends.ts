@@ -1,4 +1,4 @@
-import { countFields, storageSize } from './presentation'
+import { countFields, storageSize, type CountField } from './presentation'
 import type { CountsSeries } from './api'
 
 /** One reading of a count: the capture that saw it, when, and the value. */
@@ -28,7 +28,10 @@ const isCount = (value: unknown): value is number =>
  */
 export function trends(series?: Partial<CountsSeries>): Trend[] {
   const points = series?.points ?? []
-  return countFields(series?.entity_type).flatMap(({ key, label, pointer }) => {
+  return [
+    ...countFields(series?.entity_type),
+    ...pollFields(series?.poll_choices),
+  ].flatMap(({ key, label, pointer }) => {
     const readings = points.flatMap((point) => {
       const value = point.counts[pointer]
       const at = Date.parse(point.observed_at)
@@ -38,6 +41,18 @@ export function trends(series?: Partial<CountsSeries>): Trend[] {
     })
     return readings.length > 1 ? [{ key, label, points: readings }] : []
   })
+}
+
+/**
+ * A poll's votes, choice by choice, named by their labels with their
+ * position, since two choices may share a label.
+ */
+function pollFields(labels: readonly string[] = []): CountField[] {
+  return labels.map((label, i) => ({
+    key: `poll_votes_${i + 1}`,
+    label: `投票选项${i + 1}${label ? `：${label}` : ''}`,
+    pointer: `/poll_votes_${i + 1}`,
+  }))
 }
 
 /** The newest reading less the oldest, over what the page shows. */
