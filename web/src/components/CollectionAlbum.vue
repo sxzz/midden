@@ -168,5 +168,3 @@ useViewerReopen(
     @close="preview = undefined"
   />
 </template>
-
-<style scoped></style>

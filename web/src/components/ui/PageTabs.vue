@@ -21,104 +21,55 @@ function tabFeedback(selected: boolean) {
 </script>
 
 <template>
-  <nav class="page-tabs row-chip" :aria-label="label">
+  <nav
+    class="page-tabs row-chip mb-3 bg-page/85 flex h-13.25 shadow-[inset_0_-1px_0_var(--separator)] items-stretch top-[calc(var(--app-inset-top)+var(--page-header-height,0px))] sticky z-9 backdrop-blur-[0.75rem] backdrop-saturate-180"
+    :aria-label="label"
+  >
     <AppLink
       v-for="tab in tabs"
       :key="tab.label"
-      class="page-tab"
-      :class="{ on: tab.on }"
+      class="page-tab group text-subtle font-medium flex flex-1 min-w-0 [transition:background_120ms_ease] justify-center text-15 aria-[current=page]:(text-text font-bold) focus-visible:(outline-offset--2 rounded-none) active:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] motion-reduce:transition-none"
       :to="tab.to"
       :replace="replace"
       :aria-current="tab.on ? 'page' : undefined"
       @navigate="tabFeedback(tab.on)"
     >
-      <span class="text">{{ tab.label }}</span>
+      <span
+        class="page-tab-text flex truncate items-center relative group-aria-[current=page]:after:(rounded-full bg-link h-1 content-empty inset-x-0 bottom-0 absolute)"
+        >{{ tab.label }}</span
+      >
     </AppLink>
     <slot name="end" />
   </nav>
 </template>
 
 <style scoped>
-.page-tabs {
-  position: sticky;
-  top: calc(var(--app-inset-top) + var(--page-header-height, 0px));
-  z-index: 9;
-  display: flex;
-  align-items: stretch;
-  height: 53px;
-  margin: 0 0 12px;
-  background: color-mix(in srgb, var(--page) 85%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(12px);
-  backdrop-filter: saturate(180%) blur(12px);
-  box-shadow: inset 0 -1px 0 var(--separator);
-}
-.page-tab {
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  min-width: 0;
-  color: var(--subtle);
-  font-size: 15px;
-  font-weight: 500;
-  transition: background 120ms ease;
-}
-.page-tab:active {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-@media (hover: hover) {
-  .page-tab:hover {
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-  }
-}
-.page-tab:focus-visible {
-  outline-offset: -2px;
-  border-radius: 0;
-}
-/* The label and the bar under it are as wide as the words. */
-.text {
-  position: relative;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.page-tab.on {
-  color: var(--text);
-  font-weight: 700;
-}
-.page-tab.on .text::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--link);
-}
+/* In Telegram's control row on a phone the tabs are a chip: the bar gives
+   way to a filled segment. Ancestor conditions utilities cannot say. */
 @container app (width < 43.75em) {
   :global(html.host-control-row .page-tabs) {
-    gap: 2px;
-    padding: 2px;
+    gap: 0.125rem;
+    padding: 0.125rem;
   }
   :global(html.host-control-row .page-tabs .page-tab) {
     flex: 0 1 auto;
-    padding: 0 10px;
+    padding: 0 0.625rem;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
-  :global(html.host-control-row .page-tabs .page-tab.on) {
+  :global(html.host-control-row .page-tabs .page-tab[aria-current='page']) {
     background: color-mix(in srgb, var(--text) 10%, transparent);
   }
-  :global(html.host-control-row .page-tabs .page-tab.on .text::after) {
+  :global(
+    html.host-control-row
+      .page-tabs
+      .page-tab[aria-current='page']
+      .page-tab-text::after
+  ) {
     display: none;
   }
   :global(html.host-control-row .page-tabs .page-tab:focus-visible) {
     border-radius: 999px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .page-tab {
-    transition: none;
   }
 }
 </style>

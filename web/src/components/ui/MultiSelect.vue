@@ -96,7 +96,7 @@ function navigate(event: KeyboardEvent) {
 <template>
   <details
     ref="dropdown"
-    class="multi-select"
+    class="multi-select text-15"
     @keydown.esc="close"
     @toggle="
       (event: Event) => {
@@ -105,14 +105,23 @@ function navigate(event: KeyboardEvent) {
       }
     "
   >
-    <summary :aria-label="label">
-      <span>{{ label }}</span><span class="value">{{ summary }}</span>
-      <ChevronIcon :open="open" />
+    <!-- A row of the card it sits in, which clips it: ringed inside. -->
+    <summary
+      class="px-inset py-0.5 list-none pressable flex gap-3 min-h-11 cursor-pointer items-center focus-visible:(outline-offset--2 rounded) [&::-webkit-details-marker]:hidden"
+      :aria-label="label"
+    >
+      <span>{{ label }}</span><span
+        class="text-link ml-auto max-w-[65%] truncate"
+        >{{ summary }}</span
+      >
+      <!-- The value ends where a select's does, 2px before its chevron. -->
+      <ChevronIcon class="-ml-2.5" :open="open" />
     </summary>
-    <div class="choices">
+    <div class="px-inset pb-2.5">
       <input
         v-if="searchable"
         v-model="query"
+        class="p-2 border-0 rounded-lg bg-fill min-h-10 w-full"
         type="search"
         :aria-label="`搜索${label}`"
         placeholder="搜索"
@@ -122,7 +131,7 @@ function navigate(event: KeyboardEvent) {
       <button
         v-if="selected.length"
         type="button"
-        class="clear"
+        class="text-link min-h-10"
         @click="selected = []"
       >
         清空选择
@@ -133,7 +142,7 @@ function navigate(event: KeyboardEvent) {
         role="listbox"
         :aria-label="label"
         :aria-multiselectable="!single"
-        class="options"
+        class="mx-[calc(-1*var(--ring-room))] pb-[var(--ring-room)] pl-[var(--ring-room)] pr-[var(--ring-room)] pt-2 flex flex-wrap gap-2 max-h-55 overflow-y-auto"
         @keydown="navigate"
       >
         <button
@@ -141,20 +150,25 @@ function navigate(event: KeyboardEvent) {
           :key="option.value"
           type="button"
           role="option"
-          class="tag"
+          class="leading-[1.3] px-3.25 py-1.5 text-left rounded-full bg-fill max-w-full min-h-8.5 [overflow-wrap:anywhere] [transition:background-color_.15s_ease] text-14 aria-selected:(text-link font-semibold bg-link/16 shadow-[inset_0_0_0_1.5px_var(--link)]) motion-reduce:transition-none"
           :aria-selected="selected.includes(option.value)"
           @click="toggle(option.value)"
         >
           {{ option.label
-          }}<span v-if="option.sub" class="sub">{{ ` ${option.sub}` }}</span
-          ><span v-if="option.detail" class="detail" aria-hidden="true">{{
-            option.detail
-          }}</span>
+          }}<span v-if="option.sub" class="text-subtle font-normal">{{
+            ` ${option.sub}`
+          }}</span
+          ><span
+            v-if="option.detail"
+            class="text-subtle font-normal ml-1.5 tabular-nums text-12"
+            aria-hidden="true"
+            >{{ option.detail }}</span
+          >
         </button>
         <button
           v-if="more"
           type="button"
-          class="more"
+          class="text-link px-3.25 py-1.5 min-h-8.5 text-14 disabled:text-subtle"
           :disabled="loading"
           :aria-busy="loading"
           @click="emit('more')"
@@ -164,153 +178,17 @@ function navigate(event: KeyboardEvent) {
       </div>
       <div
         v-if="loading && !choices.length"
-        class="skeleton"
+        class="skeleton pb-0.5 pt-2 flex flex-wrap gap-2"
         role="status"
         :aria-label="`正在加载${label}`"
       >
-        <span v-for="n in 4" :key="n" />
+        <span
+          v-for="n in 4"
+          :key="n"
+          class="rounded-full bg-[length:240%_100%] bg-[linear-gradient(100deg,var(--fill)_25%,var(--card)_45%,var(--fill)_65%)] h-8.5 w-16 animate-[skeleton-shimmer_1.5s_ease-in-out_infinite] motion-reduce:animate-none"
+        />
       </div>
-      <p v-else-if="!choices.length" class="empty">没有匹配项</p>
+      <p v-else-if="!choices.length" class="text-subtle text-13">没有匹配项</p>
     </div>
   </details>
 </template>
-
-<style scoped>
-.multi-select {
-  font-size: 15px;
-}
-summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 2px var(--inset);
-  cursor: pointer;
-  list-style: none;
-}
-summary::-webkit-details-marker {
-  display: none;
-}
-/* A row of the card it sits in, which clips it: ringed inside. */
-summary:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius);
-}
-/* The value ends where a select's does, 2px before its chevron. */
-summary > .chevron {
-  margin-left: -10px;
-}
-.value {
-  margin-left: auto;
-  max-width: 65%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--link);
-}
-.choices {
-  padding: 0 var(--inset) 10px;
-}
-input {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  font: inherit;
-}
-.options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-height: 220px;
-  overflow-y: auto;
-  /* The scroller would clip the pills' rings: room for them all round,
-     paid back sideways so the pills stay where they were. */
-  margin-inline: calc(-1 * var(--ring-room));
-  padding: 8px var(--ring-room) var(--ring-room);
-}
-.tag {
-  max-width: 100%;
-  min-height: 34px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: var(--fill);
-  color: inherit;
-  font-size: 14px;
-  line-height: 1.3;
-  text-align: left;
-  overflow-wrap: anywhere;
-  transition: background-color 0.15s ease;
-}
-/* Selection reads as a tinted, ringed pill, which stays legible in both
-   themes where a solid accent fill would not. */
-.tag[aria-selected='true'] {
-  background: color-mix(in srgb, var(--link) 16%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--link);
-  color: var(--link);
-  font-weight: 600;
-}
-.tag:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tag {
-    transition: none;
-  }
-}
-.sub {
-  color: var(--subtle);
-  font-weight: 400;
-}
-.detail {
-  margin-left: 6px;
-  color: var(--subtle);
-  font-size: 12px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-.more {
-  min-height: 34px;
-  padding: 6px 13px;
-  color: var(--link);
-  font-size: 14px;
-}
-.more:disabled {
-  color: var(--subtle);
-}
-.clear {
-  color: var(--link);
-  min-height: 40px;
-}
-.skeleton {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 0 2px;
-}
-.skeleton span {
-  width: 64px;
-  height: 34px;
-  border-radius: 999px;
-  background: linear-gradient(
-    100deg,
-    var(--fill) 25%,
-    var(--card) 45%,
-    var(--fill) 65%
-  );
-  background-size: 240% 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .skeleton span {
-    animation: none;
-  }
-}
-.empty {
-  color: var(--subtle);
-  font-size: 13px;
-}
-</style>

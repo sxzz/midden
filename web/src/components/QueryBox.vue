@@ -394,29 +394,31 @@ function insert(snippet: string, caret: number) {
   )
   complete()
 }
+// A box's button, as the box's other ✕ and ?; lit while pressed, hovered
+// or (the ?) open.
+const BUTTON =
+  'size-8 grid flex-none place-items-center rounded-full text-subtle active:(bg-text/8 text-text) hover:(bg-text/8 text-text) aria-expanded:(bg-text/8 text-text) focus-visible:outline-offset--2'
 </script>
 
 <template>
-  <div class="query" role="search">
-    <div ref="bar" class="bar">
-      <svg
-        class="glass"
-        viewBox="0 0 24 24"
+  <div class="query relative" role="search">
+    <!-- One box: the ring of focus is the whole of it, not the field inside.
+           Inside the box (offset -2px), so no scroller it sits in (the
+           sidebar's, a sticky header) can cut it: whole and even on every
+           side, with its corners. -->
+    <div
+      ref="bar"
+      class="bar pl-3 pr-1 rounded bg-fill flex gap-1 min-h-10 items-center focus-within:outline-offset--2 focus-within:[outline:2px_solid_var(--link)]"
+    >
+      <span
+        class="i-lucide-search text-subtle mr-1 size-4.5"
         aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <circle cx="10.5" cy="10.5" r="6" />
-        <path d="M15 15l4.5 4.5" />
-      </svg>
+      />
       <input
         ref="input"
         v-model="text"
         type="search"
-        class="field"
+        class="field border-0 bg-transparent flex-1 min-h-10 min-w-0 text-16 placeholder:text-subtle focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden aria-[invalid=true]:([text-decoration:underline_wavy_var(--destructive)] [text-underline-offset:4px])"
         :placeholder="placeholder"
         :aria-label="label"
         role="combobox"
@@ -442,55 +444,30 @@ function insert(snippet: string, caret: number) {
       <button
         v-if="text"
         type="button"
-        class="icon"
+        :class="BUTTON"
         aria-label="清空搜索框"
         title="清空搜索框"
         @click="clear"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M7 7l10 10M17 7L7 17" />
-        </svg>
+        <span class="i-lucide-x size-4.5" aria-hidden="true" />
       </button>
       <button
         ref="helpButton"
         type="button"
-        class="icon"
+        :class="BUTTON"
         aria-label="查询语法"
         title="查询语法"
         :aria-expanded="help"
         @click="help = !help"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" />
-          <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
-        </svg>
+        <span class="i-lucide-circle-question-mark size-5" aria-hidden="true" />
       </button>
     </div>
     <ul
       v-show="options.length"
       :id="`${id}-options`"
       ref="list"
-      class="query-card options"
+      class="query-card list-none max-h-[min(50dvh,20rem)] max-w-[min(22.5rem,calc(100vw-1rem))] min-w-55"
       popover="manual"
       role="listbox"
       aria-label="补全"
@@ -501,25 +478,42 @@ function insert(snippet: string, caret: number) {
         :key="option.insert"
         role="option"
         :aria-selected="i === active"
-        :class="{ active: i === active }"
+        class="px-3.5 py-1.75 flex gap-4 cursor-pointer whitespace-nowrap items-baseline"
+        :class="i === active && 'bg-link/12'"
         @pointerdown.prevent="accept(option)"
         @pointermove="active = i"
       >
-        <QueryTerm class="option-term" :text="option.term" /><span
+        <QueryTerm
+          class="option-term flex-none !text-14"
+          :text="option.term"
+        /><span
           v-if="option.detail"
-          class="option-detail"
+          class="option-detail text-subtle text-right flex-1 min-w-0 truncate text-13"
           >{{ option.detail }}</span
         >
       </li>
     </ul>
-    <p v-if="error" :id="`${id}-note`" class="note error" role="alert">
+    <p
+      v-if="error"
+      :id="`${id}-note`"
+      class="text-destructive mx-0.5 mb-0 mt-1 [overflow-wrap:anywhere] text-13"
+      role="alert"
+    >
       {{ error.message }}
-      <code class="where"
-        >{{ marked.before }}<mark>{{ marked.at }}</mark
+      <code
+        class="text-text mt-0.5 block whitespace-pre text-ellipsis [font-family:var(--mono,ui-monospace,'SF_Mono',Menlo,monospace)] overflow-hidden"
+        >{{ marked.before
+        }}<mark class="text-card rounded-0.5 bg-destructive">{{
+          marked.at
+        }}</mark
         >{{ marked.after }}</code
       >
     </p>
-    <p v-else-if="parsed" :id="`${id}-note`" class="note">
+    <p
+      v-else-if="parsed"
+      :id="`${id}-note`"
+      class="text-subtle mx-0.5 mb-0 mt-1 [overflow-wrap:anywhere] text-13"
+    >
       解析为 <QueryTerm :text="parsed" />
     </p>
     <QueryHelp
@@ -531,133 +525,3 @@ function insert(snippet: string, caret: number) {
     />
   </div>
 </template>
-
-<style scoped>
-.query {
-  position: relative;
-}
-/* One box: the ring of focus is the whole of it, not the field inside. */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 40px;
-  padding-inline: 12px 4px;
-  background: var(--fill);
-  border-radius: var(--radius);
-}
-.bar:focus-within {
-  outline: 2px solid var(--link);
-  /* Inside the box, so no scroller it sits in (the sidebar's, a sticky
-     header) can cut it: whole and even on every side, with its corners. */
-  outline-offset: -2px;
-}
-.glass {
-  display: block;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-right: 4px;
-  color: var(--subtle);
-}
-.field {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  border: 0;
-  background: none;
-  font-size: 16px;
-  outline: none;
-}
-.field::placeholder {
-  color: var(--subtle);
-}
-/* Its own ✕, sized and placed as the box's other buttons. */
-.field::-webkit-search-cancel-button {
-  display: none;
-}
-.field[aria-invalid='true'] {
-  text-decoration: underline wavy var(--destructive);
-  text-underline-offset: 4px;
-}
-.icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--subtle);
-}
-.icon[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text);
-}
-.icon:active {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text);
-}
-@media (hover: hover) {
-  .icon:hover {
-    background: color-mix(in srgb, var(--text) 8%, transparent);
-    color: var(--text);
-  }
-}
-.icon:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-.options {
-  min-width: 220px;
-  max-width: min(360px, calc(100vw - 16px));
-  max-height: min(50dvh, 320px);
-  list-style: none;
-}
-.options li {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-  padding: 7px 14px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.options li.active {
-  background: color-mix(in srgb, var(--link) 12%, transparent);
-}
-.option-term {
-  flex: none;
-  font-size: 14px;
-}
-.option-detail {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--subtle);
-  font-size: 13px;
-  text-align: right;
-  text-overflow: ellipsis;
-}
-.note {
-  margin: 4px 2px 0;
-  color: var(--subtle);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.error {
-  color: var(--destructive);
-}
-.where {
-  display: block;
-  margin-top: 2px;
-  color: var(--text);
-  font-family: var(--mono, ui-monospace, 'SF Mono', Menlo, monospace);
-  white-space: pre;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.where mark {
-  background: var(--destructive);
-  color: var(--card);
-  border-radius: 2px;
-}
-</style>

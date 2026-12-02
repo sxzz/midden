@@ -49,14 +49,32 @@ function clear() {
   include.value = []
   exclude.value = []
 }
+// The same pills as the tag picker elsewhere, with a third state. Excluded
+// is struck through in the destructive colour, so the name alone says it
+// without a word before it.
+const CHIP =
+  'min-h-8.5 max-w-full inline-flex items-center rounded-full px-3.25 py-1.5 text-start text-14 leading-[1.3] [overflow-wrap:anywhere] [transition:background-color_.15s_ease,box-shadow_.15s_ease,scale_.12s_ease] active:scale-97 motion-reduce:(transition-none active:scale-100)'
+const ON =
+  'bg-link/16 text-link font-semibold shadow-[inset_0_0_0_1.5px_var(--link)]'
+const OFF = 'bg-fill'
+const STATES = {
+  include: ON,
+  exclude:
+    'bg-destructive/12 text-destructive font-semibold line-through decoration-[1.5px] shadow-[inset_0_0_0_1.5px_var(--destructive)]',
+  '': OFF,
+}
 const stateNames = { include: '包含', exclude: '排除', '': '不限' }
 </script>
 
 <template>
-  <div class="chips" role="group" :aria-label="label">
+  <div
+    class="px-1 py-1.5 flex flex-wrap gap-2 max-h-57 overflow-auto -mx-1 -my-1.5"
+    role="group"
+    :aria-label="label"
+  >
     <button
       type="button"
-      class="chip"
+      :class="[CHIP, !include.length && !exclude.length ? ON : OFF]"
       :aria-pressed="!include.length && !exclude.length"
       @click="clear"
     >
@@ -66,8 +84,7 @@ const stateNames = { include: '包含', exclude: '排除', '': '不限' }
       v-for="option in options"
       :key="option.id"
       type="button"
-      class="chip"
-      :class="state(option.id)"
+      :class="[state(option.id), CHIP, STATES[state(option.id)]]"
       :aria-label="`${option.name}：${stateNames[state(option.id)]}`"
       @click="cycle(option.id)"
     >
@@ -75,65 +92,3 @@ const stateNames = { include: '包含', exclude: '排除', '': '不限' }
     </button>
   </div>
 </template>
-
-<style scoped>
-/* The same pills as the tag picker elsewhere, with a third state. */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-height: 228px;
-  margin: -6px -4px;
-  padding: 6px 4px;
-  overflow: auto;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: var(--fill);
-  font-size: 14px;
-  line-height: 1.3;
-  text-align: start;
-  overflow-wrap: anywhere;
-  transition:
-    background-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.12s ease;
-}
-.chip[aria-pressed='true'],
-.chip.include {
-  background: color-mix(in srgb, var(--link) 16%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--link);
-  color: var(--link);
-  font-weight: 600;
-}
-/* Excluded: struck through in the destructive colour, so the name alone
-   says it without a word before it. */
-.chip.exclude {
-  background: color-mix(in srgb, var(--destructive) 12%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--destructive);
-  color: var(--destructive);
-  font-weight: 600;
-  text-decoration: line-through;
-  text-decoration-thickness: 1.5px;
-}
-.chip:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.chip:active {
-  transform: scale(0.97);
-}
-@media (prefers-reduced-motion: reduce) {
-  .chip {
-    transition: none;
-  }
-  .chip:active {
-    transform: none;
-  }
-}
-</style>

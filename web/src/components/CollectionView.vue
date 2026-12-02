@@ -308,13 +308,20 @@ const toolbar = computed(
     @search="(value) => emit('search', value)"
     @tags-changed="(change) => emit('tagsChanged', change)"
   />
-  <div v-if="toolbar" class="layout-bar">
-    <span v-if="totalText" class="total">{{ totalText }}</span>
+  <div
+    v-if="toolbar"
+    class="layout-bar mx-gutter mb-4 mt-3 flex flex-wrap gap-2 items-center justify-end"
+  >
+    <span
+      v-if="totalText"
+      class="total text-subtle mr-auto whitespace-nowrap tabular-nums text-13"
+      >{{ totalText }}</span
+    >
     <slot name="actions" />
     <button
       v-if="!selecting && items.length && selectable"
       type="button"
-      class="batch"
+      class="text-link px-3 rounded-full bg-fill min-h-8.5 whitespace-nowrap text-14 active:opacity-70"
       @click="startSelecting"
     >
       多选
@@ -379,7 +386,10 @@ const toolbar = computed(
         @menu="openRowMenu"
       />
     </ListSection>
-    <p v-if="empty && filtered" class="empty">
+    <p
+      v-if="empty && filtered"
+      class="empty text-subtle leading-[1.7] m-0 px-8 py-12 text-center text-15"
+    >
       {{ contradictionText(contradiction) || '没有匹配的收藏' }}
     </p>
     <ListSection v-if="loading" class="feed" plain
@@ -434,29 +444,14 @@ const toolbar = computed(
 .feed :deep(.section-title) {
   padding-inline: var(--gutter);
 }
-/* At a large text size the buttons go on to a second line rather than wrap. */
-.layout-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: 12px var(--gutter) 16px;
-}
-/* The count leads; the buttons keep to the trailing edge. */
-.total {
-  margin-right: auto;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-}
-.batch,
+/* The toolbar's buttons come from the caller's slot, so they are styled
+   from here. At a large text size they go on to a second line rather than
+   wrap. */
 .layout-bar :slotted(button) {
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 2.125rem;
+  padding: 0 0.75rem;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--link);
   background: var(--fill);
   white-space: nowrap;
@@ -464,16 +459,7 @@ const toolbar = computed(
 .layout-bar :slotted(button:disabled) {
   color: var(--subtle);
 }
-.batch:active,
 .layout-bar :slotted(button:active:not(:disabled)) {
   opacity: 0.7;
-}
-.empty {
-  margin: 0;
-  padding: 48px 32px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.7;
-  color: var(--subtle);
 }
 </style>

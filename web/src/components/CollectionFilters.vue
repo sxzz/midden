@@ -799,10 +799,35 @@ provide(FILTER_CARD, {
   // The query box's help, in the column, where the box is.
   openHelp: () => queryBox.value?.openHelp(),
 })
+// A native picker in the panel's rows: the chevron owns a reserved gutter,
+// so no arrow ever crowds its own label.
+const OPTION =
+  'relative min-h-11 flex items-center justify-between gap-3 whitespace-nowrap px-inset py-0.5 text-15'
+// The rows that open a picker shade under a pointer or a finger.
+const OPTION_BUTTON = `${OPTION} pressable`
+const PICKER = 'relative min-w-0 max-w-[60%] inline-flex items-center'
+const PICKER_FIELD =
+  'min-h-9 min-w-0 max-w-full appearance-none border-0 bg-transparent pr-6.5 text-right text-15 text-link'
+const DATE_FIELD =
+  'min-h-9 min-w-0 border-0 bg-transparent text-right text-15 text-link flex-[0_1_8.5em]'
+const CHEVRON = 'pointer-events-none absolute right-0 top-1/2 -translate-y-1/2'
+// The sort pickers show their value at the line's size.
+const SORT_PICKER =
+  'sort-select relative min-h-10 min-w-0 inline-flex items-center pr-6.5 text-link'
+// The native picker, invisible, covers the value it shows.
+const SORT_FIELD =
+  'absolute inset-0 w-full max-w-full cursor-pointer appearance-none border-0 bg-transparent pr-6.5 text-link opacity-0'
+const HINT = 'm-0 px-inset pb-2.5 text-12 leading-[1.5] text-subtle'
+const TAG_FILTER = 'px-inset pb-3 pt-2.5'
+const TAG_TITLE = 'mb-2 mt-0 flex items-center justify-between text-15'
+const MODE_SPAN =
+  'block min-w-14 rounded-[0.4375rem] px-3 py-1.25 text-center text-13 peer-checked:(bg-card font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.12)]) peer-focus-visible:[outline:2px_solid_var(--link)] peer-focus-visible:outline-offset-1'
+const MODE_INPUT =
+  'peer absolute m-0 size-px overflow-hidden [clip-path:inset(50%)]'
 </script>
 
 <template>
-  <form class="filters" @submit.prevent="search()">
+  <form class="filters px-gutter pb-1 pt-2" @submit.prevent="search()">
     <!-- Behind a share too, in a share's sight. -->
     <QueryBox
       ref="queryBox"
@@ -814,10 +839,12 @@ provide(FILTER_CARD, {
     <template v-if="!inAside">
       <!-- Filter summary and sort share one line; the sort pickers are named
          by their own values, so they need no visible label. -->
-      <div class="toggles">
+      <div
+        class="toggles flex gap-2 min-h-10 whitespace-nowrap items-center text-14"
+      >
         <button
           type="button"
-          class="toggle"
+          class="text-link px-1 flex min-h-10 min-w-0 items-center"
           :aria-expanded="open"
           @click="open = !open"
         >
@@ -827,19 +854,19 @@ provide(FILTER_CARD, {
         <button
           v-if="clearable"
           type="button"
-          class="toggle reset"
+          class="text-subtle px-1 flex flex-none min-h-10 min-w-0 items-center"
           @click="clear"
         >
           {{ reset === undefined ? '清除' : '重置' }}
         </button>
         <!-- Each picker shows its value at the line's size; the select over
              it keeps 16px, under which iOS zooms the page on focus. -->
-        <span class="sort"
-          ><span class="select"
+        <span class="ml-auto flex flex-none gap-2"
+          ><span :class="SORT_PICKER"
             ><span class="sort-value" aria-hidden="true">{{
               SORT_NAMES[form.sort] ?? form.sort
             }}</span
-            ><select v-model="form.sort" aria-label="排序">
+            ><select v-model="form.sort" :class="SORT_FIELD" aria-label="排序">
               <option v-if="searching" value="relevance">相关度</option>
               <option v-if="posts" value="published">发帖时间</option>
               <option v-if="!shared" value="saved">添加时间</option>
@@ -849,39 +876,55 @@ provide(FILTER_CARD, {
                 <option value="followers">粉丝数</option>
                 <option value="following">关注数</option>
               </template></select
-            ><ChevronIcon class="select-chevron" /></span
-          ><span v-if="form.sort !== 'relevance'" class="select"
+            ><ChevronIcon :class="CHEVRON" /></span
+          ><span v-if="form.sort !== 'relevance'" :class="SORT_PICKER"
             ><span class="sort-value" aria-hidden="true">{{
               form.order === 'asc' ? orderNames.asc : orderNames.desc
             }}</span
-            ><select v-model="form.order" aria-label="排序方向">
+            ><select
+              v-model="form.order"
+              :class="SORT_FIELD"
+              aria-label="排序方向"
+            >
               <option value="desc">{{ orderNames.desc }}</option>
               <option value="asc">{{ orderNames.asc }}</option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon :class="CHEVRON" /></span
         ></span>
       </div>
       <!-- On its own line: beside the sort pickers a phone has room for a
          word or two of it. -->
-      <p v-if="active" class="filter-summary">{{ active }}</p>
-      <div v-show="open" class="panel">
-        <label v-if="!withinProfile" class="option">
-          平台<span class="select"
-            ><select v-model="form.platform" aria-label="平台">
+      <p
+        v-if="active"
+        class="filter-summary text-subtle leading-[1.5] mb-1.5 px-1 [overflow-wrap:anywhere] text-13 -mt-1"
+      >
+        {{ active }}
+      </p>
+      <div
+        v-show="open"
+        class="panel mt-0.5 rounded bg-card shadow-[0_0_0_1px_var(--card-edge)] overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
+      >
+        <label v-if="!withinProfile" :class="OPTION_BUTTON">
+          平台<span :class="PICKER"
+            ><select
+              v-model="form.platform"
+              :class="PICKER_FIELD"
+              aria-label="平台"
+            >
               <option value="">全部</option>
               <option value="x">X</option>
               <option value="instagram">Instagram</option></select
-            ><ChevronIcon class="select-chevron"
+            ><ChevronIcon :class="CHEVRON"
           /></span>
         </label>
         <!-- Tags are your own vocabulary, so they get the same chips as in the
            collection itself, not a picker that hides them. A tap wants a
            tag, a second excludes it, a third lets it go. -->
-        <div v-if="tags.length || tagError" class="tag-filter">
-          <p class="tag-title">
+        <div v-if="tags.length || tagError" :class="TAG_FILTER">
+          <p :class="TAG_TITLE">
             标签<button
               v-if="tags.length"
               type="button"
-              class="manage"
+              class="text-link px-1 min-h-8 text-14"
               :aria-pressed="managing"
               @click="managing = !managing"
             >
@@ -890,7 +933,7 @@ provide(FILTER_CARD, {
           </p>
           <div
             v-if="managing"
-            class="tag-edit"
+            class="px-1 py-1.5 flex flex-wrap gap-2 max-h-57 overflow-auto -mx-1 -my-1.5"
             role="group"
             aria-label="编辑标签"
           >
@@ -898,24 +941,15 @@ provide(FILTER_CARD, {
               v-for="tag in tags"
               :key="tag.id"
               type="button"
-              class="tag-chip"
+              class="leading-[1.3] px-3.25 py-1.5 text-start rounded-full bg-fill inline-flex gap-1.5 max-w-full min-h-8.5 [overflow-wrap:anywhere] items-center text-14"
               :aria-label="`编辑标签「${tag.name}」`"
               @click="editing = tag"
             >
               {{ tag.name
-              }}<svg
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+              }}<span
+                class="i-lucide-pencil text-subtle size-3.5"
                 aria-hidden="true"
-              >
-                <path d="M4 20h4L19 9l-4-4L4 16z" />
-              </svg>
+              />
             </button>
           </div>
           <template v-else-if="tags.length">
@@ -928,24 +962,36 @@ provide(FILTER_CARD, {
             <!-- How several wanted tags combine; one needs no choice. -->
             <div
               v-if="form.tag.length > 1"
-              class="tag-mode"
+              class="mt-3 p-0.5 rounded-[0.5625rem] bg-fill inline-flex gap-0.5"
               role="radiogroup"
               aria-label="标签匹配方式"
             >
-              <label
-                ><input v-model="form.tagMode" type="radio" value="" /><span
-                  >任一</span
-                ></label
-              ><label
-                ><input v-model="form.tagMode" type="radio" value="all" /><span
-                  >全部</span
-                ></label
+              <label class="cursor-pointer relative"
+                ><input
+                  v-model="form.tagMode"
+                  :class="MODE_INPUT"
+                  type="radio"
+                  value=""
+                /><span :class="MODE_SPAN">任一</span></label
+              ><label class="cursor-pointer relative"
+                ><input
+                  v-model="form.tagMode"
+                  :class="MODE_INPUT"
+                  type="radio"
+                  value="all"
+                /><span :class="MODE_SPAN">全部</span></label
               >
             </div>
           </template>
-          <p v-if="tagError" class="tag-error" role="alert">
+          <p
+            v-if="tagError"
+            class="text-subtle leading-[1.5] mb-0 mt-2.5 text-13"
+            role="alert"
+          >
             {{ tagError }}
-            <button type="button" class="retry" @click="loadTags">重试</button>
+            <button type="button" class="text-link min-h-8" @click="loadTags">
+              重试
+            </button>
           </p>
         </div>
         <RelationFilter
@@ -969,16 +1015,20 @@ provide(FILTER_CARD, {
             @search="searchAuthors"
             @more="loadAuthors(true)"
           />
-          <p v-if="!withinProfile && authorError" class="hint" role="alert">
+          <p v-if="!withinProfile && authorError" :class="HINT" role="alert">
             {{ authorError }}
-            <button type="button" class="retry" @click="loadAuthors()">
+            <button
+              type="button"
+              class="text-link min-h-8"
+              @click="loadAuthors()"
+            >
               重试
             </button>
           </p>
           <!-- Chips as the tags', so a type can be excluded too (not in a
              share, whose search is only words). -->
-          <div class="tag-filter">
-            <p class="tag-title">媒体类型</p>
+          <div :class="TAG_FILTER">
+            <p :class="TAG_TITLE">媒体类型</p>
             <FilterChips
               v-model:include="form.media"
               v-model:exclude="form.notMedia"
@@ -986,8 +1036,8 @@ provide(FILTER_CARD, {
               :options="mediaOptions"
             />
           </div>
-          <div class="tag-filter">
-            <p class="tag-title">帖子类型</p>
+          <div :class="TAG_FILTER">
+            <p :class="TAG_TITLE">帖子类型</p>
             <FilterChips
               v-model:include="form.postTypes"
               v-model:exclude="form.notPostType"
@@ -996,30 +1046,39 @@ provide(FILTER_CARD, {
             />
           </div>
         </template>
-        <label class="option"
+        <label :class="OPTION_BUTTON"
           >{{ posts ? '作者可见性' : '可见性'
-          }}<span class="select"
+          }}<span :class="PICKER"
             ><select
               v-model="form.visibility"
+              :class="PICKER_FIELD"
               :aria-label="posts ? '作者可见性' : '可见性'"
             >
               <option value="">全部</option>
               <option value="public">公开</option>
               <option value="private">私密</option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon :class="CHEVRON" /></span
         ></label>
-        <label v-if="posts" class="option"
-          >敏感内容<span class="select"
-            ><select v-model="form.sensitive" aria-label="敏感内容">
+        <label v-if="posts" :class="OPTION_BUTTON"
+          >敏感内容<span :class="PICKER"
+            ><select
+              v-model="form.sensitive"
+              :class="PICKER_FIELD"
+              aria-label="敏感内容"
+            >
               <option value="">全部</option>
               <option value="contains">包含</option>
               <option value="not_contains">不包含</option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon :class="CHEVRON" /></span
         ></label>
         <!-- Public on the platform, so a share filters by it too. -->
-        <label class="option"
-          >原站状态<span class="select"
-            ><select v-model="form.sourceState" aria-label="原站状态">
+        <label :class="OPTION_BUTTON"
+          >原站状态<span :class="PICKER"
+            ><select
+              v-model="form.sourceState"
+              :class="PICKER_FIELD"
+              aria-label="原站状态"
+            >
               <option value="">全部</option>
               <option
                 v-for="(name, value) in sourceStateNames"
@@ -1028,11 +1087,15 @@ provide(FILTER_CARD, {
               >
                 {{ name }}
               </option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon :class="CHEVRON" /></span
         ></label>
-        <label v-if="!shared" class="option"
-          >收藏日期<span class="select"
-            ><select v-model="range" aria-label="收藏日期">
+        <label v-if="!shared" :class="OPTION_BUTTON"
+          >收藏日期<span :class="PICKER"
+            ><select
+              v-model="range"
+              :class="PICKER_FIELD"
+              aria-label="收藏日期"
+            >
               <option value="">全部</option>
               <option
                 v-for="option in rangeOptions"
@@ -1042,21 +1105,25 @@ provide(FILTER_CARD, {
                 {{ option.label }}
               </option>
               <option value="custom">自定义</option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon :class="CHEVRON" /></span
         ></label>
         <div
           v-if="range === 'custom'"
-          class="option dates"
+          :class="OPTION"
+          class="flex-wrap gap-y-0"
           role="group"
           aria-label="自定义收藏日期"
         >
-          起止日期<span class="range"
+          起止日期<span
+            class="text-subtle flex flex-[1_0_15.5em] gap-1 min-w-0 items-center justify-end"
             ><input
               v-model="form.from"
+              :class="DATE_FIELD"
               type="date"
               aria-label="收藏开始日期" /><span aria-hidden="true">–</span
             ><input
               v-model="form.to"
+              :class="DATE_FIELD"
               type="date"
               :min="form.from"
               aria-label="收藏结束日期"
@@ -1077,239 +1144,11 @@ provide(FILTER_CARD, {
 </template>
 
 <style scoped>
-.filters {
-  padding: 8px var(--gutter) 4px;
-}
-.toggles {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  font-size: 14px;
-  white-space: nowrap;
-}
-.toggle {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 40px;
-  padding: 0 4px;
-  color: var(--link);
-}
-.reset {
-  flex: none;
-  color: var(--subtle);
-}
-.filter-summary {
-  margin: -4px 0 6px;
-  padding: 0 4px;
-  color: var(--subtle);
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.sort {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  margin-left: auto;
-}
-.sort .select {
-  max-width: none;
-  min-height: 40px;
-  padding-right: 26px;
-  color: var(--link);
-}
-/* The native picker, invisible, covers the value it shows. */
-.sort select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  border: 0;
-  background: none;
-  color: var(--link);
-  opacity: 0;
-  cursor: pointer;
-}
-.sort .select:has(select:focus-visible) {
+/* The focus ring of a sort picker follows the whole value it shows, which
+   `:has()` finds from the picker underneath. */
+.sort-select:has(select:focus-visible) {
   outline: 2px solid var(--link);
   outline-offset: 2px;
   border-radius: 6px;
-}
-.hint {
-  margin: 0;
-  padding: 0 var(--inset) 10px;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.tag-filter {
-  padding: 10px var(--inset) 12px;
-}
-.tag-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-.manage {
-  min-height: 32px;
-  padding: 0 4px;
-  color: var(--link);
-  font-size: 14px;
-}
-/* Same pills as the picker, so editing reads as the same list. */
-.tag-edit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-height: 228px;
-  margin: -6px -4px;
-  padding: 6px 4px;
-  overflow: auto;
-}
-.tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: var(--fill);
-  font-size: 14px;
-  line-height: 1.3;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.tag-chip svg {
-  flex: none;
-  color: var(--subtle);
-}
-/* A segmented pair under the chips, as small as the choice it makes. */
-.tag-mode {
-  display: inline-flex;
-  gap: 2px;
-  margin-top: 12px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--fill);
-}
-.tag-mode label {
-  position: relative;
-  cursor: pointer;
-}
-.tag-mode input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.tag-mode span {
-  display: block;
-  min-width: 56px;
-  padding: 5px 12px;
-  border-radius: 7px;
-  font-size: 13px;
-  text-align: center;
-}
-.tag-mode input:checked + span {
-  background: var(--card);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  font-weight: 600;
-}
-.tag-mode input:focus-visible + span {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-}
-.tag-error {
-  margin: 10px 0 0;
-  color: var(--subtle);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.retry {
-  min-height: 32px;
-  color: var(--link);
-}
-.panel {
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  border-radius: var(--radius);
-  margin-top: 2px;
-  overflow: hidden;
-}
-.option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 2px var(--inset);
-  font-size: 15px;
-  white-space: nowrap;
-}
-.panel > * {
-  position: relative;
-}
-/* Rows of every kind share one inset hairline, as in a grouped list. */
-.panel > * + *::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.option select,
-.option input {
-  min-height: 36px;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--link);
-  font-size: 15px;
-  text-align: right;
-}
-/* Both ends share the row with their label while they fit; on a narrow
-   screen the range drops below it rather than cutting dates short. */
-.dates {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.range {
-  display: flex;
-  flex: 1 0 15.5em;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--subtle);
-}
-.range input {
-  flex: 0 1 8.5em;
-}
-/* The chevron owns a reserved gutter, so no arrow ever crowds its own label. */
-.select {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 60%;
-}
-.select select {
-  appearance: none;
-  -webkit-appearance: none;
-  max-width: 100%;
-  padding-right: 26px;
-}
-.select-chevron {
-  position: absolute;
-  right: 0;
-  top: calc(50% - 12px);
-  pointer-events: none;
 }
 </style>

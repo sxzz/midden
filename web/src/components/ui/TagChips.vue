@@ -29,117 +29,49 @@ function pick(id: string) {
       : [...current, id]
   selected.value = pending
 }
+// Selection reads as a tinted, ringed pill, which stays legible in both
+// themes where a solid accent fill would not.
+const ON =
+  'bg-link/16 text-link font-semibold shadow-[inset_0_0_0_1.5px_var(--link)]'
+const OFF =
+  'bg-fill group-hover:bg-[color-mix(in_srgb,var(--text)_7%,var(--fill))]'
+// The pill stays 34px so a long vocabulary reads as one block; the label's
+// invisible inset restores a comfortable target for a thumb. A save in
+// flight disables the enclosing fieldset; the chips say so.
+const LABEL =
+  'group relative max-w-full inline-flex cursor-pointer select-none before:(absolute inset-x-0 content-empty -inset-y-1.25)'
+const PILL =
+  'min-h-8.5 inline-flex items-center rounded-full px-3.25 py-1.5 text-14 leading-[1.3] [overflow-wrap:anywhere] [transition:background-color_.15s_ease,box-shadow_.15s_ease,scale_.12s_ease] group-active:scale-97 peer-disabled:opacity-50 peer-focus-visible:[outline:2px_solid_var(--link)] peer-focus-visible:outline-offset-2 motion-reduce:(transition-none group-active:scale-100)'
+// The input stays for the keyboard and screen readers, not for the eye.
+const INPUT =
+  'peer absolute m-0 size-px overflow-hidden whitespace-nowrap border-0 p-0 [clip-path:inset(50%)]'
 </script>
 
 <template>
   <div
-    class="chips"
+    class="px-1 py-1.5 flex flex-wrap gap-2 max-h-57 overflow-auto -mx-1 -my-1.5"
     :role="multiple ? 'group' : 'radiogroup'"
     :aria-label="label"
   >
-    <label v-if="allLabel" class="chip">
+    <label v-if="allLabel" :class="LABEL">
       <input
+        :class="INPUT"
         type="radio"
         :name="group"
         :checked="!selected.length"
         @change="pick('')"
-      /><span>{{ allLabel }}</span>
+      /><span :class="[PILL, !selected.length ? ON : OFF]">{{ allLabel }}</span>
     </label>
-    <label v-for="tag in tags" :key="tag.id" class="chip">
+    <label v-for="tag in tags" :key="tag.id" :class="LABEL">
       <input
+        :class="INPUT"
         :type="multiple ? 'checkbox' : 'radio'"
         :name="group"
         :checked="selected.includes(tag.id)"
         @change="pick(tag.id)"
-      /><span>{{ tag.name }}</span>
+      /><span :class="[PILL, selected.includes(tag.id) ? ON : OFF]">{{
+        tag.name
+      }}</span>
     </label>
   </div>
 </template>
-
-<style scoped>
-/* Tags wrap inline so the whole vocabulary is visible at a glance. The
-   negative margin pays back the padding that keeps focus rings and the
-   enlarged tap areas from being clipped once the list starts scrolling. */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-height: 228px;
-  margin: -6px -4px;
-  padding: 6px 4px;
-  overflow: auto;
-}
-.chip {
-  position: relative;
-  display: inline-flex;
-  max-width: 100%;
-  cursor: pointer;
-  user-select: none;
-}
-/* The pill stays 34px so a long vocabulary reads as one block; the invisible
-   inset restores a comfortable target for a thumb. */
-.chip::before {
-  content: '';
-  position: absolute;
-  inset-block: -5px;
-  inset-inline: 0;
-}
-.chip input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.chip span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: var(--fill);
-  font-size: 14px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  transition:
-    background-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.12s ease;
-}
-/* Selection reads as a tinted, ringed pill, which stays legible in both
-   themes where a solid accent fill would not. */
-.chip input:checked + span {
-  background: color-mix(in srgb, var(--link) 16%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--link);
-  color: var(--link);
-  font-weight: 600;
-}
-.chip input:focus-visible + span {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-/* A save in flight disables the enclosing fieldset; the chips should say so. */
-.chip input:disabled + span {
-  opacity: 0.5;
-}
-@media (hover: hover) {
-  .chip:hover input:not(:checked) + span {
-    background: color-mix(in srgb, var(--text) 7%, var(--fill));
-  }
-}
-.chip:active span {
-  transform: scale(0.97);
-}
-@media (prefers-reduced-motion: reduce) {
-  .chip span {
-    transition: none;
-  }
-  .chip:active span {
-    transform: none;
-  }
-}
-</style>

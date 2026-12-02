@@ -13,78 +13,35 @@ const name = useId()
 </script>
 
 <template>
-  <div class="segmented" role="radiogroup" :aria-label="label">
+  <div
+    class="p-0.5 rounded-[0.5625rem] bg-fill flex gap-0.5"
+    role="radiogroup"
+    :aria-label="label"
+  >
     <label
       v-for="option in options"
       :key="option.value"
-      class="segment"
-      :class="{ chosen: model === option.value }"
+      class="segment px-1 rounded-[0.4375rem] flex-[1_1_0] grid min-h-7 min-w-0 cursor-pointer whitespace-nowrap [transition:background_120ms_ease,color_120ms_ease] place-items-center relative text-13 motion-reduce:transition-none"
+      :class="
+        model === option.value
+          ? 'bg-card text-text font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
+          : 'text-subtle active:text-text hover:text-text'
+      "
       ><input
         v-model="model"
         type="radio"
         :name="name"
+        class="opacity-0 pointer-events-none absolute"
         :value="option.value"
-      /><span>{{ option.label }}</span></label
+      /><span class="truncate">{{ option.label }}</span></label
     >
   </div>
 </template>
 
 <style scoped>
-.segmented {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--fill);
-}
-.segment {
-  position: relative;
-  display: grid;
-  flex: 1 1 0;
-  place-items: center;
-  min-width: 0;
-  min-height: 28px;
-  padding: 0 4px;
-  border-radius: 7px;
-  color: var(--subtle);
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 120ms ease,
-    color 120ms ease;
-}
-.segment span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.segment:active:not(.chosen) {
-  color: var(--text);
-}
-@media (hover: hover) {
-  .segment:hover:not(.chosen) {
-    color: var(--text);
-  }
-}
-.segment.chosen {
-  background: var(--card);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-}
-.segment input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
 /* The ring follows the segment, inside the group's rounded edge. */
 .segment:has(input:focus-visible) {
   outline: 2px solid var(--link);
   outline-offset: -2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .segment {
-    transition: none;
-  }
 }
 </style>

@@ -174,6 +174,9 @@ function escape(event: KeyboardEvent) {
 }
 onMounted(() => document.addEventListener('keydown', escape))
 onUnmounted(() => document.removeEventListener('keydown', escape))
+// A row shaded by the pointer, a touch or the keyboard alike.
+const ROW =
+  'w-full flex items-baseline gap-3 whitespace-nowrap px-3.5 py-1.5 text-left pressable focus-visible:(bg-fill outline-none)'
 function choose(row: Row) {
   emit('insert', row.insert, row.caret ?? row.insert.length)
 }
@@ -182,80 +185,32 @@ function choose(row: Row) {
 <template>
   <div
     ref="panel"
-    class="query-card query-help"
+    class="query-card max-h-[min(70dvh,32.5rem)] w-[min(23.75rem,calc(100vw-1rem))]"
     popover="manual"
     role="dialog"
     aria-label="查询语法"
   >
-    <section v-for="group in GROUPS" :key="group.title" class="group">
-      <h3 class="group-title">{{ group.title }}</h3>
+    <section
+      v-for="group in GROUPS"
+      :key="group.title"
+      class="[&+&]:(mt-1 pt-1 border-t border-separator)"
+    >
+      <h3 class="text-subtle font-semibold mx-3.5 mb-0.5 mt-1.5 text-12">
+        {{ group.title }}
+      </h3>
       <button
         v-for="row in group.rows"
         :key="row.example"
         type="button"
-        class="row"
+        :class="ROW"
         :title="row.more ? `${row.text}：${row.more}` : row.text"
         @click="choose(row)"
       >
-        <QueryTerm class="example" :text="row.example" /><span
-          class="meaning"
+        <QueryTerm class="flex-none !text-14" :text="row.example" /><span
+          class="meaning text-subtle text-right flex-1 min-w-0 truncate text-13"
           >{{ row.text }}</span
         >
       </button>
     </section>
   </div>
 </template>
-
-<style scoped>
-.query-help {
-  width: min(380px, calc(100vw - 16px));
-  max-height: min(70dvh, 520px);
-}
-.group + .group {
-  border-top: 1px solid var(--separator);
-  margin-top: 4px;
-  padding-top: 4px;
-}
-.group-title {
-  margin: 6px 14px 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--subtle);
-}
-.row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  width: 100%;
-  padding: 6px 14px;
-  text-align: left;
-  white-space: nowrap;
-}
-.row:focus-visible {
-  background: color-mix(in srgb, var(--link) 10%, transparent);
-  outline: none;
-}
-.row:active {
-  background: color-mix(in srgb, var(--link) 10%, transparent);
-  outline: none;
-}
-@media (hover: hover) {
-  .row:hover {
-    background: color-mix(in srgb, var(--link) 10%, transparent);
-    outline: none;
-  }
-}
-.example {
-  flex: none;
-  font-size: 14px;
-}
-.meaning {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--subtle);
-  font-size: 13px;
-  text-align: right;
-  text-overflow: ellipsis;
-}
-</style>

@@ -5,36 +5,24 @@ import { computed } from 'vue'
 import { highlight } from '../query'
 const props = defineProps<{ text: string }>()
 const tokens = computed(() => highlight(props.text))
+// By the token's kind; the `token-*` class is only the hook the e2e specs read.
+const KINDS: Record<string, string> = {
+  key: 'text-link',
+  value: 'text-subtle',
+  op: 'font-semibold text-[color-mix(in_srgb,var(--destructive)_75%,var(--text))]',
+  word: 'text-text',
+  space: '',
+}
 </script>
 
 <template>
-  <code class="query-term"
+  <code
+    class="text-[0.92em] whitespace-pre [font-family:var(--mono,ui-monospace,'SF_Mono',Menlo,monospace)]"
     ><span
       v-for="(token, i) in tokens"
       :key="i"
-      :class="`token-${token.kind}`"
+      :class="`token-${token.kind} ${KINDS[token.kind]}`"
       >{{ token.text }}</span
     ></code
   >
 </template>
-
-<style scoped>
-.query-term {
-  font-family: var(--mono, ui-monospace, 'SF Mono', Menlo, monospace);
-  font-size: 0.92em;
-  white-space: pre;
-}
-.token-key {
-  color: var(--link);
-}
-.token-value {
-  color: var(--subtle);
-}
-.token-op {
-  color: color-mix(in srgb, var(--destructive) 75%, var(--text));
-  font-weight: 600;
-}
-.token-word {
-  color: var(--text);
-}
-</style>

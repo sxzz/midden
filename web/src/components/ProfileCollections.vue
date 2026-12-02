@@ -75,9 +75,12 @@ function search(value: string) {
 </script>
 
 <template>
-  <section class="related" aria-label="关联的收藏">
-    <h2 class="title">关联的收藏</h2>
-    <p v-if="totalStorageBytes !== undefined" class="storage">
+  <section class="related mt-6" aria-label="关联的收藏">
+    <h2 class="mb-2 mt-0 px-gutter text-17">关联的收藏</h2>
+    <p
+      v-if="totalStorageBytes !== undefined"
+      class="text-subtle mb-3 mt-0 px-gutter text-13"
+    >
       帖子占用总量{{ storageSize(totalStorageBytes) }}
     </p>
     <CollectionView
@@ -104,7 +107,7 @@ function search(value: string) {
       "
     />
     <!-- Below the whole list: the posts it lacks come after the last one. -->
-    <ListSection v-if="older && !next && !loading && !error" class="older">
+    <ListSection v-if="older && !next && !loading && !error" class="mt-3">
       <ListButton
         label="抓取更早的帖子"
         :disabled="olderBusy"
@@ -113,23 +116,3 @@ function search(value: string) {
     </ListSection>
   </section>
 </template>
-
-<style scoped>
-.related {
-  margin-top: 24px;
-}
-.title {
-  margin: 0 0 8px;
-  padding: 0 var(--gutter);
-  font-size: 17px;
-}
-.older {
-  margin-top: 12px;
-}
-.storage {
-  margin: 0 0 12px;
-  padding: 0 var(--gutter);
-  font-size: 13px;
-  color: var(--subtle);
-}
-</style>
