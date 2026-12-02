@@ -11,6 +11,9 @@ import LoadError from './ui/LoadError.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
 import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string }>()
+const GRID =
+  'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-3 transition-opacity duration-200'
+const CELL = 'border-b border-b-solid border-separator py-2 whitespace-nowrap'
 const series = shallowRef<CountsSeries>()
 const error = shallowRef('')
 const loading = shallowRef(false)
@@ -78,7 +81,7 @@ useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
-  <div class="trends" @pointerdown="release">
+  <div class="px-gutter" @pointerdown="release">
     <LoadError v-if="error" :error="error" @retry="load" />
     <div
       v-if="!series && loading"
@@ -86,14 +89,15 @@ useRetry(() => !!error.value && !loading.value, load)
       aria-busy="true"
       aria-label="正在读取统计趋势"
     >
-      <SkeletonBox class="summary-bar" height="14px" width="55%" />
-      <div class="trend-grid">
+      <SkeletonBox class="mx-1 mb-2.5 mt-0.5" height="14px" width="55%" />
+      <div :class="GRID">
         <SkeletonBox v-for="i in 4" :key="i" height="196px" />
       </div>
     </div>
     <template v-if="list.length">
-      <p class="summary">{{ summary }}</p>
-      <div class="trend-grid" :class="{ fetching: loading }">
+      <p class="summary text-subtle mb-2 mt-0 px-1 text-13">{{ summary }}</p>
+      <!-- A refetch keeps the charts in place, dimmed, rather than flashing. -->
+      <div :class="[GRID, loading && 'opacity-60']">
         <TrendChart
           v-for="trend in list"
           :key="trend.key"
@@ -104,35 +108,70 @@ useRetry(() => !!error.value && !loading.value, load)
       </div>
       <!-- Folds like the detail page's annotations row rather than a native
            disclosure, so both pages open things the same way. -->
-      <div class="table-view">
+      <div class="table-view mt-4 card-surface overflow-hidden">
         <button
           type="button"
-          class="toggle"
+          class="toggle text-text px-inset py-2.75 text-left flex gap-3 min-h-12 w-full items-center text-16 active:bg-fill"
           :aria-expanded="tableOpen"
           :aria-controls="`trends-table-${id}`"
           @click="tableOpen = !tableOpen"
         >
           <span class="title">数据表</span>
-          <span class="rows">{{ rows.length }}行</span>
+          <span class="rows text-subtle text-right flex-1 min-w-0 truncate"
+            >{{ rows.length }}行</span
+          >
           <ChevronIcon :open="tableOpen" />
         </button>
-        <div v-show="tableOpen" :id="`trends-table-${id}`" class="sheet">
-          <div class="scroll">
-            <table>
+        <div
+          v-show="tableOpen"
+          :id="`trends-table-${id}`"
+          class="sheet relative before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
+        >
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse tabular-nums text-13">
               <thead>
                 <tr>
-                  <th scope="col">抓取时间</th>
-                  <th v-for="trend in list" :key="trend.key" scope="col">
+                  <th
+                    scope="col"
+                    :class="[
+                      CELL,
+                      'pl-inset pr-3 text-left text-subtle font-medium',
+                    ]"
+                  >
+                    抓取时间
+                  </th>
+                  <th
+                    v-for="trend in list"
+                    :key="trend.key"
+                    scope="col"
+                    :class="[CELL, 'px-3 text-right text-subtle font-medium']"
+                  >
                     {{ trend.label }}
                   </th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in rows" :key="row.id">
-                  <th scope="row">
+                <tr
+                  v-for="row in rows"
+                  :key="row.id"
+                  class="[&:last-child>*]:border-b-0"
+                >
+                  <th
+                    scope="row"
+                    :class="[
+                      CELL,
+                      'pl-inset pr-3 text-left text-subtle font-normal',
+                    ]"
+                  >
                     <TimeText :at="row.at" />
                   </th>
-                  <td v-for="(value, i) in row.values" :key="i">{{ value }}</td>
+                  <td
+                    v-for="(value, i) in row.values"
+                    :key="i"
+                    :class="[CELL, 'px-3 text-right']"
+                  >
+                    {{ value }}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -142,114 +181,3 @@ useRetry(() => !!error.value && !loading.value, load)
     </template>
   </div>
 </template>
-
-<style scoped>
-.trends {
-  padding: 0 var(--gutter);
-}
-.banner {
-  margin: 0 0 16px;
-  padding: 14px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-  line-height: 1.5;
-}
-/* The skeleton's bar stands where the summary line will be. */
-.summary-bar {
-  margin: 2px 4px 10px;
-}
-.summary {
-  margin: 0 0 8px;
-  padding: 0 4px;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.trend-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-  transition: opacity 0.2s ease;
-}
-/* A refetch keeps the charts in place, dimmed, rather than flashing. */
-.trend-grid.fetching {
-  opacity: 0.6;
-}
-.table-view {
-  margin: 16px 0 0;
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-/* Same row as annotations on the detail page: title left, quiet summary and
-   chevron right. */
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 48px;
-  padding: 11px var(--inset);
-  color: var(--text);
-  font-size: 16px;
-  text-align: left;
-}
-.toggle:active {
-  background: var(--fill);
-}
-.toggle .rows {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--subtle);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Open, the table hangs under the toggle behind the inset hairline the app's
-   grouped rows use. It sits outside the scroller so it stays put while the
-   table scrolls sideways. */
-.sheet {
-  position: relative;
-}
-.sheet::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.scroll {
-  overflow-x: auto;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-th,
-td {
-  padding: 8px 12px;
-  text-align: right;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--separator);
-}
-thead th {
-  font-weight: 500;
-  color: var(--subtle);
-}
-th:first-child {
-  padding-left: var(--inset);
-  text-align: left;
-}
-tbody th {
-  font-weight: 400;
-  color: var(--subtle);
-}
-tbody tr:last-child > * {
-  border-bottom: 0;
-}
-</style>

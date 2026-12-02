@@ -301,68 +301,96 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- Rows of the detail's action card rather than a card of its own. -->
-  <div class="annotations-block">
+  <!-- A hairline only below, parting it from the next row of the card. As the
+       first row it has none above, and as the last none below: the card's
+       edge already bounds it. -->
+  <div
+    class="annotations-block relative not-last:after:(bg-separator h-px content-empty bottom-0 left-inset right-0 absolute)"
+  >
     <button
       v-if="!unfolded"
       type="button"
-      class="toggle"
+      class="toggle text-text px-inset py-2.75 text-left pressable flex gap-3 min-h-12 w-full items-center text-16 focus-visible:(outline-offset--2 rounded)"
       :class="{ 'with-state': busy || saved }"
       :aria-expanded="open"
       :aria-controls="`annotations-${id}`"
       @click="toggle"
     >
       <span class="title">我的整理</span>
-      <span class="summary">{{ summary }}</span>
+      <span class="summary text-subtle text-right flex-1 min-w-0 truncate">{{
+        summary
+      }}</span>
       <ChevronIcon :open="open" />
     </button>
     <!-- The section's one save state, for the note and the tags alike: in
          the toggle's row, beside it rather than in it, where a button's
          content would not be announced. -->
-    <p v-if="!unfolded" class="state" role="status">
-      <Spinner v-if="busy" label="正在保存" /><template v-else-if="saved"
-        >已保存</template
-      >
+    <p
+      v-if="!unfolded"
+      class="state text-subtle m-0 flex h-12 w-11 pointer-events-none whitespace-nowrap items-center right-[calc(var(--inset)+1.5rem+0.75rem)] top-0 justify-end absolute text-13"
+      role="status"
+    >
+      <Spinner
+        v-if="busy"
+        class="!border-[1.5px] !size-3.5"
+        label="正在保存"
+      /><template v-else-if="saved">已保存</template>
     </p>
     <form
       v-show="open"
       :id="`annotations-${id}`"
-      class="annotations"
+      class="annotations relative before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
       @submit.prevent
     >
       <!-- One placeholder for the whole section, not one per part. -->
       <div
         v-if="loading"
-        class="placeholder skeleton-delayed"
+        class="placeholder skeleton-delayed px-inset py-4"
         role="status"
         aria-label="正在加载我的整理"
         aria-busy="true"
       >
-        <span class="skeleton section-block" aria-hidden="true" />
+        <!-- About the note, the chips and the new tag's pill together. -->
+        <span class="skeleton rounded-xl h-44 block" aria-hidden="true" />
       </div>
-      <div v-else-if="!ready" class="failed">
-        <p class="message bad" role="alert">{{ error }}</p>
-        <button type="button" class="retry" @click="load">重试</button>
+      <div v-else-if="!ready" class="px-inset pb-3.5 pt-4">
+        <p class="text-destructive leading-[1.5] m-0 text-13" role="alert">
+          {{ error }}
+        </p>
+        <button
+          type="button"
+          class="text-link font-medium mt-1 min-h-11 text-15"
+          @click="load"
+        >
+          重试
+        </button>
       </div>
-      <div v-else class="fields">
+      <div v-else class="min-w-0">
         <!-- The note is a row of the section itself, as the capture link
              field is (CaptureRecords): no box of its own. Its count sits in
              the corner, so it never moves the tags. -->
-        <div class="note-box" :class="{ counted: noteCount }">
+        <div class="relative">
           <textarea
             :id="`note-${id}`"
             ref="noteField"
             v-model="note"
-            class="row-field note"
+            class="row-field note max-h-[55vh] resize-none overflow-y-auto"
+            :class="noteCount && '!pb-6.5'"
             aria-label="备注"
             rows="3"
             :maxlength="noteLimit"
             placeholder="备注"
             @blur="saveNote"
           />
-          <p v-if="noteCount" class="note-status">{{ noteCount }}</p>
+          <p
+            v-if="noteCount"
+            class="text-subtle leading-4.5 m-0 flex pointer-events-none items-center bottom-1.5 right-inset absolute text-12"
+          >
+            {{ noteCount }}
+          </p>
         </div>
         <!-- No heading: the chips and the new tag's pill say what they are. -->
-        <section class="field tags">
+        <section class="field tags px-inset pb-4 pt-1 block relative">
           <TagChips
             v-if="tags.length"
             :model-value="selected"
@@ -371,28 +399,23 @@ onBeforeUnmount(() => {
             multiple
             @update:model-value="editTags"
           />
-          <div class="create ring-within">
-            <svg
-              class="plus"
-              viewBox="0 0 24 24"
+          <div
+            class="ring-within mt-3.5 py-0 pl-3 pr-1 rounded-full bg-fill flex gap-1.5 items-center"
+          >
+            <span
+              class="i-lucide-plus text-subtle flex-none size-4.25"
               aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            >
-              <path d="M12 5.5v13M5.5 12h13" />
-            </svg>
+            />
             <input
               v-model="name"
-              class="create-field"
+              class="border-0 bg-transparent flex-1 min-h-10 min-w-0 placeholder:text-subtle"
               aria-label="新标签名称"
               placeholder="新标签名称"
               maxlength="64"
               @keydown.enter="enterTag"
             /><button
               type="button"
-              class="create-action"
+              class="text-link font-medium px-2.5 flex-none min-h-10 text-15 disabled:(text-subtle opacity-100)"
               :disabled="!name.trim()"
               @click="createTag"
             >
@@ -401,10 +424,16 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <!-- In a sheet there is no toggle row to carry the save state. -->
-        <p v-if="unfolded" class="sheet-state" role="status">
-          <Spinner v-if="busy" label="正在保存" /><template v-else-if="saved"
-            >已保存</template
-          >
+        <p
+          v-if="unfolded"
+          class="text-subtle mx-inset mb-3 flex min-h-4.5 items-center justify-end text-12 -mt-2"
+          role="status"
+        >
+          <Spinner
+            v-if="busy"
+            class="!border-[1.5px] !size-3.5"
+            label="正在保存"
+          /><template v-else-if="saved">已保存</template>
         </p>
       </div>
     </form>
@@ -412,207 +441,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* A hairline only below, parting it from the next row of the card. As the
-   first row it has none above, and as the last none below: the card's edge
-   already bounds it. */
-.annotations-block {
-  position: relative;
-}
-.annotations-block:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: var(--inset);
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--separator);
-}
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 48px;
-  padding: 11px var(--inset);
-  color: var(--text);
-  font-size: 16px;
-  text-align: left;
-}
-/* A row of the card, which clips it: ringed inside, as round as the card. */
-.toggle:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius);
-}
-.toggle:active {
-  background: var(--fill);
-}
-.toggle .summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--subtle);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Open, the fields hang under the toggle as rows of the same card. */
-.annotations {
-  position: relative;
-}
-.annotations::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.fields {
-  min-width: 0;
-}
-/* Note and tags are one block under the toggle, with no line between them,
-   and one save state in the toggle row. */
-.field {
-  position: relative;
-  display: block;
-  padding: 13px var(--inset) 16px;
-}
-.field.tags {
-  padding-top: 4px;
-}
-/* A row of the section (`.row-field`, style.css), as the capture link
-   field is, so its text lines up with the toggle's title and the chips.
-   It grows with its text; beyond half a screen it scrolls instead of
-   pushing the tags out of reach. */
-.note {
-  max-height: 55vh;
-  resize: none;
-  overflow-y: auto;
-}
-.note-box {
-  position: relative;
-}
-/* Room under the last line for the count in the corner. */
-.note-box.counted .note {
-  padding-bottom: 26px;
-}
-.note-status {
-  position: absolute;
-  right: var(--inset);
-  bottom: 6px;
-  display: flex;
-  align-items: center;
-  margin: 0;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 18px;
-  pointer-events: none;
-}
-/* The save state sits over the toggle's row, in a slot the toggle opens
-   between its summary and its chevron while there is something to say. */
-.state {
-  position: absolute;
-  top: 0;
-  right: calc(var(--inset) + 24px + 12px);
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  width: 44px;
-  height: 48px;
-  margin: 0;
-  color: var(--subtle);
-  font-size: 13px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.toggle.with-state :deep(.chevron) {
-  margin-left: 56px;
-}
-.sheet-state {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  min-height: 18px;
-  margin: -8px var(--inset) 12px;
-  color: var(--subtle);
-  font-size: 12px;
-}
-.state .spinner,
-.sheet-state .spinner {
-  width: 14px;
-  height: 14px;
-  border-width: 1.5px;
-}
-/* Creating a tag shares the chips' pill shape, so it reads as the next tag
-   rather than a separate form. */
-.create {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
-  padding: 0 4px 0 12px;
-  border-radius: 999px;
-  background: var(--fill);
-}
-.plus {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  color: var(--subtle);
-}
-.create-field {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  border: 0;
-  /* No border or fill of its own: the pill around it is the control, and
-     rings while it has focus (.ring-within). */
-  background: none;
-  font: inherit;
-}
-.create-field::placeholder {
-  color: var(--subtle);
-}
-.create-action {
-  flex: none;
-  min-height: 40px;
-  padding: 0 10px;
-  color: var(--link);
-  font-size: 15px;
-  font-weight: 500;
-}
-.create-action:disabled {
-  color: var(--subtle);
-  opacity: 1;
-}
-.failed {
-  padding: 16px var(--inset) 14px;
-}
-.failed .message {
-  margin: 0;
-}
-.retry {
-  min-height: 44px;
-  margin-top: 4px;
-  color: var(--link);
-  font-size: 15px;
-  font-weight: 500;
-}
-.message {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-}
-.message.bad {
-  color: var(--destructive);
-}
-.placeholder {
-  padding: 16px var(--inset);
-}
-.section-block {
-  display: block;
-  /* About the note, the chips and the new tag's pill together. */
-  height: 176px;
-  border-radius: 12px;
+/* The toggle's chevron, from another component, makes room for the save
+   state in the slot the toggle opens beside it. */
+.with-state :deep(.chevron) {
+  margin-left: 3.5rem;
 }
 </style>

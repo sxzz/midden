@@ -25,6 +25,20 @@ import LockIcon from './ui/LockIcon.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 const props = defineProps<{ id: string; showSensitive?: boolean }>()
+const LABEL = 'm-0 text-13 font-medium text-subtle'
+const LINE =
+  'line px-inset py-3 [&+&]:(border-t border-t-solid border-separator)'
+const VALUE = 'mx-0 mb-0 mt-1.5 flex gap-2 text-15 leading-[1.5]'
+const TEXT = 'min-w-0 whitespace-pre-wrap no-underline [overflow-wrap:anywhere]'
+const MARK = 'mark flex-none text-12 leading-5.5 text-subtle'
+const POST_LINK = 'min-w-0 [overflow-wrap:anywhere] line-clamp-2 no-underline'
+const IMAGE = 'image relative flex-none overflow-hidden bg-fill'
+const SHAPE = {
+  round: 'size-14 rounded-full',
+  // Banners are about 3:1, old and new alike in size: two side by side,
+  // with the arrow between them, fit the card on a phone.
+  wide: 'aspect-3 w-[min(12.5rem,calc((100cqi-2.5rem)/2))] rounded-md',
+}
 const changes = shallowRef<ProfileChanges>()
 const error = shallowRef('')
 const loading = shallowRef(false)
@@ -144,23 +158,28 @@ useRetry(() => !!error.value && !loading.value, load)
 </script>
 
 <template>
-  <div class="changes">
+  <div class="px-gutter">
     <LoadError v-if="error" :error="error" @retry="load" />
     <template v-if="!changes && loading">
       <SkeletonRows title :rows="3" avatar hint label="正在读取变化" />
       <SkeletonRows title :rows="2" avatar hint />
     </template>
     <!-- The profile at the point the timeline rests on. -->
-    <section v-if="shown && points.length > 1" class="versions">
-      <h2 class="heading">资料版本</h2>
-      <div class="card">
+    <section v-if="shown && points.length > 1" class="versions mb-5.5">
+      <h2 class="heading text-subtle font-semibold mb-2 mt-0 px-1 text-15">
+        资料版本
+      </h2>
+      <div class="card-surface overflow-hidden">
         <CollectionPost
-          :class="{ fetching: loadingPoint }"
+          :class="
+            loadingPoint &&
+            'opacity-60 transition-opacity delay-100 duration-200'
+          "
           :collection="shown"
           :show-sensitive="showSensitive"
           history
         />
-        <div class="slider">
+        <div class="border-t border-separator border-t-solid">
           <RevisionTimeline
             :points="points"
             :selected-id="shownPoint"
@@ -177,27 +196,39 @@ useRetry(() => !!error.value && !loading.value, load)
     <section
       v-for="day in days"
       :key="day.label"
-      class="day"
-      :class="{ fetching: loading }"
+      class="day mb-4.5 transition-opacity duration-200"
+      :class="loading && 'opacity-60'"
     >
-      <h2 class="heading day-label">{{ day.label }}</h2>
-      <ol class="entries">
-        <li v-for="entry in day.entries" :key="entry.id" class="entry">
-          <span class="time"
+      <h2
+        class="heading day-label text-subtle font-semibold mb-2 mt-0 px-1 text-15"
+      >
+        {{ day.label }}
+      </h2>
+      <ol class="m-0 p-0 list-none">
+        <li
+          v-for="entry in day.entries"
+          :key="entry.id"
+          class="entry change-entry"
+        >
+          <span
+            class="time text-subtle leading-5 mb-1.5 block tabular-nums text-13"
             ><template v-if="entry.initial">初始状态 · </template
             ><TimeText :at="entry.datetime" form="clock"
           /></span>
-          <div class="card">
-            <div v-for="line in entry.lines" :key="line.key" class="line">
-              <p v-if="line.kind === 'flag'" class="flag">
+          <div class="card-surface overflow-hidden">
+            <div v-for="line in entry.lines" :key="line.key" :class="LINE">
+              <p
+                v-if="line.kind === 'flag'"
+                class="flag text-text font-medium m-0 flex gap-1.5 items-center text-15"
+              >
                 <LockIcon v-if="line.locked" />{{ line.label }}
               </p>
               <template v-else>
-                <p class="label">
+                <p class="label" :class="LABEL">
                   {{ line.label
                   }}<span
                     v-if="!entry.initial && lineNote(line)"
-                    class="note"
+                    class="note font-normal ml-1.5 before:content-['·_']"
                     >{{ lineNote(line) }}</span
                   >
                 </p>
@@ -206,19 +237,25 @@ useRetry(() => !!error.value && !loading.value, load)
                     entry.initial &&
                     (line.kind === 'posts' ? !line.after.length : !line.after)
                   "
-                  class="value"
+                  :class="VALUE"
                 >
                   无
                 </p>
                 <template v-if="line.kind === 'text'">
-                  <p v-if="line.before" class="value before">
-                    <span class="mark" aria-hidden="true">原</span
-                    ><del :lang="textLang(line)">{{ line.before }}</del>
+                  <p v-if="line.before" :class="VALUE">
+                    <span :class="MARK" aria-hidden="true">原</span
+                    ><del
+                      :class="[TEXT, 'text-subtle']"
+                      :lang="textLang(line)"
+                      >{{ line.before }}</del
+                    >
                   </p>
-                  <p v-if="line.after" class="value after">
-                    <span v-if="!entry.initial" class="mark" aria-hidden="true"
+                  <p v-if="line.after" :class="VALUE">
+                    <span v-if="!entry.initial" :class="MARK" aria-hidden="true"
                       >新</span
-                    ><ins :lang="textLang(line)">{{ line.after }}</ins>
+                    ><ins :class="TEXT" :lang="textLang(line)">{{
+                      line.after
+                    }}</ins>
                   </p>
                 </template>
                 <template v-else-if="line.kind === 'posts'">
@@ -227,44 +264,57 @@ useRetry(() => !!error.value && !loading.value, load)
                   <p
                     v-for="post in postSides(line)"
                     :key="post.key"
-                    class="value post"
-                    :class="post.side === '原' ? 'before' : 'after'"
+                    class="post"
+                    :class="VALUE"
                   >
                     <span
                       v-if="!entry.initial"
-                      class="mark"
+                      :class="MARK"
                       aria-hidden="true"
                       >{{ post.side }}</span><AppLink
                       v-if="post.post.collection_id"
                       :to="collectionRoute(post.post.collection_id)"
-                      class="post-link"
+                      class="text-link"
+                      :class="POST_LINK"
                       :lang="postLang(post.post)"
                       >{{ postLabel(post.post) }}</AppLink
                     ><AppLink
                       v-else-if="post.post.url"
                       :href="post.post.url"
-                      class="post-link"
+                      class="text-link"
+                      :class="POST_LINK"
                       :lang="postLang(post.post)"
                       >{{ postLabel(post.post) }}</AppLink
                     ><span
                       v-else
-                      class="post-link"
+                      :class="POST_LINK"
                       :lang="postLang(post.post)"
                       >{{ postLabel(post.post) }}</span
                     >
                   </p>
                 </template>
-                <div v-else class="images" :class="line.shape">
+                <div
+                  v-else
+                  class="mt-2 flex gap-2.5 items-center"
+                  :class="[
+                    line.shape,
+                    line.shape === 'wide' && '[container-type:inline-size]',
+                  ]"
+                >
                   <!-- Old then new, an arrow between them when both exist. -->
                   <span
                     v-for="image in sides(line)"
                     :key="image.asset.id"
-                    class="side"
+                    class="flex gap-2.5 min-w-0 items-center [&+&]:before:(text-subtle content-['→'])"
                   >
                     <button
                       type="button"
-                      class="image"
-                      :class="{ blurred: hidden(image.asset) }"
+                      :class="[
+                        IMAGE,
+                        SHAPE[line.shape],
+                        hidden(image.asset) &&
+                          'blurred [&_img]:(scale-120 blur-[0.5rem])',
+                      ]"
                       :aria-label="
                         hidden(image.asset)
                           ? '敏感内容，点按显示'
@@ -272,8 +322,14 @@ useRetry(() => !!error.value && !loading.value, load)
                       "
                       @click="open(line, image.asset)"
                     >
-                      <LoadingImage :src="previewURL(image.asset)" alt="" />
-                      <span v-if="hidden(image.asset)" class="veil"
+                      <LoadingImage
+                        class="size-full object-cover !min-h-0"
+                        :src="previewURL(image.asset)"
+                        alt=""
+                      />
+                      <span
+                        v-if="hidden(image.asset)"
+                        class="text-white bg-black/25 grid inset-0 place-items-center absolute"
                         ><EyeIcon
                       /></span>
                     </button>
@@ -285,8 +341,16 @@ useRetry(() => !!error.value && !loading.value, load)
         </li>
       </ol>
     </section>
-    <p v-if="changes && !days.length" class="footnote empty">还没有资料变化</p>
-    <p v-if="changes?.truncated" class="footnote">
+    <p
+      v-if="changes && !days.length"
+      class="footnote text-subtle leading-[1.5] m-0 px-1 py-6 text-center text-13"
+    >
+      还没有资料变化
+    </p>
+    <p
+      v-if="changes?.truncated"
+      class="footnote text-subtle leading-[1.5] m-0 px-1 text-13"
+    >
       只比较了最近1000个版本，更早的修改未列出。
     </p>
     <MediaViewer
@@ -298,229 +362,3 @@ useRetry(() => !!error.value && !loading.value, load)
     />
   </div>
 </template>
-
-<style scoped>
-.changes {
-  padding: 0 var(--gutter);
-}
-.banner {
-  margin: 0 0 16px;
-  padding: 14px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.day {
-  margin: 0 0 18px;
-  transition: opacity 0.2s ease;
-}
-/* A refetch keeps the list in place, dimmed, rather than flashing. */
-.day.fetching {
-  opacity: 0.6;
-}
-.versions {
-  margin: 0 0 22px;
-}
-.slider {
-  border-top: 1px solid var(--separator);
-}
-/* The post stays on screen while the timeline fetches a point. */
-.versions .fetching {
-  opacity: 0.6;
-  transition: opacity 0.2s ease 0.1s;
-}
-.heading {
-  margin: 0 0 8px;
-  padding: 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--subtle);
-}
-.entries {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-/* A rail down the left joins a day's entries, a dot marks each one. */
-.entry {
-  position: relative;
-  padding: 0 0 12px 20px;
-}
-.entry::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 6px;
-  bottom: -6px;
-  width: 2px;
-  background: var(--separator);
-}
-.entry:last-child {
-  padding-bottom: 0;
-}
-.entry:last-child::before {
-  bottom: auto;
-  height: 0;
-}
-.entry::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--link);
-}
-.time {
-  display: block;
-  margin: 0 0 6px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-}
-.card {
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.line {
-  padding: 12px var(--inset);
-}
-.line + .line {
-  border-top: 1px solid var(--separator);
-}
-.label,
-.flag {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--subtle);
-}
-.flag {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  color: var(--text);
-}
-.note {
-  margin-left: 6px;
-  font-weight: 400;
-}
-.note::before {
-  content: '· ';
-}
-.value {
-  display: flex;
-  gap: 8px;
-  margin: 6px 0 0;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.mark {
-  flex: none;
-  font-size: 12px;
-  line-height: 22px;
-  color: var(--subtle);
-}
-.value del,
-.value ins {
-  min-width: 0;
-  text-decoration: none;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.before del {
-  color: var(--subtle);
-}
-/* A post reads as its link, two lines at most. */
-.post-link {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  color: var(--link);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-span.post-link {
-  color: inherit;
-}
-.images {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 0 0;
-}
-.side {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.side + .side::before {
-  content: '→';
-  color: var(--subtle);
-}
-.image {
-  position: relative;
-  flex: none;
-  overflow: hidden;
-  background: var(--fill);
-}
-.image:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.round .image {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-}
-/* Banners are about 3:1, old and new alike in size: two side by side, with
-   the arrow between them, fit the card on a phone. */
-.wide {
-  container-type: inline-size;
-}
-.wide .image {
-  width: min(200px, calc((100cqi - 40px) / 2));
-  aspect-ratio: 3;
-  border-radius: 6px;
-}
-.image :deep(.image-shell) {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  object-fit: cover;
-}
-.image.blurred :deep(img) {
-  filter: blur(8px);
-  transform: scale(1.2);
-}
-.veil {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.25);
-  color: #fff;
-}
-.footnote.empty {
-  padding: 24px 4px;
-  text-align: center;
-}
-.footnote {
-  margin: 0;
-  padding: 0 4px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-}
-</style>

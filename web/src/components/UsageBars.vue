@@ -34,7 +34,7 @@ const total = computed(() => props.days.reduce((n, d) => n + d.count, 0))
 
 <template>
   <svg
-    class="bars"
+    class="shrink-0 block"
     :width="width"
     :height="height"
     :viewBox="`0 0 ${width} ${height}`"
@@ -45,7 +45,7 @@ const total = computed(() => props.days.reduce((n, d) => n + d.count, 0))
     <rect
       v-for="b in bars"
       :key="b.day"
-      :class="{ empty: !b.count }"
+      :class="b.count ? 'fill-link' : 'fill-separator'"
       :x="b.x"
       :y="b.y"
       :width="b.w"
@@ -56,16 +56,3 @@ const total = computed(() => props.days.reduce((n, d) => n + d.count, 0))
     </rect>
   </svg>
 </template>
-
-<style scoped>
-.bars {
-  display: block;
-  flex-shrink: 0;
-}
-rect {
-  fill: var(--link);
-}
-rect.empty {
-  fill: var(--separator);
-}
-</style>

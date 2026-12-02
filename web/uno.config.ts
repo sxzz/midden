@@ -223,6 +223,12 @@ export default defineConfig({
       // A bar that floats over the page: translucent, blurring what passes
       // under it (the bottom bar, the column's header, Telegram's chip).
       frosted: 'backdrop-saturate-180 backdrop-blur-[1.25rem]',
+      // The white card of a grouped list or chart, edged by a 1px ring.
+      'card-surface': 'rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]',
+      // A history entry under its day: a rail down the left joins the day's
+      // entries and a dot marks each one (ProfileChanges, FollowChanges).
+      'change-entry':
+        'relative pb-3 pl-5 last:pb-0 before:(content-empty absolute -bottom-1.5 left-1 top-1.5 w-0.5 bg-separator) last:before:(bottom-auto h-0) after:(content-empty absolute left-0 top-1.25 size-2.5 rounded-full bg-link)',
       // A hairline above each of a list's rows but the first, from
       // `--hairline-start` (0 by default; `[--hairline-start:var(--inset)]`
       // starts it where the row's text does, as iOS's grouped lists).

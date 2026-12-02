@@ -396,6 +396,17 @@ async function restore(asset: Asset) {
   }
   void reload()
 }
+// The card's corner, as X has its buttons beside a post or a profile. On a
+// phone the update button is a round icon like open original beside it, so
+// the name keeps the room to stay on one line.
+const PILL =
+  'card-pill update h-8.5 inline-flex items-center gap-1.5 rounded-full px-3 text-14 font-bold whitespace-nowrap max-rail:(w-8.5 justify-center border border-solid border-separator p-0)'
+const PILL_BUTTON =
+  'bg-primary-fill text-white rail:hover:not-disabled:bg-[color-mix(in_srgb,var(--primary-fill)_88%,#000)] max-rail:(bg-card text-text not-disabled:active:bg-fill not-disabled:hover:bg-fill)'
+const PILL_LINK =
+  'border border-solid border-separator bg-card text-link pressable'
+const CARD_BUTTON =
+  'card-button size-8.5 grid place-items-center rounded-full border border-solid border-separator bg-card text-text pressable'
 </script>
 
 <template>
@@ -410,9 +421,16 @@ async function restore(asset: Asset) {
       v-if="updatable && aside && availabilityKnown && !available"
       plain
     >
-      <p class="banner unavailable" role="status">
+      <p
+        class="banner unavailable text-subtle leading-[1.5] m-0 px-inset py-3 card-surface flex flex-wrap gap-x-3 gap-y-2 items-center justify-between text-14"
+        role="status"
+      >
         <span>采集服务暂时连不上，现在不能更新。</span
-        ><button type="button" class="retry" @click="checkAvailability">
+        ><button
+          type="button"
+          class="retry text-link font-semibold px-3.5 py-1.5 border border-separator rounded-full border-solid pressable flex-none text-14"
+          @click="checkAvailability"
+        >
           重试连接
         </button>
       </p>
@@ -422,7 +440,9 @@ async function restore(asset: Asset) {
            point, so what changed between the two reads as a change. -->
       <CollectionPost
         v-model:captured="captured"
-        :class="{ fetching: loadingPoint }"
+        :class="
+          loadingPoint && 'opacity-60 transition-opacity delay-100 duration-200'
+        "
         :collection="collection"
         :saved-at="savedAt"
         :last-captured="lastCaptured"
@@ -437,11 +457,11 @@ async function restore(asset: Asset) {
           <template v-if="updatable && !aside">
             <AppLink
               v-if="updating && record"
-              class="card-pill update"
+              :class="[PILL, PILL_LINK]"
               :to="{ name: 'capture', params: { id: record } }"
               title="更新中，查看进度"
               aria-label="更新中，查看进度"
-              ><Spinner label="正在更新" /><span class="label"
+              ><Spinner label="正在更新" /><span class="label max-rail:hidden"
                 >更新中</span
               ></AppLink
             >
@@ -449,75 +469,41 @@ async function restore(asset: Asset) {
             <button
               v-else
               type="button"
-              class="card-pill update"
+              :class="[PILL, PILL_BUTTON]"
               :aria-label="busy || updating ? '正在更新' : '更新'"
               :title="busy || updating ? '正在更新' : '更新'"
               :disabled="busy || updating || loadingPoint || !available"
               @click="startUpdate"
             >
-              <Spinner v-if="busy || updating" label="正在更新" /><svg
+              <Spinner v-if="busy || updating" label="正在更新" /><span
                 v-else
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                class="i-lucide-refresh-cw size-4"
                 aria-hidden="true"
-              >
-                <path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4" />
-                <path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" />
-              </svg>
-              <span class="label" aria-hidden="true">{{
+              />
+              <span class="label max-rail:hidden" aria-hidden="true">{{
                 busy || updating ? '正在更新…' : '更新'
               }}</span>
             </button>
           </template>
           <AppLink
             v-if="link"
-            class="card-button"
+            :class="CARD_BUTTON"
             :href="link"
             aria-label="打开原文"
             title="打开原文"
-            ><svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M14 4h6v6M20 4l-9 9" />
-              <path
-                d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
-              /></svg
-          ></AppLink>
+            ><span class="i-lucide-external-link size-4.5" aria-hidden="true"
+          /></AppLink>
           <button
             v-if="menuShown"
             type="button"
-            class="card-button"
+            :class="CARD_BUTTON"
             aria-label="更多操作"
             title="更多操作"
             aria-haspopup="menu"
             :aria-expanded="menuOpen"
             @click="openMenu"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="5.5" cy="12" r="1.6" />
-              <circle cx="12" cy="12" r="1.6" />
-              <circle cx="18.5" cy="12" r="1.6" />
-            </svg>
+            <span class="i-lucide-ellipsis size-5" aria-hidden="true" />
           </button>
         </template>
       </CollectionPost>
@@ -532,15 +518,20 @@ async function restore(asset: Asset) {
     </ListSection>
     <ListSection v-if="follows && !aside" title="关系网">
       <!-- What stored follows say, not the profile's own counts. -->
-      <dl class="follows">
-        <div v-for="row in followRows" :key="row.rel">
-          <dt>{{ row.label }}</dt>
-          <dd>
+      <dl class="follows m-0 px-inset py-3 flex">
+        <div
+          v-for="row in followRows"
+          :key="row.rel"
+          class="text-center flex-1 relative"
+          :class="followLinks && 'pressable'"
+        >
+          <dt class="text-subtle text-13">{{ row.label }}</dt>
+          <dd class="font-semibold mx-0 mb-0 mt-0.5 tabular-nums text-17">
             <!-- The whole tile is the link; see .follow-link::after. -->
             <AppLink
               v-if="followLinks"
               :to="followLinks[row.rel]"
-              class="follow-link"
+              class="text-link no-underline after:(content-empty inset-0 absolute)"
               :aria-label="`${row.label} ${follows[row.rel]}，在收藏库中查看`"
               >{{ follows[row.rel] }}</AppLink><template v-else>{{
               follows[row.rel]
@@ -641,9 +632,11 @@ async function restore(asset: Asset) {
           v-bind="item"
           @click="choose(() => (sharing = true))"
         >
-          公开分享<small v-if="exposureText" class="menu-hint">{{
-            exposureText
-          }}</small>
+          公开分享<small
+            v-if="exposureText"
+            class="menu-hint text-subtle font-normal block text-13"
+            >{{ exposureText }}</small
+          >
         </button>
         <hr v-if="deletable" class="separator" />
       </template>
@@ -754,150 +747,3 @@ async function restore(asset: Asset) {
     />
   </template>
 </template>
-
-<style scoped>
-.follows {
-  display: flex;
-  margin: 0;
-  padding: 12px var(--inset);
-}
-.follows div {
-  position: relative;
-  flex: 1;
-  text-align: center;
-}
-.follow-link {
-  color: var(--link);
-  text-decoration: none;
-}
-.follow-link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.follows dt {
-  font-size: 13px;
-  color: var(--subtle);
-}
-.follows dd {
-  margin: 2px 0 0;
-  font-size: 17px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-  line-height: 1.5;
-}
-/* Only while the capture service is out of reach, over the card. */
-.unavailable {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 12px var(--inset);
-  color: var(--subtle);
-  font-size: 14px;
-}
-.retry {
-  flex: none;
-  padding: 6px 14px;
-  border: 1px solid var(--separator);
-  border-radius: 999px;
-  color: var(--link);
-  font-size: 14px;
-  font-weight: 600;
-}
-.retry:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .retry:hover {
-    background: var(--fill);
-  }
-}
-/* The card's corner, as X has its buttons beside a post or a profile. */
-.card-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: var(--primary-fill);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  .card-pill:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--primary-fill) 88%, #000);
-  }
-}
-a.card-pill {
-  border: 1px solid var(--separator);
-  background: var(--card);
-  color: var(--link);
-}
-/* On a phone the corner's update button is a round icon like open original beside it, so
-   the name keeps the room to stay on one line. */
-@container app (width < 43.75em) {
-  .card-pill.update {
-    justify-content: center;
-    width: 34px;
-    padding: 0;
-    border: 1px solid var(--separator);
-    background: var(--card);
-    color: var(--text);
-  }
-  .card-pill.update:active:not(:disabled) {
-    background: var(--fill);
-  }
-  @media (hover: hover) {
-    .card-pill.update:hover:not(:disabled) {
-      background: var(--fill);
-    }
-  }
-  a.card-pill.update {
-    color: var(--link);
-  }
-  .card-pill.update .label {
-    display: none;
-  }
-}
-.menu-hint {
-  display: block;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--subtle);
-}
-.card-button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--separator);
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--text);
-}
-.card-button:active {
-  background: var(--fill);
-}
-@media (hover: hover) {
-  .card-button:hover {
-    background: var(--fill);
-  }
-}
-.fetching {
-  opacity: 0.6;
-  transition: opacity 0.2s ease 0.1s;
-}
-</style>

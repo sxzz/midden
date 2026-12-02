@@ -119,46 +119,80 @@ const bannerKept = computed(() => {
 watch(bannerAssets, () => {
   previewBanner.value = false
 })
+// The banner runs edge to edge over the card's padding, and the avatar sits
+// half on it, ringed in the card's colour, with the name below.
+const covered = computed(() => bannerAssets.value.length > 0)
+const COVER_IMAGE = 'size-full !min-h-0 !rounded-none object-cover'
+const avatarClass = computed(() => [
+  'avatar shrink-0 rounded-full bg-fill object-cover',
+  covered.value ? 'size-18' : 'size-11',
+])
+// The avatar of the header itself, not the image inside its link.
+const avatarOwn = computed(() => [
+  ...avatarClass.value,
+  covered.value && 'relative -mt-9 shadow-[0_0_0_0.1875rem_var(--card)]',
+])
+const initialsClass = computed(() => [
+  avatarOwn.value,
+  'initials grid place-items-center font-semibold text-link',
+  covered.value ? 'text-28' : 'text-18',
+])
+// One line, cut short beside the card's buttons; the lock stays.
+const NAME =
+  'name min-w-0 flex items-center text-16 font-semibold group-active:text-link group-hover:text-link'
+const HANDLE = 'handle block truncate text-13 text-subtle'
 const warnings = computed(() =>
   props.history ? [] : warningList(props.collection.warnings),
 )
 </script>
 
 <template>
-  <article class="post" :class="{ 'with-cover': bannerAssets.length }">
+  <article
+    class="post px-inset pb-4"
+    :class="covered ? 'with-cover pt-0' : 'pt-3.5'"
+  >
     <!-- The box keeps the platform's 3:1 before the image arrives. -->
-    <div v-if="bannerAssets.length" class="cover">
+    <div v-if="covered" class="cover bg-fill aspect-3 -mx-inset">
       <button
         v-if="bannerViewable"
         type="button"
-        class="cover-button"
+        class="cover-button p-0 size-full block focus-visible:outline-offset--2"
         :aria-label="`查看${view.name}的主页封面`"
         @click="previewBanner = true"
       >
         <LoadingImage
-          class="cover-image"
+          :class="COVER_IMAGE"
           :src="previewURL(bannerAssets[0]!)"
           alt=""
           loading="eager"
         />
       </button>
-      <div v-else-if="bannerKept" class="cover-kept">
+      <div
+        v-else-if="bannerKept"
+        class="cover-kept grid h-full place-items-center relative"
+      >
         <LoadingImage
           v-if="bannerKept.thumbnail_url"
-          class="cover-image"
+          :class="[COVER_IMAGE, '!absolute inset-0 opacity-45']"
           :src="bannerKept.thumbnail_url"
           alt=""
           loading="eager"
         />
-        <span v-if="isRestoring(bannerKept)" class="cover-label" role="status"
+        <span
+          v-if="isRestoring(bannerKept)"
+          class="cover-label text-white px-2.5 py-1 rounded-xl bg-black/60 flex gap-2 items-center relative text-13"
+          role="status"
           >下载中</span
         >
-        <span v-else class="cover-label">
+        <span
+          v-else
+          class="cover-label text-white px-2.5 py-1 rounded-xl bg-black/60 flex gap-2 items-center relative text-13"
+        >
           已移除
           <button
             v-if="editable"
             type="button"
-            class="cover-restore"
+            class="text-white font-semibold p-0 text-13"
             @click="emit('restore', bannerKept)"
           >
             {{ restoreLabel(bannerKept) }}
@@ -167,93 +201,116 @@ const warnings = computed(() =>
       </div>
       <LoadingImage
         v-else
-        class="cover-image"
+        :class="COVER_IMAGE"
         :src="previewURL(bannerAssets[0]!)"
         alt=""
         loading="eager"
       />
     </div>
-    <header class="author">
+    <header
+      class="author flex"
+      :class="
+        covered ? 'relative flex-col items-stretch gap-2' : 'items-center gap-3'
+      "
+    >
       <AppLink
         v-if="view.bio === undefined && view.profileHref"
         :href="view.profileHref"
-        class="avatar"
+        :class="avatarOwn"
         :aria-label="`查看${view.name}的主页`"
         ><LoadingImage
           v-if="avatarAssets.length"
-          class="avatar"
+          class="!rounded-full !min-h-0"
+          :class="avatarClass"
           :src="previewURL(avatarAssets[0]!)"
           alt=""
-        /><span v-else class="avatar initials" :lang="view.nameLang">{{
+        /><span v-else :class="initialsClass" :lang="view.nameLang">{{
           view.name.slice(0, 1)
         }}</span></AppLink
       >
       <button
         v-else-if="viewable && view.bio !== undefined"
         type="button"
-        class="avatar avatar-button"
+        class="focus-visible:outline-offset-3"
+        :class="avatarOwn"
         :aria-label="`查看${view.name}的头像`"
         @click="previewAvatar = true"
       >
         <LoadingImage
-          class="avatar"
+          class="!rounded-full !min-h-0"
+          :class="avatarClass"
           :src="previewURL(avatarAssets[0]!)"
           alt=""
         /></button
       ><LoadingImage
         v-else-if="avatarAssets.length"
-        class="avatar"
+        class="!rounded-full !min-h-0"
+        :class="avatarOwn"
         :src="previewURL(avatarAssets[0]!)"
         alt=""
       /><span
         v-else
-        class="avatar initials"
+        :class="initialsClass"
         aria-hidden="true"
         :lang="view.nameLang"
         >{{ view.name.slice(0, 1) }}</span
       >
       <a
         v-if="view.profileCollectionId"
-        class="identity profile-link"
+        class="identity profile-link group text-inherit no-underline flex-1 min-w-0 focus-visible:(outline-offset-4 rounded-sm)"
         :href="collectionHref(view.profileCollectionId)"
       >
-        <strong class="name" :lang="view.nameLang"
-          ><span class="name-text">{{ view.name }}</span
+        <strong :class="NAME" :lang="view.nameLang"
+          ><span class="name-text min-w-0 truncate">{{ view.name }}</span
           ><VerifiedBadge
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock"
+            class="lock ml-0.75 flex-none"
         /></strong>
-        <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
+        <small v-if="view.handle" :class="HANDLE">@{{ view.handle }}</small>
       </a>
-      <div v-else class="identity">
-        <strong class="name" :lang="view.nameLang"
-          ><span class="name-text">{{ view.name }}</span
+      <div v-else class="identity flex-1 min-w-0">
+        <strong :class="NAME" :lang="view.nameLang"
+          ><span class="name-text min-w-0 truncate">{{ view.name }}</span
           ><VerifiedBadge
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock"
+            class="lock ml-0.75 flex-none"
         /></strong>
-        <small v-if="view.handle" class="handle">@{{ view.handle }}</small>
+        <small v-if="view.handle" :class="HANDLE">@{{ view.handle }}</small>
       </div>
       <button
         v-if="view.profileChanged"
         type="button"
-        class="profile-version"
+        class="profile-version text-link p-0 shrink-0 text-13"
         :aria-pressed="captured"
         @click="captured = !captured"
       >
         {{ captured ? '最新资料' : '抓取时资料' }}
       </button>
       <!-- The page's buttons for it, in the card's top right corner. -->
-      <div v-if="$slots.actions" class="card-actions">
+      <div
+        v-if="$slots.actions"
+        class="card-actions ml-auto flex flex-none gap-2"
+        :class="covered && 'absolute right-0 top-2.5'"
+      >
         <slot name="actions" />
       </div>
     </header>
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-    <p v-if="view.body" class="body" :lang="view.lang">
+    <p
+      v-if="notice"
+      class="notice text-destructive font-semibold mx-0 mb-0 mt-2.5 text-13"
+      role="status"
+    >
+      {{ notice }}
+    </p>
+    <p
+      v-if="view.body"
+      class="body leading-[1.6] mx-0 mb-0 mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-16"
+      :lang="view.lang"
+    >
       <RichText :parts="bodyParts" />
     </p>
     <MediaGallery
@@ -267,30 +324,63 @@ const warnings = computed(() =>
       :captured="captured"
       :show-sensitive="showSensitive"
     />
-    <p v-for="warning in warnings" :key="warning" class="warning">
+    <p
+      v-for="warning in warnings"
+      :key="warning"
+      class="warning text-subtle leading-[1.5] mx-0 mb-0 mt-2.5 text-13"
+    >
       {{ warning }}
     </p>
-    <footer v-if="view.stats || details.length" class="record">
-      <dl v-if="view.stats" class="stats" :aria-label="view.stats.label">
-        <div v-for="stat in view.stats.items" :key="stat.label" class="stat">
-          <dt>{{ stat.label }}</dt>
-          <dd>{{ stat.value }}</dd>
+    <footer
+      v-if="view.stats || details.length"
+      class="record mt-3.5 pt-2.75 border-t border-separator border-t-solid"
+    >
+      <dl
+        v-if="view.stats"
+        class="stats m-0 flex flex-wrap gap-x-3 gap-y-4 not-last:(mb-3 pb-3 border-b border-separator border-b-solid)"
+        :aria-label="view.stats.label"
+      >
+        <div
+          v-for="stat in view.stats.items"
+          :key="stat.label"
+          class="stat flex flex-[1_0_5.5rem] flex-col-reverse gap-0.5"
+        >
+          <dt
+            class="text-subtle leading-[1.3] [overflow-wrap:anywhere] text-12"
+          >
+            {{ stat.label }}
+          </dt>
+          <dd
+            class="leading-[1.2] font-semibold m-0 whitespace-nowrap tabular-nums text-18 [@container_app_(width<=22.5em)]:text-16"
+          >
+            {{ stat.value }}
+          </dd>
         </div>
       </dl>
-      <p v-if="details.length" class="details">
+      <p
+        v-if="details.length"
+        class="details text-subtle leading-[1.6] m-0 text-13"
+      >
         <span
           v-for="detail in details"
           :key="detail.key"
-          class="detail"
-          :class="{ identifier: detail.key === 'uid' || detail.key === 'uuid' }"
+          class="detail gap-x-2 grid grid-cols-[3.25rem_minmax(0,1fr)] items-baseline [&>:last-child]:(col-[2] min-w-0 [overflow-wrap:anywhere]) [&_time]:tabular-nums"
+          :class="
+            detail.key === 'uid' || detail.key === 'uuid' ? 'text-12' : ''
+          "
           ><span v-if="detail.label" class="label">{{ detail.label }}</span
           ><TimeText
             v-if="detail.datetime"
             :at="detail.datetime"
             form="long"
-          /><span v-else :class="{ uuid: detail.key === 'uuid' }">{{
-            detail.value
-          }}</span></span
+          /><span
+            v-else
+            :class="
+              detail.key === 'uuid' &&
+              '[font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace]'
+            "
+            >{{ detail.value }}</span
+          ></span
         >
       </p>
     </footer>
@@ -309,273 +399,3 @@ const warnings = computed(() =>
     />
   </article>
 </template>
-
-<style scoped>
-.post {
-  padding: 14px var(--inset) 16px;
-}
-.author {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-.avatar {
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--fill);
-}
-.avatar-button {
-  padding: 0;
-}
-/* The banner runs edge to edge over the card's padding, and the avatar
-   sits half on it, ringed in the card's colour, with the name below. */
-.with-cover {
-  padding-top: 0;
-}
-.cover {
-  margin: 0 calc(-1 * var(--inset));
-  aspect-ratio: 3 / 1;
-  background: var(--fill);
-}
-.cover-button {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-}
-.cover-button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-/* A removed banner: its kept thumbnail, dimmed under a small label. */
-.cover-kept {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 100%;
-}
-.cover-kept .cover-image {
-  position: absolute;
-  inset: 0;
-  opacity: 0.45;
-}
-.cover-label {
-  position: relative;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 13px;
-}
-.cover-restore {
-  padding: 0;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-}
-.image-shell.cover-image {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  border-radius: 0;
-  object-fit: cover;
-}
-.with-cover .author {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-.card-actions {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  margin-left: auto;
-}
-/* Under the banner, across from the avatar, as X places them. */
-.with-cover .author {
-  position: relative;
-}
-.with-cover .card-actions {
-  position: absolute;
-  top: 10px;
-  right: 0;
-}
-.with-cover .avatar {
-  width: 72px;
-  height: 72px;
-}
-.with-cover .author > .avatar {
-  position: relative;
-  margin-top: -36px;
-  box-shadow: 0 0 0 3px var(--card);
-}
-.with-cover .avatar.initials {
-  font-size: 28px;
-}
-.avatar-button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 3px;
-}
-.image-shell.avatar {
-  min-height: 0;
-}
-.initials {
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--link);
-}
-.identity {
-  min-width: 0;
-  flex: 1;
-}
-/* One line, cut short beside the card's buttons; the lock stays. */
-.name {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-.name-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lock {
-  flex: none;
-  margin-left: 3px;
-}
-.handle {
-  display: block;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--subtle);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.profile-link {
-  color: inherit;
-  text-decoration: none;
-}
-.profile-link:active .name {
-  color: var(--link);
-}
-@media (hover: hover) {
-  .profile-link:hover .name {
-    color: var(--link);
-  }
-}
-.profile-link:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-.body {
-  margin: 12px 0 0;
-  font-size: 16px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Shown right under the author, before content that is no longer online. */
-.notice {
-  margin: 10px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--destructive);
-}
-.profile-version {
-  flex-shrink: 0;
-  padding: 0;
-  font-size: 13px;
-  color: var(--link);
-}
-.warning {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-}
-/* What the source recorded, kept under the post behind a hairline. */
-.record {
-  margin-top: 14px;
-  padding-top: 11px;
-  border-top: 1px solid var(--separator);
-}
-/* Wrap whole statistics into new rows, never split a number. */
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 12px;
-  margin: 0;
-}
-/* Counts and timeline are two layers, so separate them when both are here. */
-.stats:not(:last-child) {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--separator);
-}
-/* Count above, label below: the number is what the reader scans for. */
-.stat {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-  flex: 1 0 88px;
-}
-.stat dt {
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--subtle);
-  overflow-wrap: anywhere;
-}
-.stat dd {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-@container app (width <= 22.5em) {
-  .stat dd {
-    font-size: 16px;
-  }
-}
-.details {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--subtle);
-}
-/* One fact per line: fixed label column on the left, value on the right,
-   as wide as the longest label (「最后抓取」, four characters at 13px). */
-.detail {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: baseline;
-}
-.detail.identifier {
-  font-size: 12px;
-}
-.detail > :last-child {
-  grid-column: 2;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.uuid {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-.detail time {
-  font-variant-numeric: tabular-nums;
-}
-</style>

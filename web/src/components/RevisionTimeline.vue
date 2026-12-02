@@ -56,25 +56,33 @@ function settle() {
 </script>
 
 <template>
-  <div class="timeline">
-    <p class="when">
-      <strong><TimeText :at="at?.observed_at" form="long" /></strong>
-      <span class="where">{{
+  <div class="timeline px-inset pb-2.5 pt-3 [--thumb:1.375rem]">
+    <p
+      class="when mb-1.5 mt-0 flex gap-3 items-baseline justify-between text-15"
+    >
+      <strong class="font-semibold tabular-nums"
+        ><TimeText :at="at?.observed_at" form="long"
+      /></strong>
+      <span class="text-subtle whitespace-nowrap text-13">{{
         latest ? '最新版本' : `第${index + 1} / ${last + 1}次`
       }}</span>
     </p>
-    <div class="track">
-      <div class="ticks" aria-hidden="true">
+    <div class="h-9 relative">
+      <div
+        class="pointer-events-none inset-x-[calc(var(--thumb)/2)] inset-y-0 absolute"
+        aria-hidden="true"
+      >
         <span
           v-for="tick in ticks"
           :key="tick.id"
-          class="tick"
-          :class="{ on: tick.id === at?.capture_id }"
+          class="rounded-full bg-subtle size-1.5 left-[calc(var(--at)*100%)] top-1/2 absolute -ml-0.75 -mt-0.75"
+          :class="tick.id === at?.capture_id ? 'opacity-0' : 'opacity-45'"
           :style="{ '--at': tick.at }"
         />
       </div>
       <input
         type="range"
+        class="m-0 appearance-none bg-transparent h-9 w-full cursor-pointer [touch-action:pan-y] relative focus-visible:rounded-sm"
         min="0"
         :max="last"
         step="1"
@@ -85,11 +93,13 @@ function settle() {
         @change="settle"
       />
     </div>
-    <p class="ends">
+    <p
+      class="text-subtle m-0 flex min-h-7 items-center justify-between text-12"
+    >
       <button
         v-if="more"
         type="button"
-        class="older"
+        class="text-link p-0 min-h-7 text-12 disabled:text-subtle"
         :disabled="loading"
         :aria-busy="loading"
         @click="emit('more')"
@@ -104,76 +114,21 @@ function settle() {
 </template>
 
 <style scoped>
-.timeline {
-  --thumb: 22px;
-  padding: 12px var(--inset) 10px;
-}
-.when {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-.when strong {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.where {
-  color: var(--subtle);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.track {
-  position: relative;
-  height: 36px;
-}
-/* Dots sit where the thumb's centre stops for each revision. */
-.ticks {
-  position: absolute;
-  inset: 0 calc(var(--thumb) / 2);
-  pointer-events: none;
-}
-.tick {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--at) * 100%);
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  border-radius: 50%;
-  background: var(--subtle);
-  opacity: 0.45;
-}
-.tick.on {
-  opacity: 0;
-}
-input[type='range'] {
-  position: relative;
-  width: 100%;
-  height: 36px;
-  margin: 0;
-  background: none;
-  appearance: none;
-  -webkit-appearance: none;
-  touch-action: pan-y;
-  cursor: pointer;
-}
+/* The range input's pseudo-elements: utilities cannot reach them. */
 input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 0.25rem;
+  border-radius: 0.125rem;
   background: var(--fill);
 }
 input[type='range']::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 0.25rem;
+  border-radius: 0.125rem;
   background: var(--fill);
 }
 input[type='range']::-webkit-slider-thumb {
   width: var(--thumb);
   height: var(--thumb);
-  margin-top: calc((4px - var(--thumb)) / 2);
+  margin-top: calc((0.25rem - var(--thumb)) / 2);
   border: 0;
   border-radius: 50%;
   background: var(--link);
@@ -187,28 +142,5 @@ input[type='range']::-moz-range-thumb {
   border-radius: 50%;
   background: var(--link);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-}
-input[type='range']:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.ends {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  margin: 0;
-  color: var(--subtle);
-  font-size: 12px;
-}
-.older {
-  min-height: 28px;
-  padding: 0;
-  color: var(--link);
-  font-size: 12px;
-}
-.older:disabled {
-  color: var(--subtle);
 }
 </style>

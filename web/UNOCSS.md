@@ -162,6 +162,8 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 | `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                 |
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                             |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                     |
+| `card-surface`     | the card of a grouped list or chart: `rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]`                                                                         |
+| `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                      |
 | `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton) |
 | `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                            |
 | `viewer-button`    | the media viewer's round 44px button on its dark glass: white, ring white, eased scale and shade; the press (`active:(scale-90 bg-white/16)`) is the caller's |
@@ -270,6 +272,12 @@ carry an attribute), so do not style one property both ways.
   sidebar's scroller does (`-mx-px px-px`), or their sides disappear.
 - `transition-[a,b]` does not parse; use the property form
   `[transition:…]`.
+- A border needs its style: the preset's reset is off, so `border` alone
+  draws nothing. Add `border-solid` to an all-sided border, and `border-t-solid`
+  / `border-b-solid` beside `border-t` / `border-b` (`border-solid` would
+  give the other sides the default 3px).
+- `touch-pan-y` computes to `auto` without the preset's reset; write
+  `[touch-action:pan-y]`.
 - The `group` class is UnoCSS's marker for `group-hover:` /
   `group-active:` and has no style; `hover:` and `group-hover:` both wait
   for a hovering device.

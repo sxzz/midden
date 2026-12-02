@@ -36,6 +36,43 @@ const relations = computed(() => {
 })
 // Ties each card's link to its text (aria-labelledby).
 const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
+// The classes of the card's parts, which differ for a list row (compact)
+// and for the list of what quotes the post (incoming).
+const rootClass = computed(() =>
+  props.incoming
+    ? 'gap-0 mt-0'
+    : props.compact
+      ? 'gap-2.5 mt-2'
+      : 'gap-2.5 mt-3.5',
+)
+// A bordered card separates the referenced post from the surrounding text; as
+// incoming it is a row of the section under the post, parted by the inset
+// hairline of grouped lists, rather than a card inside a card.
+const quoteClass = computed(() =>
+  props.incoming
+    ? [
+        'pressable [&+&]:before:(content-empty absolute left-inset right-0 top-0 h-px bg-separator)',
+        props.compact ? 'py-3 pr-inset pl-2' : 'px-inset py-3',
+      ]
+    : [
+        // A shade off the post's own card, light or dark, so it reads as inset.
+        'rounded-3.5 border border-solid border-separator bg-[color-mix(in_srgb,var(--text)_4%,var(--card))] active:bg-fill',
+        props.compact ? 'py-3 pr-3 pl-2' : 'p-3',
+      ],
+)
+const AUTHOR =
+  'inline-flex min-w-0 items-center gap-1.25 text-13 text-inherit no-underline [overflow-wrap:anywhere]'
+const authorClass = computed(() => [AUTHOR, props.compact && '!text-12'])
+const AVATAR = computed(() => [
+  'avatar shrink-0 rounded-full bg-fill object-cover',
+  props.compact ? 'size-4' : 'size-5',
+])
+// Only separate the date once there is an identity in front of it.
+const DOT = "before:content-['·_']"
+const META = computed(() => [
+  'text-subtle',
+  props.compact ? 'text-12' : 'text-13',
+])
 // No card says what it is, as on X: under a post's body (or a row's text) it
 // is what the post quotes, and the post's page heads the list of quotes and
 // reposts with their counts.
@@ -44,24 +81,36 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
 <template>
   <div
     v-if="relations.length"
-    class="relations"
-    :class="{ compact, incoming }"
+    class="relations grid"
+    :class="[rootClass, { compact, incoming }]"
     :aria-label="incoming ? undefined : '帖子关联'"
   >
-    <div v-for="relation in relations" :key="relation.key" class="quote">
+    <div
+      v-for="relation in relations"
+      :key="relation.key"
+      class="quote gap-1 grid relative"
+      :class="quoteClass"
+    >
       <!-- The author stands beside the post link, never inside it, so a saved
              profile stays a link of its own. -->
-      <div v-if="relation.author || relation.published" class="head">
+      <div
+        v-if="relation.author || relation.published"
+        class="flex flex-wrap gap-1.5 min-w-0 items-center"
+      >
         <component
           :is="relation.author?.href ? 'a' : 'span'"
           v-if="relation.author"
           class="relation-author"
-          :class="{ saved: !!relation.author.href }"
+          :class="[
+            authorClass,
+            relation.author.href &&
+              'saved relative z-1 active:opacity-60 focus-visible:rounded-sm',
+          ]"
           :href="relation.author.href"
         >
           <img
             v-if="relation.author.avatar"
-            class="avatar"
+            :class="AVATAR"
             :src="relation.author.avatar"
             alt=""
             loading="lazy"
@@ -69,17 +118,24 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
           />
           <span
             v-if="relation.author.name"
-            class="author-name"
+            class="author-name font-semibold"
+            :class="relation.author.href && 'text-link'"
             :lang="relation.author.lang"
             >{{ relation.author.name }}</span><LockIcon
             v-if="relation.author.protected"
-            class="lock"
+            class="lock shrink-0 text-13 -ml-0.5"
           />
-          <span v-if="relation.author.handle" class="author-handle"
+          <span
+            v-if="relation.author.handle"
+            class="author-handle"
+            :class="META"
             >@{{ relation.author.handle }}</span
           >
         </component>
-        <span v-if="relation.published" class="published"
+        <span
+          v-if="relation.published"
+          class="published"
+          :class="[META, relation.author && DOT]"
           ><TimeText :at="relation.published"
         /></span>
       </div>
@@ -87,8 +143,15 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
              in its text and its media sit above it. The text stays outside
              the link, since a link cannot hold the text's own links. -->
       <a
-        class="relation"
-        :class="{ cover: !relation.account }"
+        class="relation text-inherit no-underline gap-0.5 grid"
+        :class="
+          relation.account
+            ? 'focus-visible:rounded-sm after:(content-empty absolute inset-0 rounded-[inherit])'
+            : [
+                'absolute inset-0 rounded-[inherit] focus-visible:(outline-offset--2 rounded-[inherit])',
+                incoming && 'focus-visible:rounded',
+              ]
+        "
         :href="relation.href"
         :target="relation.external ? '_blank' : undefined"
         :rel="relation.external ? 'noopener noreferrer' : undefined"
@@ -97,10 +160,10 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
         "
       >
         <!-- The account reads like a quoted post's author row. -->
-        <span v-if="relation.account" class="account">
+        <span v-if="relation.account" class="account" :class="AUTHOR">
           <img
             v-if="relation.account.avatar"
-            class="avatar"
+            :class="AVATAR"
             :src="relation.account.avatar"
             alt=""
             loading="lazy"
@@ -108,13 +171,16 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
           />
           <span
             v-if="relation.account.name"
-            class="author-name"
+            class="author-name font-semibold"
             :lang="relation.account.lang"
             >{{ relation.account.name }}</span><LockIcon
             v-if="relation.account.protected"
-            class="lock"
+            class="lock shrink-0 text-13 -ml-0.5"
           />
-          <span v-if="relation.account.handle" class="author-handle"
+          <span
+            v-if="relation.account.handle"
+            class="author-handle"
+            :class="META"
             >@{{ relation.account.handle }}</span
           >
         </span>
@@ -122,7 +188,10 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
       <span
         v-if="!relation.account"
         :id="`${uid}-${relation.key}`"
-        class="text"
+        class="text whitespace-pre-wrap [overflow-wrap:anywhere] [text-wrap:pretty]"
+        :class="
+          compact ? 'line-clamp-2 text-13 text-subtle' : 'line-clamp-4 text-15'
+        "
         :lang="relation.lang"
         ><RichText :parts="relation.parts"
       /></span>
@@ -145,166 +214,10 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
 </template>
 
 <style scoped>
-.relations {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
-/* A bordered card separates the referenced post from the surrounding text. */
-.quote {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--separator);
-  border-radius: 14px;
-  /* A shade off the post's own card, light or dark, so it reads as inset. */
-  background: color-mix(in srgb, var(--text) 4%, var(--card));
-}
-/* Author first, the way the quoted post itself would be read. */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.relation {
-  display: grid;
-  gap: 2px;
-  color: inherit;
-  text-decoration: none;
-}
-/* The whole card opens the post or account it shows. */
-.relation.cover {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.relation:not(.cover)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-a.relation-author,
+/* What a component rendered inside says by its own classes. */
 .text :deep(.rich-link),
 .quote :deep(.thumbs-group) {
   position: relative;
   z-index: 1;
-}
-/* The posts and accounts quoting or reposting it: rows of the section
-   under the post, parted by the inset hairline of grouped lists, rather
-   than cards inside a card. */
-.relations.incoming {
-  gap: 0;
-  margin-top: 0;
-}
-.incoming .quote {
-  padding: 12px var(--inset);
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-.incoming .quote + .quote::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.incoming .quote:has(> .relation:active) {
-  background: var(--fill);
-}
-.incoming .relation.cover:focus-visible {
-  border-radius: var(--radius);
-}
-.text {
-  text-wrap: pretty;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.relation-author,
-.account {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: inherit;
-  font-size: 13px;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.avatar {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--fill);
-}
-.author-name {
-  font-weight: 600;
-}
-/* Tucked against the name the way X shows a protected account. */
-.lock {
-  flex-shrink: 0;
-  margin-left: -2px;
-  font-size: 13px;
-}
-.author-handle,
-.published {
-  color: var(--subtle);
-  font-size: 13px;
-}
-.relation-author.saved .author-name {
-  color: var(--link);
-}
-/* Only separate the date once there is an identity in front of it. */
-.relation-author + .published::before {
-  content: '· ';
-}
-.compact {
-  margin-top: 8px;
-}
-.compact .quote {
-  padding-left: 8px;
-}
-.compact .avatar {
-  width: 16px;
-  height: 16px;
-}
-.compact .relation-author,
-.compact .author-handle,
-.compact .published {
-  font-size: 12px;
-}
-/* In a list row a referenced post stays secondary to the row's own text. */
-.compact .text {
-  -webkit-line-clamp: 2;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.quote:has(> .relation:active) {
-  background: var(--fill);
-}
-a.relation-author:active {
-  opacity: 0.6;
-}
-.relation:focus-visible,
-a.relation-author:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.relation.cover:focus-visible {
-  outline-offset: -2px;
-  border-radius: inherit;
 }
 </style>

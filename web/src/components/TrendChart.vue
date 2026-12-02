@@ -86,11 +86,19 @@ function key(event: KeyboardEvent) {
 </script>
 
 <template>
-  <article class="trend">
-    <header class="head">
-      <h3 class="label">{{ trend.label }}</h3>
-      <p class="value">{{ formatValue(trend, shown.value) }}</p>
-      <p class="meta">
+  <article
+    class="trend px-inset pb-2 pt-3 card-surface min-w-0 [--series:#2a78d6] dark:[--series:#3987e5]"
+  >
+    <header class="gap-x-3 grid grid-cols-[1fr_auto] items-baseline">
+      <h3 class="label text-subtle font-normal m-0 text-15">
+        {{ trend.label }}
+      </h3>
+      <p
+        class="value leading-[1.2] font-semibold m-0 col-[2] row-[1/span_2] self-center text-22"
+      >
+        {{ formatValue(trend, shown.value) }}
+      </p>
+      <p class="meta text-subtle m-0 tabular-nums text-13">
         <TimeText
           v-if="active >= 0"
           :at="shown.at"
@@ -100,7 +108,7 @@ function key(event: KeyboardEvent) {
     </header>
     <div
       ref="plot"
-      class="plot"
+      class="plot mr-[calc(var(--inset)*-1+0.25rem)] mt-2 cursor-crosshair select-none [touch-action:pan-y] focus-visible:rounded-md"
       tabindex="0"
       :aria-label="`${trend.label}趋势，左右方向键查看${trend.daily ? '每天' : '每次抓取'}`"
       @pointerdown="pick"
@@ -110,12 +118,13 @@ function key(event: KeyboardEvent) {
       @keydown="key"
     >
       <svg
+        class="block overflow-visible"
         :width="box.width"
         :height="box.height"
         :viewBox="`0 0 ${box.width} ${box.height}`"
         aria-hidden="true"
       >
-        <g class="grid-lines">
+        <g class="[shape-rendering:crispEdges] stroke-separator">
           <line
             v-for="tick in shape.ticks"
             :key="tick.value"
@@ -125,7 +134,7 @@ function key(event: KeyboardEvent) {
             :y2="tick.y"
           />
         </g>
-        <g class="axis">
+        <g class="fill-subtle tabular-nums text-11">
           <text
             v-for="tick in shape.ticks"
             :key="tick.value"
@@ -143,26 +152,28 @@ function key(event: KeyboardEvent) {
         </g>
         <line
           v-if="active >= 0"
-          class="crosshair"
+          class="crosshair [shape-rendering:crispEdges] stroke-subtle"
           :x1="shape.xs[active]"
           :x2="shape.xs[active]"
           :y1="box.top - 4"
           :y2="box.bottom"
         />
-        <path class="line" :d="shape.path" />
+        <path
+          class="line fill-none stroke-[var(--series)] stroke-2 stroke-cap-round stroke-join-round"
+          :d="shape.path"
+        />
         <template v-if="dots">
           <circle
             v-for="(x, i) in shape.xs"
             :key="trend.points[i]!.id"
-            class="dot"
+            class="fill-[var(--series)] stroke-2 stroke-card"
             :cx="x"
             :cy="shape.ys[i]"
             r="4"
           />
         </template>
         <circle
-          class="dot end"
-          :class="{ on: active >= 0 }"
+          class="fill-[var(--series)] stroke-2 stroke-card"
           :cx="shape.xs[active < 0 ? last : active]"
           :cy="shape.ys[active < 0 ? last : active]"
           r="4"
@@ -171,90 +182,3 @@ function key(event: KeyboardEvent) {
     </div>
   </article>
 </template>
-
-<style scoped>
-.trend {
-  /* Categorical slot 1, stepped for each surface; the line is the only
-     coloured mark, and text keeps the text tokens. */
-  --series: #2a78d6;
-  padding: 12px var(--inset) 8px;
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  border-radius: var(--radius);
-  min-width: 0;
-}
-:root.dark .trend {
-  --series: #3987e5;
-}
-.head {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  column-gap: 12px;
-}
-.label {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 400;
-  color: var(--subtle);
-}
-.value {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  align-self: center;
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.meta {
-  margin: 0;
-  font-size: 13px;
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-}
-.plot {
-  margin: 8px calc(var(--inset) * -1 + 4px) 0 0;
-  /* Vertical swipes scroll the page; horizontal ones inspect. */
-  touch-action: pan-y;
-  cursor: crosshair;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.plot:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-svg {
-  display: block;
-  overflow: visible;
-}
-.grid-lines line {
-  stroke: var(--separator);
-  stroke-width: 1;
-  shape-rendering: crispEdges;
-}
-.axis text {
-  fill: var(--subtle);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.crosshair {
-  stroke: var(--subtle);
-  stroke-width: 1;
-  shape-rendering: crispEdges;
-}
-.line {
-  fill: none;
-  stroke: var(--series);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.dot {
-  fill: var(--series);
-  stroke: var(--card);
-  stroke-width: 2;
-}
-</style>
