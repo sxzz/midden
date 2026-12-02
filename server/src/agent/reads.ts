@@ -572,8 +572,16 @@ function status(r: AgentReader, input: { id: string }) {
   return recordJson(recordDetail(r.db, id), recordNotes(r.db, id, false))
 }
 
+/**
+ * Background work: whether it is paused, and the backlog per type; a user
+ * other than the admin counts only the jobs that are for them.
+ */
 function queue(r: AgentReader) {
   const control = readJobControl(r.db)
+  const own =
+    r.principal.role === 'admin'
+      ? sql``
+      : sql`WHERE ${jobs.userId} = ${r.principal.userId}`
   return {
     paused: control.paused,
     paused_types: control.types,
@@ -588,7 +596,7 @@ function queue(r: AgentReader) {
           count(*) FILTER (WHERE ${jobs.state} = 'available') AS waiting,
           count(*) FILTER (WHERE ${jobs.state} = 'running') AS running,
           count(*) FILTER (WHERE ${jobs.state} = 'paused') AS paused
-        FROM ${jobs} GROUP BY ${jobs.type} ORDER BY ${jobs.type}`,
+        FROM ${jobs} ${own} GROUP BY ${jobs.type} ORDER BY ${jobs.type}`,
     ),
   }
 }

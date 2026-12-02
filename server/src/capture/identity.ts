@@ -177,7 +177,7 @@ export function requestIdentity(
       })
       .returning()
       .get()
-    ctx.queue.enqueue(tx, 'identify', row.id)
+    ctx.queue.enqueue(tx, 'identify', row.id, { userId: row.userId })
     return identityJob(row)
   })
 }
@@ -192,7 +192,7 @@ export function retryIdentity(ctx: CaptureContext, id: string): string {
         .set({ state: 'pending', error: '', finishedAt: null })
         .where(eq(identityRequests.id, id))
         .run()
-      ctx.queue.enqueue(tx, 'identify', id)
+      ctx.queue.enqueue(tx, 'identify', id, { userId: row.userId })
     }
     return id
   })

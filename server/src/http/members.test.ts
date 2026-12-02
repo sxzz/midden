@@ -135,6 +135,7 @@ const AGENT_FOR_MEMBERS = [
   'GET /capture-accounts',
   'GET /updates/:id',
   'GET /watches',
+  'GET /jobs',
 ]
 
 /** What needs no login. */

@@ -447,7 +447,7 @@ Poll it every 10 seconds or more until `done` is true. `paused` or `paused_all` 
 
 ### GET /agent/v1/jobs
 
-**Admin only.** Background work: `paused` (everything), `paused_types`, `pausable_types` and the backlog of jobs per type.
+Background work: `paused` (everything), `paused_types`, `pausable_types` and the backlog of jobs per type: all of them with the admin's tokens, the ones for your user with anyone else's.
 
 ### GET /agent/v1/watches
 

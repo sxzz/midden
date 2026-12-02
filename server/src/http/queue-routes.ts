@@ -1,6 +1,7 @@
 import { inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import * as v from 'valibot'
+import { initiators } from '#capture/owners.ts'
 import { connections, jobs } from '#db/schema.ts'
 import { readJobControl, writeJobControl } from '#jobs/control.ts'
 import { PAUSABLE_TYPES } from '#jobs/queue.ts'
@@ -35,6 +36,35 @@ function backlog(db: Database) {
       running: Number(row.running),
       paused: Number(row.paused),
     }))
+}
+
+/**
+ * Jobs waiting, running and paused by whom they are for (Q147): each user
+ * by nickname, `null` for maintenance's. The users with most first.
+ */
+function byInitiator(db: Database) {
+  const rows = db.all<{
+    user: string | null
+    waiting: number
+    running: number
+    paused: number
+  }>(
+    sql`SELECT ${jobs.userId} AS user,
+        count(*) FILTER (WHERE ${jobs.state} = 'available') AS waiting,
+        count(*) FILTER (WHERE ${jobs.state} = 'running') AS running,
+        count(*) FILTER (WHERE ${jobs.state} = 'paused') AS paused
+      FROM ${jobs} GROUP BY ${jobs.userId} ORDER BY count(*) DESC`,
+  )
+  const named = initiators(
+    db,
+    rows.map((row) => row.user),
+  )
+  return rows.map((row) => ({
+    by: named(row.user),
+    waiting: Number(row.waiting),
+    running: Number(row.running),
+    paused: Number(row.paused),
+  }))
 }
 
 /**
@@ -92,6 +122,7 @@ export function queueRoutes(
       control: readJobControl(db),
       pausable: [...PAUSABLE_TYPES],
       backlog: backlog(db),
+      initiators: byInitiator(db),
       rate_limits: rateLimitsView(db, now()),
       worker: worker
         ? {

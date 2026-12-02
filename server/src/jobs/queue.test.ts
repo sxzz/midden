@@ -8,6 +8,8 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { openDatabase, type Database } from '#db/client.ts'
 import { jobs, updates } from '#db/schema.ts'
 import { recordingLogger } from '#testing/logs.ts'
+import { addUser } from '#testing/users.ts'
+import { adminId } from '#users/users.ts'
 import { readJobControl, writeJobControl } from './control.ts'
 import {
   backoff,
@@ -237,6 +239,104 @@ describe('JobQueue', () => {
     await queue.drain()
     expect(order).toEqual(['high', 'low'])
     expect(peak).toBe(1)
+  })
+
+  test('a user other than the admin runs two capture jobs at once; the jobs after theirs run meanwhile; the admin and maintenance are not limited', async () => {
+    const running = new Set<string>()
+    const gates = new Map<string, () => void>()
+    const work = (job: Job) =>
+      new Promise<void>((resolve) => {
+        running.add(job.ref)
+        gates.set(job.ref, () => {
+          running.delete(job.ref)
+          resolve()
+        })
+      })
+    const { db, queue } = setup(
+      { capture: { queue: 'capture', run: work } },
+      { concurrency: { capture: 4 } },
+    )
+    const a = addUser(db, 'a')
+    const b = addUser(db, 'b')
+    const admin = adminId(db)
+    for (const ref of ['a1', 'a2', 'a3', 'a4'])
+      queue.enqueue(db, 'capture', ref, { userId: a })
+    for (const ref of ['b1', 'b2'])
+      queue.enqueue(db, 'capture', ref, { userId: b })
+    expect(
+      db
+        .select({ userId: jobs.userId })
+        .from(jobs)
+        .all()
+        .map((r) => r.userId),
+    ).toEqual([a, a, a, a, b, b])
+    const settled = async (expected: string[]) => {
+      for (
+        let i = 0;
+        i < 100 && [...running].toSorted().join(',') !== expected.join(',');
+        i++
+      )
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      expect([...running].toSorted()).toEqual(expected)
+    }
+    queue.start()
+    await settled(['a1', 'a2', 'b1', 'b2'])
+    gates.get('a1')!()
+    await settled(['a2', 'a3', 'b1', 'b2'])
+    for (const ref of ['a2', 'a3', 'b1', 'b2']) gates.get(ref)!()
+    await settled(['a4'])
+    gates.get('a4')!()
+    // The admin's, and nobody's (maintenance), as many as the queue runs.
+    for (const ref of ['m1', 'm2', 'm3'])
+      queue.enqueue(db, 'capture', ref, { userId: admin })
+    queue.enqueue(db, 'capture', 'n1', { userId: null })
+    await settled(['m1', 'm2', 'm3', 'n1'])
+    for (const ref of ['m1', 'm2', 'm3', 'n1']) gates.get(ref)!()
+    await queue.drain()
+  })
+
+  test('a job is its update’s user’s, or the running job’s', async () => {
+    const seen: (string | null)[] = []
+    const { db, queue } = setup({
+      parent: {
+        queue: 'main',
+        run: async () => {
+          queue.enqueue(db, 'child', 'c')
+        },
+      },
+      child: {
+        queue: 'main',
+        run: async () => {},
+      },
+    })
+    const user = addUser(db)
+    addUpdate(db, 'u1')
+    db.update(updates).set({ userId: user }).where(eq(updates.id, 'u1')).run()
+    queue.enqueue(db, 'child', 'x', { updateId: 'u1' })
+    queue.enqueue(db, 'parent', 'p', { userId: user })
+    seen.push(
+      ...db
+        .select({ userId: jobs.userId })
+        .from(jobs)
+        .all()
+        .map((r) => r.userId),
+    )
+    expect(seen).toEqual([user, user])
+    queue.start()
+    // The child the parent enqueues while running is the parent's user's.
+    for (let i = 0; i < 100; i++) {
+      const child = db
+        .select({ userId: jobs.userId })
+        .from(jobs)
+        .where(eq(jobs.ref, 'c'))
+        .get()
+      if (child) {
+        expect(child.userId).toBe(user)
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    await queue.drain()
   })
 
   test('retries with backoff, then records the final failure', async () => {

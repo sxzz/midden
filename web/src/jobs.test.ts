@@ -23,6 +23,7 @@ const state = (over: Partial<QueueState> = {}): QueueState => ({
   control: { paused: false, types: [] },
   pausable: ['upload', 'raw-upload'],
   backlog: [],
+  initiators: [],
   rate_limits: [],
   worker,
   web: null,

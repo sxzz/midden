@@ -243,7 +243,7 @@ export function createAgentApi(o: AgentOptions) {
       await reads.run(c.get('principal'), 'status', { id: c.req.param('id') }),
     ),
   )
-  app.get('/jobs', async (c) =>
+  app.get('/jobs', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'queue', undefined)),
   )
   app.get('/watches', members, async (c) =>

@@ -66,6 +66,8 @@ export function requestRelations(
   tx: Transaction,
   submissionId: string,
   captureId: string,
+  /** Who asked for them, whose turn in the queue they take. */
+  userId: string | null,
 ): void {
   const running = !!tx
     .select({ id: captures.id })
@@ -82,7 +84,7 @@ export function requestRelations(
         createdAt: new Date(ctx.now?.() ?? Date.now()),
       })
       .run()
-    if (!running) ctx.queue.enqueue(tx, 'relations', id)
+    if (!running) ctx.queue.enqueue(tx, 'relations', id, { userId })
   }
 }
 

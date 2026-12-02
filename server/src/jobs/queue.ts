@@ -1,6 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { and, asc, eq, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm'
-import { jobs, updates } from '#db/schema.ts'
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm'
+import { jobs, updates, users } from '#db/schema.ts'
 import { readJobControl, type JobControl } from './control.ts'
 import type { Database, Executor } from '#db/client.ts'
 import type { Logger } from '#log.ts'
@@ -84,11 +97,26 @@ export interface JobOrigin {
   /** The update the work is part of. */
   updateId?: string | null
   rank?: Rank
+  /**
+   * Whom the work is for (`jobs.user_id`): the initiator of its request or
+   * update; null for maintenance. Its update's user when it has one.
+   */
+  userId?: string | null
 }
+
+/**
+ * The queue whose jobs a user other than the admin runs at most
+ * `USER_RUNNING` of at once (docs/design/multi-user.md §10.5, Q136):
+ * fetching, identifying, reading lists. The admin's and maintenance's are
+ * not limited.
+ */
+export const LIMITED_QUEUE = 'capture'
+export const USER_RUNNING = 2
 
 interface Scope {
   updateId: string | null
   rank: Rank
+  userId: string | null
   /** The job running, for logs. */
   job?: { id: number; type: string; ref: string }
 }
@@ -108,6 +136,8 @@ export function withOrigin<T>(origin: JobOrigin, fn: () => T): T {
           ? (current?.updateId ?? null)
           : origin.updateId,
       rank: origin.rank ?? current?.rank ?? RANK.manual,
+      userId:
+        origin.userId === undefined ? (current?.userId ?? null) : origin.userId,
     },
     fn,
   )
@@ -276,6 +306,12 @@ export class JobQueue {
       options.rank ?? current?.rank ?? RANK.manual,
       update?.rank ?? RANK.manual,
     )
+    const userId =
+      options.userId === undefined
+        ? update
+          ? update.userId
+          : (current?.userId ?? null)
+        : options.userId
     const now = this.#now()
     const { id } = executor
       .insert(jobs)
@@ -289,6 +325,7 @@ export class JobQueue {
         runAt: new Date(now + (options.delayMs ?? 0)),
         createdAt: new Date(now),
         updateId,
+        userId,
       })
       .returning({ id: jobs.id })
       .get()!
@@ -501,9 +538,15 @@ export class JobQueue {
   // The same transaction deletes the rows of jobs that finished.
   #claim(queue: string, priorities: number[], limit: number): Row[] {
     const now = this.#now()
-    const next = this.#db
-      .select({ id: jobs.id })
+    // Users at their limit wait; the jobs after theirs run meanwhile.
+    const running = queue === LIMITED_QUEUE ? this.#usersRunning() : undefined
+    const full = running
+      ? [...running].flatMap(([user, n]) => (n >= USER_RUNNING ? [user] : []))
+      : []
+    const looked = this.#db
+      .select({ id: jobs.id, userId: jobs.userId, role: users.role })
       .from(jobs)
+      .leftJoin(users, eq(users.id, jobs.userId))
       .where(
         and(
           eq(jobs.queue, queue),
@@ -512,11 +555,26 @@ export class JobQueue {
           // instead of walking every delayed job.
           inArray(jobs.priority, priorities),
           lte(jobs.runAt, new Date(now)),
+          full.length
+            ? or(isNull(jobs.userId), notInArray(jobs.userId, full))
+            : undefined,
         ),
       )
       .orderBy(asc(jobs.priority), asc(jobs.runAt), asc(jobs.id))
-      .limit(limit)
+      // Some may be a user's beyond their limit: look a little further.
+      .limit(running ? limit + USER_RUNNING * 4 : limit)
       .all()
+    const next = running
+      ? looked
+          .filter((row) => {
+            if (!row.userId || !row.role || row.role === 'admin') return true
+            const n = running.get(row.userId) ?? 0
+            if (n >= USER_RUNNING) return false
+            running.set(row.userId, n + 1)
+            return true
+          })
+          .slice(0, limit)
+      : looked
     if (!next.length) return []
     const finished = [...this.#finished]
     const rows = this.#db.transaction((tx) => {
@@ -545,6 +603,35 @@ export class JobQueue {
     // In the order they were looked for; RETURNING follows no order.
     const order = new Map(next.map((row, i) => [row.id, i]))
     return rows.toSorted((a, b) => order.get(a.id)! - order.get(b.id)!)
+  }
+
+  /**
+   * How many jobs of the limited queue each user other than the admin has
+   * running. A finished job's row stays `running` until it is deleted
+   * (`#finish`); it no longer counts.
+   */
+  #usersRunning(): Map<string, number> {
+    const finished = [...this.#finished]
+    return new Map(
+      this.#db
+        .select({
+          userId: jobs.userId,
+          n: sql<number>`count(*)`.mapWith(Number),
+        })
+        .from(jobs)
+        .innerJoin(users, eq(users.id, jobs.userId))
+        .where(
+          and(
+            eq(jobs.queue, LIMITED_QUEUE),
+            eq(jobs.state, 'running'),
+            ne(users.role, 'admin'),
+            finished.length ? notInArray(jobs.id, finished) : undefined,
+          ),
+        )
+        .groupBy(jobs.userId)
+        .all()
+        .map((row) => [row.userId!, row.n]),
+    )
   }
 
   /** Delete a finished job's row soon, with others (`FINISH_DELAY`). */
@@ -607,6 +694,7 @@ export class JobQueue {
     const base = this.#handlers[row.type]?.priority ?? 0
     const context: Scope = {
       updateId: row.updateId,
+      userId: row.userId,
       rank: Math.min(
         Math.max(row.priority - base, 0),
         RANK.maintenance,
@@ -740,19 +828,24 @@ function updatePaused(executor: Executor, updateId: string): boolean {
   return !!updateOf(executor, updateId)?.paused
 }
 
-/** Whether an update is paused, and the rank of its work. */
+/** Whether an update is paused, the rank of its work, and whose it is. */
 function updateOf(
   executor: Executor,
   updateId: string,
-): { paused: boolean; rank: Rank } {
+): { paused: boolean; rank: Rank; userId: string | null } {
   const row = executor
-    .select({ pausedAt: updates.pausedAt, origin: updates.origin })
+    .select({
+      pausedAt: updates.pausedAt,
+      origin: updates.origin,
+      userId: updates.userId,
+    })
     .from(updates)
     .where(eq(updates.id, updateId))
     .get()
   return {
     paused: !!row?.pausedAt,
     rank: row?.origin === 'watch' ? RANK.watch : RANK.update,
+    userId: row?.userId ?? null,
   }
 }
 

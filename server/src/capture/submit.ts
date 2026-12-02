@@ -483,7 +483,8 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       // Only a capture its listing created may skip asking upstream.
       if (automatic && input.prefetch?.length)
         stagePrefetch(tx, captureId, input.prefetch)
-      ctx.queue.enqueue(tx, 'capture', captureId)
+      // Its initiator's turn in the queue (a user runs two at once).
+      ctx.queue.enqueue(tx, 'capture', captureId, { userId })
     }
 
     const submissionId = input.submissionId || newId()
@@ -512,7 +513,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       !pageCursor &&
       platform.relations
     )
-      requestRelations(ctx, tx, submissionId, captureId)
+      requestRelations(ctx, tx, submissionId, captureId, userId)
 
     let expandRelated = !automatic
     if (gone) expandRelated = false

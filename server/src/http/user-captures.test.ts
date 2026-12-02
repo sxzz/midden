@@ -312,3 +312,46 @@ describe('a user’s watches', () => {
     )
   })
 })
+
+describe('the background jobs', () => {
+  test('say whom they are for: the admin’s page counts them by user', async () => {
+    const w = await world()
+    await w.ctx.queue.stop()
+    await w.as(w.user)('/captures', 'POST', { url: post('p6') })
+    expect(
+      w.db.$client
+        .prepare('SELECT type FROM jobs WHERE user_id = ?')
+        .all(w.user),
+    ).toEqual([{ type: 'capture' }])
+    // Background work the fixture left is maintenance's, nobody's.
+    const view = (await w.as(w.admin)('/queue')).json
+    expect(view.initiators).toContainEqual({
+      by: { id: w.user, name: '朋友' },
+      waiting: 1,
+      running: 0,
+      paused: 0,
+    })
+    expect(
+      view.initiators.every(
+        (i: { by: { id: string } | null }) =>
+          i.by === null || i.by.id === w.user,
+      ),
+    ).toBe(true)
+    expect((await w.as(w.user)('/queue')).status).toBe(403)
+    // Their token's agent API counts theirs; the other user's, none.
+    const backlog = async (who: string) => {
+      const token = (
+        await w.as(who)('/tokens', 'POST', {
+          label: 'script',
+          permission: 'ro',
+          expires_at: null,
+        })
+      ).json.secret as string
+      return (await w.call('/jobs', { token })).json.backlog
+    }
+    expect(await backlog(w.user)).toEqual([
+      { type: 'capture', waiting: 1, running: 0, paused: 0 },
+    ])
+    expect(await backlog(w.other)).toEqual([])
+  })
+})
