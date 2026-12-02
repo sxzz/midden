@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { collections } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions, type OptionsBody } from './options.ts'
 import { captureURL, recordDetail } from './records.ts'
@@ -89,7 +90,13 @@ function saved(c: CaptureContext) {
 }
 
 async function capture(c: CaptureContext, body: OptionsBody) {
-  const job = captureURL(c, PROFILE, undefined, resolveOptions(body))
+  const job = captureURL(
+    c,
+    PROFILE,
+    adminId(c.db),
+    undefined,
+    resolveOptions(body),
+  )
   await c.queue.drain()
   return recordDetail(c.db, job.submissionId)
 }
@@ -178,7 +185,7 @@ describe('until saved posts with a date range', () => {
       [post(4, 4)],
       [post(5, 10)],
     ])
-    captureURL(c, 'https://fake.test/p/2')
+    captureURL(c, 'https://fake.test/p/2', adminId(c.db))
     await c.queue.drain()
     await capture(c, { posts: 'until_existing', since_days: 7 })
     expect(reads.map((r) => r.cursor)).toEqual(['', '1', '2'])
@@ -191,7 +198,7 @@ describe('until saved posts with a date range', () => {
       [post(3, 11)],
       [post(4, 12)],
     ])
-    captureURL(c, 'https://fake.test/p/4')
+    captureURL(c, 'https://fake.test/p/4', adminId(c.db))
     await c.queue.drain()
     await capture(c, { posts: 'until_existing', since_days: 7 })
     expect(reads.map((r) => r.cursor)).toEqual(['', '1'])
@@ -217,6 +224,7 @@ describe('until saved posts with a date range', () => {
     const { collectionId } = captureURL(
       update.c,
       PROFILE,
+      adminId(update.c.db),
       undefined,
       resolveOptions({ posts: 'none' }),
     )
@@ -224,7 +232,10 @@ describe('until saved posts with a date range', () => {
     const id = startUpdate(
       update.c,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions({ posts: 'until_existing', since_days: 7 }) },
+      {
+        userId: adminId(update.c.db),
+        options: resolveOptions({ posts: 'until_existing', since_days: 7 }),
+      },
     )
     await update.c.queue.drain()
     const detail = updateDetail(update.c.db, id)

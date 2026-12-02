@@ -45,7 +45,10 @@ export async function capture(
   ctx: CaptureContext,
   input: string | SubmitInput,
 ) {
-  const job = submit(ctx, typeof input === 'string' ? { url: input } : input)
+  const job = submit(ctx, {
+    userId: adminId(ctx.db),
+    ...(typeof input === 'string' ? { url: input } : input),
+  })
   await ctx.queue.drain()
   return ctx.db.select().from(captures).where(eq(captures.id, job.id)).get()!
 }

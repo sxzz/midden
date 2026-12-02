@@ -1,9 +1,11 @@
 import { Buffer } from 'node:buffer'
-import { eq, like } from 'drizzle-orm'
+import { eq, isNotNull, like } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captures, collections, submissions } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
+import { addUser } from '#testing/users.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { stopCollection } from './related.ts'
@@ -81,6 +83,7 @@ describe('related', () => {
   test('a profile page submits its members and references', async () => {
     const c = setup(3, 2)
     submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: resolveOptions({ count: 2 }),
     })
@@ -110,6 +113,7 @@ describe('related', () => {
   test('options continue across pages until the budget is spent', async () => {
     const c = setup(5, 2)
     submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: resolveOptions({ posts: 'max', count: 5 }),
     })
@@ -129,6 +133,7 @@ describe('related', () => {
   test('filtered members neither count nor stop the paging', async () => {
     const c = setup(3, 2)
     submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: resolveOptions({ posts: 'max', media_only: true }),
     })
@@ -143,6 +148,7 @@ describe('related', () => {
   test('a stopped collection submits nothing more', async () => {
     const c = setup(3, 2)
     const job = submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: resolveOptions(),
     })
@@ -157,6 +163,39 @@ describe('related', () => {
         .get(),
     ).toMatchObject({ collectionStopped: true, relatedState: 'complete' })
     expect(() => stopCollection(c, job.submissionId)).not.toThrow()
+  })
+
+  test('stopping withdraws only one’s own request: another user’s on the same capture goes on (Q141)', async () => {
+    const c = setup(2, 2)
+    const other = addUser(c.db)
+    const url = 'https://fake.test/u/someone'
+    const mine = submit(c, {
+      userId: adminId(c.db),
+      url,
+      options: resolveOptions(),
+    })
+    const theirs = submit(c, { userId: other, url, options: resolveOptions() })
+    // One fetch for both.
+    expect(theirs.id).toBe(mine.id)
+    stopCollection(c, mine.submissionId)
+    await c.queue.drain()
+    expect(memberIds(c)).toEqual([1, 2, 3, 4])
+    const state = (id: string) =>
+      c.db
+        .select({ stopped: submissions.collectionStopped })
+        .from(submissions)
+        .where(eq(submissions.id, id))
+        .get()
+    expect(state(mine.submissionId)).toEqual({ stopped: true })
+    expect(state(theirs.submissionId)).toEqual({ stopped: false })
+    // Their members and pages are theirs, none of them the stopped one's.
+    const users = c.db
+      .select({ userId: submissions.userId })
+      .from(submissions)
+      .where(isNotNull(submissions.parentSubmission))
+      .all()
+    expect(users.length).toBeGreaterThan(0)
+    expect(new Set(users.map((u) => u.userId))).toEqual(new Set([other]))
   })
 
   test('references of references never expand', async () => {
@@ -174,7 +213,7 @@ describe('related', () => {
       }
       return result
     }
-    submit(c, { url: 'https://fake.test/p/1' })
+    submit(c, { userId: adminId(c.db), url: 'https://fake.test/p/1' })
     await c.queue.drain()
     expect(fetched).toEqual([
       'https://fake.test/p/1',

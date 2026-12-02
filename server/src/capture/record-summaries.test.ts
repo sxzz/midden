@@ -8,6 +8,7 @@ import { memberEvents, recordSummaries, updates } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import {
@@ -75,6 +76,7 @@ async function save(c: AccountsContext, id: number) {
   const job = captureURL(
     c,
     `https://fake.test/p/${id}`,
+    adminId(c.db),
     undefined,
     resolveOptions({ count: 3 }),
   )
@@ -161,18 +163,23 @@ function aroundReads(
 /** A running update: nothing runs it, so it stays in progress. */
 function runningUpdate() {
   const { ctx } = setup({ run: false })
-  const first = captureURL(ctx, 'https://fake.test/p/1')
-  const second = captureURL(ctx, 'https://fake.test/p/2')
+  const first = captureURL(ctx, 'https://fake.test/p/1', adminId(ctx.db))
+  const second = captureURL(ctx, 'https://fake.test/p/2', adminId(ctx.db))
   return {
     ctx,
-    id: startUpdate(ctx, {
-      target: 'many',
-      ids: [first.collectionId, second.collectionId],
-    }),
+    id: startUpdate(
+      ctx,
+      {
+        target: 'many',
+        ids: [first.collectionId, second.collectionId],
+      },
+      { userId: adminId(ctx.db) },
+    ),
   }
 }
 
-const poll = (c: AccountsContext) => listRecords(c.db).items
+const poll = (c: AccountsContext) =>
+  listRecords(c.db, undefined, undefined).items
 
 describe('records in progress are kept for a short while', () => {
   test('polls within the TTL do not count the members again, after it they do', () => {
@@ -245,7 +252,11 @@ describe('finished records are written down by the worker', () => {
     const ok = await save(ctx, 1)
     const bad = await save(ctx, 2)
     broken.add('2')
-    const update = startUpdate(ctx, { target: 'many', ids: [ok, bad] })
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [ok, bad] },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     return { ctx, broken, update }
   }

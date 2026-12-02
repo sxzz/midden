@@ -152,8 +152,12 @@ describe('deleting collections', () => {
     await capture(c, post('direct'))
     // Refreshes are no saves of their own.
     await capture(c, { refreshId: ids.refreshed })
-    recapture(c, ids.refreshed!)
-    startUpdate(c, { target: 'many', ids: [ids.batched!] })
+    recapture(c, ids.refreshed!, { userId: adminId(c.db) })
+    startUpdate(
+      c,
+      { target: 'many', ids: [ids.batched!] },
+      { userId: adminId(c.db) },
+    )
     await c.queue.drain()
     updateAnnotation(c.db, adminId(c.db), ids.tagged!, { tagNames: ['keep'] })
     updateAnnotation(c.db, adminId(c.db), ids.noted!, { note: 'mine' })

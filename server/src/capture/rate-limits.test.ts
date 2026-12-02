@@ -14,6 +14,7 @@ import {
   fakeProfile,
   postGraph,
 } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import { captureWaits } from './records.ts'
@@ -109,7 +110,11 @@ async function account(c: AccountsContext, name: string) {
 }
 
 async function capture(c: AccountsContext, id: string, connectionId?: string) {
-  const job = submit(c, { url: `https://fake.test/p/${id}`, connectionId })
+  const job = submit(c, {
+    userId: adminId(c.db),
+    url: `https://fake.test/p/${id}`,
+    connectionId,
+  })
   await c.queue.drain()
   return job.id
 }
@@ -321,6 +326,7 @@ describe('rate limits', () => {
           })
         : undefined
     submit(ctx, {
+      userId: adminId(ctx.db),
       url: 'https://fake.test/u/100',
       connectionId: a,
       options: { ...DEFAULT_OPTIONS, relations: true, posts: 'none' },

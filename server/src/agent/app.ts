@@ -238,7 +238,7 @@ export function createAgentApi(o: AgentOptions) {
   app.get('/tags', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'tags', undefined)),
   )
-  app.get('/updates/:id', async (c) =>
+  app.get('/updates/:id', members, async (c) =>
     c.json(
       await reads.run(c.get('principal'), 'status', { id: c.req.param('id') }),
     ),

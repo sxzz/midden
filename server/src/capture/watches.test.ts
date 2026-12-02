@@ -85,7 +85,13 @@ function setup(options: { run?: boolean } = {}) {
 }
 
 async function save(c: AccountsContext, url: string) {
-  const job = captureURL(c, url, undefined, resolveOptions({ posts: 'none' }))
+  const job = captureURL(
+    c,
+    url,
+    adminId(c.db),
+    undefined,
+    resolveOptions({ posts: 'none' }),
+  )
   await c.queue.drain()
   return job.collectionId
 }

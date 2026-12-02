@@ -11,6 +11,7 @@ import {
   fakeProfile,
   postGraph,
 } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
@@ -122,7 +123,7 @@ async function settle(c: CaptureContext, advance: (ms: number) => void) {
 
 test('a timeline cut short by a rate limit waits for its end and is read whole', async () => {
   const { ctx, fetches, reset, advance } = setup(['rate-limit'])
-  const job = submit(ctx, { url: PROFILE })
+  const job = submit(ctx, { userId: adminId(ctx.db), url: PROFILE })
   await ctx.queue.drain()
   // Nothing kept: the job waits for the limit, using no attempt.
   expect(captureOf(ctx, job.id)).toMatchObject({ state: 'queued' })
@@ -146,7 +147,7 @@ test('a timeline cut short by a rate limit waits for its end and is read whole',
 
 test('a timeline cut short by a timeout or an unavailable source is read again', async () => {
   const { ctx, fetches, advance } = setup(['timeout', 'unavailable'])
-  const job = submit(ctx, { url: PROFILE })
+  const job = submit(ctx, { userId: adminId(ctx.db), url: PROFILE })
   await ctx.queue.drain()
   expect(captureOf(ctx, job.id).state).toBe('queued')
   expect(jobOf(ctx, job.id)).toMatchObject({ attempt: 1, state: 'available' })
@@ -161,7 +162,7 @@ test('a timeline cut short by a timeout or an unavailable source is read again',
 
 test('the last attempt keeps what it read, as an interrupted capture', async () => {
   const { ctx, fetches, advance } = setup(['timeout', 'timeout', 'timeout'])
-  const job = submit(ctx, { url: PROFILE })
+  const job = submit(ctx, { userId: adminId(ctx.db), url: PROFILE })
   await settle(ctx, advance)
   expect(fetches).toHaveLength(3)
   expect(captureOf(ctx, job.id)).toMatchObject({
@@ -172,7 +173,7 @@ test('the last attempt keeps what it read, as an interrupted capture', async () 
 
 test('a listing stopped by what the source is is kept at once', async () => {
   const { ctx, fetches, advance } = setup(['page-cap'])
-  const job = submit(ctx, { url: PROFILE })
+  const job = submit(ctx, { userId: adminId(ctx.db), url: PROFILE })
   await settle(ctx, advance)
   expect(fetches).toHaveLength(1)
   expect(captureOf(ctx, job.id)).toMatchObject({

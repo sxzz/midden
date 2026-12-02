@@ -131,10 +131,9 @@ export function writeRoutes(
     const job = captureURL(
       ctx,
       input.url,
+      as(c).principal.userId,
       idempotencyKey(c),
       resolveOptions(input.options),
-      false,
-      as(c).principal.userId,
     )
     return c.json(
       {

@@ -131,6 +131,8 @@ export interface MediaSource {
   adapterId: string
   /** The account that capture went through, if any. */
   connectionId: string | null
+  /** Who captured it: whose selected account reads it when that one cannot. */
+  userId: string | null
 }
 
 /** A media file taken in, and the media type its source stated, if any. */
@@ -156,7 +158,7 @@ function mediaAccount(ctx: CaptureContext, source: MediaSource) {
   }
   const connection =
     ready(source.connectionId) ??
-    ready(selectedConnection(ctx.db, source.adapterId))
+    ready(selectedConnection(ctx.db, source.adapterId, source.userId))
   if (!connection?.credentialRef) throw new AppError('connection')
   return {
     connectionId: connection.id,

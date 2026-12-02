@@ -19,6 +19,7 @@ import {
 } from '#testing/library.ts'
 import { plannerStats, plansOf } from '#testing/plans.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import { markRepostedBy, refreshRepostedRemoved } from './catalog.ts'
 import { filterCounts, selectionCounts } from './counts.ts'
 import { deleteAll, deleteCollection, deleteCollections } from './delete.ts'
@@ -526,7 +527,11 @@ describe('reposted flag write paths', () => {
 
     // 4. Re-submit the deleted reposting post before maintenance collects its
     //    revisions: re-entering `library` flips `t1` back to 1 right away.
-    submit(ctx, { url: post('rt1'), key: 'resave-rt1' })
+    submit(ctx, {
+      userId: adminId(ctx.db),
+      url: post('rt1'),
+      key: 'resave-rt1',
+    })
     expect(repostedFlag(ctx, t1)).toBe(true)
     expect(filterCounts(ctx.db, 'post_type=repost').count).toBe(2)
     await ctx.queue.drain()
@@ -550,7 +555,7 @@ describe('reposted flag write paths', () => {
     expect(filterCounts(ctx.db, 'post_type=repost').count).toBe(1)
     deleteCollection(ctx.db, rt2)
     expect(repostedFlag(ctx, t2)).toBe(false)
-    submit(ctx, { url: post('t2'), key: 'resave-t2' })
+    submit(ctx, { userId: adminId(ctx.db), url: post('t2'), key: 'resave-t2' })
     await ctx.queue.drain()
     expect(repostedFlag(ctx, t2)).toBe(false)
 
@@ -589,7 +594,11 @@ describe('reposted flag write paths', () => {
     deleteAll(ctx.db, cutoff)
     expect(repostedFlag(ctx, t1)).toBe(false)
     // Put `rt1` back and clear the whole library.
-    submit(ctx, { url: post('rt1'), key: 'resave-rt1-again' })
+    submit(ctx, {
+      userId: adminId(ctx.db),
+      url: post('rt1'),
+      key: 'resave-rt1-again',
+    })
     expect(repostedFlag(ctx, t1)).toBe(true)
     deleteAll(ctx.db, new Date(Date.now() + 60_000))
     expect(repostedFlag(ctx, t1)).toBe(false)

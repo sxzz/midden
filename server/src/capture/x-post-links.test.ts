@@ -10,6 +10,7 @@ import {
   updateSkips,
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
+import { adminId } from '#users/users.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -27,9 +28,18 @@ function migrate(c: CaptureContext) {
 test('the x_post_links migration rewrites old X post links', () => {
   const c = testContext()
   const old = (id: string) => `https://x.com/i/web/status/${id}`
-  const saved = submit(c, { url: 'https://x.com/x/status/1' })
-  const named = submit(c, { url: 'https://x.com/someone/status/2' })
-  const profile = submit(c, { url: 'https://x.com/i/user/3' })
+  const saved = submit(c, {
+    userId: adminId(c.db),
+    url: 'https://x.com/x/status/1',
+  })
+  const named = submit(c, {
+    userId: adminId(c.db),
+    url: 'https://x.com/someone/status/2',
+  })
+  const profile = submit(c, {
+    userId: adminId(c.db),
+    url: 'https://x.com/i/user/3',
+  })
   // Links as the earlier version wrote them.
   c.db
     .update(collections)
@@ -140,7 +150,9 @@ test('the x_post_links migration rewrites old X post links', () => {
       .map((row) => row.id),
   ).toEqual(['r2'])
   // An old link submitted afterwards is the same post, its link kept.
-  expect(submit(c, { url: old('1') }).collectionId).toBe(saved.collectionId)
+  expect(submit(c, { userId: adminId(c.db), url: old('1') }).collectionId).toBe(
+    saved.collectionId,
+  )
   expect(
     c.db
       .select({ url: collections.url })

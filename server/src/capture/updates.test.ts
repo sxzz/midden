@@ -46,7 +46,8 @@ function savedPosts(c: AccountsContext) {
     .toSorted((a, b) => a - b)
 }
 
-const records = (c: AccountsContext) => listRecords(c.db).items
+const records = (c: AccountsContext) =>
+  listRecords(c.db, undefined, undefined).items
 
 /** The jobs an update owns. */
 const jobsOf = (c: AccountsContext, update: string) =>
@@ -60,7 +61,11 @@ describe('updates', () => {
   test('a post updates as one record of its own', async () => {
     const { ctx } = setup()
     const id = await save(ctx, 'https://fake.test/p/1')
-    const update = startUpdate(ctx, { target: 'collection', id })
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, update)).toMatchObject({
       collectionId: id,
@@ -75,7 +80,7 @@ describe('updates', () => {
     expect(updateMembers(ctx.db, update, '').items).toMatchObject([
       { collectionId: id, state: 'complete' },
     ])
-    expect(collectionUpdate(ctx, id)).toEqual({
+    expect(collectionUpdate(ctx, id, adminId(ctx.db))).toEqual({
       record: { id: update, done: true },
       older: false,
     })
@@ -101,7 +106,10 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ count: 3, relations: true }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ count: 3, relations: true }),
+      },
     )
     await ctx.queue.drain()
     // The profile, three posts of its first page and two lists.
@@ -153,7 +161,10 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ posts: 'until_existing' }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ posts: 'until_existing' }),
+      },
     )
     await ctx.queue.drain()
     // Pages 1–3, 4–6 (holds the saved 5) and one more, 7–9.
@@ -188,7 +199,10 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ posts: 'until_existing' }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ posts: 'until_existing' }),
+      },
     )
     await ctx.queue.drain()
     const pages = () =>
@@ -239,7 +253,7 @@ describe('updates', () => {
       updated: 2,
     })
     // The page after the last one read: older picks up there.
-    expect(collectionUpdate(ctx, id).older).toBe(true)
+    expect(collectionUpdate(ctx, id, adminId(ctx.db)).older).toBe(true)
   })
 
   test('latest reads the first page; older the page after the last one', async () => {
@@ -251,23 +265,35 @@ describe('updates', () => {
     startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ count: 3 }), older: true },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ count: 3 }),
+        older: true,
+      },
     )
     await ctx.queue.drain()
     expect(savedPosts(ctx)).toEqual([1, 2, 3, 4, 5, 6])
     startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ count: 3 }), older: true },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ count: 3 }),
+        older: true,
+      },
     )
     await ctx.queue.drain()
     expect(savedPosts(ctx)).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(collectionUpdate(ctx, id).older).toBe(false)
+    expect(collectionUpdate(ctx, id, adminId(ctx.db)).older).toBe(false)
     expect(() =>
       startUpdate(
         ctx,
         { target: 'collection', id },
-        { options: resolveOptions({ count: 3 }), older: true },
+        {
+          userId: adminId(ctx.db),
+          options: resolveOptions({ count: 3 }),
+          older: true,
+        },
       ),
     ).toThrow('没有更多动态了')
     // Without posts, only the profile is read again.
@@ -275,7 +301,7 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id },
-      { options: resolveOptions({ posts: 'none' }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ posts: 'none' }) },
     )
     await ctx.queue.drain()
     expect(savedPosts(ctx)).toEqual([1, 2, 3, 4, 5, 6, 7])
@@ -293,7 +319,11 @@ describe('updates', () => {
     expect(
       previewUpdate(asAdmin(ctx), { target: 'folder', id: folder.id }),
     ).toMatchObject({ posts: 3, profiles: 1, name: '猫' })
-    const update = startUpdate(ctx, { target: 'folder', id: folder.id })
+    const update = startUpdate(
+      ctx,
+      { target: 'folder', id: folder.id },
+      { userId: adminId(ctx.db) },
+    )
     // Saved after the start: not part of it.
     await save(ctx, 'https://fake.test/p/4')
     state.requests = []
@@ -312,10 +342,14 @@ describe('updates', () => {
       { collectionId: profile, state: 'complete' },
     ])
 
-    const many = startUpdate(ctx, {
-      target: 'many',
-      ids: [profile, profile],
-    })
+    const many = startUpdate(
+      ctx,
+      {
+        target: 'many',
+        ids: [profile, profile],
+      },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, many).update).toMatchObject({
       target: 'many',
@@ -327,10 +361,18 @@ describe('updates', () => {
   test('feeds its items a few at a time', () => {
     const { ctx } = setup({}, { run: false })
     const ids = Array.from({ length: 8 }, (_, i) => {
-      const job = captureURL(ctx, `https://fake.test/p/${i + 1}`)
+      const job = captureURL(
+        ctx,
+        `https://fake.test/p/${i + 1}`,
+        adminId(ctx.db),
+      )
       return job.collectionId
     })
-    const update = startUpdate(ctx, { target: 'many', ids })
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids },
+      { userId: adminId(ctx.db) },
+    )
     const job = {
       id: 1,
       type: 'update',
@@ -369,7 +411,11 @@ describe('updates', () => {
       .from(library)
       .where(eq(library.collectionId, removed))
       .get()!
-    const update = startUpdate(ctx, { target: 'many', ids: [kept, removed] })
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [kept, removed] },
+      { userId: adminId(ctx.db) },
+    )
     // Taken out of the library before its turn came.
     ctx.db.delete(library).where(eq(library.collectionId, removed)).run()
     await ctx.queue.drain()
@@ -417,7 +463,11 @@ describe('updates', () => {
     const ok = await save(ctx, 'https://fake.test/p/1')
     const bad = await save(ctx, 'https://fake.test/p/2')
     state.broken.add('2')
-    const update = startUpdate(ctx, { target: 'many', ids: [ok, bad] })
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [ok, bad] },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, update)).toMatchObject({
       state: 'partial',
@@ -444,7 +494,11 @@ describe('updates', () => {
     const ok = await save(ctx, 'https://fake.test/p/1')
     const bad = await save(ctx, 'https://fake.test/p/2')
     state.broken.add('2')
-    const update = startUpdate(ctx, { target: 'many', ids: [ok, bad] })
+    const update = startUpdate(
+      ctx,
+      { target: 'many', ids: [ok, bad] },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     keepFinishedRecords()
     try {
@@ -477,7 +531,7 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 6 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 6 }) },
     )
     pauseUpdate(ctx, update)
     expect(updateRecord(ctx.db, update)).toMatchObject({
@@ -485,7 +539,11 @@ describe('updates', () => {
       paused: true,
     })
     // Another update of something else runs meanwhile.
-    const second = startUpdate(ctx, { target: 'collection', id: other })
+    const second = startUpdate(
+      ctx,
+      { target: 'collection', id: other },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, second)).toMatchObject({ done: true })
     expect(updateRecord(ctx.db, update)).toMatchObject({
@@ -508,6 +566,7 @@ describe('updates', () => {
     const profile = captureURL(
       ctx,
       'https://fake.test/u/100',
+      adminId(ctx.db),
       undefined,
       resolveOptions({ posts: 'none' }),
     ).collectionId
@@ -517,7 +576,7 @@ describe('updates', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 3 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 3 }) },
     )
     pauseUpdate(ctx, update)
     expect(jobsOf(ctx, update)).toEqual([{ type: 'update', state: 'paused' }])
@@ -532,7 +591,11 @@ describe('updates', () => {
   test('a finished update cannot be paused', async () => {
     const { ctx } = setup()
     const id = await save(ctx, 'https://fake.test/p/1')
-    const update = startUpdate(ctx, { target: 'collection', id })
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(() => pauseUpdate(ctx, update)).toThrow()
   })
@@ -540,7 +603,11 @@ describe('updates', () => {
   test('an update stopped since its record was read does not pause', async () => {
     const { ctx } = setup()
     const id = await save(ctx, 'https://fake.test/p/1')
-    const update = startUpdate(ctx, { target: 'collection', id })
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     // Counted on a read thread while it ran; stopped before the write.
     const record = updateRecord(ctx.db, update)
     expect(record.done).toBe(false)
@@ -555,16 +622,28 @@ describe('updates', () => {
   test('targets must be saved', () => {
     const { ctx } = setup()
     expect(() =>
-      startUpdate(ctx, { target: 'collection', id: 'nope' }),
+      startUpdate(
+        ctx,
+        { target: 'collection', id: 'nope' },
+        { userId: adminId(ctx.db) },
+      ),
     ).toThrow('内容不存在或已删除')
-    expect(() => startUpdate(ctx, { target: 'many', ids: [] })).toThrow(
-      '不支持',
-    )
     expect(() =>
-      startUpdate(ctx, {
-        target: 'folder',
-        id: '01a20000-0000-7000-8000-000000000001',
-      }),
+      startUpdate(
+        ctx,
+        { target: 'many', ids: [] },
+        { userId: adminId(ctx.db) },
+      ),
+    ).toThrow('不支持')
+    expect(() =>
+      startUpdate(
+        ctx,
+        {
+          target: 'folder',
+          id: '01a20000-0000-7000-8000-000000000001',
+        },
+        { userId: adminId(ctx.db) },
+      ),
     ).toThrow('内容不存在或已删除')
   })
 })

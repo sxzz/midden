@@ -278,11 +278,15 @@ export function identityDetail(
   }
 }
 
-/** Top-level requests being identified, newest first, as records. */
+/**
+ * Top-level requests being identified, newest first, as records: one
+ * user's (`whose`), or everyone's.
+ */
 export function identityRecords(
   db: Executor,
   after: { at: Date; id: string } | undefined,
   limit: number,
+  whose?: string,
 ): CaptureRecord[] {
   return db
     .select()
@@ -291,6 +295,7 @@ export function identityRecords(
       and(
         isNull(identityRequests.parentSubmission),
         sql`${identityRequests.input} <> ''`,
+        whose === undefined ? undefined : eq(identityRequests.userId, whose),
         after
           ? or(
               lt(identityRequests.createdAt, after.at),

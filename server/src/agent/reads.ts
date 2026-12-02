@@ -3,6 +3,7 @@
 // run them in place (`inlineReads`). Inputs and results are plain JSON.
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { optionsJson } from '#capture/options.ts'
+import { ownRecord } from '#capture/owners.ts'
 import {
   recordDetail,
   recordNotes,
@@ -552,6 +553,8 @@ function recordJson(
 function status(r: AgentReader, input: { id: string }) {
   if (!isUUID(input.id)) throw notFound()
   const id = input.id.toLowerCase()
+  // One's own records; the admin's reads reach anyone's.
+  ownRecord(r.db, r.principal, id, 'read')
   if (isUpdate(r.db, id)) {
     const u = updateRecord(r.db, id)
     return {

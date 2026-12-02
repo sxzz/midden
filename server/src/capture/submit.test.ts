@@ -11,6 +11,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
+import { adminId } from '#users/users.ts'
 import { DEFAULT_OPTIONS, resolveOptions } from './options.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
@@ -51,7 +52,7 @@ function complete(ctx: CaptureContext, captureId: string) {
 describe('submit', () => {
   test('saves the target and queues a capture and its related fallback', () => {
     const ctx = testContext()
-    const job = submit(ctx, { url: post, key: 'a' })
+    const job = submit(ctx, { userId: adminId(ctx.db), url: post, key: 'a' })
     expect(job.state).toBe('queued')
     expect(job.accessScope).toBe('public')
     const collection = ctx.db.select().from(collections).get()!
@@ -78,17 +79,19 @@ describe('submit', () => {
 
   test('a repeated key returns the same job; a different request conflicts', () => {
     const ctx = testContext()
-    const first = submit(ctx, { url: post, key: 'a' })
-    expect(submit(ctx, { url: post, key: 'a' })).toEqual(first)
-    expect(() => submit(ctx, { url: profile, key: 'a' })).toThrow(
-      '与之前的请求冲突',
-    )
+    const first = submit(ctx, { userId: adminId(ctx.db), url: post, key: 'a' })
+    expect(
+      submit(ctx, { userId: adminId(ctx.db), url: post, key: 'a' }),
+    ).toEqual(first)
+    expect(() =>
+      submit(ctx, { userId: adminId(ctx.db), url: profile, key: 'a' }),
+    ).toThrow('与之前的请求冲突')
   })
 
   test('identical requests in flight share one capture', () => {
     const ctx = testContext()
-    const first = submit(ctx, { url: post })
-    const second = submit(ctx, { url: post })
+    const first = submit(ctx, { userId: adminId(ctx.db), url: post })
+    const second = submit(ctx, { userId: adminId(ctx.db), url: post })
     expect(second.id).toBe(first.id)
     expect(second.submissionId).not.toBe(first.submissionId)
     expect(ctx.db.select().from(captures).all()).toHaveLength(1)
@@ -96,27 +99,29 @@ describe('submit', () => {
 
   test('a stored post is not fetched again; a profile always is', () => {
     const ctx = testContext()
-    const first = submit(ctx, { url: post })
+    const first = submit(ctx, { userId: adminId(ctx.db), url: post })
     complete(ctx, first.id)
-    const again = submit(ctx, { url: post })
+    const again = submit(ctx, { userId: adminId(ctx.db), url: post })
     expect(again.id).toBe(first.id)
     expect(again.state).toBe('complete')
 
-    const page = submit(ctx, { url: profile })
+    const page = submit(ctx, { userId: adminId(ctx.db), url: profile })
     complete(ctx, page.id)
-    expect(submit(ctx, { url: profile }).id).not.toBe(page.id)
+    expect(submit(ctx, { userId: adminId(ctx.db), url: profile }).id).not.toBe(
+      page.id,
+    )
   })
 
   test('automatic targets refetch only when older than they allow', () => {
     let now = 1_000_000
     const ctx = testContext({ now: () => now })
-    const first = submit(ctx, { url: post })
+    const first = submit(ctx, { userId: adminId(ctx.db), url: post })
     complete(ctx, first.id)
     ctx.db
       .update(collections)
       .set({ observedAt: new Date(now) })
       .run()
-    const parent = submit(ctx, { url: profile })
+    const parent = submit(ctx, { userId: adminId(ctx.db), url: profile })
     const child = (key: string) =>
       submit(ctx, {
         url: post,
@@ -128,7 +133,10 @@ describe('submit', () => {
     // Members of a collection page are always observed again.
     expect(child('member').id).not.toBe(first.id)
 
-    const top = submit(ctx, { url: 'https://x.com/other/status/9' })
+    const top = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/other/status/9',
+    })
     const reference = (key: string) =>
       submit(ctx, {
         url: post,
@@ -149,14 +157,19 @@ describe('submit', () => {
 
   test('an X post link is the post whatever name it has, never an account', () => {
     const ctx = testContext()
-    const first = submit(ctx, { url: 'https://x.com/x/status/55' })
+    const first = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/x/status/55',
+    })
     // An old `/i/web/` link and one under the author's name find the same
     // collection and leave its link alone.
     for (const url of [
       'https://x.com/i/web/status/55',
       'https://x.com/someone/status/55',
     ])
-      expect(submit(ctx, { url }).collectionId).toBe(first.collectionId)
+      expect(submit(ctx, { userId: adminId(ctx.db), url }).collectionId).toBe(
+        first.collectionId,
+      )
     expect(
       ctx.db
         .select({
@@ -174,12 +187,15 @@ describe('submit', () => {
 
   test('refresh requires a saved collection and keeps its source', () => {
     const ctx = testContext()
-    expect(() => submit(ctx, { refreshId: randomUUIDv7() })).toThrow(
-      '内容不存在或已删除',
-    )
-    const first = submit(ctx, { url: post })
+    expect(() =>
+      submit(ctx, { userId: adminId(ctx.db), refreshId: randomUUIDv7() }),
+    ).toThrow('内容不存在或已删除')
+    const first = submit(ctx, { userId: adminId(ctx.db), url: post })
     complete(ctx, first.id)
-    const refresh = submit(ctx, { refreshId: first.collectionId })
+    const refresh = submit(ctx, {
+      userId: adminId(ctx.db),
+      refreshId: first.collectionId,
+    })
     expect(refresh.id).not.toBe(first.id)
     expect(refresh.collectionId).toBe(first.collectionId)
   })
@@ -187,18 +203,24 @@ describe('submit', () => {
   test('Instagram never captures anonymously', () => {
     const ctx = testContext()
     expect(() =>
-      submit(ctx, { url: 'https://www.instagram.com/p/C0deabc/' }),
+      submit(ctx, {
+        userId: adminId(ctx.db),
+        url: 'https://www.instagram.com/p/C0deabc/',
+      }),
     ).toThrow('此平台需要账号')
   })
 
   test('rejects unknown hosts and bad paging', () => {
     const ctx = testContext()
-    expect(() => submit(ctx, { url: 'https://example.com/x' })).toThrow(
-      '不支持的链接',
-    )
-    expect(() => submit(ctx, { url: post, pageSize: 10 })).toThrow('不支持')
+    expect(() =>
+      submit(ctx, { userId: adminId(ctx.db), url: 'https://example.com/x' }),
+    ).toThrow('不支持的链接')
+    expect(() =>
+      submit(ctx, { userId: adminId(ctx.db), url: post, pageSize: 10 }),
+    ).toThrow('不支持')
     expect(() =>
       submit(ctx, {
+        userId: adminId(ctx.db),
         url: profile,
         options: { ...DEFAULT_OPTIONS, posts: 'max', count: 100_001 },
       }),
@@ -209,6 +231,7 @@ describe('submit', () => {
     const ctx = testContext({ timelineCap: 30 })
     const first = (options?: Parameters<typeof resolveOptions>[0]) => {
       const job = submit(ctx, {
+        userId: adminId(ctx.db),
         url: profile,
         ...(options ? { options: resolveOptions(options) } : {}),
       })
@@ -261,7 +284,12 @@ describe('submit', () => {
     let now = Date.parse('2026-06-10T00:00:00Z')
     const ctx = testContext({ now: () => now })
     const options = resolveOptions({ since_days: 7 })
-    const job = submit(ctx, { url: profile, options, key: 'k' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: profile,
+      options,
+      key: 'k',
+    })
     expect(
       ctx.db
         .select()
@@ -271,9 +299,10 @@ describe('submit', () => {
     ).toEqual({ ...options, since: '2026-06-03T00:00:00.000Z' })
     // A repeat of the same request a moment later is the same request.
     now += 1000
-    expect(submit(ctx, { url: profile, options, key: 'k' }).submissionId).toBe(
-      job.submissionId,
-    )
+    expect(
+      submit(ctx, { userId: adminId(ctx.db), url: profile, options, key: 'k' })
+        .submissionId,
+    ).toBe(job.submissionId)
   })
 
   test('options are validated with their defaults filled in', () => {
@@ -291,6 +320,7 @@ describe('submit', () => {
     const ctx = testContext()
     expect(() =>
       submit(ctx, {
+        userId: adminId(ctx.db),
         url: profile,
         options: { ...DEFAULT_OPTIONS, sinceDays: 3 as 1 },
       }),

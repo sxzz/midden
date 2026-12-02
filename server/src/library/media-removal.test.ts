@@ -25,6 +25,7 @@ import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { expectCatalogFresh } from '#testing/library.ts'
 import { plannerStats, plansOf } from '#testing/plans.ts'
+import { adminId } from '#users/users.ts'
 import { deleteCollection } from './delete.ts'
 import { listCollections } from './list.ts'
 import { planRemoval, previewRemoval, removeMedia } from './media-removal.ts'
@@ -111,10 +112,10 @@ function setup() {
   // A post captured before is refreshed, as the update action does.
   const capture = async (id: string) => {
     const refreshId = saved.get(id)
-    const job = submit(
-      c,
-      refreshId ? { refreshId } : { url: `https://fake.test/p/${id}` },
-    )
+    const job = submit(c, {
+      userId: adminId(c.db),
+      ...(refreshId ? { refreshId } : { url: `https://fake.test/p/${id}` }),
+    })
     await c.queue.drain()
     const done = c.db
       .select()
@@ -373,11 +374,17 @@ describe('media removal', () => {
     const until = async (done: () => boolean) => {
       while (!done()) await new Promise((resolve) => setTimeout(resolve, 5))
     }
-    const two = submit(c, { url: 'https://fake.test/p/2' })
+    const two = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/2',
+    })
     const drained = c.queue.drain()
     await until(() => requests.includes(slow.url))
     // Post 2's download is in flight; post 3's waits for the same media.
-    const three = submit(c, { url: 'https://fake.test/p/3' })
+    const three = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/3',
+    })
     const drainedToo = c.queue.drain()
     await until(() => c.db.select().from(assets).all().length === 2)
     const collectionOf = (id: string) =>

@@ -158,7 +158,10 @@ describe('telegram delivery', () => {
 
   test('a failed capture links to its details alone', async () => {
     const { ctx, worker, calls } = setup(0, { fail: true })
-    const job = submit(ctx, { url: 'https://fake.test/p/1' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     await ctx.queue.drain()
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
@@ -173,9 +176,12 @@ describe('telegram delivery', () => {
 
   test('one photo replaces the status message, then gets the buttons', async () => {
     const { ctx, worker, calls } = setup(1)
-    submit(ctx, { url: 'https://fake.test/p/1' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
-    const job = submit(ctx, { url: 'https://fake.test/p/1' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
     expect(calls.map((c) => c.method)).toEqual([
@@ -189,7 +195,10 @@ describe('telegram delivery', () => {
 
   test('an album goes first, the text follows with the buttons', async () => {
     const { ctx, worker, calls } = setup(3)
-    const job = submit(ctx, { url: 'https://fake.test/p/1' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     await ctx.queue.drain()
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
@@ -266,7 +275,7 @@ describe('telegram commands', () => {
   test('/usage: the library’s totals, nothing by time; the admin’s, in private', async () => {
     const { ctx, admin } = setup(0)
     const c = { ctx, version: 'dev' }
-    submit(ctx, { url: 'https://fake.test/p/1' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
     const usage = handle(c, request(admin, { command: 'usage' }))
     expect(usage.text).toMatch(

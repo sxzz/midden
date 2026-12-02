@@ -24,6 +24,7 @@ export const KEYS = [
   'tag',
   'note',
   'folder',
+  'by',
   'state',
   'type',
   'sensitive',
@@ -39,6 +40,8 @@ export type Key = (typeof KEYS)[number]
  */
 export const BEYOND_SHARE: readonly Key[] = [
   'folder',
+  // Who brought it in: about the asker, and nobody behind a share.
+  'by',
   'saved',
   'saved-since',
   'saved-until',

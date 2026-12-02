@@ -18,7 +18,10 @@ function setup() {
 describe('annotations', () => {
   test('notes and tags of a saved collection', () => {
     const ctx = setup()
-    const { collectionId } = submit(ctx, { url: 'https://fake.test/p/1' })
+    const { collectionId } = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     expect(readAnnotation(ctx.db, adminId(ctx.db), collectionId)).toEqual({
       note: '',
       tags: [],
@@ -43,7 +46,10 @@ describe('annotations', () => {
 
   test('rejects bad input and unknown tags without changing anything', () => {
     const ctx = setup()
-    const { collectionId } = submit(ctx, { url: 'https://fake.test/p/1' })
+    const { collectionId } = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     expect(() =>
       updateAnnotation(ctx.db, adminId(ctx.db), collectionId, {
         tagIds: [],
@@ -71,7 +77,10 @@ describe('annotations', () => {
 describe('delete', () => {
   test('a deleted collection leaves the library and starts its removal', () => {
     const ctx = setup()
-    const { collectionId } = submit(ctx, { url: 'https://fake.test/p/1' })
+    const { collectionId } = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     updateAnnotation(ctx.db, adminId(ctx.db), collectionId, { tagNames: ['t'] })
     deleteCollection(ctx.db, collectionId)
     expect(ctx.db.select().from(library).all()).toEqual([])
@@ -86,8 +95,8 @@ describe('delete', () => {
 
   test('delete all keeps what was saved after the cutoff', () => {
     const ctx = setup()
-    submit(ctx, { url: 'https://fake.test/p/1' })
-    submit(ctx, { url: 'https://fake.test/p/2' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/2' })
     const cutoff = new Date(Date.now() + 1)
     expect(deleteAll(ctx.db, cutoff)).toEqual({ collections: 2, records: 2 })
     expect(ctx.db.select().from(submissions).all()).toEqual([])

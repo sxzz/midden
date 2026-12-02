@@ -313,10 +313,8 @@ function saveChannel(
     const job = captureURL(
       c.ctx,
       channelURL(channel),
+      request.sender!.userId,
       `${request.updateId}:channel:${channel.id}`,
-      undefined,
-      false,
-      request.sender?.userId,
     )
     deliverSubmission(c, request, job.submissionId)
     return {}
@@ -355,10 +353,8 @@ function save(c: CommandContext, request: Request): Reply {
       const job = captureURL(
         ctx,
         link,
+        request.sender!.userId,
         `${request.updateId}:${sha256Hex(identity)}`,
-        undefined,
-        false,
-        request.sender?.userId,
       )
       deliverSubmission(c, request, job.submissionId)
       count++

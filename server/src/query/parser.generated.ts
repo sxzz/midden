@@ -13,7 +13,7 @@
     'mentions', 'platform', 'related',
     'reposts', 'quotes', 'domain', 'folder', 'within', 'saved', 'since',
     'until', 'state', 'from', 'lang', 'type', 'note', 'has', 'rel', 'tag',
-    'is',
+    'is', 'by',
   ]
 
 class peg$SyntaxError extends SyntaxError {

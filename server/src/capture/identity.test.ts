@@ -21,6 +21,7 @@ import {
 import { publicPost } from '#platforms/x/provider.ts'
 import { CaptureStrategy } from '#platforms/x/strategy.ts'
 import { testContext } from '#testing/context.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { recordDetail, retryRecord } from './records.ts'
 import { submit } from './submit.ts'
@@ -153,7 +154,10 @@ describe('submitting a profile by its handle', () => {
       path === `/id:${VUEUSE}` ? user(VUEUSE, 'VueUse') : notFound,
     )
     listed(ctx, VUEUSE, 'VueUse')
-    const job = submit(ctx, { url: 'https://x.com/vueuse' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/vueuse',
+    })
     expect(job.collectionId).not.toBe('')
     await ctx.queue.drain()
     expect(asked).toEqual([`/id:${VUEUSE}`])
@@ -169,11 +173,15 @@ describe('submitting a profile by its handle', () => {
         ? user(VUEUSE, 'VueUse')
         : notFound,
     )
-    const job = submit(ctx, { url: 'https://x.com/VueUse', key: 'k' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/VueUse',
+      key: 'k',
+    })
     // A record of its own until identified: nothing saved yet.
     expect(job).toMatchObject({ collectionId: '', state: 'queued' })
     expect(ctx.db.select().from(collections).all()).toEqual([])
-    expect(listRecords(ctx.db).items).toMatchObject([
+    expect(listRecords(ctx.db, undefined, undefined).items).toMatchObject([
       { id: job.submissionId, state: 'queued', url: 'https://x.com/VueUse' },
     ])
     await ctx.queue.drain()
@@ -189,12 +197,17 @@ describe('submitting a profile by its handle', () => {
       [{ externalId: 'handle:vueuse' }],
     )
     // The same request again is that submission; the handle is known now.
-    expect(submit(ctx, { url: 'https://x.com/VueUse', key: 'k' }).id).toBe(
-      made.captureId,
-    )
-    expect(submit(ctx, { url: 'https://x.com/vueuse' }).collectionId).not.toBe(
-      '',
-    )
+    expect(
+      submit(ctx, {
+        userId: adminId(ctx.db),
+        url: 'https://x.com/VueUse',
+        key: 'k',
+      }).id,
+    ).toBe(made.captureId)
+    expect(
+      submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/vueuse' })
+        .collectionId,
+    ).not.toBe('')
     expect(handleKeyed(ctx)).toEqual([])
   })
 
@@ -210,15 +223,15 @@ describe('submitting a profile by its handle', () => {
       if (path === '/old_name') return user(renamed ? '99' : '42', 'old_name')
       return path === '/id:99' ? user('99', 'old_name') : notFound
     })
-    submit(ctx, { url: 'https://x.com/old_name' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/old_name' })
     await ctx.queue.drain()
     const [first] = ctx.db.select().from(collections).all()
     expect(first).toMatchObject({ externalId: '42' })
 
     renamed = true
-    submit(ctx, { url: 'https://x.com/new_name' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/new_name' })
     await ctx.queue.drain()
-    submit(ctx, { url: 'https://x.com/old_name' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/old_name' })
     await ctx.queue.drain()
     expect(
       ctx.db
@@ -239,7 +252,10 @@ describe('submitting a profile by its handle', () => {
         ? user(VUEUSE, 'VueUse')
         : notFound,
     )
-    submit(lower.ctx, { url: 'https://x.com/VueUse' })
+    submit(lower.ctx, {
+      userId: adminId(lower.ctx.db),
+      url: 'https://x.com/VueUse',
+    })
     await lower.ctx.queue.drain()
     expect(lower.asked).toEqual(['/VueUse', '/vueuse', `/id:${VUEUSE}`])
     await lower.ctx.queue.stop()
@@ -248,7 +264,10 @@ describe('submitting a profile by its handle', () => {
       (path) => (path === `/id:${VUEUSE}` ? user(VUEUSE, 'VueUse') : notFound),
       () => user(VUEUSE, 'VueUse'),
     )
-    submit(session.ctx, { url: 'https://x.com/VueUse' })
+    submit(session.ctx, {
+      userId: adminId(session.ctx.db),
+      url: 'https://x.com/VueUse',
+    })
     await session.ctx.queue.drain()
     expect(session.asked).toEqual([
       '/VueUse',
@@ -270,7 +289,7 @@ describe('submitting a profile by its handle', () => {
           }
         : notFound,
     )
-    submit(ctx, { url: 'https://x.com/gone' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/gone' })
     await ctx.queue.drain()
     expect(ctx.db.select().from(collections).all()).toMatchObject([
       { externalId: '42', sourceState: 'suspended' },
@@ -279,7 +298,10 @@ describe('submitting a profile by its handle', () => {
 
   test('one no lookup identifies stays a request, retried, then failed with why; no collection', async () => {
     const { ctx, advance } = setup(() => notFound)
-    const job = submit(ctx, { url: 'https://x.com/Nobody' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/Nobody',
+    })
     for (let i = 0; i < 5; i++) {
       await ctx.queue.drain()
       advance(HOUR)
@@ -325,6 +347,7 @@ describe('submitting a profile by its handle', () => {
       },
     )
     const job = submit(ctx, {
+      userId: adminId(ctx.db),
       url: `https://x.com/fixture_user/status/${status.id}`,
     })
     await ctx.queue.drain()
@@ -348,7 +371,10 @@ describe('submitting a profile by its handle', () => {
       () => notFound,
       () => notFound,
     )
-    const job = submit(ctx, { url: 'https://x.com/nobody' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://x.com/nobody',
+    })
     await ctx.queue.drain()
     expect(asked).toEqual(['/nobody', 'session:nobody'])
     expect(recordDetail(ctx.db, job.submissionId)).toMatchObject({

@@ -370,6 +370,11 @@ class Compiler {
    * readers what a note says.
    */
   readonly inherited = new WeakMap<object, string>()
+  /**
+   * Whose `by:me` the query reads: the principal's, or a folder's user's
+   * for its own terms. Part of what the query is, as notes are.
+   */
+  readonly by = new Set<string>()
 
   constructor(o: CompileOptions) {
     this.o = o
@@ -586,6 +591,18 @@ class Compiler {
     switch (leaf.key) {
       case 'note':
         return this.note(leaf)
+      case 'by': {
+        // What its user brought into the pool: nobody (the system) brought
+        // nothing.
+        const user = this.ownerOf(leaf)
+        if (!user) return FALSE
+        this.by.add(user)
+        return {
+          where: sql`k.collection_id IN (SELECT collection_id FROM library
+            WHERE added_by = ${user})`,
+          cost: 2,
+        }
+      }
       case 'mentions': {
         this.facets = true
         const handle = handleOf(value)
@@ -1167,6 +1184,7 @@ function compileNode(
       parsed,
       ...(c.folders.length ? [JSON.stringify(c.folders)] : []),
       ...(c.notes ? [`notes:${c.notes}`] : []),
+      ...(c.by.size ? [`by:${[...c.by].toSorted().join(',')}`] : []),
       // The same query with terms left out selects something else.
       ...(left.size ? [`ignored:${[...left].join(',')}`] : []),
     ].join('\n')

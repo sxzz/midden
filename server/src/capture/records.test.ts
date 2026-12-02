@@ -6,6 +6,7 @@ import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { plannerStats, plansOf } from '#testing/plans.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import {
@@ -77,17 +78,24 @@ describe('capture records', () => {
   test('lists top-level requests only, newest first, in pages', async () => {
     const c = setup(new Set())
     for (let i = 1; i <= 32; i++)
-      submit(c, { url: `https://fake.test/p/${100 + i}` })
-    submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+      submit(c, {
+        userId: adminId(c.db),
+        url: `https://fake.test/p/${100 + i}`,
+      })
+    submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/u/someone',
+      options: firstPage,
+    })
     await c.queue.drain()
-    const first = listRecords(c.db)
+    const first = listRecords(c.db, undefined, undefined)
     expect(first.items).toHaveLength(30)
     expect(first.items[0]!.url).toBe('https://fake.test/u/someone')
-    const second = listRecords(c.db, first.next)
+    const second = listRecords(c.db, first.next, undefined)
     // Two posts left; profile members are not records.
     expect(second.items).toHaveLength(3)
     expect(second.next).toBeUndefined()
-    expect(() => listRecords(c.db, 'bogus')).toThrow(
+    expect(() => listRecords(c.db, 'bogus', undefined)).toThrow(
       '翻页位置无效，请刷新后重试',
     )
     expect(librarySize(c.db)).toMatchObject({ records: 33, running: 0 })
@@ -95,9 +103,13 @@ describe('capture records', () => {
 
   test('why captures fell short is read by capture id, not over whole tables', async () => {
     const c = setup(new Set(['2']))
-    submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+    submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/u/someone',
+      options: firstPage,
+    })
     await c.queue.drain()
-    const record = listRecords(c.db).items[0]!
+    const record = listRecords(c.db, undefined, undefined).items[0]!
     // Planned as in production, where reading all of assets and captures
     // took 300 ms.
     plannerStats(c.db)
@@ -116,11 +128,12 @@ describe('capture records', () => {
     const broken = new Set(['2'])
     const c = setup(broken)
     const job = submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: firstPage,
     })
     await c.queue.drain()
-    let record = listRecords(c.db).items[0]!
+    let record = listRecords(c.db, undefined, undefined).items[0]!
     expect(record.members).toMatchObject({
       total: 2,
       complete: 1,
@@ -150,7 +163,7 @@ describe('capture records', () => {
     broken.clear()
     expect(retryRecordFailed(c, record.id)).toBe(1)
     await c.queue.drain()
-    record = listRecords(c.db).items[0]!
+    record = listRecords(c.db, undefined, undefined).items[0]!
     expect(record.members).toMatchObject({ total: 2, complete: 2, failed: 0 })
     // The failed attempt saved nothing, so the retry still adds it.
     expect(record.members).toMatchObject({ added: 2, updated: 0 })
@@ -161,6 +174,7 @@ describe('capture records', () => {
   test('counts more members than SQLite binds values', async () => {
     const c = setup(new Set())
     const job = submit(c, {
+      userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
       options: firstPage,
     })
@@ -197,7 +211,7 @@ describe('capture records', () => {
     }
     client.exec('COMMIT')
 
-    const record = listRecords(c.db).items[0]!
+    const record = listRecords(c.db, undefined, undefined).items[0]!
     expect(record.members).toMatchObject({
       complete: 2 + 22_000,
       failed: 11_000,
@@ -217,18 +231,24 @@ describe('capture records', () => {
       recordMembers(c.db, record.id, 'added').items.map((m) => m.url),
     ).toEqual(['https://fake.test/p/1', 'https://fake.test/p/2'])
     expect(() => stopCollection(c, job.submissionId)).not.toThrow()
-    expect(listRecords(c.db).items[0]!.stopped).toBe(true)
+    expect(listRecords(c.db, undefined, undefined).items[0]!.stopped).toBe(true)
   })
 
   test('tells members new to the library from ones saved before', async () => {
     const c = setup(new Set())
-    submit(c, { url: 'https://fake.test/p/1' })
+    submit(c, { userId: adminId(c.db), url: 'https://fake.test/p/1' })
     await c.queue.drain()
-    expect(listRecords(c.db).items[0]).toMatchObject({ added: true })
+    expect(listRecords(c.db, undefined, undefined).items[0]).toMatchObject({
+      added: true,
+    })
 
-    submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+    submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/u/someone',
+      options: firstPage,
+    })
     await c.queue.drain()
-    const profile = listRecords(c.db).items[0]!
+    const profile = listRecords(c.db, undefined, undefined).items[0]!
     expect(profile.members).toMatchObject({ complete: 2, added: 1, updated: 1 })
     expect(profile.added).toBeUndefined()
     const urls = (filter: string) =>
@@ -238,20 +258,26 @@ describe('capture records', () => {
     expect(urls('problem')).toEqual([])
     expect(() => urls('toString')).toThrow('筛选条件无效')
 
-    submit(c, { url: 'https://fake.test/p/2' })
+    submit(c, { userId: adminId(c.db), url: 'https://fake.test/p/2' })
     await c.queue.drain()
-    expect(listRecords(c.db).items[0]).toMatchObject({ added: false })
+    expect(listRecords(c.db, undefined, undefined).items[0]).toMatchObject({
+      added: false,
+    })
   })
 
   test('"more" continues once; asking twice gives the same job', async () => {
     const c = setup(new Set())
-    submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+    submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/u/someone',
+      options: firstPage,
+    })
     await c.queue.drain()
-    const root = listRecords(c.db).items[0]!
+    const root = listRecords(c.db, undefined, undefined).items[0]!
     const more = recordPage(c, root.id, 'more')
     expect(recordPage(c, root.id, 'more').id).toBe(more.id)
     await c.queue.drain()
-    const page = listRecords(c.db).items[0]!
+    const page = listRecords(c.db, undefined, undefined).items[0]!
     expect(page.members).toMatchObject({ total: 2, complete: 2 })
     expect(page.pages?.more).toBe(false)
     expect(() => recordPage(c, page.id, 'more')).toThrow('没有更多动态了')
@@ -260,15 +286,15 @@ describe('capture records', () => {
 
   test('retrying a deleted record saves it again', async () => {
     const c = setup(new Set())
-    submit(c, { url: 'https://fake.test/p/1' })
+    submit(c, { userId: adminId(c.db), url: 'https://fake.test/p/1' })
     await c.queue.drain()
-    const record = listRecords(c.db).items[0]!
+    const record = listRecords(c.db, undefined, undefined).items[0]!
     c.db.delete(library).run()
-    expect(listRecords(c.db).items[0]!.saved).toBe(false)
+    expect(listRecords(c.db, undefined, undefined).items[0]!.saved).toBe(false)
     retryRecord(c, record.id)
-    expect(listRecords(c.db).items[0]!.saved).toBe(true)
+    expect(listRecords(c.db, undefined, undefined).items[0]!.saved).toBe(true)
     await c.queue.drain()
-    expect(listRecords(c.db).items[0]!.added).toBe(true)
+    expect(listRecords(c.db, undefined, undefined).items[0]!.added).toBe(true)
   })
 })
 
@@ -314,17 +340,20 @@ describe('waiting captures', () => {
   test('a capture being fetched is not waiting; one without a slot is', async () => {
     const { c, release, running } = gated()
     try {
-      const first = submit(c, { url: 'https://fake.test/p/1' })
+      const first = submit(c, {
+        userId: adminId(c.db),
+        url: 'https://fake.test/p/1',
+      })
       await vi.waitFor(() => expect(running()).toBe(1))
-      let record = listRecords(c.db).items[0]!
+      let record = listRecords(c.db, undefined, undefined).items[0]!
       // Still queued until the fetch is stored, but not waiting for anything.
       expect(record).toMatchObject({ jobId: first.id, state: 'queued' })
       expect(record.waiting).toBeUndefined()
 
       for (let i = 2; i <= 5; i++)
-        submit(c, { url: `https://fake.test/p/${i}` })
+        submit(c, { userId: adminId(c.db), url: `https://fake.test/p/${i}` })
       await vi.waitFor(() => expect(running()).toBe(4))
-      const items = listRecords(c.db).items
+      const items = listRecords(c.db, undefined, undefined).items
       expect(items.map((r) => [r.url, r.waiting])).toEqual([
         ['https://fake.test/p/5', 'queue'],
         ['https://fake.test/p/4', undefined],
@@ -336,7 +365,7 @@ describe('waiting captures', () => {
 
       release()
       await c.queue.drain()
-      record = listRecords(c.db).items[0]!
+      record = listRecords(c.db, undefined, undefined).items[0]!
       expect(record.state).toBe('complete')
       expect(record.waiting).toBeUndefined()
     } finally {
@@ -347,13 +376,16 @@ describe('waiting captures', () => {
   test('a capture backing off after a failure waits for its retry', async () => {
     const { c, release } = gated()
     try {
-      const job = submit(c, { url: 'https://fake.test/p/flaky' })
+      const job = submit(c, {
+        userId: adminId(c.db),
+        url: 'https://fake.test/p/flaky',
+      })
       await vi.waitFor(() =>
         expect(
           c.db.select().from(jobs).where(eq(jobs.ref, job.id)).get(),
         ).toMatchObject({ state: 'available', attempt: 1 }),
       )
-      expect(listRecords(c.db).items[0]).toMatchObject({
+      expect(listRecords(c.db, undefined, undefined).items[0]).toMatchObject({
         state: 'queued',
         waiting: 'retry',
       })
@@ -365,14 +397,18 @@ describe('waiting captures', () => {
   test('members tell waiting from being fetched', async () => {
     const { c, release, running } = gated()
     try {
-      submit(c, { url: 'https://fake.test/u/someone', options: firstPage })
+      submit(c, {
+        userId: adminId(c.db),
+        url: 'https://fake.test/u/someone',
+        options: firstPage,
+      })
       await vi.waitFor(() => {
         expect(running()).toBe(4)
         expect(
           c.db.select().from(jobs).where(eq(jobs.type, 'capture')).all(),
         ).toHaveLength(6)
       })
-      const record = listRecords(c.db).items[0]!
+      const record = listRecords(c.db, undefined, undefined).items[0]!
       const members = recordMembers(c.db, record.id, 'pending').items
       expect(members).toHaveLength(6)
       expect(members.every((m) => m.state === 'queued')).toBe(true)

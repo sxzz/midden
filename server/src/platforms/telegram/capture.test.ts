@@ -26,6 +26,7 @@ import { restoreMedia } from '#library/media-restore.ts'
 import { getCollection } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
 import { jpegOf } from '#testing/images.ts'
+import { adminId } from '#users/users.ts'
 import { encodeCredential } from './credential.ts'
 import {
   CREDENTIAL,
@@ -140,7 +141,7 @@ describe('capturing a channel', () => {
   test('saves the channel under its id, its posts and their files', async () => {
     const { ctx, telegram, account } = setup()
     channel(telegram)
-    const job = captureURL(ctx, 'https://t.me/harbor_notes')
+    const job = captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db))
     expect(job.connectionId).toBe(account)
     await ctx.queue.drain()
 
@@ -250,7 +251,7 @@ describe('capturing a channel', () => {
   test('an edit is a new version; views and reactions are not', async () => {
     const { ctx, telegram } = setup()
     const entry = channel(telegram)
-    captureURL(ctx, 'https://t.me/harbor_notes')
+    captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db))
     await ctx.queue.drain()
     const post = collection(ctx, `${CHANNEL}:1`)
     const versions = () =>
@@ -281,6 +282,7 @@ describe('capturing a channel', () => {
     captureURL(
       ctx,
       'https://t.me/harbor_notes/1',
+      adminId(ctx.db),
       undefined,
       DEFAULT_OPTIONS,
       true,
@@ -308,6 +310,7 @@ describe('capturing a channel', () => {
     captureURL(
       ctx,
       'https://t.me/harbor_notes/1',
+      adminId(ctx.db),
       undefined,
       DEFAULT_OPTIONS,
       true,
@@ -330,6 +333,7 @@ describe('capturing a channel', () => {
     captureURL(
       ctx,
       'https://t.me/harbor_notes/2',
+      adminId(ctx.db),
       undefined,
       resolveOptions({ max_file_mb: 500 }),
     )
@@ -382,7 +386,7 @@ describe('capturing a channel', () => {
     const { ctx, telegram } = setup()
     channel(telegram)
     telegram.files.delete(`${CHANNEL}/3/7003`)
-    captureURL(ctx, 'https://t.me/harbor_notes/3')
+    captureURL(ctx, 'https://t.me/harbor_notes/3', adminId(ctx.db))
     await ctx.queue.drain()
     const post = collection(ctx, `${CHANNEL}:3`)
     expect(
@@ -401,7 +405,7 @@ describe('capturing a channel', () => {
     const { ctx, telegram, account } = setup()
     channel(telegram)
     telegram.fail('channels.getFullChannel', 'FLOOD_WAIT_300')
-    const job = captureURL(ctx, 'https://t.me/harbor_notes')
+    const job = captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db))
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(ctx.db.select().from(rateLimits).all()).toMatchObject([
       {
@@ -448,7 +452,7 @@ describe('capturing a channel', () => {
         })),
       }),
     ])
-    captureURL(ctx, 'https://t.me/harbor_notes/1')
+    captureURL(ctx, 'https://t.me/harbor_notes/1', adminId(ctx.db))
     await vi.waitFor(
       async () => {
         await ctx.queue.drain()
@@ -505,7 +509,7 @@ describe('capturing a channel', () => {
         },
       }),
     ])
-    captureURL(ctx, 'https://t.me/harbor_notes')
+    captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db))
     await vi.waitFor(
       async () => {
         await ctx.queue.drain()
@@ -535,7 +539,13 @@ describe('capturing a channel', () => {
     const { ctx, telegram } = setup()
     const entry = telegram.add({}, [messageFixture(CHANNEL, 1)])
     const options = resolveOptions({ posts: 'none' })
-    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options)
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes',
+      adminId(ctx.db),
+      undefined,
+      options,
+    )
     await ctx.queue.drain()
     const first = collection(ctx, CHANNEL)
 
@@ -544,19 +554,33 @@ describe('capturing a channel', () => {
     telegram.add({ id: '1500000009', title: 'Other Harbor' }, [
       messageFixture('1500000009', 1),
     ])
-    captureURL(ctx, 'https://t.me/harbor_log', undefined, options, true)
+    captureURL(
+      ctx,
+      'https://t.me/harbor_log',
+      adminId(ctx.db),
+      undefined,
+      options,
+      true,
+    )
     await ctx.queue.drain()
     expect(collection(ctx, CHANNEL)).toMatchObject({
       id: first.id,
       url: 'https://t.me/harbor_log',
     })
     // A post by the new name is the same post as by the old one.
-    captureURL(ctx, 'https://t.me/harbor_log/1')
+    captureURL(ctx, 'https://t.me/harbor_log/1', adminId(ctx.db))
     await ctx.queue.drain()
     expect(collection(ctx, `${CHANNEL}:1`).url).toBe(
       'https://t.me/harbor_log/1',
     )
-    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options, true)
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes',
+      adminId(ctx.db),
+      undefined,
+      options,
+      true,
+    )
     await ctx.queue.drain()
     expect(collection(ctx, '1500000009')).toMatchObject({
       url: 'https://t.me/harbor_notes',
@@ -597,7 +621,13 @@ describe('capturing a channel', () => {
       username: 'tide_office',
       title: 'Tide Office',
     })
-    captureURL(ctx, 'https://t.me/harbor_notes', undefined, options)
+    captureURL(
+      ctx,
+      'https://t.me/harbor_notes',
+      adminId(ctx.db),
+      undefined,
+      options,
+    )
     await ctx.queue.drain()
     const mention = () =>
       getCollection(ctx, collection(ctx, CHANNEL).id).graph!.entities.find(
@@ -605,15 +635,34 @@ describe('capturing a channel', () => {
       )!
     // Not saved: nothing to open here (the web links t.me).
     expect(mention().saved_collection_id).toBeUndefined()
-    captureURL(ctx, 'https://t.me/tide_office', undefined, options)
+    captureURL(
+      ctx,
+      'https://t.me/tide_office',
+      adminId(ctx.db),
+      undefined,
+      options,
+    )
     await ctx.queue.drain()
     expect(mention().saved_collection_id).toBe(collection(ctx, '1500000009').id)
     // The channel gives up the name: the mention is no longer it.
     friend.channel.username = 'tide_desk'
-    captureURL(ctx, 'https://t.me/c/1500000009', undefined, options, true)
+    captureURL(
+      ctx,
+      'https://t.me/c/1500000009',
+      adminId(ctx.db),
+      undefined,
+      options,
+      true,
+    )
     await ctx.queue.drain()
     telegram.add({ id: '1500000010', username: 'tide_office', title: 'New' })
-    captureURL(ctx, 'https://t.me/tide_office', undefined, options)
+    captureURL(
+      ctx,
+      'https://t.me/tide_office',
+      adminId(ctx.db),
+      undefined,
+      options,
+    )
     await ctx.queue.drain()
     expect(mention().saved_collection_id).toBe(collection(ctx, '1500000010').id)
   })
@@ -627,7 +676,7 @@ describe('capturing a channel', () => {
         replyTo: { className: 'MessageReplyHeader', replyToMsgId: 5 },
       }),
     ])
-    captureURL(ctx, 'https://t.me/harbor_notes/7')
+    captureURL(ctx, 'https://t.me/harbor_notes/7', adminId(ctx.db))
     // The account is lent to one request at a time: the post replied to
     // waits (a snooze of a second) while the channel's photo downloads.
     await vi.waitFor(
@@ -676,6 +725,7 @@ describe('capturing a channel', () => {
       const { collectionId } = captureURL(
         ctx,
         'https://t.me/harbor_notes',
+        adminId(ctx.db),
         undefined,
         options,
       )
@@ -749,6 +799,7 @@ describe('capturing a channel', () => {
     const { collectionId } = captureURL(
       ctx,
       'https://t.me/harbor_notes',
+      adminId(ctx.db),
       undefined,
       resolveOptions({ count: 5 }),
     )
@@ -762,7 +813,10 @@ describe('capturing a channel', () => {
     startUpdate(
       ctx,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions({ posts: 'until_existing' }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ posts: 'until_existing' }),
+      },
     )
     await ctx.queue.drain()
     expect(posts()).toHaveLength(200)
@@ -772,7 +826,11 @@ describe('capturing a channel', () => {
     startUpdate(
       ctx,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions({ count: 100 }), older: true },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ count: 100 }),
+        older: true,
+      },
     )
     await ctx.queue.drain()
     expect(posts()).toHaveLength(253)
@@ -800,13 +858,18 @@ describe('capturing a channel', () => {
       startUpdate(
         ctx,
         { target: 'collection', id: collectionId },
-        { options: resolveOptions({ count: 100 }), older: true },
+        {
+          userId: adminId(ctx.db),
+          options: resolveOptions({ count: 100 }),
+          older: true,
+        },
       )
       await ctx.queue.drain()
     }
     const { collectionId } = captureURL(
       ctx,
       'https://t.me/harbor_notes',
+      adminId(ctx.db),
       undefined,
       resolveOptions({ count: 100 }),
     )
@@ -821,7 +884,10 @@ describe('capturing a channel', () => {
     startUpdate(
       ctx,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions({ posts: 'until_existing' }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ posts: 'until_existing' }),
+      },
     )
     await ctx.queue.drain()
     expect(posts()[0]).toBe(201)
@@ -836,12 +902,12 @@ describe('capturing a channel', () => {
 
   test('without an account it says what to set up', () => {
     const { ctx } = setup({ account: false, setup: '先配置 Telegram 应用' })
-    expect(() => captureURL(ctx, 'https://t.me/harbor_notes')).toThrow(
-      '先配置 Telegram 应用',
-    )
+    expect(() =>
+      captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db)),
+    ).toThrow('先配置 Telegram 应用')
     const plain = setup({ account: false })
-    expect(() => captureURL(plain.ctx, 'https://t.me/harbor_notes')).toThrow(
-      '此平台需要账号',
-    )
+    expect(() =>
+      captureURL(plain.ctx, 'https://t.me/harbor_notes', adminId(plain.ctx.db)),
+    ).toThrow('此平台需要账号')
   })
 })

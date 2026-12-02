@@ -333,11 +333,12 @@ export function runWatches(ctx: CaptureContext): WatchTick {
     }
     let updateId
     try {
+      // Its user's: their account, their folder. A watch is always
+      // someone's (it goes with them).
       updateId = startUpdate(ctx, inputOf(watch), {
         options: watch.options,
         watchId: watch.id,
-        // Its user's: their account, their folder.
-        ...(watch.userId ? { userId: watch.userId } : {}),
+        userId: watch.userId!,
       })
     } catch (error) {
       // What the owner would be told starting it by hand; the next slot

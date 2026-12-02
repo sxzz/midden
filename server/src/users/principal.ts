@@ -142,8 +142,7 @@ export function abilities(principal: Principal) {
   const admin = principal.role === 'admin'
   const session = admin && principal.via === 'session'
   return {
-    // Users capture from the next commit on; their routes open with it.
-    capture: admin && write,
+    capture: write,
     organize: write,
     share: admin && write,
     delete: session,

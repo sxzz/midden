@@ -171,7 +171,10 @@ function setup(accounts: Record<string, Account>, posts: Record<string, Post>) {
 }
 
 async function capture(c: CaptureContext, input: string | SubmitInput) {
-  submit(c, typeof input === 'string' ? { url: input } : input)
+  submit(c, {
+    userId: adminId(c.db),
+    ...(typeof input === 'string' ? { url: input } : input),
+  })
   await c.queue.drain()
 }
 

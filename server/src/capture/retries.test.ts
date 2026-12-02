@@ -20,6 +20,7 @@ import {
   postGraph,
 } from '#testing/fake-platform.ts'
 import { JPEG } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS, type CaptureOptions } from './options.ts'
 import {
@@ -172,7 +173,10 @@ function setup(
 const fourPosts: CaptureOptions = { ...DEFAULT_OPTIONS, count: 4 }
 
 async function captureProfile(c: AccountsContext, relations = false) {
-  const job = captureURL(c, PROFILE, undefined, { ...fourPosts, relations })
+  const job = captureURL(c, PROFILE, adminId(c.db), undefined, {
+    ...fourPosts,
+    relations,
+  })
   await c.queue.drain()
   return job.submissionId
 }
@@ -296,7 +300,7 @@ describe('retrying what failed in a record', () => {
     expect(retryRecordFailed(ctx, record, detail.jobId)).toBe(1)
     // The profile fetched anew while its avatar downloads again: a fetch
     // of its own, not the retry's.
-    const job = captureURL(ctx, PROFILE, undefined, fourPosts)
+    const job = captureURL(ctx, PROFILE, adminId(ctx.db), undefined, fourPosts)
     expect(job.id).not.toBe(detail.jobId)
     await ctx.queue.drain()
     detail = recordDetail(ctx.db, record)
@@ -514,7 +518,7 @@ describe('retrying what failed in a record', () => {
     // Posts listed again reuse what was saved, missing image and all.
     world.brokenMedia.add(media('1'))
     await captureProfile(ctx)
-    const post = captureURL(ctx, 'https://fake.test/p/9')
+    const post = captureURL(ctx, 'https://fake.test/p/9', adminId(ctx.db))
     await ctx.queue.drain()
     const profile = ctx.db
       .select({ id: collections.id })
@@ -529,7 +533,7 @@ describe('retrying what failed in a record', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [profile, post.collectionId] },
-      { options: { ...fourPosts, relations: true } },
+      { userId: adminId(ctx.db), options: { ...fourPosts, relations: true } },
     )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, update)).toMatchObject({ retryable: 3 })

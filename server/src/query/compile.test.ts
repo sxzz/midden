@@ -477,6 +477,9 @@ function matches(row: Row, node: QueryNode, all: Row[]): boolean {
       return fold(`note:${v}`)
         .split(' ')
         .every((t) => row.columns.some((c) => c.includes(t)))
+    case 'by':
+      // The admin captured all of it, and the admin asks.
+      return true
     case 'since':
       return row.published >= dayStart(v)
     case 'until':

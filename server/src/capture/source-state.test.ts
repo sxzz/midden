@@ -17,6 +17,7 @@ import {
   type FakeFetch,
 } from '#testing/fake-platform.ts'
 import { entity, graph } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { retryRecordFailed } from './retries.ts'
 import { CONFIRM_GAP_MS, RECHECK_KEY, RECHECK_MS } from './source-state.ts'
@@ -79,7 +80,7 @@ function setup() {
 }
 
 async function capture(c: CaptureContext, input: SubmitInput) {
-  const job = submit(c, input)
+  const job = submit(c, { userId: adminId(c.db), ...input })
   await c.queue.drain()
   return c.db.select().from(captures).where(eq(captures.id, job.id)).get()!
 }
@@ -206,7 +207,11 @@ test.each([
     const { collectionId: id } = await capture(ctx, { url })
     // Before it is known, a gone source is a failure like any other.
     state.answer = 'gone'
-    const first = startUpdate(ctx, { target: 'collection', id })
+    const first = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, first)).toMatchObject({
       state: 'failed',
@@ -222,7 +227,11 @@ test.each([
     ).toEqual([{ updateId: null, priority: RANK.maintenance }])
     state.answer = 'explicit'
     advance(HOUR)
-    const again = startUpdate(ctx, { target: 'collection', id })
+    const again = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, again)).toMatchObject({
       state: 'complete',
@@ -243,7 +252,7 @@ test.each([
     const single = await capture(ctx, { refreshId: id, key: 'again' })
     expect(single.state).toBe('failed')
     expect(
-      listRecords(ctx.db).items.find(
+      listRecords(ctx.db, undefined, undefined).items.find(
         (r) => 'jobId' in r && r.jobId === single.id,
       ),
     ).toMatchObject({ sourceState: 'deleted' })
@@ -255,7 +264,11 @@ test('an update of a post whose last capture failed fetches it, and so confirms 
   const { collectionId: id } = await capture(ctx, { url: post })
   const update = async () => {
     const before = state.fetches
-    const updateId = startUpdate(ctx, { target: 'collection', id })
+    const updateId = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     return {
       record: updateRecord(ctx.db, updateId),
@@ -298,6 +311,7 @@ test('no automatic request asks about a post confirmed deleted again; a refresh 
   advance(24 * HOUR)
   const before = state.fetches
   const listed = submit(ctx, {
+    userId: adminId(ctx.db),
     url: post,
     automatic: true,
     refreshAfterSeconds: 60,
@@ -320,7 +334,13 @@ test('an account known gone answers automatic requests while fresh, then is aske
   expect(marked(ctx).state).toBe('deleted')
   const before = state.fetches
   const auto = (key: string) =>
-    submit(ctx, { url: profile, automatic: true, refreshAfterSeconds: 60, key })
+    submit(ctx, {
+      userId: adminId(ctx.db),
+      url: profile,
+      automatic: true,
+      refreshAfterSeconds: 60,
+      key,
+    })
   // Another post by it in the same page: the answer of a moment ago holds.
   advance(30_000)
   expect(auto('a')).toMatchObject({ id: confirmed.id })

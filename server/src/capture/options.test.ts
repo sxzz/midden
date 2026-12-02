@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { collections, relationFetches, submissions } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS, resolveOptions, type OptionsBody } from './options.ts'
 import { captureURL, recordDetail, recordPage } from './records.ts'
@@ -122,7 +123,13 @@ function saved(c: CaptureContext) {
 /** Capture the profile with these options, as a link or as an update. */
 const paths = {
   async submit(c: CaptureContext, body?: OptionsBody) {
-    const job = captureURL(c, PROFILE, undefined, resolveOptions(body))
+    const job = captureURL(
+      c,
+      PROFILE,
+      adminId(c.db),
+      undefined,
+      resolveOptions(body),
+    )
     await c.queue.drain()
     return recordDetail(c.db, job.submissionId)
   },
@@ -130,6 +137,7 @@ const paths = {
     const { collectionId } = captureURL(
       c,
       PROFILE,
+      adminId(c.db),
       undefined,
       resolveOptions({ posts: 'none' }),
     )
@@ -137,7 +145,7 @@ const paths = {
     const id = startUpdate(
       c,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions(body) },
+      { userId: adminId(c.db), options: resolveOptions(body) },
     )
     await c.queue.drain()
     return updateRecord(c.db, id)
@@ -229,7 +237,7 @@ describe('until saved posts, from a link', () => {
       age: i,
     }))
     const c = setup(timeline)
-    captureURL(c, 'https://fake.test/p/5')
+    captureURL(c, 'https://fake.test/p/5', adminId(c.db))
     await c.queue.drain()
     await paths.submit(c, { posts: 'until_existing' })
     // Pages 1–3, 4–6 (holds the saved 5) and one more, 7–9.
@@ -291,6 +299,7 @@ describe('a single post', () => {
     const quote = captureURL(
       c,
       'https://fake.test/p/2',
+      adminId(c.db),
       undefined,
       resolveOptions({ capture_references: false }),
     )
@@ -299,11 +308,18 @@ describe('a single post', () => {
     startUpdate(
       c,
       { target: 'collection', id: quote.collectionId },
-      { options: resolveOptions({ capture_references: false }) },
+      {
+        userId: adminId(c.db),
+        options: resolveOptions({ capture_references: false }),
+      },
     )
     await c.queue.drain()
     expect(saved(c).references).toEqual([])
-    startUpdate(c, { target: 'collection', id: quote.collectionId })
+    startUpdate(
+      c,
+      { target: 'collection', id: quote.collectionId },
+      { userId: adminId(c.db) },
+    )
     await c.queue.drain()
     expect(saved(c).references).toEqual([1002])
   })
@@ -315,6 +331,7 @@ describe('older posts', () => {
     const { collectionId } = captureURL(
       c,
       PROFILE,
+      adminId(c.db),
       undefined,
       resolveOptions({ count: 3 }),
     )
@@ -322,7 +339,11 @@ describe('older posts', () => {
     startUpdate(
       c,
       { target: 'collection', id: collectionId },
-      { options: resolveOptions({ media_only: true }), older: true },
+      {
+        userId: adminId(c.db),
+        options: resolveOptions({ media_only: true }),
+        older: true,
+      },
     )
     await c.queue.drain()
     expect(saved(c).posts).toEqual([1, 2, 3, 5, 6])
@@ -330,7 +351,11 @@ describe('older posts', () => {
       startUpdate(
         c,
         { target: 'collection', id: collectionId },
-        { options: resolveOptions({ posts: 'none' }), older: true },
+        {
+          userId: adminId(c.db),
+          options: resolveOptions({ posts: 'none' }),
+          older: true,
+        },
       ),
     ).toThrow('不支持')
   })

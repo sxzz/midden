@@ -6,6 +6,7 @@ import { fetchPublicProfile } from '#platforms/x/profile.ts'
 import { CaptureStrategy } from '#platforms/x/strategy.ts'
 import { testContext } from '#testing/context.ts'
 import { levels, recordingLogger } from '#testing/logs.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
@@ -40,7 +41,7 @@ describe('capture failure logs', () => {
     const { ctx, entries } = setup(async () =>
       Response.json({ code: 404, message: 'User not found' }, { status: 404 }),
     )
-    const job = submit(ctx, { url: byId })
+    const job = submit(ctx, { userId: adminId(ctx.db), url: byId })
     await ctx.queue.drain()
     const capture = ctx.db
       .select()
@@ -99,7 +100,7 @@ describe('capture failure logs', () => {
           headers: { 'retry-after': '60' },
         }),
     )
-    submit(ctx, { url })
+    submit(ctx, { userId: adminId(ctx.db), url })
     await ctx.queue.drain()
     expect(
       entries.find((e) => e.msg === 'upstream request failed'),
@@ -128,7 +129,7 @@ describe('capture failure logs', () => {
           headers: { 'retry-after': '60', 'x-rate-limit-remaining': '0' },
         }),
     )
-    submit(ctx, { url })
+    submit(ctx, { userId: adminId(ctx.db), url })
     await ctx.queue.drain()
     expect(
       entries.find((e) => e.msg === 'upstream request failed'),

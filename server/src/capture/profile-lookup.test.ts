@@ -15,6 +15,7 @@ import {
 } from '#platforms/x/profile.ts'
 import { CaptureStrategy } from '#platforms/x/strategy.ts'
 import { testContext } from '#testing/context.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { submit, type SubmitInput } from './submit.ts'
 import {
@@ -90,7 +91,7 @@ const suspended = (id: string) => ({
 })
 
 async function capture(c: CaptureContext, input: SubmitInput) {
-  const job = submit(c, input)
+  const job = submit(c, { userId: adminId(c.db), ...input })
   await c.queue.drain()
   return c.db.select().from(captures).where(eq(captures.id, job.id)).get()!
 }
@@ -142,7 +143,11 @@ describe('profile lookups', () => {
 
     advance(HOUR)
     const id = first.collectionId
-    const update = startUpdate(ctx, { target: 'collection', id })
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, update)).toMatchObject({
       members: { failed: 0, known: 1 },
@@ -154,7 +159,11 @@ describe('profile lookups', () => {
     // not the failure.
     answer = { code: 410, message: 'Gone' }
     advance(HOUR)
-    const vague = startUpdate(ctx, { target: 'collection', id })
+    const vague = startUpdate(
+      ctx,
+      { target: 'collection', id },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, vague)).toMatchObject({
       members: { failed: 0, known: 1 },
@@ -183,10 +192,14 @@ describe('member names', () => {
       url: 'https://x.com/i/user/900000000000000301',
     })
     expect(missing.state).toBe('failed')
-    const update = startUpdate(ctx, {
-      target: 'many',
-      ids: [saved.collectionId, missing.collectionId],
-    })
+    const update = startUpdate(
+      ctx,
+      {
+        target: 'many',
+        ids: [saved.collectionId, missing.collectionId],
+      },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     const members = updateMembers(ctx.db, update, '').items
     expect(members).toEqual(

@@ -15,6 +15,7 @@ import { progressMessage } from '#telegram/presentation.ts'
 import { testContext } from '#testing/context.ts'
 import { levels, recordingLogger } from '#testing/logs.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import {
   captureURL,
@@ -169,7 +170,7 @@ const reader = (c: AccountsContext) =>
 describe('a protected account whose posts the capture account may not see', () => {
   test('is saved complete with a note: no anomaly, no automatic retry, retried by hand once it may see them', async () => {
     const { ctx, entries, source, account } = await setup()
-    const job = captureURL(ctx, URL_)
+    const job = captureURL(ctx, URL_, adminId(ctx.db))
     await ctx.queue.drain()
 
     // Asked once: the answer is no failure, so nothing retries it.
@@ -256,10 +257,14 @@ describe('a protected account whose posts the capture account may not see', () =
 
     // An update of it: complete, its profile counted as updated, the note on
     // its part and member, and in the agent API's notes.
-    const update = startUpdate(ctx, {
-      target: 'collection',
-      id: job.collectionId,
-    })
+    const update = startUpdate(
+      ctx,
+      {
+        target: 'collection',
+        id: job.collectionId,
+      },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(source.timelines).toBe(2)
     expect(updateRecord(ctx.db, update)).toMatchObject({
@@ -287,10 +292,14 @@ describe('a protected account whose posts the capture account may not see', () =
 
     // Once the capture account follows it, the next update reads its posts.
     source.following = true
-    const again = startUpdate(ctx, {
-      target: 'collection',
-      id: job.collectionId,
-    })
+    const again = startUpdate(
+      ctx,
+      {
+        target: 'collection',
+        id: job.collectionId,
+      },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, again).members).toMatchObject({
       total: 2,

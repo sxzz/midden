@@ -28,7 +28,6 @@ import {
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { readJobControl } from '#jobs/control.ts'
-import { adminId } from '#users/users.ts'
 import { memberAccounts, type MemberAccount } from './accounts.ts'
 import {
   identityDetail,
@@ -90,14 +89,13 @@ type Capture = typeof captures.$inferSelect
 /**
  * The account a user's captures of a platform go through, or '' for
  * anonymous: their own choice among their own accounts, else the one chosen
- * for everyone among the shared ones. Only the admin captures today, so
- * that is who every caller means; once other users capture, what they
- * start passes their id.
+ * for everyone among the shared ones. Null (maintenance, nobody's) has
+ * only the shared choice.
  */
 export function selectedConnection(
   db: Executor,
   adapterId: string,
-  userId: string = adminId(db),
+  userId: string | null,
 ): string {
   const rows = db
     .select({
@@ -108,7 +106,7 @@ export function selectedConnection(
     .where(
       and(
         eq(accountSelections.adapterId, adapterId),
-        inArray(accountSelections.userId, ['', userId]),
+        inArray(accountSelections.userId, ['', userId ?? '']),
       ),
     )
     .all()
@@ -120,16 +118,16 @@ export function selectedConnection(
 }
 
 /**
- * Save a link for a user (the admin when not given), with the account
- * selected for them on its platform.
+ * Save a link for a user, the one who asks (docs/design/multi-user.md
+ * §10.2), with the account selected for them on its platform.
  */
 export function captureURL(
   ctx: CaptureContext,
   raw: string,
+  userId: string,
   key?: string,
   options: CaptureOptions = DEFAULT_OPTIONS,
   refetch = false,
-  userId: string = adminId(ctx.db),
 ): Job {
   const { platform, target } = ctx.platforms.resolve(raw)
   return submit(ctx, {
@@ -871,23 +869,30 @@ const toRecord = (db: Executor, row: RecordRow) => toRecords(db, [row])[0]!
 
 export const RECORD_PAGE_SIZE = RECORD_PAGE
 
-/** Up to `limit` request records older than `after`, newest first. */
+/**
+ * Up to `limit` request records older than `after`, newest first: one
+ * user's (`whose`), or everyone's.
+ */
 export function requestRecords(
   db: Executor,
   after: { at: Date; id: string } | undefined,
   limit: number,
+  whose?: string,
 ): CaptureRecord[] {
   const rows = recordRows(
     db,
-    after
-      ? or(
-          sql`${submissions.createdAt} < ${after.at.getTime()}`,
-          and(
-            sql`${submissions.createdAt} = ${after.at.getTime()}`,
-            sql`${submissions.id} < ${after.id}`,
-          ),
-        )
-      : undefined,
+    and(
+      whose === undefined ? undefined : eq(submissions.userId, whose),
+      after
+        ? or(
+            sql`${submissions.createdAt} < ${after.at.getTime()}`,
+            and(
+              sql`${submissions.createdAt} = ${after.at.getTime()}`,
+              sql`${submissions.id} < ${after.id}`,
+            ),
+          )
+        : undefined,
+    ),
     limit,
   )
   return recordsOf(db, rows)
@@ -1317,7 +1322,7 @@ export function recapture(
     key?: string
     options?: CaptureOptions
     updateId?: string
-    /** Who asks when it is no update's item; the admin when not given. */
+    /** Who asks when it is no update's item. */
     userId?: string
   } = {},
 ): Job {
@@ -1352,11 +1357,8 @@ export function recapture(
     url: collection.url,
     input: collection.url,
     connectionId:
-      selectedConnection(
-        ctx.db,
-        platform.description.adapterId,
-        userId ?? undefined,
-      ) || undefined,
+      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
+      undefined,
     refetch: true,
     key: options.key,
     options: options.options,
@@ -1381,10 +1383,11 @@ export function retryRecord(
   // The same options, with the date range counted from now.
   const options = publicOptions(storedOptions(row.submission.captureOptions))
   // Deleted from the library since: saving it again is all that is left.
-  // Asked again by whoever asked the first time.
-  const userId = row.submission.userId ?? undefined
+  // Asked again by whoever asked the first time: only they retry it.
+  const userId = row.submission.userId
+  if (!userId) throw new AppError('not_found')
   if (!row.saved)
-    return captureURL(ctx, row.collection.url, key, options, true, userId)
+    return captureURL(ctx, row.collection.url, userId, key, options, true)
   return recapture(ctx, row.collection.id, { key, options, userId })
 }
 

@@ -28,6 +28,7 @@ import { deleteCollection } from '#library/delete.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { FakeS3 } from '#testing/fake-s3.ts'
+import { adminId } from '#users/users.ts'
 import { rawGetCommand } from './get.ts'
 import { deleteSourceResponses, sourceBody } from './responses.ts'
 import { rawKey } from './store.ts'
@@ -119,7 +120,10 @@ const job = (ref: string, attempt = 1): Job => ({
 })
 
 async function capture(c: CaptureContext, id: string) {
-  const done = submit(c, { url: `https://fake.test/p/${id}` })
+  const done = submit(c, {
+    userId: adminId(c.db),
+    url: `https://fake.test/p/${id}`,
+  })
   await c.queue.drain()
   return done
 }
@@ -266,9 +270,9 @@ describe('raw responses in the bucket', () => {
     const { c, clock } = setup({ vary: true })
     const first = await capture(c, '1')
     // Unchanged twice: the middle capture's raw response is superseded.
-    submit(c, { refreshId: first.collectionId })
+    submit(c, { userId: adminId(c.db), refreshId: first.collectionId })
     await c.queue.drain()
-    submit(c, { refreshId: first.collectionId })
+    submit(c, { userId: adminId(c.db), refreshId: first.collectionId })
     await c.queue.drain()
     expect(rows(c)).toHaveLength(3)
     expect(s3.objects.size).toBe(3)

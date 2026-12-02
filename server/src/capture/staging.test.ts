@@ -20,6 +20,7 @@ import {
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
 import { asAdmin } from '#testing/principals.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { recordDetail } from './records.ts'
@@ -91,7 +92,7 @@ const options = resolveOptions({ count: 2 })
 describe('capture staging', () => {
   test('a listing hands its members their prefetch, then nothing is left staged', async () => {
     const { c, seen } = setup()
-    submit(c, { url: PROFILE, options })
+    submit(c, { userId: adminId(c.db), url: PROFILE, options })
     await c.queue.drain()
 
     const prefetchOf = (id: string) =>
@@ -117,7 +118,10 @@ describe('capture staging', () => {
     const clock = { now: Date.now() }
     const { c } = setup()
     c.now = () => clock.now
-    const done = submit(c, { url: 'https://fake.test/p/1' })
+    const done = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
     await c.queue.drain()
     c.db
       .insert(captureStaging)
@@ -167,10 +171,10 @@ function migrate(c: CaptureContext) {
 describe('the side table migration', () => {
   test('moves targets, counts and staged data out of captures, and reads the same', async () => {
     const { c } = setup()
-    const first = submit(c, { url: PROFILE, options })
+    const first = submit(c, { userId: adminId(c.db), url: PROFILE, options })
     await c.queue.drain()
     // A second capture of the profile: history and counts have two points.
-    submit(c, { refreshId: first.collectionId, options })
+    submit(c, { userId: adminId(c.db), refreshId: first.collectionId, options })
     await c.queue.drain()
     const ids = c.db
       .select({ id: collections.id })

@@ -160,6 +160,7 @@ export async function downloadThumbnail(
     url: asset.thumbnailUrl ?? '',
     adapterId: row!.capture.adapterId,
     connectionId: row!.capture.connectionId,
+    userId: row!.capture.userId,
   }
   await blobLocks.run(blobId, async () => {
     if (!thumbnailDue(ctx.db, asset)) return
@@ -272,6 +273,7 @@ async function refetch(
       url: assets.thumbnailUrl,
       adapterId: captures.adapterId,
       connectionId: captures.connectionId,
+      userId: captures.userId,
     })
     .from(assets)
     .innerJoin(captures, eq(captures.id, assets.captureId))

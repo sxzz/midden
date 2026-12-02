@@ -122,15 +122,19 @@ export function failRelations(
   settle(ctx.db, id, 'failed', message, new Date(ctx.now?.() ?? Date.now()))
 }
 
-/** The account a list is read with: the capture's own, else the selected. */
+/**
+ * The account a list is read with: the capture's own, else the one
+ * selected for whoever asked for the list.
+ */
 function listAccount(
   tx: Transaction,
   capture: { adapterId: string; connectionId: string | null },
   providerId: string,
+  userId: string | null,
 ) {
   for (const id of [
     capture.connectionId,
-    selectedConnection(tx, capture.adapterId),
+    selectedConnection(tx, capture.adapterId, userId),
   ]) {
     if (!id) continue
     const connection = tx
@@ -157,14 +161,15 @@ function listAccount(
 function begin(ctx: CaptureContext, fetch: Fetch): boolean {
   const now = new Date(ctx.now?.() ?? Date.now())
   return ctx.db.transaction((tx) => {
-    const capture = fetch.submissionId
+    const asked = fetch.submissionId
       ? tx
-          .select({ capture: captures })
+          .select({ capture: captures, userId: submissions.userId })
           .from(submissions)
           .innerJoin(captures, eq(captures.id, submissions.captureId))
           .where(eq(submissions.id, fetch.submissionId))
-          .get()?.capture
+          .get()
       : undefined
+    const capture = asked?.capture
     if (!capture) {
       settle(tx, fetch.id, 'failed', '采集请求已删除', now)
       return false
@@ -224,7 +229,12 @@ function begin(ctx: CaptureContext, fetch: Fetch): boolean {
     if (valueAt(root.data, relations.protectedPath) === false)
       source = { providerId: relations.publicProviderId, connectionId: null }
     else {
-      const account = listAccount(tx, capture, relations.providerId)
+      const account = listAccount(
+        tx,
+        capture,
+        relations.providerId,
+        asked!.userId,
+      )
       if (!account) {
         settle(tx, fetch.id, 'failed', '抓关系网需要可用的采集账号', now, base)
         return false

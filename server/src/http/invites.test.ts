@@ -803,7 +803,7 @@ describe('users', () => {
     expect(await set.json()).toEqual({
       user: { id: s.viewer, name: '明', role: 'user' },
       can: {
-        capture: false,
+        capture: true,
         organize: true,
         share: false,
         delete: false,

@@ -23,6 +23,7 @@ import {
   postGraph,
   type FakeFetch,
 } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
@@ -44,7 +45,7 @@ function setup(fetch: FakeFetch) {
 }
 
 async function capture(c: CaptureContext, url: string) {
-  const job = submit(c, { url })
+  const job = submit(c, { userId: adminId(c.db), url })
   await c.queue.drain()
   return c.db.select().from(captures).where(eq(captures.id, job.id)).get()!
 }
@@ -97,7 +98,7 @@ describe('capture and finalize', () => {
     }))
     const refresh = async () => {
       const id = ctx.db.select().from(collections).get()!.id
-      submit(ctx, { refreshId: id })
+      submit(ctx, { userId: adminId(ctx.db), refreshId: id })
       await ctx.queue.drain()
       return ctx.db.select().from(revisions).all().length
     }
@@ -140,7 +141,7 @@ describe('capture and finalize', () => {
         'retry-after': '30',
       })
     })
-    const job = submit(ctx, { url: post })
+    const job = submit(ctx, { userId: adminId(ctx.db), url: post })
     await ctx.queue.drain()
     const row = ctx.db.select().from(jobs).where(eq(jobs.ref, job.id)).get()!
     expect(row.attempt).toBe(1)
@@ -195,7 +196,10 @@ describe('capture and finalize', () => {
 
     // Through the handle again: new to the staging collection, but the
     // stable one was saved already.
-    const again = submit(ctx, { url: 'https://fake.test/u/someone' })
+    const again = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/u/someone',
+    })
     await ctx.queue.drain()
     const added = (id: string) =>
       ctx.db

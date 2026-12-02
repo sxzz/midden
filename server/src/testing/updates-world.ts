@@ -11,6 +11,7 @@ import {
   postGraph,
   type FakeRelations,
 } from '#testing/fake-platform.ts'
+import { adminId } from '#users/users.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { FetchRequest } from '#platforms/protocol.ts'
 
@@ -126,7 +127,13 @@ export function setup(
 
 /** Save a link; a profile with its first page, as the world pages by 3. */
 export async function save(c: AccountsContext, url: string) {
-  const job = captureURL(c, url, undefined, resolveOptions({ count: 3 }))
+  const job = captureURL(
+    c,
+    url,
+    adminId(c.db),
+    undefined,
+    resolveOptions({ count: 3 }),
+  )
   await c.queue.drain()
   return job.collectionId
 }

@@ -21,6 +21,7 @@ import { deleteCollection } from '#library/delete.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { expectCatalogFresh } from '#testing/library.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import {
   collectCollections,
@@ -81,8 +82,14 @@ describe('maintenance', () => {
   test('a deleted collection is removed with what only it used', async () => {
     const clock = { now: Date.now() }
     const c = setup(clock)
-    const one = submit(c, { url: 'https://fake.test/p/1' })
-    const two = submit(c, { url: 'https://fake.test/p/2' })
+    const one = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
+    const two = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/2',
+    })
     await c.queue.drain()
     const [blob] = c.db.select().from(blobs).all()
     expect(blob).toBeDefined()
@@ -111,7 +118,10 @@ describe('maintenance', () => {
 
   test('a collection being captured is kept until it finishes', async () => {
     const c = setup({ now: Date.now() })
-    const job = submit(c, { url: 'https://fake.test/p/1' })
+    const job = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
     deleteCollection(c.db, job.collectionId)
     expect(await collectCollections(c)).toBe(0)
   })
@@ -119,7 +129,10 @@ describe('maintenance', () => {
   test('captures left without a job fail after an hour', () => {
     const clock = { now: Date.now() }
     const c = setup(clock)
-    const job = submit(c, { url: 'https://fake.test/p/1' })
+    const job = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
     c.db.delete(jobs).run()
     expect(failStaleCaptures(c)).toBe(0)
     clock.now += 61 * 60_000
@@ -133,10 +146,13 @@ describe('maintenance', () => {
     const clock = { now: Date.now() }
     let text = 'v1'
     const c = setup(clock, () => text)
-    const first = submit(c, { url: 'https://fake.test/p/1' })
+    const first = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
     await c.queue.drain()
     const refresh = async () => {
-      submit(c, { refreshId: first.collectionId })
+      submit(c, { userId: adminId(c.db), refreshId: first.collectionId })
       await c.queue.drain()
     }
     await refresh() // unchanged
@@ -156,11 +172,14 @@ describe('maintenance', () => {
   test('many superseded captures are pruned 50 to a write transaction', async () => {
     const clock = { now: Date.now() }
     const c = setup(clock)
-    const first = submit(c, { url: 'https://fake.test/p/1' })
+    const first = submit(c, {
+      userId: adminId(c.db),
+      url: 'https://fake.test/p/1',
+    })
     await c.queue.drain()
     // 52 unchanged captures after the first: all but the newest superseded.
     for (let i = 0; i < 52; i++) {
-      submit(c, { refreshId: first.collectionId })
+      submit(c, { userId: adminId(c.db), refreshId: first.collectionId })
       await c.queue.drain()
     }
     clock.now += 73 * 60 * 60_000

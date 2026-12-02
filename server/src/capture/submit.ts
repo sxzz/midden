@@ -17,7 +17,6 @@ import {
   provider as findProvider,
   supports,
 } from '#platforms/registry.ts'
-import { adminId } from '#users/users.ts'
 import { RELATED_FALLBACK_MS, type CaptureContext } from './context.ts'
 import { knownAccount, requestIdentity } from './identity.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
@@ -69,10 +68,9 @@ export interface SubmitInput {
   updateId?: string
   /**
    * Who asks, for a top-level request: a user's id, or null for the
-   * system's own (maintenance); the admin when not given, the only one who
-   * captures until users do (docs/design/multi-user.md §10.12). A page,
-   * member or related expansion is its parent's, an update's item its
-   * update's, whatever this says.
+   * system's own (maintenance). Every top-level request says
+   * (docs/design/multi-user.md §10.2). A page, member or related expansion
+   * is its parent's, an update's item its update's, whatever this says.
    */
   userId?: string | null
   /**
@@ -85,8 +83,8 @@ export interface SubmitInput {
 
 /**
  * Who a request is from (docs/design/multi-user.md §10.2): its parent
- * submission's user, else its update's, else the one it names (the admin
- * when it names none).
+ * submission's user, else its update's, else the one it names. A
+ * top-level request that names nobody is a mistake of its caller's.
  */
 export function requester(
   tx: Executor,
@@ -108,7 +106,9 @@ export function requester(
       .get()
     if (update) return update.userId
   }
-  return input.userId === undefined ? adminId(tx) : input.userId
+  if (input.userId === undefined)
+    throw new Error('a top-level request must say who asks')
+  return input.userId
 }
 
 export interface Job {

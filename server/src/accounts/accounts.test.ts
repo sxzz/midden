@@ -59,7 +59,7 @@ describe('accounts', () => {
       canAdd: true,
       selected: id,
     })
-    const job = captureURL(ctx, 'https://fake.test/p/1')
+    const job = captureURL(ctx, 'https://fake.test/p/1', adminId(ctx.db))
     expect(job.accessScope).toBe(`connection:${id}`)
     await ctx.queue.drain()
     expect(
@@ -92,7 +92,7 @@ describe('accounts', () => {
   test('a revoked account fails the captures still waiting for it', async () => {
     const { ctx } = setup()
     const { id } = await addAccount(ctx, 'fake', credential('alice'))
-    const job = captureURL(ctx, 'https://fake.test/p/1')
+    const job = captureURL(ctx, 'https://fake.test/p/1', adminId(ctx.db))
     revokeAccount(ctx, id)
     await ctx.queue.drain()
     expect(
@@ -125,8 +125,10 @@ describe('accounts', () => {
         [own.id, 'personal', true],
       ]),
     )
-    expect(selectedConnection(ctx.db, 'fake')).toBe(own.id)
-    expect(captureURL(ctx, 'https://fake.test/p/1').connectionId).toBe(own.id)
+    expect(selectedConnection(ctx.db, 'fake', adminId(ctx.db))).toBe(own.id)
+    expect(
+      captureURL(ctx, 'https://fake.test/p/1', adminId(ctx.db)).connectionId,
+    ).toBe(own.id)
     // Everyone else still goes through the shared one, and sees no other.
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
     expect(listAccounts(ctx, friend).accounts.map((a) => a.id)).toEqual([
@@ -141,13 +143,13 @@ describe('accounts', () => {
 
     // Choosing the shared one drops the own choice, so that it shows.
     selectAccount(ctx, 'fake', shared.id)
-    expect(selectedConnection(ctx.db, 'fake')).toBe(shared.id)
+    expect(selectedConnection(ctx.db, 'fake', adminId(ctx.db))).toBe(shared.id)
     selectAccount(ctx, 'fake', own.id)
-    expect(selectedConnection(ctx.db, 'fake')).toBe(own.id)
+    expect(selectedConnection(ctx.db, 'fake', adminId(ctx.db))).toBe(own.id)
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
     // Without the own account, the shared one again.
     revokeAccount(ctx, own.id)
-    expect(selectedConnection(ctx.db, 'fake')).toBe(shared.id)
+    expect(selectedConnection(ctx.db, 'fake', adminId(ctx.db))).toBe(shared.id)
   })
 
   test("a user's own accounts go with their access", async () => {
@@ -160,7 +162,7 @@ describe('accounts', () => {
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(id)
     // Not the admin's to see or use.
     expect(listAccounts(ctx).accounts).toEqual([])
-    expect(selectedConnection(ctx.db, 'fake')).toBe('')
+    expect(selectedConnection(ctx.db, 'fake', adminId(ctx.db))).toBe('')
     deleteUser(ctx.db, friend)
     expect(
       ctx.db.select().from(connections).where(eq(connections.id, id)).get(),

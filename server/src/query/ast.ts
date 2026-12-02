@@ -244,6 +244,9 @@ const choices: Partial<Record<Key, Record<string, string>>> = {
     poll: 'poll',
   },
   state: { deleted: 'deleted', suspended: 'suspended' },
+  // What the asker brought into the pool (docs/design/multi-user.md §10.4):
+  // only oneself, as nicknames change and are not unique (Q131).
+  by: { me: 'me' },
   type: { post: 'post', profile: 'profile', account: 'profile' },
   sensitive: { yes: 'yes', no: 'no', true: 'yes', false: 'no' },
   protected: { yes: 'yes', no: 'no', true: 'yes', false: 'no' },

@@ -1403,12 +1403,14 @@ export function updateMembers(
 }
 
 /**
- * The newest update of a collection, while it runs or for a day after it
- * started, and whether its profile has older posts to read.
+ * The newest update of a collection that this user started, while it runs
+ * or for a day after it started, and whether its profile has older posts
+ * to read.
  */
 export function collectionUpdate(
   ctx: Pick<CaptureContext, 'db' | 'now'>,
   collectionId: string,
+  userId: string,
 ): { record?: { id: string; done: boolean }; older: boolean } {
   const { db } = ctx
   const saved = itemKinds(db, [collectionId]).get(collectionId)
@@ -1417,7 +1419,11 @@ export function collectionUpdate(
     .select()
     .from(updates)
     .where(
-      and(eq(updates.target, 'collection'), eq(updates.targetId, collectionId)),
+      and(
+        eq(updates.target, 'collection'),
+        eq(updates.targetId, collectionId),
+        eq(updates.userId, userId),
+      ),
     )
     .orderBy(desc(updates.createdAt), desc(updates.id))
     .limit(1)
@@ -1427,7 +1433,9 @@ export function collectionUpdate(
     .from(captures)
     .innerJoin(submissions, eq(submissions.captureId, captures.id))
     .innerJoin(updates, eq(updates.id, submissions.updateId))
-    .where(eq(captures.collectionId, collectionId))
+    .where(
+      and(eq(captures.collectionId, collectionId), eq(updates.userId, userId)),
+    )
     .orderBy(desc(updates.createdAt), desc(updates.id))
     .limit(1)
     .get()?.update
@@ -1443,30 +1451,39 @@ export function collectionUpdate(
   return { record: { id: record.id, done: record.done }, older }
 }
 
-/** Requests and updates together, newest first. */
+/**
+ * Requests and updates together, newest first: those one user started
+ * (`whose`, the captures page), or everyone's (the admin's view of the
+ * site, `scope=all`). A cursor goes on only in the list it came from.
+ */
 export function listRecords(
   db: Executor,
-  cursor?: string,
+  cursor: string | undefined,
+  whose: string | undefined,
 ): { items: (CaptureRecord | UpdateRecord)[]; next?: string } {
-  const after = cursor ? decodeCursor(cursor, 'captures') : undefined
+  const filter = whose === undefined ? 'captures' : `captures:${whose}`
+  const after = cursor ? decodeCursor(cursor, filter) : undefined
   const limit = RECORD_PAGE_SIZE + 1
   const requests = [
-    ...requestRecords(db, after, limit),
-    ...identityRecords(db, after, limit),
+    ...requestRecords(db, after, limit, whose),
+    ...identityRecords(db, after, limit, whose),
   ]
   const rows = db
     .select()
     .from(updates)
     .where(
-      after
-        ? or(
-            sql`${updates.createdAt} < ${after.at.getTime()}`,
-            and(
-              sql`${updates.createdAt} = ${after.at.getTime()}`,
-              sql`${updates.id} < ${after.id}`,
-            ),
-          )
-        : undefined,
+      and(
+        whose === undefined ? undefined : eq(updates.userId, whose),
+        after
+          ? or(
+              sql`${updates.createdAt} < ${after.at.getTime()}`,
+              and(
+                sql`${updates.createdAt} = ${after.at.getTime()}`,
+                sql`${updates.id} < ${after.id}`,
+              ),
+            )
+          : undefined,
+      ),
     )
     .orderBy(desc(updates.createdAt), desc(updates.id))
     .limit(limit)
@@ -1496,7 +1513,7 @@ export function listRecords(
   return {
     items,
     ...(merged.length > RECORD_PAGE_SIZE && last
-      ? { next: encodeCursor(last.createdAt, last.id, 'captures') }
+      ? { next: encodeCursor(last.createdAt, last.id, filter) }
       : {}),
   }
 }

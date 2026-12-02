@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { deleteAll, deleteCollections } from '#library/delete.ts'
 import { save, setup, stopWorld } from '#testing/updates-world.ts'
+import { adminId } from '#users/users.ts'
 import { collectCollections } from './maintenance.ts'
 import { resolveOptions } from './options.ts'
 import { checkProgress } from './progress-check.ts'
@@ -57,7 +58,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [a, b] },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     // Two profiles and posts 1 to 5, the shared 3 and 4 once each.
@@ -77,7 +78,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [profile, post] },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({ total: 4, complete: 4 })
@@ -94,7 +95,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [listed, profile] },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({
@@ -124,7 +125,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [a, b] },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({ partial: 1, failed: 0 })
@@ -169,7 +170,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: a },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     ctx.db.run(
@@ -187,7 +188,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({
@@ -205,7 +206,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids: [a, b] },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     pauseUpdate(ctx, update)
     exact(ctx)
@@ -226,7 +227,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update)).toMatchObject({ failed: 2, complete: 5 })
@@ -249,7 +250,10 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ posts: 'until_existing' }) },
+      {
+        userId: adminId(ctx.db),
+        options: resolveOptions({ posts: 'until_existing' }),
+      },
     )
     await ctx.queue.drain()
     exact(ctx)
@@ -280,7 +284,7 @@ describe('an update’s progress is kept exact', () => {
     const update = startUpdate(
       ctx,
       { target: 'many', ids },
-      { options: resolveOptions({ count: 30 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 30 }) },
     )
     // Between jobs, as they run side by side.
     for (let step = 0; step < 400; step++) {
@@ -327,7 +331,10 @@ describe('an update’s progress is kept exact', () => {
             startUpdate(
               ctx,
               { target: 'many', ids: chosen },
-              { options: resolveOptions({ count: 4 + random(10) }) },
+              {
+                userId: adminId(ctx.db),
+                options: resolveOptions({ count: 4 + random(10) }),
+              },
             ),
           )
         } else
@@ -378,7 +385,7 @@ describe('what is removed', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     expect(members(ctx, update).total).toBe(5)
@@ -409,7 +416,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     // A writer settles before it reads.
@@ -437,7 +444,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     await ctx.queue.stop()
@@ -461,7 +468,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     exact(ctx)
@@ -480,7 +487,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     exact(ctx)
@@ -497,7 +504,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     exact(ctx)
@@ -516,7 +523,7 @@ describe('how it is kept', () => {
     const update = startUpdate(
       ctx,
       { target: 'collection', id: profile },
-      { options: resolveOptions({ count: 10 }) },
+      { userId: adminId(ctx.db), options: resolveOptions({ count: 10 }) },
     )
     await ctx.queue.drain()
     exact(ctx)
@@ -566,7 +573,11 @@ describe('how it is kept', () => {
   test('a deleted update takes its rows with it', async () => {
     const { ctx } = setup({ timelines: { '100': [1, 2] } })
     const profile = await save(ctx, 'https://fake.test/u/100')
-    const update = startUpdate(ctx, { target: 'collection', id: profile })
+    const update = startUpdate(
+      ctx,
+      { target: 'collection', id: profile },
+      { userId: adminId(ctx.db) },
+    )
     await ctx.queue.drain()
     exact(ctx)
     ctx.db.run(sql`DELETE FROM updates WHERE id = ${update}`)

@@ -12,6 +12,7 @@ import { getCollection } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { jpegOf } from '#testing/images.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { cachedBlob } from './media-reuse.ts'
 import { submit } from './submit.ts'
@@ -83,7 +84,10 @@ function setup(
 }
 
 async function capture(c: CaptureContext, id: string) {
-  const job = submit(c, { url: `https://fake.test/p/${id}` })
+  const job = submit(c, {
+    userId: adminId(c.db),
+    url: `https://fake.test/p/${id}`,
+  })
   await c.queue.drain()
   return c.db
     .select()
@@ -302,7 +306,7 @@ describe('media', () => {
     const { ctx, requests, clock } = setup(() => [{ url: orig }], files, {
       [orig]: ['https://m.test/b?format=jpg&name=large'],
     })
-    submit(ctx, { url: 'https://fake.test/p/1' })
+    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
     expect(requests).toEqual([orig])
     files[orig] = JPEG
@@ -348,7 +352,10 @@ describe('media', () => {
     const first = await capture(ctx, '1')
     expect(first.state).toBe('partial')
     listed = listed.filter((r) => r.immutableKey !== 'photo-gone')
-    const job = submit(ctx, { refreshId: first.collectionId })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      refreshId: first.collectionId,
+    })
     await ctx.queue.drain()
     const second = ctx.db
       .select()

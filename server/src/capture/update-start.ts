@@ -57,11 +57,8 @@ export interface UpdateOptions {
   key?: string
   /** The watch (scheduled update) starting it; its work ranks below manual work. */
   watchId?: string
-  /**
-   * Who starts it, whose its items' captures are: the admin when not
-   * given, the only one who updates until users do.
-   */
-  userId?: string
+  /** Who starts it, whose its items' captures are. */
+  userId: string
   /** What the target holds, read beforehand (`planUpdate`). */
   plan?: UpdatePlan
 }
@@ -360,7 +357,7 @@ export function updateByKey(db: Executor, key: string): string | undefined {
 export function startUpdate(
   ctx: CaptureContext,
   input: UpdateTargetInput,
-  options: UpdateOptions = {},
+  options: UpdateOptions,
 ): string {
   if (options.key && options.key.length > 200)
     throw new AppError('invalid_request', '请求标识过长')
@@ -371,7 +368,7 @@ export function startUpdate(
       const existing = updateByKey(tx, options.key)
       if (existing) return existing
     }
-    const userId = options.userId ?? adminId(tx)
+    const { userId } = options
     const resolved = holds(tx, input, options.plan, userId)
       ? options.plan!
       : planUpdate(tx, input, ctx.platforms.types(), userId)
@@ -435,11 +432,12 @@ export function repeatOf(
 ): { input: UpdateTargetInput; options: UpdateOptions } {
   const update = db.select().from(updates).where(eq(updates.id, id)).get()
   if (!update) throw new AppError('not_found')
-  // Started again by whoever started it.
+  // Started again by whoever started it: only they repeat it.
+  if (!update.userId) throw new AppError('not_found')
   const options = {
     options: update.options,
     older: update.older,
-    ...(update.userId ? { userId: update.userId } : {}),
+    userId: update.userId,
   }
   if (update.target === 'many')
     return {

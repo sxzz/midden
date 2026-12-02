@@ -69,6 +69,7 @@ function setup(sizes: number[]) {
         url: `https://t.me/c/${CHANNEL}/${n}?file=700${n}`,
         adapterId: 'telegram',
         connectionId,
+        userId: null,
       },
       AbortSignal.timeout(5000),
       0,

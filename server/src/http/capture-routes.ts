@@ -1,7 +1,15 @@
 import { and, desc, eq, ne } from 'drizzle-orm'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
 import { OptionsBody, optionsJson, resolveOptions } from '#capture/options.ts'
+import {
+  initiators,
+  ownCapture,
+  ownRecord,
+  recordOwner,
+  recordOwners,
+  type Initiator,
+} from '#capture/owners.ts'
 import {
   captureURL,
   captureWaits,
@@ -42,7 +50,7 @@ import { captures, collections, library, submissions } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { deleteAll } from '#library/delete.ts'
 import { libraryStats } from '#library/stats.ts'
-import { adminSession, members } from './auth.ts'
+import { adminSession, members, siteWide } from './auth.ts'
 import { inline, readOnly, type NamedRead } from './offload.ts'
 import { Cursor, json, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
@@ -140,9 +148,28 @@ function profilePartJson(p: ProfilePart) {
   }
 }
 
-function recordJson(r: CaptureRecord | UpdateRecord) {
+/**
+ * How a record reads to whoever asks: theirs as it is; anyone else's (the
+ * admin's view of the site) with who started it (`by`), and an update of
+ * a folder without the folder's name, which is its user's alone (Q127).
+ */
+interface Seen {
+  own: boolean
+  by?: Initiator
+}
+
+const OWN: Seen = Object.freeze({ own: true })
+
+function recordJson(r: CaptureRecord | UpdateRecord, seen: Seen = OWN) {
+  const update =
+    'update' in r
+      ? seen.own || r.update.target !== 'folder'
+        ? r.update
+        : { ...r.update, name: '' }
+      : undefined
   return {
     id: r.id,
+    ...(seen.by === undefined ? {} : { by: seen.by }),
     job_id: r.jobId,
     collection_id: r.collectionId,
     saved: r.saved,
@@ -181,7 +208,7 @@ function recordJson(r: CaptureRecord | UpdateRecord) {
           },
         }
       : {}),
-    ...('update' in r ? { update: updateJson(r.update) } : {}),
+    ...(update ? { update: updateJson(update) } : {}),
     done: r.done,
   }
 }
@@ -189,9 +216,10 @@ function recordJson(r: CaptureRecord | UpdateRecord) {
 function detailJson(
   r: CaptureRecordDetail | UpdateRecordDetail,
   profiles: ProfilePart[],
+  seen?: Seen,
 ) {
   return {
-    ...recordJson(r),
+    ...recordJson(r, seen),
     ...('profiles' in r
       ? {
           profiles: r.profiles.map(profilePartJson),
@@ -290,16 +318,31 @@ export function captureRoutes(
   read: NamedRead,
   { dev = false }: { dev?: boolean } = {},
 ) {
-  // An update's record as a read thread counts it, once written. Only
-  // the admin writes these, and the reads are theirs.
+  // An update's record as a read thread counts it, once written: the
+  // asker's own, as they act only on theirs.
   const recordOf = async (principal: Principal, id: string) =>
     recordJson(await read(principal, 'updateRecord', { id }))
   const plan = (principal: Principal) => (input: UpdateTargetInput) =>
     read(principal, 'updatePlan', input)
+  /** What acting on a record needs: it is the asker's own. */
+  const mine = (c: Context<Env>) => {
+    const id = c.req.param('id')!
+    ownRecord(ctx.db, c.get('principal'), id, 'write')
+    return id
+  }
+  /** How a record the asker may read is shown to them. */
+  const seenBy = (c: Context<Env>, id: string): Seen => {
+    const { userId } = c.get('principal')
+    const owner = recordOwner(ctx.db, id)?.userId ?? null
+    if (owner === userId) return OWN
+    return { own: false, by: initiators(ctx.db, [owner])(owner) }
+  }
   return (
     new Hono<Env>()
+      // Anyone captures, as themselves: the pool is everyone's.
       .post(
         '/captures',
+        members,
         json(
           v.strictObject({
             url: v.pipe(v.string(), v.maxLength(8192)),
@@ -311,10 +354,9 @@ export function captureRoutes(
           const job = captureURL(
             ctx,
             input.url,
+            c.get('principal').userId,
             idempotencyKey(c),
             resolveOptions(input.options),
-            false,
-            c.get('principal').userId,
           )
           // A profile named by its handle is identified first: no capture
           // yet, only the record it will be.
@@ -329,27 +371,52 @@ export function captureRoutes(
         },
       )
 
-      .get('/captures', query(Cursor), (c) => {
-        const page = listRecords(
-          ctx.db,
-          c.req.valid('query').cursor || undefined,
-        )
-        return c.json({
-          items: page.items.map(recordJson),
-          ...(page.next ? { next_cursor: page.next } : {}),
-        })
-      })
+      // One's own records; the admin's whole site with `scope=all`, each
+      // with who started it (Q140, Q147). Anyone else asking that is 403.
+      .get(
+        '/captures',
+        members,
+        query(v.object({ ...Cursor.entries, scope: v.optional(v.string()) })),
+        (c) => {
+          const input = c.req.valid('query')
+          const { userId } = c.get('principal')
+          const all = siteWide(c, input.scope)
+          const page = listRecords(
+            ctx.db,
+            input.cursor || undefined,
+            all ? undefined : userId,
+          )
+          const owners = all
+            ? recordOwners(
+                ctx.db,
+                page.items.map((r) => r.id),
+              )
+            : new Map<string, string | null>()
+          const named = initiators(ctx.db, [...owners.values()])
+          return c.json({
+            items: page.items.map((r) => {
+              if (!all) return recordJson(r)
+              const owner = owners.get(r.id) ?? null
+              return recordJson(r, { own: owner === userId, by: named(owner) })
+            }),
+            ...(page.next ? { next_cursor: page.next } : {}),
+          })
+        },
+      )
 
-      .get('/captures/:id', (c) => {
+      .get('/captures/:id', members, (c) => {
         const id = c.req.param('id')
+        ownRecord(ctx.db, c.get('principal'), id, 'read')
+        const seen = seenBy(c, id)
         if (isUpdate(ctx.db, id))
-          return c.json(detailJson(updateDetail(ctx.db, id), []))
+          return c.json(detailJson(updateDetail(ctx.db, id), [], seen))
         const detail = recordDetail(ctx.db, id)
-        return c.json(detailJson(detail, recordProfiles(ctx.db, detail)))
+        return c.json(detailJson(detail, recordProfiles(ctx.db, detail), seen))
       })
 
       .get(
         '/captures/:id/members',
+        members,
         query(
           v.object({
             state: v.optional(v.string()),
@@ -359,6 +426,7 @@ export function captureRoutes(
         (c) => {
           const input = c.req.valid('query')
           const id = c.req.param('id')
+          ownRecord(ctx.db, c.get('principal'), id, 'read')
           const page = (isUpdate(ctx.db, id) ? updateMembers : recordMembers)(
             ctx.db,
             id,
@@ -373,8 +441,8 @@ export function captureRoutes(
       )
 
       // A new record capturing the same again; its id, to open it.
-      .post('/captures/:id/retry', async (c) => {
-        const id = c.req.param('id')
+      .post('/captures/:id/retry', members, async (c) => {
+        const id = mine(c)
         if (!isUpdate(ctx.db, id))
           return c.json({
             record_id: retryRecord(ctx, id, idempotencyKey(c)).submissionId,
@@ -395,9 +463,10 @@ export function captureRoutes(
       // failed is found on a read thread, and checked again here.
       .post(
         '/captures/:id/retry-failed',
+        members,
         json(v.strictObject({ id: v.optional(v.string()) })),
         async (c) => {
-          const id = c.req.param('id')
+          const id = mine(c)
           const target = c.req.valid('json').id
           const plan = await read(c.get('principal'), 'retryPlan', {
             id,
@@ -409,22 +478,23 @@ export function captureRoutes(
 
       .post(
         '/captures/:id/pages',
+        members,
         json(v.strictObject({ op: v.string() })),
         (c) => {
           const input = c.req.valid('json')
+          const id = mine(c)
           return c.json(
-            jobJson(
-              ctx,
-              recordPage(ctx, c.req.param('id'), input.op, idempotencyKey(c)),
-            ),
+            jobJson(ctx, recordPage(ctx, id, input.op, idempotencyKey(c))),
           )
         },
       )
 
       // An update stops taking items here, then what its items still read
-      // is found on a read thread and stopped here.
-      .post('/captures/:id/stop', async (c) => {
-        const id = c.req.param('id')
+      // is found on a read thread and stopped here. Stopping is one's own:
+      // a capture someone else's request joined goes on for them (Q141),
+      // as what stops is this record's requests alone.
+      .post('/captures/:id/stop', members, async (c) => {
+        const id = mine(c)
         if (isUpdate(ctx.db, id)) {
           haltUpdate(ctx, id)
           stopParts(ctx, await read(c.get('principal'), 'stopPlan', { id }))
@@ -436,21 +506,28 @@ export function captureRoutes(
 
       // Pause or resume an update: its waiting jobs wait until it resumes.
       // Whether it is done, and its record, are counted on a read thread.
-      .post('/updates/:id/pause', async (c) => {
-        const id = c.req.param('id')
+      .post('/updates/:id/pause', members, async (c) => {
+        const id = mine(c)
         const principal = c.get('principal')
         pauseUpdate(ctx, id, await read(principal, 'updateRecord', { id }))
         return c.json(await recordOf(principal, id))
       })
-      .post('/updates/:id/resume', async (c) => {
-        resumeUpdate(ctx, c.req.param('id'))
-        return c.json(await recordOf(c.get('principal'), c.req.param('id')))
+      .post('/updates/:id/resume', members, async (c) => {
+        const id = mine(c)
+        resumeUpdate(ctx, id)
+        return c.json(await recordOf(c.get('principal'), id))
       })
 
-      .get('/jobs/:id', (c) => c.json(jobJson(ctx, { id: c.req.param('id') })))
+      // A capture a request of one's own made or joined.
+      .get('/jobs/:id', members, (c) => {
+        const id = c.req.param('id')
+        ownCapture(ctx.db, c.get('principal'), id)
+        return c.json(jobJson(ctx, { id }))
+      })
 
       .post(
         '/updates',
+        members,
         json(
           v.strictObject({
             target: UpdateTargetBody,
@@ -481,10 +558,11 @@ export function captureRoutes(
       // Read on where the post cap stopped a profile's timeline.
       .post(
         '/updates/:id/continue',
+        members,
         json(v.strictObject({ collection_id: v.string() })),
         // Its last page is found on a read thread.
         async (c) => {
-          const id = c.req.param('id')
+          const id = mine(c)
           const collection = c.req.valid('json').collection_id
           const plan = await read(c.get('principal'), 'continuePlan', {
             id,
@@ -499,6 +577,7 @@ export function captureRoutes(
       .post(
         '/updates/preview',
         readOnly,
+        members,
         json(v.strictObject({ target: UpdateTargetBody })),
         (c) => {
           const p = previewUpdate(
@@ -516,10 +595,14 @@ export function captureRoutes(
         },
       )
 
-      // The update shown on a collection's page, and whether a profile has
-      // older posts to read.
-      .get('/collections/:id/update', (c) => {
-        const found = collectionUpdate(ctx, c.req.param('id'))
+      // The update of one's own shown on a collection's page, and whether a
+      // profile has older posts to read.
+      .get('/collections/:id/update', members, (c) => {
+        const found = collectionUpdate(
+          ctx,
+          c.req.param('id'),
+          c.get('principal').userId,
+        )
         return c.json({
           ...(found.record ? { record: found.record } : {}),
           older: found.older,
@@ -529,7 +612,7 @@ export function captureRoutes(
       // Whether a saved collection can be captured again. Platforms run in
       // process, so this holds for any saved collection on a known platform;
       // they are this process's, so it stays here (one small read).
-      .get('/collections/:id/availability', inline, (c) => {
+      .get('/collections/:id/availability', inline, members, (c) => {
         const saved = ctx.db
           .select({ url: collections.url })
           .from(library)

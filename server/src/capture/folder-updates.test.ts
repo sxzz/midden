@@ -79,7 +79,13 @@ async function setup() {
     'https://fake.test/u/200',
     'https://fake.test/p/5',
   ]) {
-    const job = captureURL(c, url, undefined, resolveOptions({ count: 3 }))
+    const job = captureURL(
+      c,
+      url,
+      adminId(c.db),
+      undefined,
+      resolveOptions({ count: 3 }),
+    )
     await c.queue.drain()
     ids[url.split('/').pop()!] = job.collectionId
   }
@@ -132,7 +138,7 @@ describe('folder updates', () => {
     const update = startUpdate(
       c,
       { target: 'folder', id: folder },
-      { options: resolveOptions({ posts: 'none' }) },
+      { userId: adminId(c.db), options: resolveOptions({ posts: 'none' }) },
     )
     await c.queue.drain()
     expect(updateRecord(c.db, update)).toMatchObject({
@@ -230,10 +236,11 @@ describe('folder updates, planned on a read thread', () => {
     const input = { target: 'folder', id: folder.id } as const
     const options = { options: resolveOptions({ posts: 'none' }) }
     const planned = startUpdate(c, input, {
+      userId: adminId(c.db),
       ...options,
       plan: planUpdate(c.db, input),
     })
-    const read = startUpdate(c, input, options)
+    const read = startUpdate(c, input, { userId: adminId(c.db), ...options })
     expect(row(c, planned)).toEqual(row(c, read))
     expect(row(c, planned).collectionIds.toSorted()).toEqual(
       [ids['100']!, ids['2']!, ids['5']!].toSorted(),
@@ -249,8 +256,13 @@ describe('folder updates, planned on a read thread', () => {
       { target: 'collection', id: ids['200']! },
     ]
     for (const other of others) {
-      const first = startUpdate(c, other, { plan: planUpdate(c.db, other) })
-      expect(row(c, first)).toEqual(row(c, startUpdate(c, other)))
+      const first = startUpdate(c, other, {
+        userId: adminId(c.db),
+        plan: planUpdate(c.db, other),
+      })
+      expect(row(c, first)).toEqual(
+        row(c, startUpdate(c, other, { userId: adminId(c.db) })),
+      )
     }
   })
 
@@ -269,6 +281,7 @@ describe('folder updates, planned on a read thread', () => {
     tag('动态', '5')
     c.db.delete(library).where(eq(library.collectionId, ids['3']!)).run()
     const update = startUpdate(c, input, {
+      userId: adminId(c.db),
       plan,
       options: resolveOptions({ posts: 'none' }),
     })
@@ -292,19 +305,22 @@ describe('folder updates, planned on a read thread', () => {
     updateFolder(c.db, adminId(c.db), folder.id, {
       filter: `tag=${id}&${author('100')}`,
     })
-    expect(row(c, startUpdate(c, input, { plan })).collectionIds).toEqual([
-      ids['1']!,
-    ])
+    expect(
+      row(c, startUpdate(c, input, { userId: adminId(c.db), plan }))
+        .collectionIds,
+    ).toEqual([ids['1']!])
     // Renamed: the record names the folder as it is.
     plan = planUpdate(c.db, input)
     updateFolder(c.db, adminId(c.db), folder.id, { name: 'renamed' })
-    expect(row(c, startUpdate(c, input, { plan })).name).toBe('renamed')
+    expect(
+      row(c, startUpdate(c, input, { userId: adminId(c.db), plan })).name,
+    ).toBe('renamed')
     // Deleted: there is nothing to update.
     plan = planUpdate(c.db, input)
     deleteFolder(c.db, adminId(c.db), folder.id)
-    expect(() => startUpdate(c, input, { plan })).toThrow(
-      expect.objectContaining({ kind: 'not_found' }),
-    )
+    expect(() =>
+      startUpdate(c, input, { userId: adminId(c.db), plan }),
+    ).toThrow(expect.objectContaining({ kind: 'not_found' }))
     // A selection with an item taken out of the library is not started.
     const many: UpdateTargetInput = {
       target: 'many',
@@ -312,7 +328,7 @@ describe('folder updates, planned on a read thread', () => {
     }
     plan = planUpdate(c.db, many)
     c.db.delete(library).where(eq(library.collectionId, ids['5']!)).run()
-    expect(() => startUpdate(c, many, { plan })).toThrow(
+    expect(() => startUpdate(c, many, { userId: adminId(c.db), plan })).toThrow(
       expect.objectContaining({ kind: 'not_found' }),
     )
   })

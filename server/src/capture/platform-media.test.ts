@@ -8,6 +8,7 @@ import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { jpegOf } from '#testing/images.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { submit } from './submit.ts'
 import type { MediaRequest, Platform } from '#platforms/platform.ts'
@@ -112,6 +113,7 @@ describe('media a platform hands out itself', () => {
       ],
     )
     const job = submit(ctx, {
+      userId: adminId(ctx.db),
       url: 'https://fake.test/p/1',
       connectionId: account,
     })
@@ -151,7 +153,11 @@ describe('media a platform hands out itself', () => {
       { 'https://fake.test/own/page.html': Buffer.from('<script>1</script>') },
       [{ url: 'https://fake.test/own/page.html' }],
     )
-    submit(ctx, { url: 'https://fake.test/p/1', connectionId: account })
+    submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+      connectionId: account,
+    })
     await ctx.queue.drain()
     expect(ctx.db.select().from(blobs).get()).toMatchObject({
       mime: 'application/octet-stream',
@@ -161,6 +167,7 @@ describe('media a platform hands out itself', () => {
   test('a file the platform no longer has fails for good; one it cannot give now is tried again', async () => {
     const gone = await setup({}, [{ url: 'https://fake.test/own/gone.pdf' }])
     submit(gone.ctx, {
+      userId: adminId(gone.ctx.db),
       url: 'https://fake.test/p/1',
       connectionId: gone.account,
     })
@@ -183,6 +190,7 @@ describe('media a platform hands out itself', () => {
       [{ url: 'https://fake.test/own/busy.pdf' }],
     )
     submit(busy.ctx, {
+      userId: adminId(busy.ctx.db),
       url: 'https://fake.test/p/1',
       connectionId: busy.account,
     })
@@ -219,7 +227,10 @@ describe('media a platform hands out itself', () => {
       handlers: captureHandlers,
     })
     ctx.queue.start()
-    const job = submit(ctx, { url: 'https://fake.test/p/1' })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
     await ctx.queue.drain()
     expect(ctx.db.select().from(assets).all()).toEqual([])
     expect(

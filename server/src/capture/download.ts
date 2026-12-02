@@ -339,9 +339,11 @@ async function leaveOut(
 const sourceOf = (capture: {
   adapterId: string
   connectionId: string | null
+  userId: string | null
 }): Omit<MediaSource, 'url'> => ({
   adapterId: capture.adapterId,
   connectionId: capture.connectionId,
+  userId: capture.userId,
 })
 
 /** The platform's other addresses of a media file (`mediaFallbacks`). */

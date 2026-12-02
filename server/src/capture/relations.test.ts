@@ -31,6 +31,7 @@ import {
 } from '#testing/fake-platform.ts'
 import { JPEG } from '#testing/library.ts'
 import { SYSTEM } from '#users/principal.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import { captureURL, recapture, recordDetail } from './records.ts'
@@ -163,7 +164,7 @@ async function withAccount(c: AccountsContext) {
 
 /** Capture the subject profile with its lists and wait for all of it. */
 async function update(c: AccountsContext, url = SUBJECT) {
-  const job = captureURL(c, url, undefined, {
+  const job = captureURL(c, url, adminId(c.db), undefined, {
     ...DEFAULT_OPTIONS,
     relations: true,
   })
@@ -536,7 +537,7 @@ describe('fetching relations', () => {
       lists: { '100': { following: ['200'] } },
     })
     await withAccount(ctx)
-    captureURL(ctx, 'https://fake.test/u/200')
+    captureURL(ctx, 'https://fake.test/u/200', adminId(ctx.db))
     await ctx.queue.drain()
     const real = ctx.db
       .select()
@@ -566,7 +567,7 @@ describe('fetching relations', () => {
     })
     await withAccount(ctx)
     await update(ctx)
-    captureURL(ctx, 'https://fake.test/u/300')
+    captureURL(ctx, 'https://fake.test/u/300', adminId(ctx.db))
     await ctx.queue.drain()
     const listed = ctx.db
       .select()
@@ -715,13 +716,16 @@ describe('fetching relations', () => {
 
   test('a profile never listed has no counts or changes, and a retry asks again', async () => {
     const { ctx } = setup({ counts: { '100': { following: 0, followers: 0 } } })
-    captureURL(ctx, SUBJECT)
+    captureURL(ctx, SUBJECT, adminId(ctx.db))
     await ctx.queue.drain()
     const id = subjectCollection(ctx)
     expect(followCounts(ctx, id)).toEqual({})
     expect(listFollowChanges(ctx, id).items).toEqual([])
     await withAccount(ctx)
-    recapture(ctx, id, { options: { ...DEFAULT_OPTIONS, relations: true } })
+    recapture(ctx, id, {
+      options: { ...DEFAULT_OPTIONS, relations: true },
+      userId: adminId(ctx.db),
+    })
     await ctx.queue.drain()
     expect(fetchesOf(ctx, 'following')[0]?.state).toBe('complete')
   })
@@ -845,7 +849,7 @@ describe('relation graph', () => {
     expect(graph.lists.followers.complete_at).toBeDefined()
     expect(names(graph)).toEqual(['100', '1'])
 
-    captureURL(ctx, 'https://fake.test/u/7')
+    captureURL(ctx, 'https://fake.test/u/7', adminId(ctx.db))
     await ctx.queue.drain()
     const alone = ctx.db
       .select({ id: collections.id })

@@ -48,6 +48,24 @@ const V1_FOR_MEMBERS = [
   'POST /folders',
   'PATCH /folders/:id',
   'DELETE /folders/:id',
+  // Capturing into the pool as themselves, and their own records: another's
+  // id answers 404; `scope=all` is the admin's (403).
+  'POST /captures',
+  'GET /captures',
+  'GET /captures/:id',
+  'GET /captures/:id/members',
+  'POST /captures/:id/retry',
+  'POST /captures/:id/retry-failed',
+  'POST /captures/:id/pages',
+  'POST /captures/:id/stop',
+  'POST /updates',
+  'POST /updates/preview',
+  'POST /updates/:id/pause',
+  'POST /updates/:id/resume',
+  'POST /updates/:id/continue',
+  'GET /jobs/:id',
+  'GET /collections/:id/update',
+  'GET /collections/:id/availability',
   // Relations, a collection and its history.
   'GET /collections/compare',
   'GET /collections/graph',
@@ -99,6 +117,7 @@ const AGENT_FOR_MEMBERS = [
   'GET /folders',
   'GET /tags',
   'GET /capture-accounts',
+  'GET /updates/:id',
 ]
 
 /** What needs no login. */
@@ -271,9 +290,11 @@ describe('routes open to users', () => {
       via: 'session',
     }
     const them: Principal = { userId: user, role: 'user', via: 'session' }
-    expect((await asked(admin, '/captures')).status).toBe(200)
+    expect((await asked(admin, '/queue')).status).toBe(200)
     expect((await asked(them, '/collections')).status).toBe(200)
-    const refused = await asked(them, '/captures')
+    expect((await asked(them, '/captures')).status).toBe(200)
+    expect((await asked(them, '/captures?scope=all')).status).toBe(403)
+    const refused = await asked(them, '/queue')
     expect(refused.status).toBe(403)
     expect(JSON.parse(new TextDecoder().decode(refused.body))).toEqual({
       error: '没有权限进行此操作',
@@ -318,7 +339,7 @@ describe('users and their own credentials', () => {
     expect(await asUser.json()).toEqual({
       user: { id: user, name: '朋友', role: 'user' },
       can: {
-        capture: false,
+        capture: true,
         organize: true,
         share: false,
         delete: false,

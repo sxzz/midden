@@ -25,6 +25,7 @@ import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { FAKE_PUBLIC, FakeS3 } from '#testing/fake-s3.ts'
 import { jpegOf } from '#testing/images.ts'
 import { recordingLogger } from '#testing/logs.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { collectCollections, collectMedia } from './maintenance.ts'
 import { submit } from './submit.ts'
@@ -112,7 +113,10 @@ function setup(options: { local?: boolean } = {}) {
   c.queue.start()
   const store = c.blobs as BucketBlobStore
   const capture = async (id: string) => {
-    const job = submit(c, { url: `https://fake.test/p/${id}` })
+    const job = submit(c, {
+      userId: adminId(c.db),
+      url: `https://fake.test/p/${id}`,
+    })
     await c.queue.drain()
     return c.db.select().from(captures).where(eq(captures.id, job.id)).get()!
   }

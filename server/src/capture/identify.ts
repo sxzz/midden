@@ -34,12 +34,19 @@ export async function identifyAccount(
   handle: string,
   job: Pick<Job, 'attempt' | 'maxAttempts'> & { signal?: AbortSignal },
   logged: Record<string, unknown>,
+  /** Who asks, whose selected account may be lent. */
+  userId: string | null,
 ): Promise<string> {
   const identity = platform.identity!
   const adapterId = platform.description.adapterId
   const known = knownAccount(ctx.db, adapterId, handle)
   if (known) return known
-  const connection = usableConnection(ctx, adapterId, identity.providerId)
+  const connection = usableConnection(
+    ctx,
+    adapterId,
+    identity.providerId,
+    userId,
+  )
   const gate = rateGate(ctx, connection?.id ?? null)
   let release = () => {}
   // Lent only if the public answer fails, and only while it is free.
@@ -74,13 +81,17 @@ export async function identifyAccount(
   }
 }
 
-/** The account selected for the platform, if `identity` may ask with it. */
+/**
+ * The account selected for the platform for whoever asks, if `identity`
+ * may ask with it.
+ */
 function usableConnection(
   ctx: CaptureContext,
   adapterId: string,
   providerId: string,
+  userId: string | null,
 ): { id: string; ref: string } | undefined {
-  const id = selectedConnection(ctx.db, adapterId)
+  const id = selectedConnection(ctx.db, adapterId, userId)
   if (!id) return
   const row = ctx.db
     .select()
@@ -102,15 +113,22 @@ export async function runIdentify(
   const row = loadRequest(ctx.db, job.ref)
   if (row?.state !== 'pending') return
   const platform = ctx.platforms.byId(row.adapterId)
-  const id = await identifyAccount(ctx, platform, row.handle, job, {
-    jobId: job.id,
-    jobType: job.type,
-    attempt: job.attempt,
-    maxAttempts: job.maxAttempts,
-    requestId: row.id,
-    platform: row.adapterId,
-    target: { kind: 'profile', url: row.url },
-  })
+  const id = await identifyAccount(
+    ctx,
+    platform,
+    row.handle,
+    job,
+    {
+      jobId: job.id,
+      jobType: job.type,
+      attempt: job.attempt,
+      maxAttempts: job.maxAttempts,
+      requestId: row.id,
+      platform: row.adapterId,
+      target: { kind: 'profile', url: row.url },
+    },
+    row.userId,
+  )
   identified(ctx, platform, row.id, id)
 }
 

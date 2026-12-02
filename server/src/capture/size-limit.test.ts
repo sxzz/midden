@@ -13,6 +13,7 @@ import { getCollection } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import { jpegOf } from '#testing/images.ts'
+import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import {
   checkOptions,
@@ -92,6 +93,7 @@ function setup(options: { stated?: boolean } = {}) {
 
 async function capture(c: CaptureContext, id: string, maxFileMb?: number) {
   const job = submit(c, {
+    userId: adminId(c.db),
     url: `https://fake.test/p/${id}`,
     refetch: true,
     ...(maxFileMb === undefined
