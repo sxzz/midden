@@ -35,12 +35,6 @@ import type { FetchResponse, Resource } from '#platforms/protocol.ts'
 import type { CaptureContext } from './context.ts'
 import type { Payload } from './payload.ts'
 
-/**
- * Why a listed account's images were missing from the version it made,
- * from before they were downloaded: what `listed-media-backfill.ts` finds.
- */
-export const LISTED_MEDIA = '来自关注列表的资料，未下载图片'
-
 /** Where listed accounts are saved from: the source of the listing profile. */
 export interface ListSource {
   adapterId: string
