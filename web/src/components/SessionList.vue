@@ -64,13 +64,26 @@ useRetry(() => !!error.value, load)
 <template>
   <SkeletonRows v-if="pending" :rows="3" hint label="正在读取已登录的设备" />
   <ListSection v-else footnote="最近使用的时间精确到天。">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton v-if="error" label="重试" @select="load" />
-    <div v-for="s in items" :key="s.id" class="session">
-      <span class="label"
+    <div
+      v-for="s in items"
+      :key="s.id"
+      class="session pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
+    >
+      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16 last:pr-inset"
         >{{ deviceName(s)
-        }}<span v-if="s.current" class="current">当前设备</span
-        ><small class="hint"
+        }}<span
+          v-if="s.current"
+          class="text-subtle ml-2 px-1.5 py-0.25 align-[0.125rem] rounded-md bg-fill text-12"
+          >当前设备</span
+        ><small class="text-subtle leading-[1.45] block text-13"
           ><template v-for="(part, i) in sessionParts(s)" :key="i"
             ><template v-if="i"> · </template>{{ part.label
             }}<TimeText
@@ -81,7 +94,7 @@ useRetry(() => !!error.value, load)
       <button
         v-if="!s.current"
         type="button"
-        class="action"
+        class="text-destructive pl-2.5 pr-inset pressable shrink-0 min-h-12 text-15"
         :aria-label="`退出 ${deviceName(s)}`"
         :disabled="busy"
         @click="removing = s"
@@ -115,62 +128,3 @@ useRetry(() => !!error.value, load)
     @cancel="removingOthers = false"
   />
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.session {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding-left: var(--inset);
-}
-.session + .session::before,
-.session + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.label:last-child {
-  padding-right: var(--inset);
-}
-.current {
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--fill);
-  font-size: 12px;
-  color: var(--subtle);
-  vertical-align: 2px;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.action {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: 0 var(--inset) 0 10px;
-  font-size: 15px;
-  color: var(--destructive);
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-</style>

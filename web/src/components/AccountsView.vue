@@ -115,7 +115,12 @@ async function remove() {
     <SkeletonRows title :rows="2" />
   </template>
   <ListSection v-else-if="error && !data">
-    <p class="banner" role="alert">{{ error }}</p>
+    <p
+      class="leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton label="重试" @select="load" />
   </ListSection>
   <template v-else-if="data">
@@ -124,7 +129,10 @@ async function remove() {
         v-if="p.public || p.can_add || accountsOf(p.id).length"
         :title="`${p.name} 采集来源`"
       >
-        <p v-if="!p.public && !p.selected_account_id" class="banner">
+        <p
+          v-if="!p.public && !p.selected_account_id"
+          class="leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
+        >
           {{ p.name }} 需要先添加并选择一个账号才能采集。
         </p>
         <ListButton
@@ -135,24 +143,35 @@ async function remove() {
           :disabled="busy"
           @select="select(p.id)"
         />
-        <div v-for="a in accountsOf(p.id)" :key="a.id" class="account">
+        <div
+          v-for="a in accountsOf(p.id)"
+          :key="a.id"
+          class="hairline-between flex [--hairline-start:var(--inset)] items-center"
+        >
           <button
             type="button"
-            class="pick"
+            class="text-text py-2.75 pl-inset pr-0 flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 not-disabled:pressable disabled:opacity-100"
             :disabled="busy || a.state !== 'ready'"
             :aria-pressed="a.selected"
             @click="select(p.id, a.id)"
           >
-            <span class="label"
+            <span class="flex-1 min-w-0"
               >{{ label(a)
-              }}<small v-if="a.state !== 'ready'" class="hint"
+              }}<small
+                v-if="a.state !== 'ready'"
+                class="text-destructive block text-13"
                 >需重新授权</small
               ></span
-            ><span v-if="a.selected" class="check" aria-hidden="true">✓</span>
+            ><span
+              v-if="a.selected"
+              class="text-link shrink-0 text-15"
+              aria-hidden="true"
+              >✓</span
+            >
           </button>
           <button
             type="button"
-            class="remove"
+            class="text-destructive px-inset shrink-0 min-h-12 text-15 not-disabled:pressable"
             :aria-label="`删除 ${label(a)}`"
             :disabled="busy"
             @click="removing = a"
@@ -168,7 +187,12 @@ async function remove() {
         />
       </ListSection>
     </template>
-    <p v-if="!addable" class="status">没有支持添加账号的平台。</p>
+    <p
+      v-if="!addable"
+      class="text-subtle leading-[1.6] m-0 px-8 py-12 text-center text-15"
+    >
+      没有支持添加账号的平台。
+    </p>
   </template>
   <ConfirmSheet
     :open="!!removing"
@@ -193,84 +217,3 @@ async function remove() {
     @cancel="adding = undefined"
   />
 </template>
-
-<style scoped>
-.status {
-  margin: 0;
-  padding: 48px 32px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--subtle);
-}
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.account {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.account::before,
-.account + .account::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-/* The add button follows accounts or the notice, not another list row. */
-.account + :deep(.row)::before,
-.banner + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.account:first-child::before {
-  display: none;
-}
-.pick {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 48px;
-  padding: 11px 0 11px var(--inset);
-  font-size: 16px;
-  color: var(--text);
-}
-.pick:disabled {
-  opacity: 1;
-}
-.pick:active:not(:disabled),
-.remove:active:not(:disabled) {
-  background: var(--fill);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  color: var(--destructive);
-}
-.check {
-  flex-shrink: 0;
-  font-size: 15px;
-  color: var(--link);
-}
-.remove {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: 0 var(--inset);
-  font-size: 15px;
-  color: var(--destructive);
-}
-</style>

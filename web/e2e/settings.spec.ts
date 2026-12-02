@@ -173,8 +173,8 @@ test.describe('text size on a wide window', () => {
     await page.keyboard.press('ArrowRight')
     await expect(page.locator('html')).toHaveCSS('font-size', '18px')
     await expect(label).toHaveCSS('font-size', `${(15 * 18) / 16}px`)
-    // Spacing stays: a row is as tall as before, only its text is larger.
-    expect((await row.boundingBox())!.height).toBe(before!.height)
+    // Everything scales with the text: a row grows with it (18px over 16px).
+    expect((await row.boundingBox())!.height).toBe((before!.height * 18) / 16)
     await page.reload()
     await expect(page.getByRole('slider', { name: '字号' })).toHaveValue('8')
     await expect(page.locator('html')).toHaveCSS('font-size', '18px')

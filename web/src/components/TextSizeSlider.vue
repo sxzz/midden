@@ -18,19 +18,35 @@ function slide(event: Event) {
 
 <template>
   <div
-    class="text-size"
+    class="text-subtle px-inset flex gap-3 min-h-15 [--rail:color-mix(in_srgb,var(--text)_18%,transparent)] items-center"
     :style="{ '--filled': step / (TEXT_SIZES.length - 1) }"
   >
-    <span class="glyph small" aria-hidden="true">Aa</span>
-    <div class="track">
-      <div class="rail" aria-hidden="true">
+    <!-- Fixed boxes: the glyphs grow with the text, the slider stays put. -->
+    <span
+      class="leading-none text-center flex-none w-7 text-12"
+      aria-hidden="true"
+      >Aa</span
+    >
+    <div class="flex flex-1 h-11 min-w-0 items-center relative">
+      <!-- The line with a dot at each step, from the middle of the knob at
+           one end to the other; filled up to the knob. -->
+      <div
+        class="rounded-0.5 bg-[linear-gradient(to_right,var(--link)_calc(var(--filled)*100%),var(--rail)_0)] flex h-1 items-center inset-x-3.5 top-1/2 justify-between absolute -mt-0.5"
+        aria-hidden="true"
+      >
         <i
           v-for="(size, i) in TEXT_SIZES"
           :key="size"
-          :class="{ on: i <= step }"
+          class="rounded-full size-2 -mx-1"
+          :class="
+            i <= step
+              ? 'bg-link'
+              : 'bg-[color-mix(in_srgb,var(--text)_18%,var(--card))]'
+          "
         />
       </div>
       <input
+        class="m-0 appearance-none bg-transparent h-11 w-full cursor-pointer relative focus-visible:outline-none"
         type="range"
         aria-label="字号"
         min="0"
@@ -41,112 +57,48 @@ function slide(event: Event) {
         @input="slide"
       />
     </div>
-    <span class="glyph large" aria-hidden="true">Aa</span>
+    <span
+      class="leading-none text-center flex-none w-7 text-20"
+      aria-hidden="true"
+      >Aa</span
+    >
   </div>
 </template>
 
+<!-- The slider's own parts are pseudo-elements, which utilities cannot reach. -->
 <style scoped>
-.text-size {
-  --rail: color-mix(in srgb, var(--text) 18%, transparent);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 0 var(--inset);
-  color: var(--subtle);
-}
-/* Fixed boxes: the glyphs grow with the text, the slider stays put. */
-.glyph {
-  flex: none;
-  width: 28px;
-  line-height: 1;
-  text-align: center;
-}
-.small {
-  font-size: 12px;
-}
-.large {
-  font-size: 20px;
-}
-.track {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  height: 44px;
-}
-/* The line with a dot at each step, from the middle of the knob at one end
-   to the other; filled up to the knob. */
-.rail {
-  position: absolute;
-  inset: 50% 14px auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 4px;
-  margin-top: -2px;
-  border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--link) calc(var(--filled) * 100%),
-    var(--rail) 0
-  );
-}
-.rail i {
-  width: 8px;
-  height: 8px;
-  margin: 0 -4px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 18%, var(--card));
-}
-.rail i.on {
-  background: var(--link);
-}
-input {
-  position: relative;
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  background: none;
-  appearance: none;
-  cursor: pointer;
-}
 input::-webkit-slider-runnable-track {
-  height: 44px;
+  height: 2.75rem;
   background: none;
 }
 input::-moz-range-track {
   background: none;
 }
 input::-webkit-slider-thumb {
-  width: 28px;
-  height: 28px;
-  margin-top: 8px;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: 0.5rem;
   border: none;
   border-radius: 50%;
   background: #fff;
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.06),
-    0 3px 8px rgba(0, 0, 0, 0.18),
-    0 1px 1px rgba(0, 0, 0, 0.12);
+    0 0.1875rem 0.5rem rgba(0, 0, 0, 0.18),
+    0 0.0625rem 0.0625rem rgba(0, 0, 0, 0.12);
   appearance: none;
 }
 input::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border: none;
   border-radius: 50%;
   background: #fff;
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.06),
-    0 3px 8px rgba(0, 0, 0, 0.18),
-    0 1px 1px rgba(0, 0, 0, 0.12);
+    0 0.1875rem 0.5rem rgba(0, 0, 0, 0.18),
+    0 0.0625rem 0.0625rem rgba(0, 0, 0, 0.12);
 }
 /* The ring goes round the knob, not the whole width. */
-input:focus-visible {
-  outline: none;
-}
 input:focus-visible::-webkit-slider-thumb {
   outline: 2px solid var(--link);
   outline-offset: 2px;

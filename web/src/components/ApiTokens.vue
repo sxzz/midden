@@ -124,22 +124,32 @@ useRetry(() => !!error.value, load)
     label="正在读取API令牌"
   />
   <ListSection v-if="items || error" :title="bare ? undefined : 'API令牌'">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton v-if="error" label="重试" @select="load" />
     <button
       v-for="t in items"
       :key="t.id"
       type="button"
-      class="token"
+      class="token text-text px-inset text-left hairline-between pressable flex gap-3 min-h-14 w-full [--hairline-start:var(--inset)] items-center"
       :aria-label="`${t.label}，${permissionLabels[t.permission]}`"
       @click="shown = t"
     >
-      <span class="label"
+      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16"
         >{{ t.label
-        }}<span class="badge">{{ permissionLabels[t.permission] }}</span
-        ><small class="hint" :class="{ expired: t.expired }"
+        }}<span
+          class="text-subtle ml-1.5 px-1.5 py-0.25 align-[0.125rem] rounded-md bg-fill text-12"
+          >{{ permissionLabels[t.permission] }}</span
+        ><small
+          class="leading-[1.45] block text-13"
+          :class="t.expired ? 'text-destructive' : 'text-subtle'"
           ><TimeText :at="t.expires_at" />{{ expiryAfter(t, +now) }}</small
-        ><small class="hint"
+        ><small class="text-subtle leading-[1.45] block text-13"
           >创建于<TimeText :at="t.created_at" /> ·
           <template v-if="t.last_used_at"
             >上次使用<TimeText :at="t.last_used_at"
@@ -147,9 +157,11 @@ useRetry(() => !!error.value, load)
           <template v-else>未使用</template></small
         ></span
       >
-      <span class="usage">
+      <span class="flex shrink-0 flex-col gap-0.75 items-end">
         <UsageBars :days="t.usage.days" :width="60" :height="18" />
-        <small>30天{{ t.usage.total }}次</small>
+        <small class="text-subtle whitespace-nowrap text-12"
+          >30天{{ t.usage.total }}次</small
+        >
       </span>
     </button>
     <ListButton
@@ -159,7 +171,10 @@ useRetry(() => !!error.value, load)
       @select="create"
     />
   </ListSection>
-  <p v-if="items" class="doc">
+  <p
+    v-if="items"
+    class="text-subtle leading-[1.5] mb-5.5 px-heading wrap-anywhere text-13 [&_a]:text-link -mt-3.5"
+  >
     给AI agent的说明：<AppLink :href="doc">{{ doc }}</AppLink>
   </p>
   <TokenFormSheet
@@ -198,82 +213,3 @@ useRetry(() => !!error.value, load)
     @done="secret = undefined"
   />
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.token {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  padding: 0 var(--inset);
-  text-align: left;
-  color: var(--text);
-}
-.token:active {
-  background: var(--fill);
-}
-.token + .token::before,
-.token + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--fill);
-  font-size: 12px;
-  color: var(--subtle);
-  vertical-align: 2px;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.hint.expired {
-  color: var(--destructive);
-}
-.usage {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  flex-shrink: 0;
-}
-.usage small {
-  font-size: 12px;
-  color: var(--subtle);
-  white-space: nowrap;
-}
-.doc {
-  margin: -14px 0 22px;
-  padding: 0 calc(var(--gutter) + 4px);
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-  overflow-wrap: anywhere;
-}
-.doc :deep(a) {
-  color: var(--link);
-}
-</style>

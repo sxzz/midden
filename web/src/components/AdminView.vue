@@ -89,7 +89,9 @@ async function clearAll() {
       bare
       @saved="litestream = $event"
     />
-    <p v-else class="none">没有配置Litestream。</p>
+    <p v-else class="text-subtle mx-gutter mb-5.5 mt-0 px-1 text-15">
+      没有配置Litestream。
+    </p>
   </template>
   <ListSection v-else-if="dev" title="开发模式">
     <ListButton
@@ -111,12 +113,3 @@ async function clearAll() {
     @cancel="clearing = false"
   />
 </template>
-
-<style scoped>
-.none {
-  margin: 0 var(--gutter) 22px;
-  padding: 0 4px;
-  font-size: 15px;
-  color: var(--subtle);
-}
-</style>

@@ -103,12 +103,22 @@ useRetry(() => !!error.value, load)
     label="正在读取域名"
   />
   <ListSection v-if="items || error" :title="bare ? undefined : '域名'">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton v-if="error" label="重试" @select="load" />
-    <div v-for="o in items" :key="o.origin" class="origin">
-      <span class="label"
+    <div
+      v-for="o in items"
+      :key="o.origin"
+      class="origin pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
+    >
+      <span class="py-2.5 pl-0 pr-inset flex-1 min-w-0 wrap-anywhere text-16"
         >{{ hostOf(o)
-        }}<small class="hint"
+        }}<small class="text-subtle leading-[1.45] block text-13"
           ><template v-if="o.created_at"
             >添加于<TimeText :at="o.created_at" /><template v-if="o.passkeys">
               · {{ o.passkeys }}个通行密钥</template
@@ -119,7 +129,7 @@ useRetry(() => !!error.value, load)
       <button
         v-if="o.id"
         type="button"
-        class="action remove"
+        class="text-destructive pl-2.5 pr-inset pressable shrink-0 min-h-12 text-15"
         :aria-label="`删除${hostOf(o)}`"
         :disabled="busy"
         @click="removing = o"
@@ -157,52 +167,3 @@ useRetry(() => !!error.value, load)
     @cancel="removing = undefined"
   />
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.origin {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 0 0 0 var(--inset);
-}
-.origin + .origin::before,
-.origin + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px var(--inset) 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.action {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: 0 var(--inset) 0 10px;
-  font-size: 15px;
-}
-.action:active:not(:disabled) {
-  background: var(--fill);
-}
-.remove {
-  color: var(--destructive);
-}
-</style>

@@ -106,6 +106,9 @@ const slowQueries = computed(() =>
 const latency = computed(() => state.value?.web && webLatency(state.value.web))
 // Not read: read again when it may work now.
 useRetry(() => !!error.value, load)
+const LINE =
+  'ml-inset flex justify-between gap-3 py-3 pl-0 pr-inset text-15 shadow-[inset_0_1px_0_var(--separator)] first:shadow-none'
+const FIGURES = 'text-subtle tabular-nums text-right'
 </script>
 
 <template>
@@ -117,7 +120,14 @@ useRetry(() => !!error.value, load)
   </template>
   <template v-else-if="state">
     <ListSection>
-      <p class="state" :class="status?.tone" role="status">
+      <p
+        class="m-0 px-inset py-3.5 text-16"
+        :class="{
+          'text-link': status?.tone === 'active',
+          'text-destructive': status?.tone === 'failed',
+        }"
+        role="status"
+      >
         {{ status?.label }}
       </p>
       <ListButton
@@ -154,9 +164,9 @@ useRetry(() => !!error.value, load)
       </ListButton>
     </ListSection>
     <ListSection v-if="state.backlog.length" title="队列">
-      <div v-for="row in state.backlog" :key="row.type" class="line">
+      <div v-for="row in state.backlog" :key="row.type" :class="LINE">
         <span>{{ jobTypeLabel(row.type) }}</span>
-        <span class="figures"
+        <span :class="FIGURES"
           >等待{{ row.waiting
           }}<template v-if="row.running"> · 进行中{{ row.running }}</template
           ><template v-if="row.paused"> · 暂停{{ row.paused }}</template></span
@@ -164,79 +174,28 @@ useRetry(() => !!error.value, load)
       </div>
     </ListSection>
     <ListSection v-if="latency" title="网页响应（最近1分钟）">
-      <p class="line">{{ latency.requests }}</p>
-      <p class="line">{{ latency.lag }}</p>
-      <p v-if="latency.slow" class="line">{{ latency.slow }}</p>
+      <p class="m-0" :class="LINE">{{ latency.requests }}</p>
+      <p class="m-0" :class="LINE">{{ latency.lag }}</p>
+      <p v-if="latency.slow" class="m-0" :class="LINE">{{ latency.slow }}</p>
     </ListSection>
   </template>
   <SkeletonRows v-if="slowPending" title :rows="2" />
   <ListSection v-else-if="slow" title="慢查询（300 ms以上）">
-    <p v-if="!slowQueries.length" class="line">无</p>
-    <div v-for="q in slowQueries" :key="q.id" class="slow">
-      <p class="slow-head">
+    <p v-if="!slowQueries.length" class="m-0" :class="LINE">无</p>
+    <div
+      v-for="q in slowQueries"
+      :key="q.id"
+      class="slow ml-inset py-2.5 pl-0 pr-inset shadow-[inset_0_1px_0_var(--separator)] first:shadow-none"
+    >
+      <p class="m-0 flex gap-3 justify-between text-15">
         <span><TimeText :at="q.at" seconds /> · {{ q.route }}</span>
-        <span class="figures">{{ q.figures }}</span>
+        <span :class="FIGURES">{{ q.figures }}</span>
       </p>
-      <p class="slow-query">{{ q.query }}</p>
+      <p
+        class="text-subtle font-[ui-monospace,monospace] mx-0 mb-0 mt-1 truncate text-12"
+      >
+        {{ q.query }}
+      </p>
     </div>
   </ListSection>
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  color: var(--destructive);
-}
-.state {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 16px;
-}
-.state.active {
-  color: var(--link);
-}
-.state.failed {
-  color: var(--destructive);
-}
-.line {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 0 var(--inset);
-  padding: 12px var(--inset) 12px 0;
-  font-size: 15px;
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.line:first-child {
-  box-shadow: none;
-}
-.figures {
-  color: var(--subtle);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.slow {
-  margin: 0 0 0 var(--inset);
-  padding: 10px var(--inset) 10px 0;
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.slow:first-child {
-  box-shadow: none;
-}
-.slow-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  font-size: 15px;
-}
-.slow-query {
-  margin: 4px 0 0;
-  overflow: hidden;
-  color: var(--subtle);
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

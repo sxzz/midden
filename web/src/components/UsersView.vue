@@ -190,29 +190,46 @@ async function revokeInvite() {
 }
 // Not read: read again when it may work now.
 useRetry(() => !!error.value, load)
+/** `user`, `revoked`, `invite`, `open` and `note` stay as hooks for the specs; no style of theirs. */
+const LABEL = 'min-w-0 flex-1 py-2.5 wrap-anywhere text-16'
+const HINT = 'block text-subtle leading-[1.45] text-13'
+const BADGE =
+  'ml-1.5 rounded-md bg-fill px-1.5 py-0.25 align-[0.125rem] text-subtle text-12'
 </script>
 
 <template>
   <SkeletonRows v-if="!users && !error" :rows="2" hint label="正在读取用户" />
   <ListSection v-if="users || error">
-    <p v-if="error" class="banner" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <ListButton v-if="error" label="重试" @select="load" />
     <component
       :is="u.role === 'admin' ? 'div' : 'button'"
       v-for="u in users"
       :key="u.id"
       :type="u.role === 'admin' ? undefined : 'button'"
-      class="user"
-      :class="{ revoked: u.revoked_at }"
+      class="user text-text pl-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
+      :class="[
+        u.role === 'admin' ? '' : 'pr-inset pressable',
+        u.revoked_at && 'revoked',
+      ]"
       :aria-haspopup="u.role === 'admin' ? undefined : 'menu'"
       @click="u.role === 'admin' ? undefined : openMenu(u, $event)"
     >
-      <span class="label"
-        >{{ u.name }}<span v-if="u.note" class="note">{{ u.note }}</span
-        ><span class="badge">{{
+      <span :class="[LABEL, u.revoked_at && 'text-subtle']"
+        >{{ u.name
+        }}<span v-if="u.note" class="note text-subtle ml-1.5 text-14">{{
+          u.note
+        }}</span
+        ><span :class="BADGE">{{
           u.revoked_at ? '已撤销' : roleLabels[u.role]
         }}</span
-        ><small class="hint"
+        ><small :class="HINT"
           >加入于<TimeText :at="u.created_at" /> · {{ waysIn(u) }}</small
         ></span
       >
@@ -220,20 +237,24 @@ useRetry(() => !!error.value, load)
     <ListButton v-if="users" label="邀请" :disabled="busy" @select="invite" />
   </ListSection>
   <ListSection v-if="invites.length" title="邀请">
-    <div v-for="i in invites" :key="i.id" class="invite">
+    <div
+      v-for="i in invites"
+      :key="i.id"
+      class="invite text-text pl-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
+    >
       <button
         type="button"
-        class="open"
+        class="open text-text text-left pressable flex flex-1 min-w-0 items-center self-stretch"
         aria-haspopup="dialog"
         @click="link = linkOf(i, i)"
       >
-        <span class="label"
-          >{{ i.label }}<small class="hint">{{ inviteLeft(i) }}</small></span
+        <span :class="LABEL"
+          >{{ i.label }}<small :class="HINT">{{ inviteLeft(i) }}</small></span
         >
       </button>
       <button
         type="button"
-        class="revoke"
+        class="text-destructive px-inset pressable flex-none min-h-11 text-15 disabled:text-subtle"
         :aria-label="`撤销邀请${i.label}`"
         :disabled="busy"
         @click="revokingInvite = i"
@@ -341,90 +362,3 @@ useRetry(() => !!error.value, load)
     @cancel="revokingInvite = undefined"
   />
 </template>
-
-<style scoped>
-.banner {
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.user,
-.invite {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 56px;
-  padding-left: var(--inset);
-  text-align: left;
-  color: var(--text);
-}
-button.user {
-  padding-right: var(--inset);
-}
-button.user:active {
-  background: var(--fill);
-}
-.user + .user::before,
-.user + :deep(.row)::before,
-.invite + .invite::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.user.revoked .label {
-  color: var(--subtle);
-}
-.label {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.open {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-self: stretch;
-  align-items: center;
-  text-align: left;
-  color: var(--text);
-}
-.open:active {
-  background: var(--fill);
-}
-.note {
-  margin-left: 6px;
-  font-size: 14px;
-  color: var(--subtle);
-}
-.badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--fill);
-  font-size: 12px;
-  color: var(--subtle);
-  vertical-align: 2px;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--subtle);
-}
-.revoke {
-  flex: none;
-  min-height: 44px;
-  padding: 0 var(--inset);
-  font-size: 15px;
-  color: var(--destructive);
-}
-.revoke:disabled {
-  color: var(--subtle);
-}
-</style>

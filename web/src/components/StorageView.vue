@@ -219,10 +219,20 @@ useRetry(
   () => !!error.value && !loading.value,
   () => load(),
 )
+/** A line of a section: a name with its hint, and its figure. */
+const FACT =
+  'hairline-between flex min-h-12 items-center gap-3 px-inset py-2.75 text-16 [--hairline-start:var(--inset)] [.bucket+&]:before:!hidden'
+const NAME = 'min-w-0 flex-1 wrap-anywhere'
+const NAME_TOTAL = `${NAME} font-semibold text-text`
+const VALUE = 'shrink-0 text-subtle tabular-nums text-right text-15'
+const VALUE_TOTAL =
+  'shrink-0 font-semibold text-text tabular-nums text-right text-15'
+const HINT = 'block text-subtle text-13'
+const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
 </script>
 
 <template>
-  <div class="storage" @pointerdown="release">
+  <div @pointerdown="release">
     <LoadError v-if="error" :error="error" @retry="load()" />
     <template v-if="!report && loading">
       <SkeletonRows title :rows="3" hint label="正在读取存储用量" />
@@ -233,35 +243,39 @@ useRetry(
         <template v-if="r2" #footnote
           >Cloudflare分析数据，<TimeText :at="r2.fetched_at" />读取。</template
         >
-        <div v-if="remote && thumbnails" class="fact">
-          <span class="name"
-            >缩略图<small class="hint"
+        <div v-if="remote && thumbnails" :class="FACT">
+          <span :class="NAME"
+            >缩略图<small :class="HINT"
               >{{
                 formatCount(thumbnails.count - thumbnails.local_count)
               }}个</small
             ></span
           >
-          <span class="value">{{
+          <span :class="VALUE">{{
             storageSize(thumbnails.bytes - thumbnails.local_bytes)
           }}</span>
         </div>
         <template v-for="bucket in r2?.buckets ?? []" :key="bucket.name">
-          <p class="bucket">{{ bucket.name }}</p>
-          <div v-if="bucket.bytes !== null" class="fact">
-            <span class="name">存储</span>
-            <span class="value">{{ storageSize(bucket.bytes) }}</span>
+          <p
+            class="bucket font-semibold m-0 px-inset pb-1 pt-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
+          >
+            {{ bucket.name }}
+          </p>
+          <div v-if="bucket.bytes !== null" :class="FACT">
+            <span :class="NAME">存储</span>
+            <span :class="VALUE">{{ storageSize(bucket.bytes) }}</span>
           </div>
-          <div v-if="bucket.objects !== null" class="fact">
-            <span class="name">对象</span>
-            <span class="value">{{ formatCount(bucket.objects) }}</span>
+          <div v-if="bucket.objects !== null" :class="FACT">
+            <span :class="NAME">对象</span>
+            <span :class="VALUE">{{ formatCount(bucket.objects) }}</span>
           </div>
-          <div class="fact">
-            <span class="name">本月Class A操作</span>
-            <span class="value">{{ times(bucket.class_a) }}</span>
+          <div :class="FACT">
+            <span :class="NAME">本月Class A操作</span>
+            <span :class="VALUE">{{ times(bucket.class_a) }}</span>
           </div>
-          <div class="fact">
-            <span class="name">本月Class B操作</span>
-            <span class="value">{{ times(bucket.class_b) }}</span>
+          <div :class="FACT">
+            <span :class="NAME">本月Class B操作</span>
+            <span :class="VALUE">{{ times(bucket.class_b) }}</span>
           </div>
         </template>
         <ListButton
@@ -273,54 +287,54 @@ useRetry(
       </ListSection>
 
       <ListSection v-if="cost" title="本月费用" :footnote="costMonth">
-        <div class="fact">
-          <span class="name"
-            >存储<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >存储<small :class="HINT"
               >{{ gbMonths(cost.storage.used) }}，免费额度
               {{ gbMonths(cost.storage.free) }}，已用
               {{ share(cost.storage.used, cost.storage.free) }}</small
             ></span
           >
-          <span class="value">{{ usd(cost.storage.usd) }}</span>
+          <span :class="VALUE">{{ usd(cost.storage.usd) }}</span>
         </div>
-        <div class="fact">
-          <span class="name"
-            >Class A操作<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >Class A操作<small :class="HINT"
               >{{ times(cost.class_a.used) }}，免费额度
               {{ tenThousands(cost.class_a.free) }}，已用
               {{ share(cost.class_a.used, cost.class_a.free) }}</small
             ></span
           >
-          <span class="value">{{ usd(cost.class_a.usd) }}</span>
+          <span :class="VALUE">{{ usd(cost.class_a.usd) }}</span>
         </div>
-        <div class="fact">
-          <span class="name"
-            >Class B操作<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >Class B操作<small :class="HINT"
               >{{ times(cost.class_b.used) }}，免费额度
               {{ tenThousands(cost.class_b.free) }}，已用
               {{ share(cost.class_b.used, cost.class_b.free) }}</small
             ></span
           >
-          <span class="value">{{ usd(cost.class_b.usd) }}</span>
+          <span :class="VALUE">{{ usd(cost.class_b.usd) }}</span>
         </div>
-        <div class="fact total">
-          <span class="name">合计</span>
-          <span class="value">{{ usd(cost.usd) }}</span>
+        <div :class="FACT">
+          <span :class="NAME_TOTAL">合计</span>
+          <span :class="VALUE_TOTAL">{{ usd(cost.usd) }}</span>
         </div>
       </ListSection>
 
       <ListSection title="本机">
-        <div class="fact">
-          <span class="name"
-            >可用磁盘<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >可用磁盘<small :class="HINT"
               >共{{ storageSize(local.disk.total_bytes) }}</small
             ></span
           >
-          <span class="value">{{ storageSize(local.disk.free_bytes) }}</span>
+          <span :class="VALUE">{{ storageSize(local.disk.free_bytes) }}</span>
         </div>
-        <div class="fact">
-          <span class="name"
-            >数据库文件<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >数据库文件<small :class="HINT"
               >空闲页{{ formatCount(local.database.freelist_pages) }}（{{
                 storageSize(
                   local.database.freelist_pages * local.database.page_size,
@@ -328,39 +342,39 @@ useRetry(
               }}）· WAL {{ storageSize(local.database.wal_bytes) }}</small
             ></span
           >
-          <span class="value">{{ storageSize(local.database.bytes) }}</span>
+          <span :class="VALUE">{{ storageSize(local.database.bytes) }}</span>
         </div>
         <!-- Only what is on this machine: with R2, the thumbnails not
              uploaded yet. -->
         <div
           v-if="thumbnails && (!remote || thumbnails.local_count > 0)"
-          class="fact"
+          :class="FACT"
         >
-          <span class="name"
+          <span :class="NAME"
             >{{ remote ? '缩略图待上传' : '缩略图'
-            }}<small class="hint"
+            }}<small :class="HINT"
               >{{ formatCount(thumbnails.local_count) }}个</small
             ></span
           >
-          <span class="value">{{ storageSize(thumbnails.local_bytes) }}</span>
+          <span :class="VALUE">{{ storageSize(thumbnails.local_bytes) }}</span>
         </div>
-        <div v-if="composition" class="fact">
-          <span class="name"
-            >媒体目录<small class="hint"
+        <div v-if="composition" :class="FACT">
+          <span :class="NAME"
+            >媒体目录<small :class="HINT"
               >{{ formatCount(composition.media.files) }}个文件，<TimeText
                 :at="composition.computed_at"
               />统计</small
             ></span
           >
-          <span class="value">{{ storageSize(composition.media.bytes) }}</span>
+          <span :class="VALUE">{{ storageSize(composition.media.bytes) }}</span>
         </div>
-        <div class="fact">
-          <span class="name"
-            >部署前的数据库备份<small class="hint"
+        <div :class="FACT">
+          <span :class="NAME"
+            >部署前的数据库备份<small :class="HINT"
               >{{ local.deploy_backups.files }}个文件</small
             ></span
           >
-          <span class="value">{{
+          <span :class="VALUE">{{
             storageSize(local.deploy_backups.bytes)
           }}</span>
         </div>
@@ -377,27 +391,29 @@ useRetry(
             duration(composition.seconds * 1000, true)
           }}。</template
         >
-        <div v-for="item in composition.items" :key="item.name" class="fact">
-          <span class="name"
-            ><code>{{ item.name }}</code
-            ><small class="hint">{{
+        <div v-for="item in composition.items" :key="item.name" :class="FACT">
+          <span :class="NAME"
+            ><code :class="MONO">{{ item.name }}</code
+            ><small :class="HINT">{{
               item.type === 'index' ? `索引 · ${item.table}` : '表'
             }}</small></span
           >
-          <span class="value"
+          <span :class="VALUE"
             >{{ storageSize(item.bytes) }}
-            <small class="share">{{
+            <small class="block text-13">{{
               share(item.bytes, composition.total_bytes)
             }}</small></span
           >
         </div>
-        <div v-if="composition.rest.count" class="fact">
-          <span class="name">其余{{ composition.rest.count }}个</span>
-          <span class="value">{{ storageSize(composition.rest.bytes) }}</span>
+        <div v-if="composition.rest.count" :class="FACT">
+          <span :class="NAME">其余{{ composition.rest.count }}个</span>
+          <span :class="VALUE">{{ storageSize(composition.rest.bytes) }}</span>
         </div>
-        <div class="fact total">
-          <span class="name">合计</span>
-          <span class="value">{{ storageSize(composition.total_bytes) }}</span>
+        <div :class="FACT">
+          <span :class="NAME_TOTAL">合计</span>
+          <span :class="VALUE_TOTAL">{{
+            storageSize(composition.total_bytes)
+          }}</span>
         </div>
         <ListButton
           :label="counting ? '统计中…' : '重新统计'"
@@ -407,16 +423,29 @@ useRetry(
       </ListSection>
 
       <ListSection v-if="trends.length" title="趋势" plain>
-        <div class="segments" role="radiogroup" aria-label="时间范围">
-          <label v-for="option in HISTORY_RANGES" :key="option.value"
+        <div
+          class="segments mb-3 p-0.5 rounded-2.25 bg-fill flex gap-0.5"
+          role="radiogroup"
+          aria-label="时间范围"
+        >
+          <label
+            v-for="option in HISTORY_RANGES"
+            :key="option.value"
+            class="flex-1 cursor-pointer relative"
             ><input
               v-model="range"
+              class="peer m-0 size-px [clip-path:inset(50%)] absolute overflow-hidden"
               type="radio"
               :value="option.value"
-            /><span>{{ option.label }}</span></label
+            /><span
+              class="px-2 py-1.5 text-center rounded-1.75 block whitespace-nowrap text-13 peer-checked:(font-semibold bg-card shadow-[0_0.0625rem_0.125rem_rgba(0,0,0,0.12)]) peer-focus-visible:(outline-2 outline-link outline-offset-1 outline-solid)"
+              >{{ option.label }}</span
+            ></label
           >
         </div>
-        <div class="storage-grid">
+        <div
+          class="gap-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))]"
+        >
           <TrendChart
             v-for="trend in trends"
             :key="trend.key"
@@ -458,113 +487,3 @@ useRetry(
     />
   </div>
 </template>
-
-<style scoped>
-.banner {
-  margin: 0 var(--gutter) 16px;
-  padding: 14px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.bucket {
-  position: relative;
-  margin: 0;
-  padding: 14px var(--inset) 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.fact {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 11px var(--inset);
-  font-size: 16px;
-}
-.fact + .fact::before,
-.fact + :deep(.row)::before,
-.fact + .bucket::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-.name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.value {
-  flex-shrink: 0;
-  color: var(--subtle);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.share {
-  display: block;
-  font-size: 13px;
-}
-.total .name,
-.total .value {
-  font-weight: 600;
-  color: var(--text);
-}
-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-}
-.segments {
-  display: flex;
-  gap: 2px;
-  margin: 0 0 12px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--fill);
-}
-.segments label {
-  position: relative;
-  flex: 1;
-  cursor: pointer;
-}
-.segments input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.segments span {
-  display: block;
-  padding: 6px 8px;
-  border-radius: 7px;
-  font-size: 13px;
-  text-align: center;
-  white-space: nowrap;
-}
-.segments input:checked + span {
-  background: var(--card);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  font-weight: 600;
-}
-.segments input:focus-visible + span {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-}
-.storage-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-}
-</style>

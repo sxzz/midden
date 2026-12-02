@@ -32,6 +32,9 @@ const props = defineProps<{
   /** Read the login methods again, after a change. */
   load: () => Promise<void>
 }>()
+/** A static row of the section: the account bound, not a button. */
+const ACCOUNT =
+  'hairline-between min-h-12 flex items-center gap-3 px-inset py-2.75 text-text text-16 [--hairline-start:var(--inset)]'
 const busy = shallowRef(false)
 const linkOpen = shallowRef(false)
 const unbinding = shallowRef(false)
@@ -149,12 +152,12 @@ const ACCOUNT =
 <template>
   <ListSection v-if="shown" title="Telegram" :footnote="footnote">
     <div v-if="state.owner" :class="ACCOUNT">
-      <span class="flex-1 min-w-0 [overflow-wrap:anywhere]">管理员账号</span>
+      <span class="flex-1 min-w-0 wrap-anywhere">管理员账号</span>
       <span class="text-subtle shrink-0 text-15">服务器配置</span>
     </div>
     <template v-else-if="bound">
       <div :class="ACCOUNT">
-        <span class="flex-1 min-w-0 [overflow-wrap:anywhere]"
+        <span class="flex-1 min-w-0 wrap-anywhere"
           >{{ label
           }}<small class="text-subtle leading-[1.45] block text-13"
             ><template v-if="bound.username && bound.name"

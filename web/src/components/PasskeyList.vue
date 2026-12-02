@@ -24,6 +24,7 @@ const props = defineProps<{
   load: () => Promise<void>
 }>()
 
+const ACTION = 'min-h-12 shrink-0 px-2.5 text-15 pressable last:pr-inset'
 const busy = shallowRef(false)
 const renaming = shallowRef<Passkey>()
 const renameError = shallowRef('')
@@ -112,7 +113,7 @@ const ACTION =
   <ListSection title="通行密钥" :footnote="footnote">
     <p
       v-if="!items.length"
-      class="text-subtle m-0 px-inset py-3.5 hairline-between text-16"
+      class="text-subtle m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-16"
     >
       没有通行密钥
     </p>
@@ -121,7 +122,7 @@ const ACTION =
       :key="p.id"
       class="passkey pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
     >
-      <span class="py-2.5 flex-1 min-w-0 [overflow-wrap:anywhere] text-16"
+      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16"
         >{{ p.name
         }}<small class="text-subtle leading-[1.45] block text-13"
           ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
@@ -184,8 +185,8 @@ const ACTION =
     <label class="px-4 pb-4 flex gap-2 items-center justify-center text-15"
       ><input
         v-model="signOutOthers"
-        type="checkbox"
         class="accent-destructive size-5"
+        type="checkbox"
         :disabled="busy"
       /><span>同时退出所有其他设备</span></label
     >

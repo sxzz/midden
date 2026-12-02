@@ -60,7 +60,10 @@ async function save(text: string) {
     :title="bare ? undefined : '数据库备份'"
     footnote="Litestream每5分钟发一次心跳。"
   >
-    <p class="state" :class="{ stale: status.stale }">
+    <p
+      class="state m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-16"
+      :class="{ 'text-destructive': status.stale }"
+    >
       <template v-if="state">{{ state }}</template><template v-else
         >上次心跳<TimeText :at="status.last_heartbeat_at"
       /></template>
@@ -87,22 +90,3 @@ async function save(text: string) {
     @cancel="editing = false"
   />
 </template>
-
-<style scoped>
-.state {
-  position: relative;
-  margin: 0;
-  padding: 14px var(--inset);
-  font-size: 16px;
-}
-.state.stale {
-  color: var(--destructive);
-}
-.state + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
-</style>
