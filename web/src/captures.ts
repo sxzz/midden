@@ -176,6 +176,7 @@ export function recordAdditions(r: CaptureRecord) {
 const purposes: Record<string, string> = {
   avatar: '头像',
   banner: '主页封面',
+  external: '外部媒体缩略图',
 }
 export function mediaLabel(m: CaptureMedia) {
   if (m.purpose && purposes[m.purpose]) return purposes[m.purpose]

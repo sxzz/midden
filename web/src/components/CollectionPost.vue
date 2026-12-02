@@ -13,6 +13,7 @@ import {
 import { richContext, richText } from '../rich-text'
 import { collectionHref } from '../share'
 import { longTime } from '../time'
+import ExternalCard from './ExternalCard.vue'
 import MediaGallery from './MediaGallery.vue'
 import MediaViewer from './MediaViewer.vue'
 import PhotoTags from './PhotoTags.vue'
@@ -318,6 +319,7 @@ const warnings = computed(() =>
       :collection="collection"
       :show-sensitive="showSensitive"
     />
+    <ExternalCard :collection="collection" :show-sensitive="showSensitive" />
     <PhotoTags :collection="collection" />
     <PostRelations
       :collection="collection"

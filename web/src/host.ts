@@ -56,6 +56,8 @@ interface Telegram {
     offClick: (fn: () => void) => void
   }
   openTelegramLink: (url: string) => void
+  /** Opens another site's address in the device's browser. */
+  openLink?: (url: string) => void
 }
 declare global {
   interface Window {

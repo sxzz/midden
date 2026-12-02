@@ -172,6 +172,9 @@ test('names profile images by what they are', () => {
   expect(mediaLabel({ ...media, position: 1, purpose: 'banner' })).toBe(
     '主页封面',
   )
+  expect(mediaLabel({ ...media, position: 2, purpose: 'external' })).toBe(
+    '外部媒体缩略图',
+  )
   expect(mediaLabel({ ...media, position: 2 })).toBe('图片3')
   expect(mediaLabel({ ...media, position: 3, kind: 'video' })).toBe('视频4')
 })

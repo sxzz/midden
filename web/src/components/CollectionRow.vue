@@ -14,6 +14,7 @@ import {
 } from '../presentation'
 import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
+import ExternalCard from './ExternalCard.vue'
 import MediaThumbs from './MediaThumbs.vue'
 import PhotoTags from './PhotoTags.vue'
 import PostRelations from './PostRelations.vue'
@@ -281,6 +282,11 @@ const storage = computed(() =>
           :collection-id="collection.id"
           :collection="collection"
           :assets="collection.assets || []"
+          :show-sensitive="showSensitive"
+        />
+        <ExternalCard
+          :collection="collection"
+          compact
           :show-sensitive="showSensitive"
         />
         <PhotoTags :collection="collection" />
