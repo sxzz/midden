@@ -32,8 +32,15 @@ const accountJson = (
   ...(a.username ? { username: a.username } : {}),
   state: a.state,
   platform: a.platform,
+  scope: a.scope,
   selected: a.selected,
 })
+
+/**
+ * Whose captures an account is for: `shared` (the default) for every
+ * user's, `personal` for those of the user adding it alone.
+ */
+const Scope = v.picklist(['shared', 'personal'])
 
 /** What deleting a selection takes: its collections, and their posts. */
 const Deletion = v.strictObject({
@@ -42,8 +49,8 @@ const Deletion = v.strictObject({
 })
 
 export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
-  const accounts = () => {
-    const { platforms, accounts } = listAccounts(ctx)
+  const accounts = (userId: string) => {
+    const { platforms, accounts } = listAccounts(ctx, userId)
     return {
       platforms: platforms.map((p) => ({
         id: p.id,
@@ -60,7 +67,9 @@ export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
   return (
     new Hono<Env>()
       // The platforms are this process's; the rest is two small reads.
-      .get('/accounts', inline, (c) => c.json(accounts()))
+      .get('/accounts', inline, (c) =>
+        c.json(accounts(c.get('principal').userId)),
+      )
 
       .post(
         '/accounts',
@@ -69,16 +78,22 @@ export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
             platform: v.string(),
             credential: v.pipe(v.string(), v.maxLength(65_536)),
             name: v.optional(v.string()),
+            scope: v.optional(Scope),
           }),
         ),
         async (c) => {
           const input = c.req.valid('json')
-          const { id } = await addAccount(ctx, input.platform, {
-            credential: Buffer.from(input.credential),
-            name: input.name,
-          })
+          const { userId } = c.get('principal')
+          const { id } = await addAccount(
+            ctx,
+            input.platform,
+            { credential: Buffer.from(input.credential), name: input.name },
+            { userId, scope: input.scope },
+          )
           // The web app names the account it just added from this response.
-          const account = listAccounts(ctx).accounts.find((a) => a.id === id)!
+          const account = listAccounts(ctx, userId).accounts.find(
+            (a) => a.id === id,
+          )!
           return c.json(accountJson(account))
         },
       )
@@ -88,18 +103,19 @@ export function accountRoutes(ctx: AccountsContext, read: NamedRead) {
         json(v.strictObject({ platform: v.string(), account_id: v.string() })),
         (c) => {
           const input = c.req.valid('json')
-          selectAccount(ctx, input.platform, input.account_id)
-          return c.json(accounts())
+          const { userId } = c.get('principal')
+          selectAccount(ctx, input.platform, input.account_id, userId)
+          return c.json(accounts(userId))
         },
       )
 
       .post('/accounts/:id/check', async (c) => {
-        await checkAccount(ctx, c.req.param('id'))
+        await checkAccount(ctx, c.req.param('id'), c.get('principal').userId)
         return c.body(null, 204)
       })
 
       .delete('/accounts/:id', (c) => {
-        revokeAccount(ctx, c.req.param('id'))
+        revokeAccount(ctx, c.req.param('id'), c.get('principal').userId)
         return c.body(null, 204)
       })
 

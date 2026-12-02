@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm'
 import { selectedConnection } from '#capture/records.ts'
 import { newId } from '#db/id.ts'
 import {
@@ -11,9 +11,14 @@ import { AppError } from '#errors.ts'
 import { isProviderFailure, type Platform } from '#platforms/platform.ts'
 import { defaultProvider, supports } from '#platforms/registry.ts'
 import { status } from '#platforms/rpc.ts'
+import { adminId } from '#users/users.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Transaction } from '#db/client.ts'
-import type { Provider } from '#platforms/protocol.ts'
+import type {
+  CheckConnectionResponse,
+  Credential,
+  Provider,
+} from '#platforms/protocol.ts'
 import type { Vault } from './vault.ts'
 
 const MAX_NAME = 100
@@ -61,18 +66,36 @@ function verificationError(error: unknown): Error {
   )
 }
 
+/** Whose captures an account is for: everyone's, or its owner's alone. */
+export type AccountScope = 'shared' | 'personal'
+
+/** Who adds or chooses an account, and for whom. */
+export interface AccountOwner {
+  /** The user acting. */
+  userId: string
+  /** `personal`: their own account; default `shared`, the admin's to add. */
+  scope?: AccountScope
+}
+
+/** The `connections.user_id` an owner's account has. */
+const ownerId = (owner: AccountOwner) =>
+  owner.scope === 'personal' ? owner.userId : null
+
+const sameOwner = (userId: string | null) =>
+  userId === null ? isNull(connections.userId) : eq(connections.userId, userId)
+
 /**
  * Import an account from user input (e.g. exported cookies), verify it and
- * select it for its platform. Importing the same account again updates it.
+ * select it for its platform. Importing the same account again, in the
+ * same scope, updates it.
  */
 export async function addAccount(
   ctx: AccountsContext,
   adapterId: string,
   input: { credential: Uint8Array; name?: string },
+  owner?: AccountOwner,
 ): Promise<{ id: string }> {
-  const name = input.name?.trim() || '采集账号'
-  if (!input.credential.length || Buffer.byteLength(name) > MAX_NAME)
-    throw new AppError('invalid_account')
+  if (!input.credential.length) throw new AppError('invalid_account')
   const platform = ctx.platforms.byId(adapterId)
   const provider = accountProvider(platform)
   let credential
@@ -93,7 +116,38 @@ export async function addAccount(
   } catch (error) {
     throw verificationError(error)
   }
+  return storeAccount(
+    ctx,
+    adapterId,
+    provider.id,
+    credential,
+    account,
+    owner,
+    input.name,
+  )
+}
+
+/**
+ * Keep a verified account's credential, sealed, and select it for its
+ * platform: what importing one ends with, and what a platform's own sign-in
+ * (Telegram's QR code) ends with too.
+ */
+export function storeAccount(
+  ctx: AccountsContext,
+  adapterId: string,
+  providerId: string,
+  credential: Credential,
+  account: CheckConnectionResponse,
+  /** The admin, adding a shared account, when not said. */
+  owner?: AccountOwner,
+  label?: string,
+): { id: string } {
+  const name = label?.trim() || '采集账号'
+  if (Buffer.byteLength(name) > MAX_NAME) throw new AppError('invalid_account')
+  if (!credential.data.length || credential.data.length > MAX_CREDENTIAL)
+    throw new Error('平台返回的凭据无效')
   if (!account.accountId) throw new Error('账号验证失败：没有账号 ID')
+  const userId = owner ? ownerId(owner) : null
   const ref = newId()
   const sealed = ctx.vault.seal(ref, credential.data)
   return ctx.db.transaction((tx) => {
@@ -103,8 +157,9 @@ export async function addAccount(
       .where(
         and(
           eq(connections.adapterId, adapterId),
-          eq(connections.providerId, provider.id),
+          eq(connections.providerId, providerId),
           eq(connections.accountId, account.accountId),
+          sameOwner(userId),
           ne(connections.state, 'revoked'),
         ),
       )
@@ -127,42 +182,61 @@ export async function addAccount(
         .values({
           id,
           adapterId,
-          providerId: provider.id,
+          providerId,
           name,
           accountId: account.accountId,
           username: account.username,
           state: 'ready',
           credentialRef: ref,
+          userId,
         })
         .run()
-    select(tx, adapterId, id)
+    select(tx, adapterId, id, userId ?? '')
     deleteOrphanCredentials(tx)
     return { id }
   })
 }
 
+/** Write one selection row: everyone's (`userId` '') or a user's own. */
 function select(
   tx: Transaction,
   adapterId: string,
   connectionId: string | null,
+  userId: string,
 ) {
   tx.insert(accountSelections)
-    .values({ adapterId, connectionId })
+    .values({ adapterId, userId, connectionId })
     .onConflictDoUpdate({
-      target: accountSelections.adapterId,
+      target: [accountSelections.adapterId, accountSelections.userId],
       set: { connectionId },
     })
     .run()
 }
 
+/** The account, when this user may see and use it. */
+function visible(
+  tx: Transaction | AccountsContext['db'],
+  id: string,
+  userId: string,
+) {
+  const connection = tx
+    .select()
+    .from(connections)
+    .where(eq(connections.id, id))
+    .get()
+  return connection && (connection.userId ?? userId) === userId
+    ? connection
+    : undefined
+}
+
 /** Remove an account; captures still using it fail when they next check. */
-export function revokeAccount(ctx: CaptureContext, id: string): void {
+export function revokeAccount(
+  ctx: CaptureContext,
+  id: string,
+  userId: string = adminId(ctx.db),
+): void {
   ctx.db.transaction((tx) => {
-    const connection = tx
-      .select()
-      .from(connections)
-      .where(eq(connections.id, id))
-      .get()
+    const connection = visible(tx, id, userId)
     if (!connection) throw new AppError('not_found')
     if (connection.state === 'revoked') return
     tx.update(connections)
@@ -185,12 +259,9 @@ export function revokeAccount(ctx: CaptureContext, id: string): void {
 export async function checkAccount(
   ctx: AccountsContext,
   id: string,
+  userId: string = adminId(ctx.db),
 ): Promise<void> {
-  const connection = ctx.db
-    .select()
-    .from(connections)
-    .where(eq(connections.id, id))
-    .get()
+  const connection = visible(ctx.db, id, userId)
   if (!connection) throw new AppError('not_found')
   if (connection.state !== 'ready' || !connection.credentialRef)
     throw new AppError('connection')
@@ -234,32 +305,58 @@ export async function checkAccount(
   }
 }
 
-/** Choose the account a platform captures with; '' means anonymous. */
+/**
+ * Choose the account a user's captures of a platform go through; '' means
+ * anonymous. A shared account is everyone's choice, and the user's own
+ * choice is dropped so that it shows; one of their own accounts is theirs
+ * alone and leaves everyone's as it is.
+ */
 export function selectAccount(
   ctx: CaptureContext,
   adapterId: string,
   connectionId: string,
+  userId: string = adminId(ctx.db),
 ): void {
   const platform = ctx.platforms.byId(adapterId)
+  const forget = (tx: Transaction) =>
+    tx
+      .delete(accountSelections)
+      .where(
+        and(
+          eq(accountSelections.adapterId, adapterId),
+          eq(accountSelections.userId, userId),
+        ),
+      )
+      .run()
   if (!connectionId) {
     defaultProvider(platform, 'none')
-    ctx.db.transaction((tx) => select(tx, adapterId, null))
+    ctx.db.transaction((tx) => {
+      forget(tx)
+      select(tx, adapterId, null, '')
+    })
     return
   }
   ctx.db.transaction((tx) => {
-    const connection = tx
-      .select()
-      .from(connections)
-      .where(eq(connections.id, connectionId))
-      .get()
+    const connection = visible(tx, connectionId, userId)
     if (connection?.adapterId !== adapterId || connection.state === 'revoked')
       throw new AppError('not_found')
     if (connection.state !== 'ready') throw new AppError('connection')
-    select(tx, adapterId, connectionId)
+    if (connection.userId) select(tx, adapterId, connectionId, userId)
+    else {
+      forget(tx)
+      select(tx, adapterId, connectionId, '')
+    }
   })
 }
 
-export function listAccounts(ctx: CaptureContext) {
+/**
+ * The platforms and the accounts a user may use: the shared ones and their
+ * own, with the one their captures of each platform go through.
+ */
+export function listAccounts(
+  ctx: CaptureContext,
+  userId: string = adminId(ctx.db),
+) {
   const platforms = ctx.platforms.all().map((platform) => {
     const { adapterId, displayName, providers } = platform.description
     const session = providers.find(
@@ -279,14 +376,21 @@ export function listAccounts(ctx: CaptureContext) {
         (p) => p.defaultProvider && p.authentication === 'none',
       ),
       canAdd,
-      selected: selectedConnection(ctx.db, adapterId),
+      /** Signs accounts in itself instead of taking a pasted credential. */
+      login: session && supports(session, 'credential.login') ? 'qr' : '',
+      selected: selectedConnection(ctx.db, adapterId, userId),
     }
   })
   const selected = new Set(platforms.map((p) => p.selected).filter(Boolean))
   const accounts = ctx.db
     .select()
     .from(connections)
-    .where(ne(connections.state, 'revoked'))
+    .where(
+      and(
+        ne(connections.state, 'revoked'),
+        or(isNull(connections.userId), eq(connections.userId, userId)),
+      ),
+    )
     .orderBy(asc(connections.name), asc(connections.id))
     .all()
     .map((connection) => ({
@@ -295,6 +399,7 @@ export function listAccounts(ctx: CaptureContext) {
       username: connection.username ?? '',
       state: connection.state,
       platform: connection.adapterId,
+      scope: (connection.userId ? 'personal' : 'shared') as AccountScope,
       selected: selected.has(connection.id),
     }))
   return { platforms, accounts }

@@ -2,11 +2,13 @@ import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
-import { captureURL } from '#capture/records.ts'
+import { captureURL, selectedConnection } from '#capture/records.ts'
 import { accountCredentials, captures, connections } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform } from '#testing/fake-platform.ts'
+import { addViewer } from '#testing/users.ts'
+import { adminId, deleteUser } from '#users/users.ts'
 import {
   addAccount,
   listAccounts,
@@ -102,6 +104,69 @@ describe('accounts', () => {
     expect(listAccounts(ctx).platforms[0]!.selected).toBe('')
     expect(() => selectAccount(ctx, 'fake', id)).toThrow('内容不存在或已删除')
     expect(() => selectAccount(ctx, 'fake', '')).not.toThrow()
+  })
+
+  test("a user's own account is theirs alone, and comes first for their captures", async () => {
+    const { ctx } = setup()
+    const admin = adminId(ctx.db)
+    const friend = addViewer(ctx.db)
+    const shared = await addAccount(ctx, 'fake', credential('alice'))
+    // The same platform account again, as the admin's own: another row.
+    const own = await addAccount(ctx, 'fake', credential('alice'), {
+      userId: admin,
+      scope: 'personal',
+    })
+    expect(own.id).not.toBe(shared.id)
+    expect(
+      listAccounts(ctx).accounts.map((a) => [a.id, a.scope, a.selected]),
+    ).toEqual(
+      expect.arrayContaining([
+        [shared.id, 'shared', false],
+        [own.id, 'personal', true],
+      ]),
+    )
+    expect(selectedConnection(ctx.db, 'fake')).toBe(own.id)
+    expect(captureURL(ctx, 'https://fake.test/p/1').connectionId).toBe(own.id)
+    // Everyone else still goes through the shared one, and sees no other.
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
+    expect(listAccounts(ctx, friend).accounts.map((a) => a.id)).toEqual([
+      shared.id,
+    ])
+    expect(() => selectAccount(ctx, 'fake', own.id, friend)).toThrow(
+      '内容不存在或已删除',
+    )
+    expect(() => revokeAccount(ctx, own.id, friend)).toThrow(
+      '内容不存在或已删除',
+    )
+
+    // Choosing the shared one drops the own choice, so that it shows.
+    selectAccount(ctx, 'fake', shared.id)
+    expect(selectedConnection(ctx.db, 'fake')).toBe(shared.id)
+    selectAccount(ctx, 'fake', own.id)
+    expect(selectedConnection(ctx.db, 'fake')).toBe(own.id)
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
+    // Without the own account, the shared one again.
+    revokeAccount(ctx, own.id)
+    expect(selectedConnection(ctx.db, 'fake')).toBe(shared.id)
+  })
+
+  test("a user's own accounts go with their access", async () => {
+    const { ctx } = setup()
+    const friend = addViewer(ctx.db)
+    const { id } = await addAccount(ctx, 'fake', credential('bob'), {
+      userId: friend,
+      scope: 'personal',
+    })
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(id)
+    // Not the admin's to see or use.
+    expect(listAccounts(ctx).accounts).toEqual([])
+    expect(selectedConnection(ctx.db, 'fake')).toBe('')
+    deleteUser(ctx.db, friend)
+    expect(
+      ctx.db.select().from(connections).where(eq(connections.id, id)).get(),
+    ).toMatchObject({ state: 'revoked', credentialRef: null })
+    expect(ctx.db.select().from(accountCredentials).all()).toEqual([])
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe('')
   })
 
   test('the vault refuses tampered or moved ciphertext', () => {

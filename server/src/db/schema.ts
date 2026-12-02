@@ -1384,7 +1384,13 @@ export const shares = sqliteTable(
   ],
 )
 
-/** Platform accounts used for capturing. */
+/**
+ * Platform accounts used for capturing. One is either shared (`userId`
+ * null: the admin added it, and every user's captures may go through it)
+ * or a user's own (`userId`: only that user's captures do, such as for
+ * private content their account alone may read). The same platform account
+ * may be both, each with its own credential.
+ */
 export const connections = sqliteTable(
   'connections',
   {
@@ -1400,11 +1406,20 @@ export const connections = sqliteTable(
     credentialRef: text(),
     // Bumped whenever the credential or state changes under a capture.
     revision: integer().notNull().default(1),
+    // Whose own account it is; null for a shared one. No foreign key:
+    // captures name their account, so its row stays (revoked) when the
+    // user goes (`#users/users.ts`).
+    userId: text(),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex('connections_account')
-      .on(t.adapterId, t.providerId, t.accountId)
+    uniqueIndex('connections_scoped_account')
+      .on(
+        t.adapterId,
+        t.providerId,
+        t.accountId,
+        sql`coalesce(${t.userId}, '')`,
+      )
       .where(
         sql`${t.state} <> 'revoked' AND ${t.accountId} IS NOT NULL AND ${t.accountId} <> ''`,
       ),
@@ -1417,11 +1432,21 @@ export const accountCredentials = sqliteTable('account_credentials', {
   ciphertext: blob({ mode: 'buffer' }).$type<Buffer>().notNull(),
 })
 
-/** The account each platform captures with; null means anonymous. */
-export const accountSelections = sqliteTable('account_selections', {
-  adapterId: text().primaryKey(),
-  connectionId: text(),
-})
+/**
+ * The account each platform captures with; null means anonymous. The row
+ * with `userId` '' is the choice for everyone, among the shared accounts; a
+ * user's row is their own choice, of one of their own accounts, and comes
+ * first for their captures (`#capture/records.ts` `selectedConnection`).
+ */
+export const accountSelections = sqliteTable(
+  'account_selections',
+  {
+    adapterId: text().notNull(),
+    userId: text().notNull().default(''),
+    connectionId: text(),
+  },
+  (t) => [primaryKey({ columns: [t.adapterId, t.userId] })],
+)
 
 export const userRoles = ['admin', 'viewer'] as const
 export type UserRole = (typeof userRoles)[number]

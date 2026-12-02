@@ -28,6 +28,7 @@ import {
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { readJobControl } from '#jobs/control.ts'
+import { adminId } from '#users/users.ts'
 import { memberAccounts, type MemberAccount } from './accounts.ts'
 import {
   identityDetail,
@@ -86,14 +87,35 @@ const INTERNAL_KEYS = [
 type Submission = typeof submissions.$inferSelect
 type Capture = typeof captures.$inferSelect
 
-/** The account selected for a platform, or '' for anonymous. */
-export function selectedConnection(db: Executor, adapterId: string): string {
+/**
+ * The account a user's captures of a platform go through, or '' for
+ * anonymous: their own choice among their own accounts, else the one chosen
+ * for everyone among the shared ones. Only the admin captures today, so
+ * that is who every caller means; once other users capture, what they
+ * start passes their id.
+ */
+export function selectedConnection(
+  db: Executor,
+  adapterId: string,
+  userId: string = adminId(db),
+): string {
+  const rows = db
+    .select({
+      userId: accountSelections.userId,
+      id: accountSelections.connectionId,
+    })
+    .from(accountSelections)
+    .where(
+      and(
+        eq(accountSelections.adapterId, adapterId),
+        inArray(accountSelections.userId, ['', userId]),
+      ),
+    )
+    .all()
   return (
-    db
-      .select({ id: accountSelections.connectionId })
-      .from(accountSelections)
-      .where(eq(accountSelections.adapterId, adapterId))
-      .get()?.id ?? ''
+    rows.find((row) => row.userId === userId)?.id ||
+    rows.find((row) => row.userId === '')?.id ||
+    ''
   )
 }
 

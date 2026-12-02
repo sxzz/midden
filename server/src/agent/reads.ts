@@ -1,7 +1,7 @@
 // The agent API's reads. Each runs on a read thread (`worker.ts`) with its
 // own read-only connection, never on the web process's event loop; tests
 // run them in place (`inlineReads`). Inputs and results are plain JSON.
-import { asc, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { optionsJson } from '#capture/options.ts'
 import {
   recordDetail,
@@ -40,6 +40,7 @@ import { authorKey, listCollections } from '#library/list.ts'
 import { planRemoval, type RemovalTarget } from '#library/media-removal.ts'
 import { collectionsById, isUUID, listCounts } from '#library/read.ts'
 import { listShares } from '#library/shares.ts'
+import { adminId } from '#users/users.ts'
 import { aggregate } from './aggregate.ts'
 import { invalid, notFound } from './errors.ts'
 import {
@@ -674,12 +675,17 @@ function sharesOf(
   }
 }
 
-/** The owner's capture accounts, without their credentials. */
+/**
+ * The owner's capture accounts, without their credentials: the shared ones
+ * and their own, not another user's.
+ */
 function captureAccountsOf(r: AgentReader) {
+  const owner = adminId(r.db)
   const selected = new Set(
     r.db
       .select({ id: accountSelections.connectionId })
       .from(accountSelections)
+      .where(inArray(accountSelections.userId, ['', owner]))
       .all()
       .map((row) => row.id),
   )
@@ -687,7 +693,12 @@ function captureAccountsOf(r: AgentReader) {
     items: r.db
       .select()
       .from(connections)
-      .where(ne(connections.state, 'revoked'))
+      .where(
+        and(
+          ne(connections.state, 'revoked'),
+          or(isNull(connections.userId), eq(connections.userId, owner)),
+        ),
+      )
       .orderBy(asc(connections.name), asc(connections.id))
       .all()
       .map((c) => ({

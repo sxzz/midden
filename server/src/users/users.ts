@@ -213,6 +213,7 @@ export function revokeUser(
     tx.delete(loginTokens).where(eq(loginTokens.userId, id)).run()
     tx.delete(telegramBindings).where(eq(telegramBindings.userId, id)).run()
     tx.delete(telegramBindTokens).where(eq(telegramBindTokens.userId, id)).run()
+    revokeAccounts(tx, id)
     if (!row.revokedAt)
       tx.update(users)
         .set({ revokedAt: new Date(now) })
@@ -220,6 +221,20 @@ export function revokeUser(
         .run()
   })
   return listed(db, id, now)
+}
+
+/**
+ * A user's own capture accounts go with their access: revoked, their
+ * credentials and choices dropped. The rows stay, as the captures that
+ * went through them name them.
+ */
+function revokeAccounts(tx: Executor, userId: string): void {
+  tx.run(sql`DELETE FROM account_credentials WHERE id IN
+    (SELECT credential_ref FROM connections WHERE user_id = ${userId})`)
+  tx.run(sql`UPDATE connections
+    SET state = 'revoked', credential_ref = NULL, revision = revision + 1
+    WHERE user_id = ${userId} AND state <> 'revoked'`)
+  tx.run(sql`DELETE FROM account_selections WHERE user_id = ${userId}`)
 }
 
 /**
@@ -231,6 +246,7 @@ export function revokeUser(
 export function deleteUser(db: Database, id: string): void {
   db.transaction((tx) => {
     other(tx, id)
+    revokeAccounts(tx, id)
     tx.delete(users).where(eq(users.id, id)).run()
   })
 }

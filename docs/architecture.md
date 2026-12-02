@@ -472,6 +472,15 @@ node:sqlite 是同步的：查询在网页进程的事件循环上运行时整�
 - 显示：`GET /v1/queue` 的 `rate_limits` 列出仍在限流中的范围（平台、账号名、接口、结束时间、开始时间、次数、原因、等待的任务数），「后台任务」页的「限流」一栏写成「X @foo · UserTweets」「15:30 恢复，还有 12 分钟 · 等待 3」，不是今天时带日期。采集记录与成员中等待限流的抓取显示「限流中」，关系网列表显示「120/300，限流中」；Telegram 的单条进度写「限流中…」，时间线进度在「进行中」后写「（限流中 3）」。
 - 日志：每次等待记 `job waits for a rate limit`（`scope`、`until`）；新遇到的限流照常记 `upstream request failed`（warn），已知的限流不发请求，不记。
 
+## 采集账号
+
+- 采集账号是平台上的一个账号（`connections`：平台、来源、名称、平台上的账号 id 与用户名、状态 `ready` / `reauth_required` / `revoked`、凭据的引用、`revision`），凭据用 `SECRET_KEY` 派生的密钥以 AES-256-GCM 加密存在 `account_credentials`（`accounts/vault.ts`，密文绑定所在的行）。X 与 Instagram 的账号由导出的 Cookie 添加（`POST /v1/accounts`），Telegram 的账号扫码登录（见「Telegram 频道」）。
+- 范围（`connections.user_id`，迁移 `account_scopes`）：账号有两种。**共享**（`user_id` 为空）：管理员添加，全体用户的采集都可以用它；**个人**（`user_id` 为某个用户）：只用于这个用户自己的采集，别的用户看不到也用不了，比如只有他的账号能读的私有内容。同一个平台账号可以两种各有一行，各有各的凭据（唯一索引 `connections_scoped_account` 含 `user_id`）。范围在添加时给出（`scope: 'shared' | 'personal'`，默认 `shared`），之后不改，换范围就重新添加。所有平台相同。
+- 选择（`account_selections`，主键是平台加用户）：每个平台用哪个账号采集。`user_id` 为空串的一行是给所有人的选择，只能是共享账号；用户自己的一行是他自己的选择，只能是他的个人账号，对他的采集优先（`capture/records.ts` 的 `selectedConnection(db, 平台, 用户)`：先看自己的，没有再看共享的，都没有就是不用账号）。选一个共享账号时写共享的那一行，并删去自己的选择（否则选了也不生效）；选个人账号只写自己的一行。撤销账号时清除指向它的选择。
+- 现在只有管理员能采集，采集的各个入口（网页、Bot、更新、定期更新、Agent API）都按管理员解析账号（`selectedConnection` 的用户默认是管理员）。以后其他用户能采集时，开始采集的地方把提交者传进这个函数即可，表结构不用再改。
+- 接口：`GET /v1/accounts` 给出平台（能否添加、怎样添加：`can_add` 为粘贴凭据，`login: 'qr'` 为扫码登录）和当前用户能用的账号（共享的和他自己的，各带 `scope`），`selected` 是他的采集会用的那个。`PUT /v1/accounts/selection`、`POST /v1/accounts/:id/check`、`DELETE /v1/accounts/:id` 只接受他能看到的账号，其他的答 404。这些接口目前只对管理员开放。Agent API 的 `capture_accounts` 只列共享的和管理员自己的。
+- 用户被撤销或删除时，他的个人账号随之撤销：凭据和选择删去，`connections` 的行留下（状态 `revoked`），因为经它采集的抓取仍引用它。
+
 ## 采集账号的出口
 
 设置了 `SESSION_PROXY` 时，带采集账号会话的请求经这个正向代理发出，其他请求直接发出（`platforms/session-proxy.ts`，运维见「采集账号的出口」）。
