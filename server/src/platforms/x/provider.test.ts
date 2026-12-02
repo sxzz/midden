@@ -392,6 +392,101 @@ test('summary counts each media item in order, excluding author avatars', () => 
   assert.equal(result.publishedAt, '2026-01-01T00:00:00.000Z')
 })
 
+test('external media is kept as a link with its thumbnail, not as unsupported', () => {
+  const post = structuredClone(fixture.status)
+  const photo = {
+    type: 'photo',
+    id: 'media-200',
+    url: 'https://media.test/photo.jpg',
+  }
+  const thumbnail = 'https://img.youtube.com/vi/Fixture_V1d/maxresdefault.jpg'
+  post.media = {
+    all: [photo],
+    photos: [photo],
+    external: {
+      type: 'video',
+      url: 'https://www.youtube.com/embed/Fixture_V1d',
+      thumbnail_url: thumbnail,
+      width: 1280,
+      height: 720,
+    },
+  }
+  const result = normalize(
+    post,
+    post.id,
+    'fxtwitter',
+    Visibility.VISIBILITY_PUBLIC,
+  )
+  assert.equal(result.incomplete, false)
+  assert.deepEqual(result.warnings, [])
+  // The post's own media first, then the embed's thumbnail, then the avatar.
+  assert.deepEqual(
+    result.resources.map((r) => [r.url, r.purpose]),
+    [
+      [photo.url, ''],
+      [thumbnail, 'external'],
+      [post.author.avatar_url, 'avatar'],
+    ],
+  )
+  const entity = result.graph!.entities.find((e) => e.key === 'post')!
+  assert.deepEqual(entity.resourceIndices, [0, 1])
+  assert.deepEqual(JSON.parse(entity.dataJson.toString()).external_media, {
+    url: 'https://www.youtube.com/embed/Fixture_V1d',
+    width: 1280,
+    height: 720,
+  })
+  // The thumbnail is not one of the post's media.
+  assert.equal(result.summary, `${post.author.name}：${post.text}[图片]`)
+
+  // Only an embed, without a thumbnail or text: still a post to keep.
+  post.text = ''
+  post.media = {
+    external: { type: 'video', url: 'https://player.example.test/embed/1' },
+  }
+  const bare = normalize(
+    post,
+    post.id,
+    'fxtwitter',
+    Visibility.VISIBILITY_PUBLIC,
+  )
+  assert.equal(bare.incomplete, false)
+  assert.deepEqual(
+    bare.resources.filter((r) => r.purpose !== 'avatar'),
+    [],
+  )
+  const data = JSON.parse(
+    bare.graph!.entities.find((e) => e.key === 'post')!.dataJson.toString(),
+  )
+  assert.deepEqual(data.external_media, {
+    url: 'https://player.example.test/embed/1',
+  })
+})
+
+test('media of an unknown type, or an embed without an address, is unsupported', () => {
+  for (const media of [
+    { all: [{ type: 'hologram', url: 'https://media.test/1.bin' }] },
+    {
+      all: [{ type: 'photo', url: 'https://media.test/1.jpg' }],
+      external: { type: 'video', url: 'javascript:void(0)' },
+    },
+  ]) {
+    const post = structuredClone(fixture.status)
+    post.media = media
+    const result = normalize(
+      post,
+      post.id,
+      'fxtwitter',
+      Visibility.VISIBILITY_PUBLIC,
+    )
+    assert.equal(result.incomplete, true)
+    assert.deepEqual(result.warnings, ['不支持此类媒体。'])
+    const data = JSON.parse(
+      result.graph!.entities.find((e) => e.key === 'post')!.dataJson.toString(),
+    )
+    assert.equal(data.external_media, undefined)
+  }
+})
+
 for (const type of ['photo', 'video'] as const) {
   test(`${type} cache identity follows media ID rather than download URL`, () => {
     const post = structuredClone(fixture.status)

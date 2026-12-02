@@ -10,6 +10,18 @@ export const entitySchemas = {
         type: 'string',
       },
       photo_tags: photoTagsSchema,
+      // A player card's media hosted elsewhere (`./external.ts`); its
+      // thumbnail is the post's resource with purpose `external`.
+      external_media: {
+        type: 'object',
+        required: ['url'],
+        properties: {
+          url: { type: 'string' },
+          width: { type: 'integer', minimum: 1 },
+          height: { type: 'integer', minimum: 1 },
+        },
+        additionalProperties: false,
+      },
       replies: { type: 'integer', minimum: 0 },
       reposts: { type: 'integer', minimum: 0 },
       likes: { type: 'integer', minimum: 0 },

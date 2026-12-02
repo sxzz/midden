@@ -6,7 +6,7 @@ import {
   type FetchResponse,
 } from '../protocol.ts'
 import { avatarThumbnail } from './thumbnails.ts'
-import type { PhotoTags } from '@midden/shared'
+import type { ExternalMedia, PhotoTags } from '@midden/shared'
 
 function timestamp(value: unknown): string {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
@@ -68,6 +68,7 @@ export function attachEntities(
   post: any,
   raw?: any,
   photoTags: PhotoTags[] = [],
+  external?: ExternalMedia,
 ): void {
   const author = post.author
   result.authorName = author?.name?.trim() || author?.screen_name?.trim() || ''
@@ -116,6 +117,7 @@ export function attachEntities(
   const { editIds, editedAt, editedAtSource } = postEdit(post, raw)
   const data: Record<string, unknown> = { text: result.text }
   if (photoTags.length) data.photo_tags = photoTags
+  if (external) data.external_media = external
   for (const key of ['replies', 'reposts', 'likes', 'bookmarks', 'quotes']) {
     const value = post[key]
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)

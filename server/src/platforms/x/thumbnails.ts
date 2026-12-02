@@ -1,3 +1,5 @@
+import { externalThumbnailFallbacks } from './external.ts'
+
 // The smaller renditions X's image CDN serves, used as thumbnails. Checked
 // against pbs.twimg.com: `name` is one of thumb (a 150 px square crop),
 // tiny (64), 240x240, 360x360, small (680), 900x900, medium (1200), large
@@ -82,13 +84,16 @@ const FALLBACK_NAMES = ['4096x4096', 'large']
 
 /**
  * What to download instead when the CDN refuses an avatar's upload, or a
- * post image's `orig`: X
+ * post image's `orig` (or YouTube an external media's thumbnail, see
+ * `externalThumbnailFallbacks`): X
  * answers 404 for it on some images. The next sizes down, then the address
  * without any query, which serves its default size; on 2026-12-02 one image
  * answered 404 to every `name` (and `format`) and 200 only to the plain
  * `/media/<id>.jpg`.
  */
 export function mediaFallbacks(image: string): string[] {
+  const external = externalThumbnailFallbacks(image)
+  if (external.length) return external
   const url = cdnURL(image)
   // An avatar's upload, which the CDN does not keep for every account: its
   // `_normal`, what `preferOriginalAvatars` keeps when it finds none.

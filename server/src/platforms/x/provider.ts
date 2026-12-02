@@ -11,9 +11,10 @@ import {
 import { Metadata, status } from '../rpc.ts'
 import { upstream } from '../upstream.ts'
 import { attachEntities } from './entities.ts'
+import { externalMedia } from './external.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
-import type { PhotoTags } from '@midden/shared'
+import type { ExternalMedia, PhotoTags } from '@midden/shared'
 
 export class ProviderError extends Error {
   metadata = new Metadata()
@@ -231,6 +232,7 @@ export function normalize(
     result.warnings.push(text)
   }
   const tags: PhotoTags[] = []
+  let external: ExternalMedia | undefined
   if (post.media) {
     const seen = new Set<string>()
     let unsupported = false
@@ -303,21 +305,30 @@ export function normalize(
         ),
       })
     }
-    if (unsupported || post.media.external) warn('不支持此类媒体。')
+    // After the post's own media, so their positions stay as they were.
+    if (post.media.external) {
+      const found = externalMedia(post.media.external)
+      if (found) {
+        external = found.media
+        if (found.thumbnail) result.resources.push(found.thumbnail)
+      } else unsupported = true
+    }
+    if (unsupported) warn('不支持此类媒体。')
     if (invalid) warn('部分媒体缺少有效下载地址。')
   } else {
     warn('未能确认帖子媒体信息。')
   }
   if (post.article) warn('不支持文章正文。')
-  if (!result.text && !result.resources.length)
+  if (!result.text && !result.resources.length && !external)
     throw new ProviderError(
       status.FAILED_PRECONDITION,
       '帖子没有可保存的正文或媒体',
     )
   const markers = result.resources
+    .filter((r) => !r.purpose)
     .map((r) => (r.kind === 'image' ? '[图片]' : '[视频]'))
     .join('')
-  attachEntities(result, post, raw, tags)
+  attachEntities(result, post, raw, tags, external)
   // Only what the post has: no stand-in author.
   result.summary = [result.authorName, `${result.text}${markers}`]
     .filter(Boolean)
