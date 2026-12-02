@@ -22,6 +22,31 @@ export const entitySchemas = {
         },
         additionalProperties: false,
       },
+      // `Poll` in @midden/shared; its votes are the counts below.
+      poll: {
+        type: 'object',
+        required: ['choices'],
+        properties: {
+          choices: {
+            type: 'array',
+            minItems: 2,
+            maxItems: 4,
+            items: {
+              type: 'object',
+              required: ['label'],
+              properties: { label: { type: 'string' } },
+              additionalProperties: false,
+            },
+          },
+          ends_at: { type: 'string', format: 'date-time' },
+        },
+        additionalProperties: false,
+      },
+      poll_votes_1: { type: 'integer', minimum: 0 },
+      poll_votes_2: { type: 'integer', minimum: 0 },
+      poll_votes_3: { type: 'integer', minimum: 0 },
+      poll_votes_4: { type: 'integer', minimum: 0 },
+      poll_final: { type: 'boolean' },
       replies: { type: 'integer', minimum: 0 },
       reposts: { type: 'integer', minimum: 0 },
       likes: { type: 'integer', minimum: 0 },
@@ -84,7 +109,20 @@ export const entitySchemas = {
 // Counts are observations, not content: the core keeps them with each capture
 // and leaves them out of versions.
 const metricPaths: Record<string, string[]> = {
-  'x.post': ['/replies', '/reposts', '/likes', '/bookmarks', '/quotes'],
+  // A poll's votes are flat, by the choice's position: a pointer cannot
+  // index the choices' array.
+  'x.post': [
+    '/replies',
+    '/reposts',
+    '/likes',
+    '/bookmarks',
+    '/quotes',
+    '/poll_votes_1',
+    '/poll_votes_2',
+    '/poll_votes_3',
+    '/poll_votes_4',
+    '/poll_final',
+  ],
   'x.profile': [
     '/metadata/followers',
     '/metadata/following',

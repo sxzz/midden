@@ -6,6 +6,7 @@ import {
   type FetchResponse,
 } from '../protocol.ts'
 import { avatarThumbnail } from './thumbnails.ts'
+import type { ParsedPoll } from './poll.ts'
 import type { Article, ExternalMedia, PhotoTags } from '@midden/shared'
 
 function timestamp(value: unknown): string {
@@ -70,6 +71,7 @@ export function attachEntities(
   photoTags: PhotoTags[] = [],
   external?: ExternalMedia,
   article?: Article,
+  poll?: ParsedPoll,
 ): void {
   const author = post.author
   result.authorName = author?.name?.trim() || author?.screen_name?.trim() || ''
@@ -134,6 +136,11 @@ export function attachEntities(
   }
   if (editIds.length) data.edit_ids = editIds
   if (article) data.article = article
+  if (poll?.poll) {
+    data.poll = poll.poll
+    Object.assign(data, poll.counts)
+    if (poll.final !== undefined) data.poll_final = poll.final
+  }
   const graph = EntityGraph.fromPartial({
     root: 'post',
     entities: [

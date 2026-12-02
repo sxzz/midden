@@ -366,6 +366,11 @@ export interface CountsSeries {
   points: CountsPoint[]
   /** Older captures with counts were left out. */
   truncated?: boolean
+  /**
+   * The labels of a post's poll choices as the newest point saw them,
+   * naming `poll_votes_1` and on by position.
+   */
+  poll_choices?: string[]
 }
 
 /** Enough for years of daily refreshes, few enough for one phone request. */
@@ -428,9 +433,28 @@ export function listCounts(
         counts,
       })
   }
+  const choices = rows[0] ? pollChoices(ctx, rows[0].id) : []
   return {
     ...(rows[0] ? { entity_type: rows[0].type } : {}),
     points,
     ...(rows.length > limit ? { truncated: true } : {}),
+    ...(choices.length ? { poll_choices: choices } : {}),
   }
+}
+
+/** The poll choices' labels of the entity a capture's revision is about. */
+function pollChoices(ctx: Reader, captureId: string): string[] {
+  const row = ctx.db.get<{ choices: string | null }>(sql`
+    SELECT v.data -> '$.poll.choices' AS choices
+    FROM captures c
+    JOIN revision_entities re ON re.revision_id = c.revision_id
+      AND re.is_root = 1
+    JOIN entity_versions v ON v.id = re.entity_version_id
+    WHERE c.id = ${captureId}`)
+  const choices = row?.choices ? parseJson<unknown>(row.choices) : undefined
+  return Array.isArray(choices)
+    ? choices.map((choice) =>
+        typeof choice?.label === 'string' ? choice.label : '',
+      )
+    : []
 }

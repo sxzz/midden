@@ -13,6 +13,7 @@ import { upstream } from '../upstream.ts'
 import { normalizeArticle } from './article.ts'
 import { attachEntities, attachMentions, referencePost } from './entities.ts'
 import { externalMedia } from './external.ts'
+import { postPoll } from './poll.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
 import type { ExternalMedia, PhotoTags } from '@midden/shared'
@@ -339,17 +340,20 @@ export function normalize(
     result.resources.push(...article.resources)
     for (const warning of article.warnings) warn(warning)
   }
+  const poll = postPoll(post, raw)
+  for (const warning of poll?.warnings ?? []) warn(warning)
   if (
     !result.text &&
     !result.resources.length &&
     !external &&
-    !article?.article.title
+    !article?.article.title &&
+    !poll?.poll
   )
     throw new ProviderError(
       status.FAILED_PRECONDITION,
       '帖子没有可保存的正文或媒体',
     )
-  attachEntities(result, post, raw, tags, external, article?.article)
+  attachEntities(result, post, raw, tags, external, article?.article, poll)
   if (article) {
     for (const id of article.embedded)
       if (id !== result.externalId)

@@ -382,6 +382,27 @@ describe('collection', () => {
     expect(listCounts(ctx, other.collectionId)).toEqual({ points: [] })
   })
 
+  test("counts name a poll's choices as the newest point saw them", async () => {
+    let labels = ['Tea', 'Tea']
+    const { ctx } = setup({
+      1: () => ({
+        text: 'poll',
+        graph: graph([
+          entity('root', 'fake.post', '1', {
+            text: 'poll',
+            likes: 1,
+            poll: { choices: labels.map((label) => ({ label })) },
+          }),
+        ]),
+      }),
+    })
+    const { collectionId: id } = await capture(ctx, post('1'))
+    expect(listCounts(ctx, id).poll_choices).toEqual(['Tea', 'Tea'])
+    labels = ['Tea', 'Coffee']
+    await capture(ctx, { refreshId: id })
+    expect(listCounts(ctx, id).poll_choices).toEqual(['Tea', 'Coffee'])
+  })
+
   /** A profile whose timeline, when read, lists two reposts. */
   function reposter(state: { timeline: boolean; name: string }) {
     return setup({
