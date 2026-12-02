@@ -1,5 +1,6 @@
 import { safeError } from '#capture/errors.ts'
 import { sha256Hex } from '#capture/json.ts'
+import { ownRecord } from '#capture/owners.ts'
 import { captureURL } from '#capture/records.ts'
 import { stopCollection } from '#capture/related.ts'
 import { AppError, isAppError } from '#errors.ts'
@@ -26,9 +27,10 @@ import {
 } from './presentation.ts'
 import { formatBytes } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
+import type { Principal } from '#users/principal.ts'
 import type { MessageEntity } from 'grammy/types'
 
-/** Who sent a message: the admin, or a viewer whose Telegram is bound. */
+/** Who sent a message: the admin, or a user whose Telegram is bound. */
 export interface Sender {
   role: BotRole
   userId: string
@@ -132,12 +134,17 @@ function stranger(c: CommandContext): Reply {
   }
 }
 
+/** The sender as the web would see them: for whose records are theirs. */
+const principalOf = (sender: Sender): Principal => ({
+  userId: sender.userId,
+  role: sender.role,
+  via: 'session',
+})
+
 /** Run one command; domain errors become the generic reply. */
 export function handle(c: CommandContext, request: Request): Reply {
   const { sender } = request
   if (!sender) return stranger(c)
-  if (request.command === 'save' && sender.role !== 'admin')
-    return { text: '只有管理员可以保存。' }
   const info = COMMANDS.find((command) => command.name === request.command)
   if (info && !commandsFor(sender.role, false).includes(info))
     return { text: GENERIC }
@@ -286,14 +293,14 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
     case 'usage':
       return usage(c)
     // Stop button on a running profile capture's message: a button, no command.
+    // One's own capture, as on the web (Q141).
     case 'collection_stop':
-      if (sender.role !== 'admin') throw new AppError('unsupported')
-      stopCollection(c.ctx, requireId(request.arg))
+      ownRecord(c.ctx.db, principalOf(sender), requireId(request.arg), 'write')
+      stopCollection(c.ctx, request.arg)
       deliverSubmission(c, request, request.arg)
       return { text: '已中止。' }
     // The button under a forwarded channel post.
     case 'channel_save': {
-      if (sender.role !== 'admin') throw new AppError('unsupported')
       const channel = channelOf(request.arg)
       if (!channel) throw new AppError('invalid_request')
       return saveChannel(c, request, channel)

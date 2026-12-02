@@ -217,7 +217,7 @@ describe('telegram commands', () => {
 
   test('/start and /help list what the sender may use, with the Open button alone', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'abc', miniApp: 'MiddenBot' }
     const open = [[{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }]]
     const start = handle(c, request(admin, { command: 'start' }))
@@ -237,7 +237,7 @@ describe('telegram commands', () => {
       keyboard: open,
     })
     expect(handle(c, request(viewer, { command: 'help' }))).toEqual({
-      text: '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+      text: '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
       entities: [],
       keyboard: open,
     })
@@ -284,7 +284,7 @@ describe('telegram commands', () => {
     expect(
       handle(c, request(admin, { command: 'usage', group: true })).text,
     ).toBe('请在私聊中使用此命令。')
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     expect(handle(c, request(viewer, { command: 'usage' })).text).toBe(
       '操作失败，使用 /help 查看用法。',
     )
@@ -312,14 +312,32 @@ describe('telegram commands', () => {
       )
   })
 
-  test('saving is the admin’s; a viewer is told so', () => {
-    const { ctx, admin } = setup(0)
+  test('a bound user saves as themselves, replied to in their own chat; their stop button stops theirs alone', async () => {
+    const { ctx, worker, calls, admin } = setup(0)
     const c = { ctx, version: 'dev' }
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const user: Sender = { role: 'user', userId: addUser(ctx.db) }
     expect(
-      handle(c, request(viewer, { links: ['https://fake.test/p/1'] })).text,
-    ).toBe('只有管理员可以保存。')
-    expect(ctx.db.select().from(telegramDeliveries).all()).toEqual([])
+      handle(c, {
+        ...request(user, { links: ['https://fake.test/p/1'] }),
+        chatId: '77',
+      }),
+    ).toEqual({})
+    const delivery = ctx.db.select().from(telegramDeliveries).get()!
+    expect(delivery.chatId).toBe('77')
+    expect(
+      ctx.db.$client
+        .prepare('SELECT user_id FROM submissions WHERE id = ?')
+        .get(delivery.ref),
+    ).toEqual({ user_id: user.userId })
+    await Promise.resolve()
+    await worker.runDue()
+    expect(calls.map((call) => call.args[0])).toEqual(['77'])
+    // Another's record is none to stop; their own is theirs.
+    const stop = (who: Sender) =>
+      handle(c, request(who, { command: 'collection_stop', arg: delivery.ref }))
+        .text
+    expect(stop(admin)).toBe('操作失败，使用 /help 查看用法。')
+    await ctx.queue.drain()
     expect(
       handle(
         c,
@@ -338,7 +356,7 @@ describe('telegram commands', () => {
 
   test('/passkey makes links for whoever sent it', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     addOrigin(ctx.db, WEB, 'https://other.test')
     const mine = handle(c, request(viewer, { command: 'passkey' }))
@@ -365,7 +383,7 @@ describe('telegram commands', () => {
 
   test('/login makes one one-time link, on the primary domain, for whoever sent it, in private only', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     // Another domain makes no second link, nor a choice.
     addOrigin(ctx.db, WEB, 'https://other.test')
@@ -402,7 +420,7 @@ describe('telegram commands', () => {
 
   test('link commands make links for https domains only, and take them back unsent', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     // Telegram takes no button to it, and would refuse the whole reply.
     addOrigin(ctx.db, WEB, 'http://localhost:5173')
@@ -461,7 +479,7 @@ describe('telegram commands', () => {
 
   test('/start login_<id>, the login page’s link to the bot, is /login for that page’s domain', () => {
     const { ctx, admin } = setup(0)
-    const viewer: Sender = { role: 'viewer', userId: addUser(ctx.db) }
+    const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'dev', webAppUrl: WEB, miniApp: 'MiddenBot' }
     addOrigin(ctx.db, WEB, 'https://other.test')
     for (const sender of [admin, viewer]) {

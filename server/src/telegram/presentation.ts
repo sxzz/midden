@@ -13,63 +13,61 @@ export interface Rendered {
 // --- Commands --------------------------------------------------------------
 
 /**
- * Whom the bot answers: the admin (OWNER_TELEGRAM_ID), and in private a
- * viewer whose Telegram account is bound. Viewing and managing the library
- * is the web app's; the bot captures, helps sign in and notifies.
+ * Whom the bot answers: the admin (OWNER_TELEGRAM_ID), and a user whose
+ * Telegram account is bound, in private and in groups alike
+ * (docs/design/multi-user.md §10.10). Each captures as themselves. Viewing
+ * and managing the library is the web app's; the bot captures, helps sign
+ * in and notifies.
  */
-export type BotRole = 'admin' | 'viewer'
+export type BotRole = 'admin' | 'user'
 
 export interface CommandInfo {
   name: string
   description: string
-  /** A viewer may use it too; otherwise the admin alone. */
-  viewers: boolean
-  /** In groups too, where only the admin is answered. */
+  /** Every user may use it; otherwise the admin alone. */
+  users: boolean
+  /** In groups too. */
   groups: boolean
 }
 
 export const COMMANDS: CommandInfo[] = [
-  { name: 'start', description: '开始使用', viewers: true, groups: false },
-  { name: 'save', description: '保存动态', viewers: false, groups: true },
+  { name: 'start', description: '开始使用', users: true, groups: false },
+  { name: 'save', description: '保存动态', users: true, groups: true },
   {
     name: 'usage',
     description: '查看收藏库统计',
-    viewers: false,
+    users: false,
     groups: false,
   },
   {
     name: 'passkey',
     description: '添加网页登录的通行密钥',
-    viewers: true,
+    users: true,
     groups: false,
   },
   {
     name: 'login',
     description: '在浏览器中登录',
-    viewers: true,
+    users: true,
     groups: false,
   },
-  { name: 'help', description: '查看使用帮助', viewers: true, groups: true },
+  { name: 'help', description: '查看使用帮助', users: true, groups: true },
 ]
 
 /** The commands `role` may use in a private chat or a group. */
 export function commandsFor(role: BotRole, group: boolean): CommandInfo[] {
-  if (group && role !== 'admin') return []
   return COMMANDS.filter(
-    (c) => (role === 'admin' || c.viewers) && (!group || c.groups),
+    (c) => (role === 'admin' || c.users) && (!group || c.groups),
   )
 }
 
 export function helpText(role: BotRole, group: boolean): string {
-  const lines =
-    role === 'admin'
-      ? [
-          // A forward is read in private only (`forwards.ts`).
-          group
-            ? '发送支持的平台链接保存内容（每次最多 200 个）。'
-            : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
-        ]
-      : []
+  const lines = [
+    // A forward is read in private only (`forwards.ts`).
+    group
+      ? '发送支持的平台链接保存内容（每次最多 200 个）。'
+      : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
+  ]
   for (const command of commandsFor(role, group))
     lines.push(`/${command.name} — ${command.description}`)
   return lines.join('\n')

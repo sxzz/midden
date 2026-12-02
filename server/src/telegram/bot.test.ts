@@ -173,12 +173,12 @@ describe('the bot', () => {
       { type: 'all_private_chats' },
       { type: 'all_group_chats' },
     ])
-    // A bound viewer's chat, once the bot runs.
+    // A bound user's chat, once the bot runs.
     await until('setMyCommands', 2)
     const viewer = calls('setMyCommands')[1]!
     expect(scopeOf(viewer)).toEqual({ type: 'chat', chat_id: VIEWER })
-    expect(names(viewer)).toEqual(['start', 'passkey', 'login', 'help'])
-    // The admin in a group, once they write there.
+    expect(names(viewer)).toEqual(['start', 'save', 'passkey', 'login', 'help'])
+    // The admin, and a bound user, in a group once they write there.
     send(OWNER, groupChat, '/help@MiddenBot', true)
     await until('setMyCommands', 3)
     const member = calls('setMyCommands')[2]!
@@ -188,9 +188,18 @@ describe('the bot', () => {
       user_id: OWNER,
     })
     expect(names(member)).toEqual(['save', 'help'])
+    send(VIEWER, groupChat, '/help@MiddenBot', true)
+    await until('setMyCommands', 4)
+    const theirs = calls('setMyCommands')[3]!
+    expect(scopeOf(theirs)).toEqual({
+      type: 'chat_member',
+      chat_id: GROUP,
+      user_id: VIEWER,
+    })
+    expect(names(theirs)).toEqual(['save', 'help'])
   })
 
-  test('in private: the admin, a bound viewer, anyone else once per message', async () => {
+  test('in private: the admin, a bound user, anyone else once per message', async () => {
     await start()
     send(OWNER, privateChat(OWNER), '/help')
     await until('sendMessage', 1)
@@ -209,9 +218,13 @@ describe('the bot', () => {
       ],
     })
     expect(viewer!.text).toBe(
-      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
-    expect(save!.text).toBe('只有管理员可以保存。')
+    // They save as the admin does: its progress in their own chat.
+    expect(save).toMatchObject({
+      chat_id: String(VIEWER),
+      text: expect.stringContaining('https://x.com/a/status/1'),
+    })
     expect(stranger).toHaveLength(2)
     for (const reply of stranger) {
       expect(reply).toMatchObject({
@@ -343,36 +356,50 @@ describe('the bot', () => {
     })
   })
 
-  test('in groups: the admin alone, when addressed; everyone else is ignored', async () => {
+  test('in groups: the admin and bound users, when addressed; anyone else is ignored', async () => {
     await start()
-    send(VIEWER, groupChat, '/help@MiddenBot', true)
     send(STRANGER, groupChat, '/help@MiddenBot', true)
-    const asked = send(OWNER, groupChat, '/help@MiddenBot', true)
+    const theirs = send(VIEWER, groupChat, '/help@MiddenBot', true)
     await until('sendMessage', 1)
+    const asked = send(OWNER, groupChat, '/help@MiddenBot', true)
+    await until('sendMessage', 2)
     // Time for any other answer to come.
     send(OWNER, privateChat(OWNER), '/start')
-    await until('sendMessage', 2)
-    const [help, started] = sent()
+    await until('sendMessage', 3)
+    const [userHelp, help, started] = sent()
+    const text =
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助'
+    expect(userHelp).toMatchObject({
+      chat_id: String(GROUP),
+      text,
+      reply_parameters: { message_id: theirs },
+    })
     expect(help).toMatchObject({
       chat_id: String(GROUP),
-      text: '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
+      text,
       reply_parameters: { message_id: asked },
     })
     expect(started!.chat_id).toBe(String(OWNER))
-    expect(sent()).toHaveLength(2)
+    expect(sent()).toHaveLength(3)
   })
 
-  test('only the stop button acts; old buttons and others’ presses do nothing', async () => {
+  test('only the stop button acts, for the admin and bound users; old buttons and strangers’ presses do nothing', async () => {
     await start()
     for (const data of ['/list', '/more x', '/refresh x', '/usage'])
       press(OWNER, privateChat(OWNER), data)
-    press(VIEWER, privateChat(VIEWER), '/collection_stop x')
     press(STRANGER, privateChat(STRANGER), '/collection_stop x')
-    await until('answerCallbackQuery', 6)
-    // The admin's stop action on something unknown: the generic answer.
-    press(OWNER, privateChat(OWNER), '/collection_stop nope')
+    await until('answerCallbackQuery', 5)
+    // A stop action on something unknown (or someone else's): the
+    // generic answer.
+    press(VIEWER, privateChat(VIEWER), '/collection_stop nope')
     await until('sendMessage', 1)
+    press(OWNER, privateChat(OWNER), '/collection_stop nope')
+    await until('sendMessage', 2)
     expect(sent()).toEqual([
+      expect.objectContaining({
+        chat_id: String(VIEWER),
+        text: '操作失败，使用 /help 查看用法。',
+      }),
       expect.objectContaining({
         chat_id: String(OWNER),
         text: '操作失败，使用 /help 查看用法。',
@@ -431,9 +458,11 @@ describe('the bot', () => {
         ],
       },
     })
-    // Whom else: a viewer may not save, a stranger is told to bind first,
-    // and a forward that hides where it came from is explained.
+    // Whom else: a bound user captures it as themselves, a stranger is
+    // told to bind first, and a forward that hides where it came from is
+    // explained.
     forward(VIEWER, channel)
+    await until('sendMessage', 2)
     forward(STRANGER, channel)
     forward(OWNER, {
       type: 'hidden_user',
@@ -444,12 +473,21 @@ describe('the bot', () => {
     expect(
       sent()
         .slice(1)
-        .map((m) => m.text),
+        .map((m) => [m.chat_id, m.text]),
     ).toEqual([
-      '只有管理员可以保存。',
-      '先在网页的「设置 → 登录方式」中绑定 Telegram。',
-      expect.stringContaining('这条转发隐藏了来源'),
+      [String(VIEWER), '来自频道「Harbor Notes」。'],
+      [String(STRANGER), '先在网页的「设置 → 登录方式」中绑定 Telegram。'],
+      [String(OWNER), expect.stringContaining('这条转发隐藏了来源')],
     ])
+    expect(
+      ctx!.db.$client
+        .prepare(
+          `SELECT u.role FROM submissions s JOIN users u ON u.id = s.user_id
+            ORDER BY s.created_at`,
+        )
+        .all()
+        .map((row) => row.role),
+    ).toEqual(['admin', 'user'])
     // A private channel's post goes by its id.
     forward(OWNER, {
       ...channel,
@@ -460,8 +498,12 @@ describe('the bot', () => {
       ctx!.db.select({ url: collections.url }).from(collections).all(),
     ).toContainEqual({ url: 'https://t.me/c/1500000002/42' })
 
-    // Nobody but the admin presses it.
-    press(VIEWER, privateChat(VIEWER), '/channel_save 1500000001 harbor_notes')
+    // A stranger's press does nothing.
+    press(
+      STRANGER,
+      privateChat(STRANGER),
+      '/channel_save 1500000001 harbor_notes',
+    )
     await until('answerCallbackQuery', 1)
     expect(sent()).toHaveLength(5)
   })

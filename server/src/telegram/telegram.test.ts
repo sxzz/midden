@@ -129,7 +129,7 @@ describe('text', () => {
 
 describe('commands', () => {
   test('each person gets only what they may use', () => {
-    const names = (role: 'admin' | 'viewer', group: boolean) =>
+    const names = (role: 'admin' | 'user', group: boolean) =>
       commandsFor(role, group).map((c) => c.name)
     expect(names('admin', false)).toEqual([
       'start',
@@ -140,16 +140,18 @@ describe('commands', () => {
       'help',
     ])
     expect(names('admin', true)).toEqual(['save', 'help'])
-    expect(names('viewer', false)).toEqual([
+    // A user saves too, in private and in groups (Q142); the library's
+    // totals are the admin's.
+    expect(names('user', false)).toEqual([
       'start',
+      'save',
       'passkey',
       'login',
       'help',
     ])
-    // In groups the bot answers the admin alone.
-    expect(names('viewer', true)).toEqual([])
-    expect(helpText('viewer', false)).toBe(
-      '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+    expect(names('user', true)).toEqual(['save', 'help'])
+    expect(helpText('user', false)).toBe(
+      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(helpText('admin', true)).toBe(
       '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',

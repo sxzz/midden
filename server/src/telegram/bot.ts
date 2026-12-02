@@ -58,7 +58,7 @@ export function usableChat(
     : undefined
 }
 
-/** Who a Telegram account is to the bot: the admin, a bound viewer, nobody. */
+/** Who a Telegram account is to the bot: the admin, a bound user, nobody. */
 function senderOf(
   ctx: AccountsContext,
   telegramId: number,
@@ -67,7 +67,7 @@ function senderOf(
   const principal = telegramPrincipal(ctx.db, String(telegramId), owner)
   if (!principal) return undefined
   return {
-    role: principal.role === 'admin' ? 'admin' : 'viewer',
+    role: principal.role,
     userId: principal.userId,
   }
 }
@@ -167,9 +167,9 @@ export async function startBot(
   })
   const worker = new DeliveryWorker({ ctx, api: bot.api, media, miniApp })
 
-  // Each person sees the commands they may use (commandsFor): the admin in
-  // their chat and, once they write there, in each group; a bound viewer in
-  // theirs; nobody else any. So the wider scopes have none.
+  // Each person sees the commands they may use (commandsFor): the admin and
+  // each bound user in their chat and, once they write there, in each
+  // group; nobody else any. So the wider scopes have none.
   await request('setMyCommands', (s) =>
     bot.api.setMyCommands(
       botCommands('admin', false),
@@ -281,20 +281,23 @@ export async function startBot(
     if (!chat) return
     const sender = senderOf(ctx, update.from!.id, owner)
     const group = chat === 'group'
-    // In groups the bot answers the admin alone, and only when addressed.
-    if (group && sender?.role !== 'admin') return
-    if (group && !scoped.has(`member:${message.chat.id}`))
+    // In groups the bot answers the admin and bound users, each as
+    // themselves (Q142), and only when addressed.
+    if (group && !sender) return
+    const member = `member:${message.chat.id}:${update.from!.id}`
+    if (group && !scoped.has(member))
       scope(
-        `member:${message.chat.id}`,
+        member,
         {
           type: 'chat_member',
           chat_id: message.chat.id,
-          user_id: Number(owner),
+          user_id: update.from!.id,
         },
-        botCommands('admin', true),
+        botCommands(sender!.role, true),
       )
     else if (
-      sender?.role === 'viewer' &&
+      !group &&
+      sender?.role === 'user' &&
       !scoped.has(`chat:${update.from!.id}`)
     )
       accountChanged(String(update.from!.id))
@@ -354,14 +357,11 @@ export async function startBot(
     const message = query.message as Message | undefined
     const chat = usableChat(message, query.from)
     const [first = '', ...rest] = query.data.trim().split(FIELDS)
-    // Only the actions act, and only for the admin; buttons of earlier
-    // versions (list, update, delete…) do nothing now.
-    if (
-      !chat ||
-      String(query.from.id) !== owner ||
-      !ACTIONS.has(first) ||
-      query.data.length > 64
-    ) {
+    // Only the actions act, for the admin and bound users, each on their
+    // own; buttons of earlier versions (list, update, delete…) do nothing
+    // now.
+    const sender = senderOf(ctx, query.from.id, owner)
+    if (!chat || !sender || !ACTIONS.has(first) || query.data.length > 64) {
       await update.answerCallbackQuery().catch(() => {})
       return
     }
@@ -374,7 +374,7 @@ export async function startBot(
       messageId: message!.message_id,
       updateId: update.update.update_id,
       links: [],
-      sender: senderOf(ctx, query.from.id, owner),
+      sender,
     }
     let result: Reply
     try {

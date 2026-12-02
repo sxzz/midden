@@ -158,7 +158,7 @@ describe('/passkey links', () => {
       ).not.toContain(token)
     }
     expect(COMMANDS.find((c) => c.name === 'passkey')).toMatchObject({
-      viewers: true,
+      users: true,
       groups: false,
     })
   })
