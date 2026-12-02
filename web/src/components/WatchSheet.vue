@@ -40,6 +40,8 @@ const props = defineProps<{
   /** What it updates, for the title (e.g. "@foo" or a folder name). */
   label?: string
 }>()
+const VALUE =
+  'min-h-8 border-0 rounded-lg bg-fill text-15 text-inherit focus-visible:(outline-2 outline-link outline-offset-2 outline-solid)'
 const emit = defineEmits<{
   /** Saved or removed (undefined). */
   changed: [watch: Watch | undefined]
@@ -191,44 +193,57 @@ function setUnit(event: Event) {
   >
     <div
       v-if="!loaded && !error"
-      class="note note-skeleton"
+      class="text-subtle leading-[1.5] m-0 px-4 py-2.5 gap-2.5 grid shadow-[inset_0_1px_0_var(--separator)] text-13"
       role="status"
       aria-busy="true"
       aria-label="正在读取定期更新"
     >
-      <SkeletonBox height="13px" width="58%" />
-      <SkeletonBox height="13px" width="40%" />
+      <SkeletonBox height="0.8125rem" width="58%" />
+      <SkeletonBox height="0.8125rem" width="40%" />
     </div>
     <template v-if="loaded">
-      <div v-if="current" class="facts">
-        <p class="fact">
+      <div
+        v-if="current"
+        class="mt-3 px-inset py-2.5 shadow-[inset_0_1px_0_var(--separator)]"
+      >
+        <p class="fact text-subtle leading-[1.6] m-0 text-14">
           <template v-if="current.enabled"
             >下次<TimeText :at="current.next_run_at"
           /></template>
           <template v-else>已关闭</template>
         </p>
-        <p v-if="current.last_run" class="fact">
+        <p
+          v-if="current.last_run"
+          class="fact text-subtle leading-[1.6] m-0 text-14"
+        >
           <AppLink
-            class="link"
+            class="text-link"
             :to="{ name: 'capture', params: { id: current.last_run.id } }"
             @navigate="emit('navigate')"
             >上次<TimeText :at="current.last_run.created_at" /> ·
             {{ lastRunStatus(current.last_run).label }}</AppLink
           >
         </p>
-        <p v-if="current.error" class="fact failed">
+        <p
+          v-if="current.error"
+          class="fact text-destructive leading-[1.6] m-0 text-14"
+        >
           上次未开始：{{ current.error }}
         </p>
       </div>
-      <div class="row every" role="group" aria-label="频率">
+      <div
+        class="every ml-inset py-1.5 pl-0 pr-inset flex gap-3 min-h-12 shadow-[inset_0_1px_0_var(--separator)] items-center justify-between text-15 first:mt-3"
+        role="group"
+        aria-label="频率"
+      >
         <span
-          >频率<small class="hint"
+          >频率<small class="text-subtle block text-13"
             >最短5分钟；上一次还没结束时跳过这一次</small
           ></span
         >
-        <span class="interval"
+        <span class="flex flex-none gap-1.5 items-center"
           >每<input
-            class="value count"
+            :class="[VALUE, 'w-18 px-2.5 py-1 text-right']"
             type="number"
             inputmode="numeric"
             min="1"
@@ -238,9 +253,9 @@ function setUnit(event: Event) {
             :value="every.count"
             :disabled="busy"
             @input="typeCount"
-            @change="setCount" /><span class="select"
+            @change="setCount" /><span class="flex-none relative"
             ><select
-              class="value"
+              :class="[VALUE, 'appearance-none py-1 pr-7.5 pl-2.5']"
               aria-label="单位"
               :value="every.unit"
               :disabled="busy"
@@ -249,7 +264,8 @@ function setUnit(event: Event) {
               <option v-for="u in units" :key="u.value" :value="u.value">
                 {{ u.label }}
               </option></select
-            ><ChevronIcon class="select-chevron" /></span
+            ><ChevronIcon
+              class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
         ></span>
       </div>
       <CaptureOptions
@@ -260,7 +276,13 @@ function setUnit(event: Event) {
         :disabled="busy"
       />
     </template>
-    <p v-if="error" class="note failed" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="text-destructive leading-[1.5] m-0 px-4 py-2.5 shadow-[inset_0_1px_0_var(--separator)] text-13"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <template #actions>
       <button
         type="button"
@@ -282,97 +304,3 @@ function setUnit(event: Event) {
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-/* While the facts load, bars where their lines will be. */
-.note-skeleton {
-  display: grid;
-  gap: 10px;
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-/* Rows start a little under the title, behind their own hairline. */
-.note-skeleton,
-.facts,
-.every:first-child {
-  margin-top: 12px;
-}
-.facts {
-  padding: 10px var(--inset);
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.fact {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--subtle);
-}
-.link {
-  color: var(--link);
-}
-.note {
-  margin: 0;
-  padding: 10px 16px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.failed {
-  color: var(--destructive);
-}
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  margin-left: var(--inset);
-  padding: 6px var(--inset) 6px 0;
-  font-size: 15px;
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.value {
-  min-height: 32px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  font-size: 15px;
-  color: inherit;
-}
-.value:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.hint {
-  display: block;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.interval {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-}
-input.count {
-  width: 72px;
-  padding: 4px 10px;
-  text-align: right;
-}
-.select {
-  position: relative;
-  flex: none;
-}
-select.value {
-  appearance: none;
-  -webkit-appearance: none;
-  padding: 4px 30px 4px 10px;
-}
-.select-chevron {
-  position: absolute;
-  right: 4px;
-  top: calc(50% - 12px);
-  pointer-events: none;
-}
-</style>

@@ -129,16 +129,16 @@ const dirty = computed(
   >
     <div
       v-if="loading"
-      class="note note-skeleton"
+      class="text-subtle leading-[1.5] m-0 px-4 py-2.5 gap-2.5 grid shadow-[inset_0_1px_0_var(--separator)] text-13"
       role="status"
       aria-busy="true"
       aria-label="正在读取要更新的内容"
     >
-      <SkeletonBox height="13px" width="64%" />
-      <SkeletonBox height="13px" width="48%" />
-      <SkeletonBox height="13px" width="56%" />
+      <SkeletonBox height="0.8125rem" width="64%" />
+      <SkeletonBox height="0.8125rem" width="48%" />
+      <SkeletonBox height="0.8125rem" width="56%" />
     </div>
-    <div v-if="preview" class="options">
+    <div v-if="preview" class="mt-3">
       <CaptureOptions
         v-model="options"
         :profiles="profiles"
@@ -148,7 +148,13 @@ const dirty = computed(
         :disabled="busy"
       />
     </div>
-    <p v-if="error" class="note failed" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="text-destructive leading-[1.5] m-0 px-4 py-2.5 shadow-[inset_0_1px_0_var(--separator)] text-13"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <template #actions>
       <button
         type="button"
@@ -161,29 +167,3 @@ const dirty = computed(
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-/* While the facts load, bars where their lines will be. */
-.note-skeleton {
-  display: grid;
-  gap: 10px;
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-/* Rows start a little under the title, behind their own hairline. */
-.note-skeleton,
-.options {
-  margin-top: 12px;
-}
-.note {
-  margin: 0;
-  padding: 10px 16px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--subtle);
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.note.failed {
-  color: var(--destructive);
-}
-</style>

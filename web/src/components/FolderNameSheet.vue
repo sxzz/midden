@@ -47,10 +47,11 @@ function submit() {
     @cancel="emit('cancel')"
     @submit="submit"
   >
-    <label class="field">
-      <span class="visually-hidden">{{ label ?? '名称' }}</span>
+    <label class="px-4 pt-3 block">
+      <span class="sr-only">{{ label ?? '名称' }}</span>
       <input
         v-model="value"
+        class="leading-[1.55] px-3.25 py-2.75 border-0 rounded-xl bg-fill w-full block text-16 placeholder:text-subtle"
         :maxlength="maxlength ?? 64"
         autocomplete="off"
         :inputmode="
@@ -62,7 +63,13 @@ function submit() {
         enterkeyhint="done"
       />
     </label>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="text-destructive leading-[1.5] m-0 px-4 pt-3 text-14"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <template #actions>
       <button
         type="submit"
@@ -74,38 +81,3 @@ function submit() {
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.field {
-  display: block;
-  padding: 12px 16px 0;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-input {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  font-size: 16px;
-  line-height: 1.55;
-}
-input::placeholder {
-  color: var(--subtle);
-}
-.error {
-  margin: 0;
-  padding: 12px 16px 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--destructive);
-}
-</style>

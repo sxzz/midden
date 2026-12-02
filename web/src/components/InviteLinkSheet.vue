@@ -15,6 +15,8 @@ defineProps<{
   url: string | null
   miniAppUrl?: string | null
 }>()
+const MONO_INPUT =
+  'block w-full border-0 rounded-xl bg-fill px-3.25 py-2.75 leading-[1.55] text-text text-14 font-[ui-monospace,SFMono-Regular,Menlo,monospace]'
 const emit = defineEmits<{ done: []; regenerate: [] }>()
 const web = useTemplateRef<HTMLInputElement>('web')
 const telegram = useTemplateRef<HTMLInputElement>('telegram')
@@ -36,11 +38,14 @@ async function copy(url: string, field: HTMLInputElement | null) {
     description="7天内有效，只能用一次。"
     @cancel="emit('done')"
   >
-    <label v-if="url" class="field">
-      <span v-if="miniAppUrl" class="name">网页</span>
-      <span v-else class="visually-hidden">邀请链接</span>
+    <label v-if="url" class="px-4 pt-3 block">
+      <span v-if="miniAppUrl" class="text-subtle mb-1.5 block text-13"
+        >网页</span
+      >
+      <span v-else class="sr-only">邀请链接</span>
       <input
         ref="web"
+        :class="MONO_INPUT"
         :value="url"
         readonly
         spellcheck="false"
@@ -48,10 +53,11 @@ async function copy(url: string, field: HTMLInputElement | null) {
         @focus="web?.select()"
       />
     </label>
-    <label v-if="url && miniAppUrl" class="field">
-      <span class="name">Telegram</span>
+    <label v-if="url && miniAppUrl" class="px-4 pt-3 block">
+      <span class="text-subtle mb-1.5 block text-13">Telegram</span>
       <input
         ref="telegram"
+        :class="MONO_INPUT"
         :value="miniAppUrl"
         readonly
         spellcheck="false"
@@ -82,36 +88,3 @@ async function copy(url: string, field: HTMLInputElement | null) {
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.field {
-  display: block;
-  padding: 12px 16px 0;
-}
-.name {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--subtle);
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-input {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-  line-height: 1.55;
-}
-</style>

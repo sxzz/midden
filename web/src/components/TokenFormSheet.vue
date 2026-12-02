@@ -21,6 +21,10 @@ const props = defineProps<{
   busy?: boolean
   error?: string
 }>()
+const FIELD = 'block m-0 min-w-0 border-0 px-4 pt-3 pb-0'
+const NAME = 'block float-left w-full p-0 mb-1.5 text-13 text-subtle'
+const INPUT =
+  'block w-full border-0 rounded-xl bg-fill px-3.25 py-2.75 text-16 text-text leading-[1.55] placeholder:text-subtle disabled:text-subtle'
 const emit = defineEmits<{ submit: [form: TokenForm]; cancel: [] }>()
 const formId = useId()
 const label = shallowRef('')
@@ -83,10 +87,11 @@ function submit() {
     @cancel="emit('cancel')"
     @submit="submit"
   >
-    <label class="field">
-      <span class="name">名称</span>
+    <label :class="FIELD">
+      <span :class="NAME">名称</span>
       <input
         v-model="label"
+        :class="INPUT"
         maxlength="64"
         autocomplete="off"
         placeholder="名称"
@@ -94,50 +99,62 @@ function submit() {
       />
     </label>
     <!-- A viewer's tokens only read, and only the agent API. -->
-    <div v-if="!token && !can.admin" class="field">
-      <span class="name">权限</span>
-      <p class="read-only">只读，只能用于Agent API</p>
+    <div v-if="!token && !can.admin" :class="FIELD">
+      <span :class="NAME">权限</span>
+      <p class="leading-[1.5] m-0 clear-both text-15">
+        只读，只能用于Agent API
+      </p>
     </div>
-    <fieldset v-else-if="!token" class="field">
-      <legend class="name">权限</legend>
-      <div class="segments">
+    <fieldset v-else-if="!token" :class="FIELD">
+      <legend :class="NAME">权限</legend>
+      <div class="p-0.5 rounded-xl bg-fill flex gap-0.5 clear-both">
         <label
           v-for="(text, value) in permissionLabels"
           :key="value"
-          class="segment"
-          :class="{ chosen: permission === value }"
+          class="py-2 text-center rounded-2.5 flex-1 cursor-pointer text-15 has-[input:focus-visible]:(outline-2 outline-link outline-solid)"
+          :class="{ 'bg-card font-semibold': permission === value }"
         >
-          <input v-model="permission" type="radio" :value="value" />
+          <input
+            v-model="permission"
+            class="opacity-0 pointer-events-none absolute"
+            type="radio"
+            :value="value"
+          />
           {{ text }}
         </label>
       </div>
     </fieldset>
-    <div class="field">
-      <label class="name" :for="`${formId}-expires`">过期时间</label>
+    <div :class="FIELD">
+      <label :class="NAME" :for="`${formId}-expires`">过期时间</label>
       <input
         :id="`${formId}-expires`"
         v-model="expires"
+        :class="INPUT"
         type="datetime-local"
         :disabled="never"
         aria-label="过期时间"
       />
-      <div class="presets">
+      <div class="mt-2 flex flex-wrap gap-2 items-center">
         <button
           v-for="p in expiryPresets"
           :key="p.label"
           type="button"
-          class="preset"
+          class="text-link px-2.5 py-1.25 rounded-full bg-fill text-14"
           @click="preset(p.ms)"
         >
           {{ p.label }}
         </button>
-        <label class="never">
+        <label class="ml-auto flex gap-1.5 items-center text-15">
           <input v-model="never" type="checkbox" />
           永不过期
         </label>
       </div>
     </div>
-    <p v-if="problem || error" class="error" role="alert">
+    <p
+      v-if="problem || error"
+      class="text-destructive leading-[1.5] m-0 px-4 pt-3 text-14"
+      role="alert"
+    >
       {{ problem || error }}
     </p>
     <template #actions>
@@ -151,101 +168,3 @@ function submit() {
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.field {
-  display: block;
-  margin: 0;
-  padding: 12px 16px 0;
-  border: 0;
-  min-width: 0;
-}
-.name {
-  display: block;
-  float: left;
-  width: 100%;
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--subtle);
-}
-input:not([type='radio'], [type='checkbox']) {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.55;
-}
-input:disabled {
-  color: var(--subtle);
-}
-.read-only {
-  clear: both;
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-}
-input::placeholder {
-  color: var(--subtle);
-}
-.segments {
-  clear: both;
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 12px;
-  background: var(--fill);
-}
-.segment {
-  flex: 1;
-  padding: 8px 0;
-  border-radius: 10px;
-  text-align: center;
-  font-size: 15px;
-  cursor: pointer;
-}
-.segment.chosen {
-  background: var(--card);
-  font-weight: 600;
-}
-.segment input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.segment:has(input:focus-visible) {
-  outline: 2px solid var(--link);
-}
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.preset {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--fill);
-  font-size: 14px;
-  color: var(--link);
-}
-.never {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  font-size: 15px;
-}
-.error {
-  margin: 0;
-  padding: 12px 16px 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--destructive);
-}
-</style>

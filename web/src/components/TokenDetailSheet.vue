@@ -16,6 +16,8 @@ import UsageBars from './UsageBars.vue'
 // One token: what it is, its requests over 30 days by day and endpoint,
 // and what can be done with it.
 const props = defineProps<{ open: boolean; token?: ApiToken }>()
+const FACT = 'flex gap-3 py-1.5 text-15'
+const TERM = 'w-[5em] shrink-0 text-subtle'
 const emit = defineEmits<{
   edit: []
   roll: []
@@ -52,26 +54,31 @@ watch(
     @cancel="emit('close')"
   >
     <template v-if="token">
-      <dl class="facts">
-        <div>
-          <dt>权限</dt>
-          <dd>{{ permissionLabels[token.permission] }}</dd>
+      <dl class="mx-4 mb-0 mt-2">
+        <div :class="FACT">
+          <dt :class="TERM">权限</dt>
+          <dd class="m-0 min-w-0">{{ permissionLabels[token.permission] }}</dd>
         </div>
-        <div>
-          <dt>创建于</dt>
-          <dd><TimeText :at="token.created_at" form="long" /></dd>
+        <div :class="FACT">
+          <dt :class="TERM">创建于</dt>
+          <dd class="m-0 min-w-0">
+            <TimeText :at="token.created_at" form="long" />
+          </dd>
         </div>
-        <div>
-          <dt>过期</dt>
-          <dd :class="{ expired: token.expired }">
+        <div :class="FACT">
+          <dt :class="TERM">过期</dt>
+          <dd
+            class="m-0 min-w-0"
+            :class="{ 'text-destructive': token.expired }"
+          >
             <TimeText :at="token.expires_at" form="long" />{{
               expiryAfter(token, +now)
             }}
           </dd>
         </div>
-        <div>
-          <dt>上次使用</dt>
-          <dd>
+        <div :class="FACT">
+          <dt :class="TERM">上次使用</dt>
+          <dd class="m-0 min-w-0">
             <TimeText
               v-if="token.last_used_at"
               :at="token.last_used_at"
@@ -80,13 +87,28 @@ watch(
           </dd>
         </div>
       </dl>
-      <div class="usage">
-        <p class="usage-title">最近30天{{ token.usage.total }}次</p>
+      <div class="px-4 pt-2 [&_svg]:(h-14 w-full)">
+        <p class="text-subtle mb-2 mt-0 text-15">
+          最近30天{{ token.usage.total }}次
+        </p>
         <UsageBars :days="token.usage.days" :width="300" :height="56" />
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <ol v-else-if="usage?.endpoints.length" class="endpoints">
-          <li v-for="e in usage.endpoints" :key="e.endpoint">
-            <code>{{ e.endpoint }}</code><span>{{ e.count }}</span>
+        <p v-if="error" class="text-destructive mb-0 mt-2 text-14" role="alert">
+          {{ error }}
+        </p>
+        <ol
+          v-else-if="usage?.endpoints.length"
+          class="mb-0 mt-2.5 p-0 list-none text-14"
+        >
+          <li
+            v-for="e in usage.endpoints"
+            :key="e.endpoint"
+            class="py-1 flex gap-3 justify-between"
+          >
+            <code
+              class="font-[ui-monospace,SFMono-Regular,Menlo,monospace] [overflow-wrap:anywhere] text-13"
+              >{{ e.endpoint }}</code><span class="text-subtle shrink-0">{{
+              e.count
+            }}</span>
           </li>
         </ol>
       </div>
@@ -104,65 +126,3 @@ watch(
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.facts {
-  margin: 8px 16px 0;
-}
-.facts div {
-  display: flex;
-  gap: 12px;
-  padding: 6px 0;
-  font-size: 15px;
-}
-dt {
-  flex-shrink: 0;
-  width: 5em;
-  color: var(--subtle);
-}
-dd {
-  margin: 0;
-  min-width: 0;
-}
-.expired {
-  color: var(--destructive);
-}
-.usage {
-  padding: 8px 16px 0;
-}
-.usage-title {
-  margin: 0 0 8px;
-  font-size: 15px;
-  color: var(--subtle);
-}
-.usage :deep(svg) {
-  width: 100%;
-  height: 56px;
-}
-.endpoints {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
-}
-.endpoints li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-}
-.endpoints code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.endpoints span {
-  flex-shrink: 0;
-  color: var(--subtle);
-}
-.error {
-  margin: 8px 0 0;
-  font-size: 14px;
-  color: var(--destructive);
-}
-</style>

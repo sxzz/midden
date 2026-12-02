@@ -8,6 +8,8 @@ import SheetDialog from './ui/SheetDialog.vue'
 // A token's secret, right after it was made or rolled: the server keeps only
 // its digest, so this is the one time it shows.
 const props = defineProps<{ open: boolean; title: string; secret: string }>()
+const SECRET =
+  'block w-full border-0 rounded-xl bg-fill px-3.25 py-2.75 leading-[1.55] text-text text-14 font-[ui-monospace,SFMono-Regular,Menlo,monospace]'
 const emit = defineEmits<{ done: [] }>()
 const field = useTemplateRef<HTMLInputElement>('field')
 const handoffField = useTemplateRef<HTMLTextAreaElement>('handoffField')
@@ -40,10 +42,11 @@ async function copy(
     dirty
     @cancel="emit('done')"
   >
-    <label class="field">
-      <span class="visually-hidden">令牌</span>
+    <label class="px-4 pt-3 block">
+      <span class="sr-only">令牌</span>
       <input
         ref="field"
+        :class="SECRET"
         :value="secret"
         readonly
         spellcheck="false"
@@ -51,10 +54,11 @@ async function copy(
         @focus="field?.select()"
       />
     </label>
-    <label class="field">
-      <span class="visually-hidden">给AI agent</span>
+    <label class="px-4 pt-3 block">
+      <span class="sr-only">给AI agent</span>
       <textarea
         ref="handoffField"
+        :class="[SECRET, 'resize-none [overflow-wrap:anywhere]']"
         :value="handoff"
         readonly
         rows="3"
@@ -80,35 +84,3 @@ async function copy(
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.field {
-  display: block;
-  padding: 12px 16px 0;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-input,
-textarea {
-  display: block;
-  width: 100%;
-  padding: 11px 13px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--fill);
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-  line-height: 1.55;
-}
-textarea {
-  resize: none;
-  overflow-wrap: anywhere;
-}
-</style>

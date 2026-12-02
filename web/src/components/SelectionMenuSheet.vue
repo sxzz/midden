@@ -72,7 +72,9 @@ watch(
       :to="{ name: 'compare', query: { rel_of: comparable } }"
       @navigate="emit('navigate')"
     >
-      比较关系<span v-if="left" class="detail"
+      比较关系<span
+        v-if="left"
+        class="text-subtle font-normal mt-0.5 block text-13"
         >{{ comparable.length }}个账号，{{ left }}个没有关系数据</span
       >
     </AppLink>
@@ -96,13 +98,3 @@ watch(
     </button>
   </ActionMenu>
 </template>
-
-<style scoped>
-.detail {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--subtle);
-}
-</style>

@@ -439,18 +439,7 @@ watch(
         :disabled="busy"
         @click="cancel"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
+        <span class="sheet-close-icon i-lucide-x size-5" aria-hidden="true" />
       </button>
     </component>
     <button
@@ -476,10 +465,10 @@ watch(
 dialog.sheet-dialog {
   inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
   width: calc(100% - var(--app-inset-left) - var(--app-inset-right));
-  max-width: 480px;
-  max-height: calc(100dvh - var(--app-inset-top) - 16px);
+  max-width: 30rem;
+  max-height: calc(100dvh - var(--app-inset-top) - 1rem);
   margin: auto auto 0;
-  padding: 0 8px var(--sheet-bottom);
+  padding: 0 0.5rem var(--sheet-bottom);
   border: 0;
   background: none;
   color: var(--text);
@@ -505,40 +494,40 @@ dialog.sheet-dialog::backdrop {
 .sheet-group {
   display: block;
   width: 100%;
-  margin-top: 8px;
-  border-radius: 14px;
+  margin-top: 0.5rem;
+  border-radius: 0.875rem;
   background: var(--card);
   overflow: hidden;
 }
 .sheet-head {
   display: grid;
-  gap: 4px;
-  padding: 16px 16px 4px;
+  gap: 0.25rem;
+  padding: 1rem 1rem 0.25rem;
   text-align: center;
 }
 .sheet-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .sheet-description {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   color: var(--subtle);
   overflow-wrap: anywhere;
 }
 .sheet-actions {
-  margin-top: 12px;
+  margin-top: 0.75rem;
 }
 .sheet-actions > .action,
 .sheet-cancel {
   display: block;
   width: 100%;
-  min-height: 52px;
-  font-size: 17px;
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
   text-align: center;
   color: var(--link);
   box-shadow: inset 0 1px 0 var(--separator);
@@ -557,13 +546,26 @@ dialog.sheet-dialog::backdrop {
   font-weight: 600;
   box-shadow: none;
 }
+/* An action sheet's rows shade under the finger, and under a pointer. */
+@container app (width < 43.75em) {
+  dialog.sheet-action .sheet-actions > .action:active:not(:disabled),
+  dialog.sheet-action .sheet-cancel:active:not(:disabled) {
+    background: var(--fill);
+  }
+  @media (hover: hover) {
+    dialog.sheet-action .sheet-actions > .action:hover:not(:disabled),
+    dialog.sheet-action .sheet-cancel:hover:not(:disabled) {
+      background: var(--fill);
+    }
+  }
+}
 /* Rows edge to edge of a group that clips them to its corners: their rings
    go inside, as round as the group. From 700px they are buttons and ring
    outside again (below). */
 .sheet-actions > .action:focus-visible,
 .sheet-cancel:focus-visible {
   outline-offset: -2px;
-  border-radius: 14px;
+  border-radius: 0.875rem;
 }
 .sheet-close {
   display: none;
@@ -591,10 +593,10 @@ dialog.sheet-dialog::backdrop {
     inset: var(--app-inset-top) var(--app-inset-right) 0 var(--app-inset-left);
     max-width: none;
     max-height: calc(
-      var(--visible-height, 100dvh) - var(--app-inset-top) - 16px
+      var(--visible-height, 100dvh) - var(--app-inset-top) - 1rem
     );
     padding: 0;
-    border-radius: 14px 14px 0 0;
+    border-radius: 0.875rem 0.875rem 0 0;
     background: var(--card);
     box-shadow: inset 0 0.5px 0 var(--sheet-edge);
     overflow: visible;
@@ -636,29 +638,29 @@ dialog.sheet-dialog::backdrop {
     touch-action: pan-x pinch-zoom;
   }
   dialog.sheet-card[data-keyboard] .sheet-panel {
-    padding-bottom: 8px;
+    padding-bottom: 0.5rem;
   }
   /* What a swipe down starts from, the content aside: the finger's, not
      a scroll's or a selection's. */
   .sheet-card .sheet-head {
     position: relative;
     flex: none;
-    padding: 22px 56px 8px;
+    padding: 1.375rem 3.5rem 0.5rem;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
   }
   .sheet-card .sheet-title {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
   .sheet-card .sheet-grabber {
     position: absolute;
-    top: 6px;
+    top: 0.375rem;
     left: 50%;
     display: block;
-    width: 36px;
-    height: 5px;
-    border-radius: 3px;
+    width: 2.25rem;
+    height: 0.3125rem;
+    border-radius: 0.1875rem;
     background: color-mix(in srgb, var(--subtle) 40%, transparent);
     translate: -50% 0;
   }
@@ -676,17 +678,17 @@ dialog.sheet-dialog::backdrop {
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.5rem;
     margin: 0;
-    padding: 12px 16px 0;
+    padding: 0.75rem 1rem 0;
   }
   .sheet-card .sheet-actions > .action {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 50px;
-    padding: 0 16px;
-    border-radius: 12px;
+    min-height: 3.125rem;
+    padding: 0 1rem;
+    border-radius: 0.75rem;
     background: var(--fill);
     color: var(--link);
     font-weight: 600;
@@ -708,32 +710,32 @@ dialog.sheet-dialog::backdrop {
   }
   .sheet-card .sheet-actions > .action:focus-visible {
     outline-offset: 2px;
-    border-radius: 12px;
+    border-radius: 0.75rem;
   }
   /* A 40px target, drawn as a smaller grey disc. */
   .sheet-card .sheet-close {
     position: absolute;
-    top: 10px;
-    right: 8px;
+    top: 0.625rem;
+    right: 0.5rem;
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 2.5rem;
+    height: 2.5rem;
     border-radius: 50%;
     color: var(--subtle);
   }
   .sheet-card .sheet-close::before {
     content: '';
     position: absolute;
-    inset: 6px;
+    inset: 0.375rem;
     border-radius: 50%;
     background: var(--fill);
   }
-  .sheet-card .sheet-close svg {
+  .sheet-card .sheet-close-icon {
     position: relative;
-    width: 16px;
-    height: 16px;
+    width: 1rem;
+    height: 1rem;
   }
 }
 @keyframes sheet-rise {
@@ -752,14 +754,14 @@ dialog.sheet-dialog::backdrop {
     /* In the middle of what the insets leave. */
     inset: var(--app-inset-top) var(--app-inset-right) var(--app-inset-bottom)
       var(--app-inset-left);
-    width: calc(100vw - var(--app-inset-left) - var(--app-inset-right) - 48px);
-    max-width: 480px;
+    width: calc(100vw - var(--app-inset-left) - var(--app-inset-right) - 3rem);
+    max-width: 30rem;
     max-height: calc(
-      100dvh - var(--app-inset-top) - var(--app-inset-bottom) - 64px
+      100dvh - var(--app-inset-top) - var(--app-inset-bottom) - 4rem
     );
     padding: 0;
     border: 1px solid var(--raised-border);
-    border-radius: 14px;
+    border-radius: 0.875rem;
     background: var(--raised);
     box-shadow: var(--raised-shadow);
     overflow: hidden;
@@ -771,7 +773,7 @@ dialog.sheet-dialog::backdrop {
   }
   dialog.sheet-wide,
   dialog.sheet-page {
-    max-width: 560px;
+    max-width: 35rem;
   }
   .sheet-panel {
     position: relative;
@@ -784,11 +786,11 @@ dialog.sheet-dialog::backdrop {
   }
   .sheet-head {
     flex: none;
-    padding: 18px 60px 8px 16px;
+    padding: 1.125rem 3.75rem 0.5rem 1rem;
     text-align: left;
   }
   .sheet-title {
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
   }
   /* The content scrolls between the title and the buttons. A scroller
@@ -810,24 +812,24 @@ dialog.sheet-dialog::backdrop {
     flex: none;
     flex-direction: row-reverse;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.5rem;
     margin: 0;
-    padding: 14px 16px 16px;
+    padding: 0.875rem 1rem 1rem;
   }
   .sheet-actions > .action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: auto;
-    min-width: 80px;
-    min-height: 36px;
+    min-width: 5rem;
+    min-height: 2.25rem;
     margin: 0;
-    padding: 0 16px;
+    padding: 0 1rem;
     border: 1px solid var(--raised-border);
-    border-radius: 8px;
+    border-radius: 0.5rem;
     background: var(--raised);
     color: var(--text);
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
     box-shadow: none;
     transition: background 120ms ease;
@@ -842,7 +844,7 @@ dialog.sheet-dialog::backdrop {
   }
   .sheet-actions > .action:focus-visible {
     outline-offset: 2px;
-    border-radius: 8px;
+    border-radius: 0.5rem;
   }
   .sheet-actions > .action:disabled {
     color: var(--text);
@@ -889,12 +891,12 @@ dialog.sheet-dialog::backdrop {
   }
   .sheet-close {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 0.75rem;
+    right: 0.75rem;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 2.25rem;
+    height: 2.25rem;
     border-radius: 50%;
     color: var(--subtle);
   }
@@ -909,10 +911,10 @@ dialog.sheet-dialog::backdrop {
     }
   }
   .sheet-page .sheet-title {
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
   .sheet-page .sheet-body {
-    padding-bottom: 8px;
+    padding-bottom: 0.5rem;
   }
   dialog.sheet-page {
     background: var(--page);

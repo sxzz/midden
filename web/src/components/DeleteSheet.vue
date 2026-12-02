@@ -75,32 +75,15 @@ async function confirm() {
     @confirm="confirm"
     @cancel="emit('cancel')"
   >
-    <label v-if="counts?.profiles" class="option"
-      ><input v-model="withPosts" type="checkbox" :disabled="busy" /><span
-        >同时删除关联的帖子</span
-      ></label
+    <label
+      v-if="counts?.profiles"
+      class="px-4 pb-4 flex gap-2 items-center justify-center text-15 rail:(py-1 justify-start)"
+      ><input
+        v-model="withPosts"
+        class="accent-destructive size-5"
+        type="checkbox"
+        :disabled="busy"
+      /><span>同时删除关联的帖子</span></label
     >
   </ConfirmSheet>
 </template>
-
-<style scoped>
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 16px 16px;
-  font-size: 15px;
-}
-.option input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--destructive);
-}
-@container app (width >= 43.75em) {
-  .option {
-    justify-content: flex-start;
-    padding: 4px 16px;
-  }
-}
-</style>

@@ -147,24 +147,35 @@ const dirty = computed(
     wide
     @cancel="emit('cancel')"
   >
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p
+      v-if="error"
+      class="text-destructive leading-[1.5] m-0 px-4 pb-3 text-center text-14"
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <template v-if="share">
-      <div class="field">
+      <div class="px-4 pb-4 block">
         <input
           ref="field"
+          class="text-text px-3 py-2.5 border-0 rounded-2.5 bg-fill w-full text-ellipsis text-14"
           :value="link"
           aria-label="公开链接"
           readonly
           @focus="($event.target as HTMLInputElement).select()"
         />
       </div>
-      <form class="field custom" @submit.prevent="savable && setSlug(draft)">
-        <label class="label" :for="slugId">自定义链接</label>
-        <span class="slug"
-          ><span class="prefix" aria-hidden="true">/s/</span
+      <form
+        class="px-4 pb-4 gap-1.5 grid"
+        @submit.prevent="savable && setSlug(draft)"
+      >
+        <label class="text-subtle text-13" :for="slugId">自定义链接</label>
+        <span class="pl-3 rounded-2.5 bg-fill flex gap-1 items-center"
+          ><span class="text-subtle text-14" aria-hidden="true">/s/</span
           ><input
             :id="slugId"
             v-model.trim="draft"
+            class="text-text py-2.5 pl-0 pr-3 border-0 rounded-2.5 bg-transparent flex-1 min-w-0 w-full text-ellipsis text-14"
             :placeholder="custom ? '' : '例如my-picks'"
             autocapitalize="off"
             autocomplete="off"
@@ -172,14 +183,18 @@ const dirty = computed(
             maxlength="80"
             :aria-invalid="!!(problem || slugError)"
             :aria-describedby="slugHintId"
-          /><button type="submit" class="save" :disabled="!savable">
+          /><button
+            type="submit"
+            class="text-link px-3.5 min-h-10 text-15 disabled:text-subtle"
+            :disabled="!savable"
+          >
             保存
           </button></span
         >
         <span
           :id="slugHintId"
-          class="hint"
-          :class="{ invalid: problem || slugError }"
+          class="hint leading-[1.4] text-13"
+          :class="problem || slugError ? 'text-destructive' : 'text-subtle'"
           :role="problem || slugError ? 'alert' : undefined"
           >{{
             problem ||
@@ -229,71 +244,3 @@ const dirty = computed(
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.field {
-  display: block;
-  padding: 0 16px 16px;
-}
-.field input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--fill);
-  font-size: 14px;
-  color: var(--text);
-  text-overflow: ellipsis;
-}
-.custom {
-  display: grid;
-  gap: 6px;
-}
-.label {
-  font-size: 13px;
-  color: var(--subtle);
-}
-.slug {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-left: 12px;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.prefix {
-  font-size: 14px;
-  color: var(--subtle);
-}
-.field .slug input {
-  flex: 1;
-  min-width: 0;
-  padding-left: 0;
-  background: none;
-}
-.save {
-  padding: 0 14px;
-  min-height: 40px;
-  font-size: 15px;
-  color: var(--link);
-}
-.save:disabled {
-  color: var(--subtle);
-}
-.hint {
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--subtle);
-}
-.hint.invalid {
-  color: var(--destructive);
-}
-.error {
-  margin: 0;
-  padding: 0 16px 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: center;
-  color: var(--destructive);
-}
-</style>

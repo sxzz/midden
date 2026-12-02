@@ -40,10 +40,14 @@ const ready = computed(
   >
     <!-- Options of the action, between its description and the button. -->
     <slot />
-    <label v-if="phrase" class="phrase">
+    <label
+      v-if="phrase"
+      class="text-subtle px-4 pb-4 text-center gap-2 grid text-14 rail:(px-4 py-1 text-left)"
+    >
       <span>输入「{{ phrase }}」以确认</span>
       <input
         v-model="typed"
+        class="px-3 py-2.5 text-center border-0 rounded-2.5 bg-fill w-full text-16 rail:text-left"
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
@@ -62,32 +66,3 @@ const ready = computed(
     </template>
   </SheetDialog>
 </template>
-
-<style scoped>
-.phrase {
-  display: grid;
-  gap: 8px;
-  padding: 0 16px 16px;
-  font-size: 14px;
-  color: var(--subtle);
-  text-align: center;
-}
-.phrase input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--fill);
-  font-size: 16px;
-  text-align: center;
-}
-@container app (width >= 43.75em) {
-  .phrase {
-    padding: 4px 16px;
-    text-align: left;
-  }
-  .phrase input {
-    text-align: left;
-  }
-}
-</style>
