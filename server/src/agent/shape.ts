@@ -302,20 +302,28 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
 
 /**
  * A post's poll with each choice's votes as last read (`poll_votes_<n>`
- * by position), and `final` when X said whether they are.
+ * by position), `final` when the platform said whether they are, and
+ * what a Telegram poll adds: its question, how many voted, whether it is
+ * a quiz (and its right answer) or takes several choices.
  */
 function pollOf(data: Record<string, unknown>) {
   const poll = record(data.poll)
   if (!Array.isArray(poll.choices)) return
+  const voters = count(data.poll_voters)
   return {
+    ...(text(poll.question) ? { question: text(poll.question) } : {}),
     choices: poll.choices.map((choice: unknown, i: number) => {
       const votes = count(data[`poll_votes_${i + 1}`])
       return {
         label: text(record(choice).label),
         ...(votes === undefined ? {} : { votes }),
+        ...(record(choice).correct === true ? { correct: true } : {}),
       }
     }),
     ...(text(poll.ends_at) ? { ends_at: text(poll.ends_at) } : {}),
+    ...(voters === undefined ? {} : { voters }),
+    ...(poll.multiple === true ? { multiple: true } : {}),
+    ...(poll.quiz === true ? { quiz: true } : {}),
     ...(typeof data.poll_final === 'boolean' ? { final: data.poll_final } : {}),
   }
 }

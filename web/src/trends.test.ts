@@ -85,6 +85,24 @@ describe('trends', () => {
     )
   })
 
+  it('draws how many voted in a Telegram poll, its votes hidden or not', () => {
+    const list = trends({
+      entity_type: 'telegram.post',
+      points: [
+        point('c1', '2026-11-01T00:00:00Z', { '/views': 9, '/poll_voters': 3 }),
+        point('c2', '2026-11-02T00:00:00Z', {
+          '/views': 12,
+          '/poll_voters': 8,
+        }),
+      ],
+      poll_choices: ['涨潮', '落潮'],
+    })
+    expect(list.map((t) => [t.key, t.label])).toEqual([
+      ['views', '浏览'],
+      ['poll_voters', '投票人数'],
+    ])
+  })
+
   it('reads a post’s counts on the post, and nothing it cannot name', () => {
     const counts = { '/likes': 3, '/replies': 1, '/views': 9 }
     const points = [

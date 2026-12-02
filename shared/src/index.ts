@@ -24,20 +24,33 @@ export interface ExternalMedia {
 }
 
 /**
- * A post's poll, kept in its data (`x.post`'s `poll`): the choices and
- * when voting ends. Each choice's votes are counts beside the post's
- * others, `poll_votes_1` to `poll_votes_4` by position, with `poll_final`
- * when X says whether they are final; the total and shares are worked out
- * from them.
+ * A post's poll, kept in its data (`x.post`'s and `telegram.post`'s
+ * `poll`): the choices and when voting ends. Each choice's votes are counts
+ * beside the post's others, `poll_votes_1`, `poll_votes_2`… by position,
+ * with `poll_final` when the platform says whether they are final (X's
+ * `counts_are_final`, Telegram's closed poll) and, on Telegram,
+ * `poll_voters`, how many voted; the total and shares are worked out from
+ * them.
  */
 export interface Poll {
-  /** In X's order, two to four; labels may repeat. */
+  /**
+   * In the platform's order: two to four on X, up to twelve on Telegram;
+   * labels may repeat.
+   */
   choices: PollChoice[]
   ends_at?: string
+  /** Telegram's poll asks its own question; an X poll's is the post. */
+  question?: string
+  /** Each voter may pick several choices (Telegram). */
+  multiple?: true
+  /** A quiz: one choice is right (Telegram). */
+  quiz?: true
 }
 
 export interface PollChoice {
   label: string
+  /** A quiz's right answer, once the account may see it. */
+  correct?: true
 }
 
 /**

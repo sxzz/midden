@@ -103,6 +103,24 @@ const ROUTES: Record<string, () => Partial<FetchResponse>> = {
     )
     return response
   },
+  // A poll as Telegram's: its own question, the voters but no votes (the
+  // account has not voted), a quiz. Captured only by the test reading it.
+  p7: () => {
+    const response = postOf('p7', '8', '')
+    response.graph!.entities[0]!.dataJson = Buffer.from(
+      JSON.stringify({
+        text: response.text,
+        poll: {
+          question: 'Which tide?',
+          choices: [{ label: 'Spring', correct: true }, { label: 'Neap' }],
+          quiz: true,
+        },
+        poll_voters: 12,
+        poll_final: false,
+      }),
+    )
+    return response
+  },
 }
 
 /** The poll of post `p6`, two choices of the same label. */

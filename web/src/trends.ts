@@ -45,14 +45,20 @@ export function trends(series?: Partial<CountsSeries>): Trend[] {
 
 /**
  * A poll's votes, choice by choice, named by their labels with their
- * position, since two choices may share a label.
+ * position, since two choices may share a label; then how many voted,
+ * which a Telegram poll counts (and shows alone while its results are
+ * hidden from the account).
  */
 function pollFields(labels: readonly string[] = []): CountField[] {
-  return labels.map((label, i) => ({
-    key: `poll_votes_${i + 1}`,
-    label: `投票选项${i + 1}${label ? `：${label}` : ''}`,
-    pointer: `/poll_votes_${i + 1}`,
-  }))
+  if (!labels.length) return []
+  return [
+    ...labels.map((label, i) => ({
+      key: `poll_votes_${i + 1}`,
+      label: `投票选项${i + 1}${label ? `：${label}` : ''}`,
+      pointer: `/poll_votes_${i + 1}`,
+    })),
+    { key: 'poll_voters', label: '投票人数', pointer: '/poll_voters' },
+  ]
 }
 
 /** The newest reading less the oldest, over what the page shows. */

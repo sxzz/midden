@@ -9,6 +9,7 @@ import {
 } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { ProviderError } from './errors.ts'
+import { MAX_CHOICES, readPoll, votesKey, type ParsedPoll } from './poll.ts'
 import { channelLink, postId, postLink } from './resolve.ts'
 import type { TL } from './api.ts'
 
@@ -40,6 +41,17 @@ export const entityTypes = Object.entries({
       reply_to: { type: 'object' },
       link_preview: { type: 'object' },
       author_signature: text,
+      // The poll's question and choices; its votes are flat counts beside
+      // the others, by the choice's position (`poll.ts`).
+      poll: { type: 'object' },
+      ...Object.fromEntries(
+        Array.from({ length: MAX_CHOICES }, (_, i) => [
+          votesKey(i + 1),
+          nonnegative,
+        ]),
+      ),
+      poll_voters: nonnegative,
+      poll_final: { type: 'boolean' },
     },
     additionalProperties: false,
   },
@@ -67,7 +79,18 @@ export const entityTypes = Object.entries({
   // the core keeps them with each capture and leaves them out of versions.
   metricPaths:
     name === 'telegram.post'
-      ? ['/views', '/forwards', '/replies', '/reactions']
+      ? [
+          '/views',
+          '/forwards',
+          '/replies',
+          '/reactions',
+          ...Array.from(
+            { length: MAX_CHOICES },
+            (_, i) => `/${votesKey(i + 1)}`,
+          ),
+          '/poll_voters',
+          '/poll_final',
+        ]
       : ['/metadata/followers'],
   volatilePaths: [],
 }))
@@ -501,7 +524,6 @@ function documentMedia(
 
 // Message content the capture does not keep, as the warning names it.
 const UNSUPPORTED: Record<string, string> = {
-  MessageMediaPoll: '投票',
   MessageMediaGeo: '位置',
   MessageMediaGeoLive: '实时位置',
   MessageMediaVenue: '地点',
@@ -718,6 +740,7 @@ export function postResult(
   const media: MediaInfo[] = []
   const unsupported = new Set<string>()
   let preview: Record<string, string> | undefined
+  let poll: ParsedPoll | undefined
   const root = result.graph!.entities[0]!
   for (const message of messages) {
     const caption = typeof message.message === 'string' ? message.message : ''
@@ -740,12 +763,18 @@ export function postResult(
       media.push(item.info)
     } else if (attached.className === 'MessageMediaWebPage')
       preview ??= linkPreview(attached)
+    else if (attached.className === 'MessageMediaPoll')
+      poll ??= readPoll(attached)
     else if (attached.className !== 'MessageMediaEmpty')
       unsupported.add(UNSUPPORTED[attached.className] ?? '未知类型')
   }
   if (unsupported.size) {
     result.incomplete = true
     result.warnings.push(`不支持此类内容：${[...unsupported].join('、')}。`)
+  }
+  if (poll?.warnings.length) {
+    result.incomplete = true
+    result.warnings.push(...poll.warnings)
   }
   const data: Record<string, unknown> = { text: body }
   if (entities.length) data.entities = entities
@@ -770,6 +799,11 @@ export function postResult(
   const reply = replyTo(first.replyTo, channel)
   if (reply) data.reply_to = reply.data
   if (preview) data.link_preview = preview
+  if (poll?.poll) {
+    data.poll = poll.poll
+    Object.assign(data, poll.counts)
+    if (poll.final !== undefined) data.poll_final = poll.final
+  }
   if (string(first.postAuthor)) data.author_signature = first.postAuthor
   root.dataJson = Buffer.from(JSON.stringify(data))
   result.text = body
@@ -787,7 +821,10 @@ export function postResult(
     }),
   )
   if (reply && reply.id !== id) referReply(result, reply, author.key)
-  result.summary = [channel.title, body].filter(Boolean).join('：')
+  // A poll posted alone is said by its question.
+  result.summary = [channel.title, body || poll?.poll?.question]
+    .filter(Boolean)
+    .join('：')
   result.canonicalTarget = ResolveResponse.fromPartial({
     url: channel.username
       ? `https://t.me/${channel.username}/${first.id}`

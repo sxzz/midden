@@ -19,6 +19,13 @@ const summary = computed(() => (poll.value ? pollSummary(poll.value) : ''))
     :class="compact ? 'mt-2' : 'mt-3'"
     aria-label="投票"
   >
+    <p
+      v-if="poll.question"
+      class="question leading-[1.4] font-semibold mt-0 [overflow-wrap:anywhere]"
+      :class="compact ? 'mb-1.5 text-14' : 'mb-2 text-15'"
+    >
+      {{ poll.question }}
+    </p>
     <ol class="m-0 p-0 list-none grid" :class="compact ? 'gap-1' : 'gap-1.5'">
       <!-- The bar is the choice's share of the votes, over a faint track,
            so a choice without votes still reads as one. -->
@@ -47,7 +54,13 @@ const summary = computed(() => (poll.value ? pollSummary(poll.value) : ''))
           :class="choice.leading && 'font-semibold'"
           >{{ choice.label }}</span
         >
-        <template v-if="poll.total !== undefined">
+        <span
+          v-if="choice.correct"
+          class="correct i-lucide-check text-link shrink-0 size-4 relative"
+          role="img"
+          aria-label="正确答案"
+        />
+        <template v-if="poll.counted && poll.total !== undefined">
           <span
             class="text-subtle whitespace-nowrap relative tabular-nums"
             :class="compact ? 'text-12' : 'text-13'"

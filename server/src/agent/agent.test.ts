@@ -299,6 +299,18 @@ describe('posts and accounts', () => {
     expect((await f.call(`/posts/${id}`)).json.poll).toEqual(poll)
   })
 
+  test("a Telegram poll: its question, its voters, a quiz's right answer", async () => {
+    const f = await setup()
+    const id = (await capture(f.ctx, postURL('p7'))).collectionId
+    expect((await f.call(`/posts/${id}`)).json.poll).toEqual({
+      question: 'Which tide?',
+      choices: [{ label: 'Spring', correct: true }, { label: 'Neap' }],
+      voters: 12,
+      quiz: true,
+      final: false,
+    })
+  })
+
   test('a quoted post comes with what the archive has of it', async () => {
     const f = await setup()
     const post = (await f.call(`/posts/${f.ids.p2}`)).json

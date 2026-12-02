@@ -4,8 +4,11 @@ import type { Collection } from './api'
 
 // A post's poll as the page shows it. The saved data has the choices and
 // the end time (`poll`), each choice's votes as last read (`poll_votes_1`…
-// by position) and, from the account's responses, whether X called them
-// final (`poll_final`); the total and the shares are worked out here.
+// by position) and whether the platform called them final (`poll_final`:
+// X's account responses, a closed Telegram poll); the total and the shares
+// are worked out here. A Telegram poll adds its question, how many voted
+// (`poll_voters`; shares are of them, so a poll of several choices may add
+// up past 100%) and whether it is a quiz, with its right answer.
 
 export interface PollChoiceView {
   label: string
@@ -15,12 +18,25 @@ export interface PollChoiceView {
   share: number
   /** Among the most voted, once the poll has ended. */
   leading: boolean
+  /** A quiz's right answer. */
+  correct: boolean
 }
 
 export interface PollView {
+  /** Telegram's poll asks its own question. */
+  question?: string
   choices: PollChoiceView[]
-  /** Every choice's votes added up; absent unless every choice has a count. */
+  /** Whether every choice has a count, so each shows its votes and share. */
+  counted: boolean
+  /**
+   * How many voted (Telegram), else every choice's votes added up; absent
+   * when neither is known.
+   */
   total?: number
+  /** `total` counts voters rather than votes. */
+  voters: boolean
+  multiple: boolean
+  quiz: boolean
   ended: boolean
   /** While open: what is left, e.g. 「剩余2天3小时」. */
   remaining?: string
@@ -63,7 +79,9 @@ export function pollView(
   if (!Array.isArray(poll.choices) || !poll.choices.length) return
   const votes = poll.choices.map((_, i) => data[`poll_votes_${i + 1}`])
   const counted = votes.every(isCount)
-  const total = counted ? votes.reduce((sum, n) => sum + n, 0) : undefined
+  const voters = isCount(data.poll_voters) ? data.poll_voters : undefined
+  const total =
+    voters ?? (counted ? votes.reduce((sum, n) => sum + n, 0) : undefined)
   const endsAt = toDate(poll.ends_at as string)?.getTime()
   const final =
     typeof data.poll_final === 'boolean' ? data.poll_final : undefined
@@ -71,6 +89,9 @@ export function pollView(
   const read = toDate(readAt)?.getTime()
   const most = counted ? Math.max(...votes) : 0
   return {
+    ...(typeof poll.question === 'string' && poll.question
+      ? { question: poll.question }
+      : {}),
     choices: poll.choices.map((choice, i) => {
       const n = votes[i]
       const label = record(choice).label
@@ -78,10 +99,15 @@ export function pollView(
         label: typeof label === 'string' ? label : '',
         ...(isCount(n) ? { votes: n } : {}),
         share: total && isCount(n) ? n / total : 0,
-        leading: ended && !!total && n === most,
+        leading: ended && counted && !!total && n === most,
+        correct: record(choice).correct === true,
       }
     }),
+    counted,
     ...(total === undefined ? {} : { total }),
+    voters: voters !== undefined,
+    multiple: poll.multiple === true,
+    quiz: poll.quiz === true,
     ended,
     ...(!ended && endsAt !== undefined
       ? { remaining: `剩余${duration(endsAt - now)}` }
@@ -105,11 +131,22 @@ const counts = new Intl.NumberFormat('zh-CN')
 /** A choice's share as X writes it: 62.5%, 0%. */
 export const formatShare = (share: number) => shares.format(share)
 export const formatVotes = (votes: number) => `${counts.format(votes)} 票`
+export const formatVoters = (voters: number) =>
+  `${counts.format(voters)} 人投票`
 
-/** The line under the choices: 「120 票 · 已结束 · 最终结果」. */
+/**
+ * The line under the choices: 「120 票 · 已结束 · 最终结果」, or for a
+ * Telegram poll 「测验 · 57 人投票 · 已结束」.
+ */
 export function pollSummary(poll: PollView): string {
   return [
-    poll.total === undefined ? '' : formatVotes(poll.total),
+    poll.quiz ? '测验' : '',
+    poll.multiple ? '多选' : '',
+    poll.total === undefined
+      ? ''
+      : poll.voters
+        ? formatVoters(poll.total)
+        : formatVotes(poll.total),
     poll.ended ? '已结束' : (poll.remaining ?? ''),
     poll.result === 'final'
       ? '最终结果'

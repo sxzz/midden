@@ -27,8 +27,8 @@ describe('pollView', () => {
   it('an open poll: shares of the total and the time left', () => {
     const poll = pollView(data(['A', 'B'], [25, 75]), undefined, NOW)!
     expect(poll.choices).toEqual([
-      { label: 'A', votes: 25, share: 0.25, leading: false },
-      { label: 'B', votes: 75, share: 0.75, leading: false },
+      { label: 'A', votes: 25, share: 0.25, leading: false, correct: false },
+      { label: 'B', votes: 75, share: 0.75, leading: false, correct: false },
     ])
     expect(poll.total).toBe(100)
     expect(poll.ended).toBe(false)
@@ -93,6 +93,70 @@ describe('pollView', () => {
     expect(
       pollView(data(['A', 'B'], [0, 0]), undefined, NOW)!.choices[0]!.share,
     ).toBe(0)
+  })
+
+  it('a Telegram poll: its question, shares of those who voted, a quiz', () => {
+    // Several choices each: the shares are of the 8 who voted.
+    const multiple = pollView(
+      {
+        poll: {
+          question: '哪天去？',
+          multiple: true,
+          choices: [{ label: '周六' }, { label: '周日' }],
+        },
+        poll_votes_1: 6,
+        poll_votes_2: 4,
+        poll_voters: 8,
+        poll_final: false,
+      },
+      undefined,
+      NOW,
+    )!
+    expect(multiple).toMatchObject({
+      question: '哪天去？',
+      counted: true,
+      total: 8,
+      voters: true,
+      multiple: true,
+      ended: false,
+    })
+    expect(multiple.choices.map((c) => c.share)).toEqual([0.75, 0.5])
+    expect(pollSummary(multiple)).toBe('多选 · 8 人投票')
+    // Results not shown to the account: the voters alone, no shares.
+    const hidden = pollView(
+      {
+        poll: { quiz: true, choices: [{ label: 'A' }, { label: 'B' }] },
+        poll_voters: 57,
+      },
+      undefined,
+      NOW,
+    )!
+    expect(hidden).toMatchObject({ counted: false, total: 57 })
+    expect(hidden.choices.map((c) => [c.share, c.leading])).toEqual([
+      [0, false],
+      [0, false],
+    ])
+    expect(pollSummary(hidden)).toBe('测验 · 57 人投票')
+    // A closed quiz: final, its right answer marked.
+    const closed = pollView(
+      {
+        poll: {
+          quiz: true,
+          choices: [{ label: 'A', correct: true }, { label: 'B' }],
+        },
+        poll_votes_1: 3,
+        poll_votes_2: 7,
+        poll_voters: 10,
+        poll_final: true,
+      },
+      undefined,
+      NOW,
+    )!
+    expect(closed.choices.map((c) => [c.correct, c.leading])).toEqual([
+      [true, false],
+      [false, true],
+    ])
+    expect(pollSummary(closed)).toBe('测验 · 10 人投票 · 已结束 · 最终结果')
   })
 
   it('no poll, no view', () => {

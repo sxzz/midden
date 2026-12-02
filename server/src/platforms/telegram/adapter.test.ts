@@ -651,7 +651,7 @@ describe('a post', () => {
     expect(data(sticker).media[0].type).toBe('sticker')
   })
 
-  test('a link preview is kept as its link; a poll is said to be left out', async () => {
+  test('a link preview is kept as its link; a place is said to be left out', async () => {
     const { telegram, fetch } = setup()
     telegram.add({}, [
       messageFixture(CHANNEL, 30, {
@@ -667,7 +667,10 @@ describe('a post', () => {
         },
       }),
       messageFixture(CHANNEL, 31, {
-        media: { className: 'MessageMediaPoll', poll: {}, results: {} },
+        media: {
+          className: 'MessageMediaGeo',
+          geo: { className: 'GeoPoint', long: 1.5, lat: 50.5 },
+        },
       }),
     ])
     const preview = await fetch('https://t.me/harbor_notes/30')
@@ -678,9 +681,167 @@ describe('a post', () => {
       description: 'A table.',
     })
     expect(preview.incomplete).toBe(false)
-    const poll = await fetch('https://t.me/harbor_notes/31')
-    expect(poll.incomplete).toBe(true)
-    expect(poll.warnings).toEqual(['不支持此类内容：投票。'])
+    const place = await fetch('https://t.me/harbor_notes/31')
+    expect(place.incomplete).toBe(true)
+    expect(place.warnings).toEqual(['不支持此类内容：位置。'])
+  })
+
+  test('a poll keeps its question and choices; votes, voters and closing are counts', async () => {
+    const { telegram, platform, fetch } = setup()
+    const answer = (text: string, option: string) => ({
+      className: 'PollAnswer',
+      text: { className: 'TextWithEntities', text, entities: [] },
+      option,
+    })
+    const poll = (patch: Record<string, unknown>, results: unknown) => ({
+      className: 'MessageMediaPoll',
+      poll: {
+        className: 'Poll',
+        id: '8100000000000000001',
+        question: {
+          className: 'TextWithEntities',
+          text: 'Best tide?',
+          entities: [],
+        },
+        answers: [
+          answer('Spring', 'MA=='),
+          answer('Neap', 'MQ=='),
+          answer('Spring', 'Mg=='),
+        ],
+        hash: '0',
+        ...patch,
+      },
+      results,
+    })
+    telegram.add({}, [
+      // Open, results hidden until the account votes: only the voters.
+      messageFixture(CHANNEL, 40, {
+        message: '',
+        media: poll(
+          { multipleChoice: true },
+          { className: 'PollResults', totalVoters: 57 },
+        ),
+      }),
+      // A closed quiz shows its results and its right answer.
+      messageFixture(CHANNEL, 41, {
+        message: 'Quiz time',
+        media: poll(
+          { quiz: true, closed: true, closeDate: 1_760_100_000 },
+          {
+            className: 'PollResults',
+            totalVoters: 10,
+            results: [
+              // In any order: matched by option, not position.
+              { className: 'PollAnswerVoters', option: 'Mg==', voters: 1 },
+              {
+                className: 'PollAnswerVoters',
+                option: 'MA==',
+                voters: 6,
+                correct: true,
+              },
+              { className: 'PollAnswerVoters', option: 'MQ==', voters: 3 },
+            ],
+          },
+        ),
+      }),
+    ])
+    const open = await fetch('https://t.me/harbor_notes/40')
+    expect(open.incomplete).toBe(false)
+    expect(open.warnings).toEqual([])
+    expect(data(open)).toMatchObject({
+      text: '',
+      poll: {
+        question: 'Best tide?',
+        multiple: true,
+        // Labels may repeat, as on X.
+        choices: [{ label: 'Spring' }, { label: 'Neap' }, { label: 'Spring' }],
+      },
+      poll_voters: 57,
+      poll_final: false,
+    })
+    expect(data(open)).not.toHaveProperty('poll_votes_1')
+    expect(open.summary).toBe('Harbor Notes：Best tide?')
+
+    const quiz = data(await fetch('https://t.me/harbor_notes/41'))
+    expect(quiz.poll).toEqual({
+      question: 'Best tide?',
+      quiz: true,
+      ends_at: '2025-10-10T12:40:00.000Z',
+      choices: [
+        { label: 'Spring', correct: true },
+        { label: 'Neap' },
+        { label: 'Spring' },
+      ],
+    })
+    expect(quiz).toMatchObject({
+      poll_votes_1: 6,
+      poll_votes_2: 3,
+      poll_votes_3: 1,
+      poll_voters: 10,
+      poll_final: true,
+    })
+    // The votes and the closing are counts: no new version for them.
+    const post = platform.description.entityTypes.find(
+      (type) => type.name === 'telegram.post',
+    )!
+    expect(post.metricPaths).toEqual(
+      expect.arrayContaining([
+        '/poll_votes_1',
+        '/poll_votes_12',
+        '/poll_voters',
+        '/poll_final',
+      ]),
+    )
+  })
+
+  test('a poll of more choices than kept, or with media, is incomplete', async () => {
+    const { telegram, fetch } = setup()
+    const answers = Array.from({ length: 14 }, (_, i) => ({
+      className: 'PollAnswer',
+      text: {
+        className: 'TextWithEntities',
+        text: `Tide ${i + 1}`,
+        entities: [],
+      },
+      option: Buffer.from([i]).toString('base64'),
+      ...(i === 0 ? { media: { className: 'MessageMediaPhoto' } } : {}),
+    }))
+    telegram.add({}, [
+      messageFixture(CHANNEL, 42, {
+        media: {
+          className: 'MessageMediaPoll',
+          poll: {
+            className: 'Poll',
+            id: '8100000000000000002',
+            question: {
+              className: 'TextWithEntities',
+              text: 'Which?',
+              entities: [],
+            },
+            answers,
+            hash: '0',
+          },
+          results: { className: 'PollResults' },
+        },
+      }),
+      messageFixture(CHANNEL, 43, {
+        media: {
+          className: 'MessageMediaPoll',
+          poll: { className: 'Poll', answers: [] },
+          results: {},
+        },
+      }),
+    ])
+    const many = await fetch('https://t.me/harbor_notes/42')
+    expect(data(many).poll.choices).toHaveLength(12)
+    expect(many.incomplete).toBe(true)
+    expect(many.warnings).toEqual([
+      '投票有14个选项，只保存了前12个。',
+      '不支持投票中的图片或视频。',
+    ])
+    const broken = await fetch('https://t.me/harbor_notes/43')
+    expect(data(broken)).not.toHaveProperty('poll')
+    expect(broken.warnings).toEqual(['投票数据无效。'])
   })
 
   test('a deleted post says so; a service notice is no post', async () => {
@@ -783,7 +944,18 @@ describe('accounts and requests', () => {
     expect(description.hosts).toContain('t.me')
     expect(description.entityTypes.map((t) => [t.name, t.metricPaths])).toEqual(
       [
-        ['telegram.post', ['/views', '/forwards', '/replies', '/reactions']],
+        [
+          'telegram.post',
+          [
+            '/views',
+            '/forwards',
+            '/replies',
+            '/reactions',
+            ...Array.from({ length: 12 }, (_, i) => `/poll_votes_${i + 1}`),
+            '/poll_voters',
+            '/poll_final',
+          ],
+        ],
         ['telegram.profile', ['/metadata/followers']],
       ],
     )
