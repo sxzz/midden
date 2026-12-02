@@ -52,14 +52,16 @@ function graphEntities(views: readonly WithGraph[]): EntityView[] {
   return views.flatMap((view) => view.graph?.entities ?? [])
 }
 
-/** What the graph's root quotes or reposts. */
+/** What the graph's root quotes, reposts or embeds in its article. */
 function referencedPosts(graph: GraphView): Set<string> {
   return new Set(
     graph.relations
       .filter(
         (r) =>
           r.source === graph.root &&
-          (r.type === 'quoted' || r.type === 'reposted'),
+          (r.type === 'quoted' ||
+            r.type === 'reposted' ||
+            r.type === 'embedded'),
       )
       .map((r) => r.target),
   )
@@ -256,8 +258,8 @@ function attachSavedAvatars(r: Reader, views: readonly WithGraph[]): void {
 }
 
 /**
- * A quoted or reposted post is kept by reference only; where it is saved,
- * show what its own collection says now.
+ * A quoted, reposted or embedded post is kept by reference only; where it
+ * is saved, show what its own collection says now.
  */
 function attachSavedSummaries(r: Reader, views: readonly WithGraph[]): void {
   const referenced = views.flatMap((view) => {

@@ -1012,6 +1012,46 @@ test("a post listed by an account's timeline needs neither its own request nor t
   )
 })
 
+test("an article listed by an account's timeline is read from its own response", async () => {
+  const posts: string[] = []
+  const strategy = new CaptureStrategy(
+    async (id) => {
+      posts.push(id)
+      return post('fxtwitter')
+    },
+    async (id) => normalizeProfile(user, id, 'fxtwitter'),
+    async () => {
+      throw new Error('no session request expected')
+    },
+  )
+  // UserTweets names the article without its body.
+  const node = rawTweet('42')
+  node.core.user_results.result.legacy.protected = false
+  node.article = {
+    article_results: {
+      result: { rest_id: '77', title: 'A long read', preview_text: 'A long' },
+    },
+  }
+  const result = await strategy.fetch(
+    FetchRequest.fromPartial({
+      ...request(),
+      automatic: true,
+      credentialDeferred: true,
+      prefetch: Buffer.from(
+        JSON.stringify({
+          source: 'x-session',
+          observed_at: new Date().toISOString(),
+          source_url: 'https://x.com/i/api/graphql/UserTweets',
+          node,
+        }),
+      ),
+    }),
+    AbortSignal.timeout(1000),
+  )
+  assert.deepEqual(posts, ['42'])
+  assert.equal(result.text, 'Body')
+})
+
 // What X answers for an account the capture account may not see.
 const unavailable =
   '{"data":{"user":{"result":{"__typename":"UserUnavailable"}}}}'

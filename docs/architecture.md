@@ -124,7 +124,7 @@ FxTwitter 的已知问题（待向上游报告）：
 
 ## 搜索
 
-- 列表的 `q` 是关键词搜索。`catalog` 为每个收藏保存四列规范化后的文本（`search_name`、`search_text`、`search_quoted`、`search_extra`）：作者或账号的名称和 `@用户名`（各占一行）；帖子正文；它引用或转发的帖子的名称与正文（已保存时取那条帖子的 catalog，否则取这次抓取随引用记下的文本）；媒体说明（alt）和账号简介。账号的简介就是它的正文，只计入最后一列。引用的内容来自别的收藏，所以 catalog 更新一个帖子时，同一事务内也刷新最新版本引用或转发它的帖子的这一列。
+- 列表的 `q` 是关键词搜索。`catalog` 为每个收藏保存四列规范化后的文本（`search_name`、`search_text`、`search_quoted`、`search_extra`）：作者或账号的名称和 `@用户名`（各占一行）；帖子正文（发布 X 文章的帖子还有文章的标题和正文，见「X 文章」）；它引用或转发的帖子的名称与正文（已保存时取那条帖子的 catalog，否则取这次抓取随引用记下的文本）；媒体说明（alt）和账号简介。账号的简介就是它的正文，只计入最后一列。引用的内容来自别的收藏，所以 catalog 更新一个帖子时，同一事务内也刷新最新版本引用或转发它的帖子的这一列。
 - 规范化（`library/search-text.ts`，索引和查询都用）：NFKC（全角字母数字、半角片假名等变为普通形式）、小写、繁体转简体、去掉不可见字符、空白合并为一个空格。繁简转换用一张逐字的对照表（`library/hans.ts`，约 3200 对，20 KB），取自 OpenCC 的 `TSCharacters.txt`（Apache-2.0）每条的第一个候选，并把链式映射展开，所以规范化两次结果不变；不做词组级转换，逐字转换已足以让两种写法互相匹配，也不需要依赖。这些函数作为 SQL 函数（`search_fold` 等）注册在每个连接上，迁移和触发器都调用它们，所以没有注册它们的连接（sqlite3 命令行）不能写这几列。
 - 两个 FTS5 表按 catalog 的 `id`（INTEGER PRIMARY KEY，即 rowid）建索引，都是 contentless（`content=''`），文本只存在 catalog 中，`contentless_delete=1` 让删除只需 rowid：`catalog_fts` 用 trigram 分词，任何三个字符以上的子串都走索引；两个中文字不够一个 trigram，所以 `catalog_cjk`（unicode61，`detail=column`）把每列中的每个 CJK 字符和相邻两字作为独立的词，一字、两字的中文查询同样走索引。两字词单独成表、不记位置，比把它们写进 trigram 列小约五倍。正文放在第一列，因为第一列的条目少两个字节，索引因此小约三成。catalog 上的触发器在插入、改动这四列、删除时同步两个表，所以完成抓取、清空重建（`catalogMissing`）、删除收藏的级联都自动保持一致。`VACUUM` 保留 INTEGER PRIMARY KEY，所以离线整理数据库（`cli.ts maintain --vacuum`，见运维文档「数据库整理」）之后搜索照常；没有 INTEGER PRIMARY KEY 的表，SQLite 不保证 `VACUUM` 保留 rowid，catalog 以前就是这样，迁移 `catalog_id` 重建它时每行的 `id` 取原来的 rowid，两个表因此不用重建。整理时还核对两个表的文档与 catalog 的 `id` 一一对应，不对应就从 catalog 重建。服务运行时不做 `VACUUM`（见「Litestream」）。
 - 相关度分四层，先层级、后所选排序：1. 整个查询就是作者名或 `@用户名`（有无 `@` 都算）；2. 名称或正文中有整个查询（原样的短语）；3. 每个词（空格分开）都出现在任意一列中；4. 只有前三层不到 20 条时才有：模糊匹配，查询的 trigram 与两字词至少有一半出现，所以 `keronuoy` 能找到 `keronouy`，多个词时只含部分词的也在这一层。索引找出含有全部词的行，层级再用 catalog 中的文本逐行判断（`instr`）。索引都找不到的短词（一两个非中文字符，如 `ai`）按这几列逐行匹配；查询只有这种词时要读全部行（9 万条约 120 毫秒，与原来的 `LIKE` 相同）。
@@ -513,6 +513,21 @@ X 的帖子图片和视频，网页默认显示本服务保存的一份；X 的 
 - 预加载（`web/src/viewer-preload.ts`）：查看器准备当前项前后各两项。图片由 PhotoSwipe 的 `preload`（`[2, 2]`）加载查看器会显示的那一张（本服务的原图，或按上面的规则是 X 的）。视频只取开头：对它会先播放的来源（`startSource`，默认是本服务的一份，没有时是 X 最大的版本）发一个 `Range: bytes=0-1572863` 的请求（1.5 MB，大多数视频的头几秒，留在浏览器的缓存中；播放器是否直接用上它由浏览器决定，未逐个验证），并加载它的封面；离开前后两项的范围或关闭查看器时中止。预加载与播放器无关：不改变播放的来源，失败也不算来源失败。省流量时（与上面的「自动」同一判断）什么都不预加载，PhotoSwipe 本来会布置的相邻两项图片也等到显示时才加载。
 - 不带 Cookie 和来源：请求都由浏览器直接发给 X 的 CDN，跨站，不带 x.com 的 Cookie。video.twimg.com 按 Referer 防盗链（带本站的 Referer 时 403，没有时 206），所以页面的来源策略是 `no-referrer`：生产环境由 Worker 的 `Referrer-Policy` 响应头，开发服务器由 `index.html` 的 `<meta name="referrer">`。`<video>` 没有 `referrerpolicy` 属性，只遵循页面的策略；图片另有 `referrerpolicy="no-referrer"`。网页的 CSP 在 `img-src` 允许 `https://pbs.twimg.com`、在 `media-src` 允许 `https://video.twimg.com`。
 - 隐私：查看 X 的媒体时，浏览器会连接 X 的 CDN（`pbs.twimg.com`、`video.twimg.com`），X 能看到访问者的 IP 地址、User-Agent 和所看的媒体地址，但没有 Cookie，也没有本站的地址。公开页的访客同样如此。界面上不另作说明。
+
+## X 文章
+
+X 的文章（Articles，长文）由一条帖子发布：帖子正文通常只有 `https://x.com/i/article/<文章 id>`，文章挂在帖子上。
+
+- 数据模型：文章是发布它的帖子的一部分，存在 `x.post` 实体数据的 `article` 中（结构见 `@midden/shared` 的 `Article`），不是单独的实体类型或收藏。理由：文章与帖子一一对应，计数（回复、转帖、点赞、书签、引用）、作者、发布时间、原站状态都是那条帖子的；也没有按文章 id 读取文章的来源（FxTwitter 没有这样的接口，`x.com/i/article/<id>` 的链接查不到帖子），单独的收藏无法自己抓取，还要在列表、筛选、查询语言、网页、Agent API 中多一种类型，并让同一内容在收藏库中出现两次。放在帖子数据中，帖子原有的一切（版本、搜索、媒体、更新、删除、公开分享）都直接适用。
+- 来源：FxTwitter 的 `/2/status/<id>` 和采集账号的 `TweetResultByRestId`（Atmosphere 解析，两者形状相同）给出完整的文章：标题、封面、Draft.js 形式的正文（`content.blocks` 与 `entityMap`）、正文图片（`media_entities`）、首次发布与修改时间。时间线（FxTwitter 的 `/statuses`、`/articles` 和 UserTweets）只给标题，没有正文和图片，时间是 0，所以时间线列出的文章帖子不用列表的预取，而是像单独提交一样读它自己的响应（公开时间线本来就不为它预取；UserTweets 的节点解析出来没有正文时同样放弃预取）。
+- 保存的内容（`platforms/x/article.ts`）：`id`（文章自己的 id）、`title`、`cover`、`published_at`、`edited_at`（只在修改时间晚于发布时间时）、`blocks`。块是 `paragraph`、`quote`、`heading`（`level` 1、2）、`list_item`（`ordered`，相邻的同类项组成一个列表）、`image`（`media`、可选的 `caption`）、`post`（嵌入的帖子 id）、`markdown`（多为代码块）、`divider`。文字块带 `spans`：粗体、斜体、删除线（`style`）和链接（`link`，只取 https）。X 按码点计偏移，保存时换成 UTF-16 偏移（JavaScript 字符串的下标），结束不含。提及、话题标签、普通网址不另存，与帖子正文一样由显示时识别；`TWEMOJI` 只是表情的图片，文字中已有表情，不保存。不认识的块类型照普通段落保存文字，不认识的嵌入（原子块）略去，二者都给出警告「文章含不支持的内容。」，抓取为不完整。响应没有正文时（只有标题）给出「未能获取文章正文。」，同样不完整。
+- 媒体：封面和正文图片是帖子的内容媒体（`purpose` 为空），排在帖子自己的媒体之后，`cover` 和 `image.media` 是它们在帖子内容媒体（`assets`；外部媒体的缩略图 `purpose` 为 `external`，不算在内）中的下标；帖子同时有外部媒体时照常保存，媒体和文章的警告一并给出；同一图片（按媒体 id）出现多次只保存一次。与帖子图片一样下载原图（`?name=orig`）、按媒体 id 复用、取平台的 `small` 作缩略图，也能删除和恢复，计入有图片的筛选。正文中的视频按 X GraphQL 的形状（`video_info.variants`）取最大的 MP4，尚未见到实例。为容纳文章图片，每次抓取的内容媒体上限由 20 改为 50（目前见到最多 18 张）；超出的照旧不保存并给出警告，文章中对应的下标在 `assets` 中不存在。
+- 引用：嵌入的帖子（`post` 块）与引用的帖子一样只按引用保存（`embedded` 关系，`relatedTargets` 抓取它本身），详情页对已保存的嵌入帖子给出它现在的摘要、正文、作者和媒体（`saved_*`，同引用）；删除账号连同帖子时，嵌入与引用同样处理。正文中的 `@提及`（`data.mentions`）记为帖子的 `mentions` 关系。
+- 版本：文章在帖子数据中，所以标题、正文、封面或修改时间的任何变化都使内容不同，产生新的版本；时间线上的点照样按版本比较。
+- 搜索：`catalog.search_text` 是帖子正文加上文章的标题和每个块的文字、图片说明、markdown（`library/article.ts` 的 `articleWords`，SQL 中从版本数据读出，不另存一份），所以文章正文按帖子正文的权重被搜索；语言、话题标签、链接域名也从这段文字得出。引用文章帖子的帖子的 `search_quoted` 因此含整篇文章。改变之前没有任何版本带文章，所以 catalog 不需要迁移。
+- 摘要：只链接文章的帖子摘要为「作者：[文章] 标题」；帖子另有文字时在其后。
+- 账号的文章：不单独列出 `/2/profile/<id>/articles`。文章帖子本来就在账号的时间线中，更新账号时随时间线抓取（并按上面读完整的文章）。只有比时间线读到的范围更早的文章才需要那个列表，以后需要时再加。
+- 文章链接（`x.com/i/article/<id>`、`x.com/<用户名>/article/<id>`）不能直接采集，提示提交发布文章的帖子链接。
 
 ## 原始响应
 

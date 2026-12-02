@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm'
+import { articleWords } from './article.ts'
 import { AUTHORED_BY } from './entities.ts'
 import { indexFacets } from './facets.ts'
 import { storageOf } from './read.ts'
@@ -300,7 +301,10 @@ export function catalogCollections(db: Executor, ids: readonly string[]) {
           coalesce(h.author_data, h.root_data) ->> 'name'),
         coalesce(h.author_data, h.root_data) ->> 'username'),
       -- An account's text is its bio, which ranks with media descriptions.
-      CASE WHEN ${sql.raw(PROFILE)} THEN '' ELSE search_fold(h.payload ->> 'text') END,
+      -- A post's article is its body too.
+      CASE WHEN ${sql.raw(PROFILE)} THEN ''
+        ELSE search_fold(concat_ws(char(10), h.payload ->> 'text',
+          ${sql.raw(articleWords('h.root_data'))})) END,
       CASE WHEN ${sql.raw(PROFILE)} THEN ''
         ELSE ${sql.raw(quotedSearch('h.revision_id', 'h.root_key'))} END,
       search_fold(concat_ws(' ',

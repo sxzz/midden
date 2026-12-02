@@ -7,6 +7,7 @@ import {
   type SourceResponse,
 } from '../protocol.ts'
 import { status } from '../rpc.ts'
+import { ARTICLE_BODY_MISSING } from './article.ts'
 import { preferOriginalAvatars } from './avatar.ts'
 import { attachMentions } from './entities.ts'
 import {
@@ -197,7 +198,10 @@ export class CaptureStrategy {
       // Whatever the node lacks, the post's own response decides.
     }
     if (asked) account()
-    if (!result || asked) return
+    // UserTweets lists an article without its body, as public timelines
+    // do (which therefore prefetch none).
+    if (!result || asked || result.warnings.includes(ARTICLE_BODY_MISSING))
+      return
     result.sourceResponses = [
       {
         body: Buffer.from(JSON.stringify(node)),

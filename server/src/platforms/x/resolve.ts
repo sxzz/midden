@@ -17,6 +17,7 @@ export const hosts = [
   ]),
 ]
 export function resolveTarget(raw: string): ResolveResponse {
+  let article = false
   try {
     const url = new URL(raw.trim())
     const mirror = mirrors.some(
@@ -49,6 +50,9 @@ export function resolveTarget(raw: string): ResolveResponse {
         refreshOnSubmit: false,
         collection: false,
       }
+    // No source looks an article up by its own id; its post carries it.
+    article = /^\/\w{1,20}\/article\/\d+\/?$/.test(url.pathname)
+    if (article) throw new Error()
     const id = url.pathname.match(/^\/i\/user\/(\d+)\/?$/)
     if (id) return profileTarget(id[1]!)
     // A handle names no profile by itself: the core identifies it first. It
@@ -84,7 +88,12 @@ export function resolveTarget(raw: string): ResolveResponse {
       }
     throw new Error()
   } catch {
-    throw new ProviderError(status.INVALID_ARGUMENT, '不支持的 X 链接')
+    throw new ProviderError(
+      status.INVALID_ARGUMENT,
+      article
+        ? '文章链接无法直接采集，请提交发布文章的帖子链接'
+        : '不支持的 X 链接',
+    )
   }
 }
 

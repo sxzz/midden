@@ -1,0 +1,438 @@
+{
+  "code": 200,
+  "message": "OK",
+  "status": {
+    "type": "status",
+    "url": "https://x.com/fixture_user/status/900000000000000110",
+    "id": "900000000000000110",
+    "text": "https://x.com/i/article/900000000000000100",
+    "raw_text": {
+      "text": "https://t.co/fixture0001",
+      "display_text_range": [0, 23],
+      "facets": [
+        {
+          "type": "url",
+          "indices": [0, 23],
+          "original": "https://t.co/fixture0001",
+          "replacement": "https://x.com/i/article/900000000000000100",
+          "display": "x.com/i/article/9000…"
+        }
+      ]
+    },
+    "author": {
+      "screen_name": "fixture_user",
+      "url": "https://example.test/profile/fixture",
+      "id": "900000000000000003",
+      "followers": 12,
+      "following": 3,
+      "likes": 24,
+      "media_count": 2,
+      "statuses": 5,
+      "name": "测试作者",
+      "description": "合成资料，仅用于离线测试。",
+      "raw_description": {
+        "text": "合成资料，仅用于离线测试。",
+        "facets": []
+      },
+      "location": "示例地点",
+      "banner_url": "https://media.test/banner.jpg",
+      "avatar_url": "https://media.test/avatar.jpg",
+      "joined": "Thu Jan 01 00:00:00 +0000 2026",
+      "protected": false,
+      "website": {
+        "url": "https://example.test",
+        "display_url": "example.test"
+      },
+      "verification": {
+        "verified": true,
+        "verified_at": null,
+        "type": "individual"
+      },
+      "type": "profile"
+    },
+    "replies": 2,
+    "reposts": 3,
+    "likes": 5,
+    "bookmarks": 7,
+    "quotes": 1,
+    "embed_card": "tweet",
+    "created_at": "Fri Jan 02 03:04:05 +0000 2026",
+    "created_timestamp": 1767323045,
+    "possibly_sensitive": false,
+    "views": 120,
+    "is_note_tweet": false,
+    "community_note": null,
+    "lang": "zh",
+    "replying_to": null,
+    "media": {},
+    "article": {
+      "created_at": "2026-01-02T03:04:05.000Z",
+      "modified_at": "2026-01-03T04:05:06.000Z",
+      "id": "900000000000000100",
+      "title": "合成测试文章",
+      "preview_text": "📌 详见 example.test/guide 与 @fixture_friend 的说明。",
+      "cover_media": {
+        "id": "QXBpTWVkaWE6Zml4dHVyZQ101",
+        "media_id": "900000000000000101",
+        "media_info": {
+          "__typename": "ApiImage",
+          "color_info": {
+            "palette": [
+              {
+                "percentage": 80.5,
+                "rgb": {
+                  "blue": 40,
+                  "green": 30,
+                  "red": 20
+                }
+              }
+            ]
+          },
+          "original_img_height": 680,
+          "original_img_url": "https://pbs.twimg.com/media/FixtureCover.jpg",
+          "original_img_width": 1700
+        },
+        "media_key": "3_900000000000000101"
+      },
+      "content": {
+        "blocks": [
+          {
+            "data": {
+              "mentions": [
+                {
+                  "fromIndex": 26,
+                  "text": "fixture_friend",
+                  "toIndex": 41
+                }
+              ],
+              "urls": [
+                {
+                  "fromIndex": 5,
+                  "text": "example.test/guide",
+                  "toIndex": 23
+                }
+              ]
+            },
+            "entityRanges": [
+              {
+                "key": 0,
+                "length": 1,
+                "offset": 0
+              },
+              {
+                "key": 1,
+                "length": 18,
+                "offset": 5
+              }
+            ],
+            "inlineStyleRanges": [
+              {
+                "length": 2,
+                "offset": 2,
+                "style": "Bold"
+              }
+            ],
+            "key": "a1b2c",
+            "text": "📌 详见 example.test/guide 与 @fixture_friend 的说明。",
+            "type": "unstyled"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [],
+            "key": "h1x0a",
+            "text": "第一部分",
+            "type": "header-one"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [],
+            "key": "h2x0b",
+            "text": "A smaller heading",
+            "type": "header-two"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [
+              {
+                "length": 6,
+                "offset": 0,
+                "style": "Italic"
+              }
+            ],
+            "key": "q1x0c",
+            "text": "Quoted words stay.",
+            "type": "blockquote"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [],
+            "key": "u1x0d",
+            "text": "一个要点",
+            "type": "unordered-list-item"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [],
+            "key": "u2x0e",
+            "text": "另一个要点",
+            "type": "unordered-list-item"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [],
+            "key": "o1x0f",
+            "text": "First step",
+            "type": "ordered-list-item"
+          },
+          {
+            "data": {},
+            "entityRanges": [],
+            "inlineStyleRanges": [
+              {
+                "length": 6,
+                "offset": 0,
+                "style": "Strikethrough"
+              }
+            ],
+            "key": "o2x0g",
+            "text": "Second step",
+            "type": "ordered-list-item"
+          },
+          {
+            "data": {},
+            "entityRanges": [
+              {
+                "key": 2,
+                "length": 1,
+                "offset": 0
+              }
+            ],
+            "inlineStyleRanges": [],
+            "key": "m1x0h",
+            "text": " ",
+            "type": "atomic"
+          },
+          {
+            "data": {},
+            "entityRanges": [
+              {
+                "key": 3,
+                "length": 1,
+                "offset": 0
+              }
+            ],
+            "inlineStyleRanges": [],
+            "key": "m2x0i",
+            "text": " ",
+            "type": "atomic"
+          },
+          {
+            "data": {},
+            "entityRanges": [
+              {
+                "key": 4,
+                "length": 1,
+                "offset": 0
+              }
+            ],
+            "inlineStyleRanges": [],
+            "key": "t1x0j",
+            "text": " ",
+            "type": "atomic"
+          },
+          {
+            "data": {},
+            "entityRanges": [
+              {
+                "key": 5,
+                "length": 1,
+                "offset": 0
+              }
+            ],
+            "inlineStyleRanges": [],
+            "key": "c1x0k",
+            "text": " ",
+            "type": "atomic"
+          },
+          {
+            "data": {},
+            "entityRanges": [
+              {
+                "key": 6,
+                "length": 1,
+                "offset": 0
+              }
+            ],
+            "inlineStyleRanges": [],
+            "key": "d1x0l",
+            "text": " ",
+            "type": "atomic"
+          },
+          {
+            "data": {
+              "hashtags": [
+                {
+                  "fromIndex": 3,
+                  "text": "fixture",
+                  "toIndex": 11
+                }
+              ]
+            },
+            "entityRanges": [],
+            "key": "e1x0m",
+            "text": "结尾 #fixture",
+            "type": "unstyled"
+          }
+        ],
+        "entityMap": [
+          {
+            "key": "0",
+            "value": {
+              "data": {
+                "url": "https://abs.twimg.com/emoji/v2/svg/1f4cc.svg"
+              },
+              "mutability": "Immutable",
+              "type": "TWEMOJI"
+            }
+          },
+          {
+            "key": "1",
+            "value": {
+              "data": {
+                "entityKey": "00000000-0000-4000-8000-000000000001",
+                "url": "https://example.test/guide"
+              },
+              "mutability": "Mutable",
+              "type": "LINK"
+            }
+          },
+          {
+            "key": "2",
+            "value": {
+              "data": {
+                "caption": "两张示意图",
+                "entityKey": "00000000-0000-4000-8000-000000000002",
+                "mediaItems": [
+                  {
+                    "localMediaId": "1",
+                    "mediaCategory": "DraftTweetImage",
+                    "mediaId": "900000000000000102"
+                  },
+                  {
+                    "localMediaId": "2",
+                    "mediaCategory": "DraftTweetImage",
+                    "mediaId": "900000000000000103"
+                  }
+                ]
+              },
+              "mutability": "Immutable",
+              "type": "MEDIA"
+            }
+          },
+          {
+            "key": "3",
+            "value": {
+              "data": {
+                "entityKey": "00000000-0000-4000-8000-000000000003",
+                "mediaItems": [
+                  {
+                    "localMediaId": "3",
+                    "mediaCategory": "DraftTweetImage",
+                    "mediaId": "900000000000000101"
+                  }
+                ]
+              },
+              "mutability": "Immutable",
+              "type": "MEDIA"
+            }
+          },
+          {
+            "key": "4",
+            "value": {
+              "data": {
+                "entityKey": "00000000-0000-4000-8000-000000000004",
+                "tweetId": "900000000000000201"
+              },
+              "mutability": "Immutable",
+              "type": "TWEET"
+            }
+          },
+          {
+            "key": "5",
+            "value": {
+              "data": {
+                "markdown": "```ts\nconst answer = 42\n```"
+              },
+              "mutability": "Mutable",
+              "type": "MARKDOWN"
+            }
+          },
+          {
+            "key": "6",
+            "value": {
+              "data": {},
+              "mutability": "Immutable",
+              "type": "DIVIDER"
+            }
+          }
+        ]
+      },
+      "media_entities": [
+        {
+          "id": "QXBpTWVkaWE6Zml4dHVyZQ102",
+          "media_id": "900000000000000102",
+          "media_info": {
+            "__typename": "ApiImage",
+            "color_info": {
+              "palette": [
+                {
+                  "percentage": 80.5,
+                  "rgb": {
+                    "blue": 40,
+                    "green": 30,
+                    "red": 20
+                  }
+                }
+              ]
+            },
+            "original_img_height": 600,
+            "original_img_url": "https://pbs.twimg.com/media/FixtureOne.jpg",
+            "original_img_width": 1200
+          },
+          "media_key": "3_900000000000000102"
+        },
+        {
+          "id": "QXBpTWVkaWE6Zml4dHVyZQ103",
+          "media_id": "900000000000000103",
+          "media_info": {
+            "__typename": "ApiImage",
+            "color_info": {
+              "palette": [
+                {
+                  "percentage": 80.5,
+                  "rgb": {
+                    "blue": 40,
+                    "green": 30,
+                    "red": 20
+                  }
+                }
+              ]
+            },
+            "original_img_height": 300,
+            "original_img_url": "https://pbs.twimg.com/media/FixtureTwo.jpg",
+            "original_img_width": 400
+          },
+          "media_key": "3_900000000000000103"
+        }
+      ]
+    },
+    "provider": "twitter",
+    "reposted_by": null
+  }
+}

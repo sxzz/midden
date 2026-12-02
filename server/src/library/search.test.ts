@@ -37,6 +37,7 @@ import { createShare } from './shares.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { FetchResponse } from '#platforms/protocol.ts'
+import type { Article } from '@midden/shared'
 
 let ctx: CaptureContext | undefined
 afterEach(async () => {
@@ -54,13 +55,19 @@ interface Post {
   published?: string
   alt?: string
   quotes?: string
+  article?: Article
 }
 
 const post = (id: string) => `https://fake.test/p/${id}`
 
 function route(id: string, p: Post): Route {
   return () => {
-    const entities = [entity('root', 'fake.post', id, { text: p.text ?? '' })]
+    const entities = [
+      entity('root', 'fake.post', id, {
+        text: p.text ?? '',
+        ...(p.article ? { article: p.article } : {}),
+      }),
+    ]
     const relations: [string, string, string][] = []
     if (p.author) {
       entities.push(
@@ -344,6 +351,52 @@ describe('library search', () => {
     expect(rowids().n).toBe(0)
     catalogMissing(ctx.db)
     expect(all({ q: 'apricot' })).toEqual(['quoted', 'quoting'])
+  })
+
+  test("an article's title and body are its post's text", async () => {
+    const article = (words: string): Article => ({
+      id: '7',
+      title: 'Field notes',
+      published_at: day(1),
+      blocks: [
+        { type: 'heading', level: 1, text: 'Tidepools' },
+        { type: 'paragraph', text: words },
+        { type: 'image', media: [], caption: 'a periwinkle shell' },
+        { type: 'post', id: '8' },
+        { type: 'markdown', markdown: '```\nbarnacle()\n```' },
+        { type: 'list_item', ordered: false, text: '海星 #tidepool' },
+      ],
+    })
+    const { ctx, ids, routes, all } = await library({
+      long: { text: 'https://fake.test/a/7', article: article('anemone') },
+      plain: { text: 'anemone sighting' },
+    })
+    // Body words rank as text, with the post's own.
+    expect(all({ q: 'anemone' }).toSorted()).toEqual(['long', 'plain'])
+    for (const q of ['field notes', 'tidepools', 'periwinkle', 'barnacle'])
+      expect(all({ q })).toEqual(['long'])
+    expect(all({ q: '海星' })).toEqual(['long'])
+    // Its words give the hashtags (and the language) as a post's do.
+    expect(
+      ctx.db.$client
+        .prepare('SELECT value FROM post_hashtags')
+        .all()
+        .map((r: any) => r.value),
+    ).toEqual(['tidepool'])
+
+    // An edited article is a new revision, searched as it now reads.
+    routes.long = route('long', {
+      text: 'https://fake.test/a/7',
+      article: article('nudibranch'),
+    })
+    await capture(ctx, { refreshId: ids.long! })
+    expect(
+      ctx.db.$client
+        .prepare('SELECT count(*) AS n FROM revisions WHERE collection_id = ?')
+        .get(ids.long!),
+    ).toEqual({ n: 2 })
+    expect(all({ q: 'anemone' })).toEqual(['plain'])
+    expect(all({ q: 'nudibranch' })).toEqual(['long'])
   })
 
   test('the admin’s notes: a term in a note finds the item, only with notes', async () => {

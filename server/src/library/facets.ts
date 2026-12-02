@@ -4,8 +4,9 @@
 // `post_domains`) and the language of its text (`catalog.lang`).
 //
 // Neither platform's stored data names hashtags, links or a language, so
-// they are read from the item's own text: a post's text, an account's bio
-// (and its website); the language as `lang/detect.ts` tells it. Mentions are what the platforms recorded as `mentions`
+// they are read from the item's own text: a post's text and its article's
+// words, an account's bio (and its website); the language as
+// `lang/detect.ts` tells it. Mentions are what the platforms recorded as `mentions`
 // relations of the root (X from facets and the text, Instagram from the
 // caption).
 //
@@ -26,6 +27,7 @@
 // changed anything.
 import { sql } from 'drizzle-orm'
 import { detectLang } from '#lang/detect.ts'
+import { articleWords } from './article.ts'
 import { domainOf, foldHashtag } from './facet-values.ts'
 import { list } from './views.ts'
 import type { Database, Executor } from '#db/client.ts'
@@ -117,7 +119,7 @@ export function facetsOf(
   if (!ids.length) return out
   const rows = db.all<Source>(sql`
     SELECT k.id, c.platform, k.root_kind LIKE '%.profile' AS profile,
-      r.payload ->> 'text' AS text,
+      concat_ws(char(10), r.payload ->> 'text', ${sql.raw(articleWords('root.data'))}) AS text,
       root.data -> 'metadata' ->> 'description' AS bio,
       root.data -> 'metadata' -> 'website' ->> 'url' AS website,
       root.data -> 'metadata' ->> 'url' AS url, k.lang

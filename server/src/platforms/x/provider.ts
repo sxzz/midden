@@ -10,7 +10,8 @@ import {
 } from '../protocol.ts'
 import { Metadata, status } from '../rpc.ts'
 import { upstream } from '../upstream.ts'
-import { attachEntities } from './entities.ts'
+import { normalizeArticle } from './article.ts'
+import { attachEntities, attachMentions, referencePost } from './entities.ts'
 import { externalMedia } from './external.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
@@ -318,19 +319,62 @@ export function normalize(
   } else {
     warn('未能确认帖子媒体信息。')
   }
-  if (post.article) warn('不支持文章正文。')
-  if (!result.text && !result.resources.length && !external)
-    throw new ProviderError(
-      status.FAILED_PRECONDITION,
-      '帖子没有可保存的正文或媒体',
-    )
+  // The post's own content media only: no external thumbnail, nor the
+  // article's, which its title stands for.
   const markers = result.resources
     .filter((r) => !r.purpose)
     .map((r) => (r.kind === 'image' ? '[图片]' : '[视频]'))
     .join('')
-  attachEntities(result, post, raw, tags, external)
-  // Only what the post has: no stand-in author.
-  result.summary = [result.authorName, `${result.text}${markers}`]
+  // An article's media follow the post's own, all of them content media,
+  // named by their position among those (an external thumbnail is not).
+  const article = post.article
+    ? normalizeArticle(
+        post.article,
+        result.resources.filter((r) => !r.purpose).length,
+        Boolean(post.possibly_sensitive),
+      )
+    : undefined
+  if (post.article && !article) warn('文章数据无效。')
+  if (article) {
+    result.resources.push(...article.resources)
+    for (const warning of article.warnings) warn(warning)
+  }
+  if (
+    !result.text &&
+    !result.resources.length &&
+    !external &&
+    !article?.article.title
+  )
+    throw new ProviderError(
+      status.FAILED_PRECONDITION,
+      '帖子没有可保存的正文或媒体',
+    )
+  attachEntities(result, post, raw, tags, external, article?.article)
+  if (article) {
+    for (const id of article.embedded)
+      if (id !== result.externalId)
+        referencePost(result, 'post', id, 'embedded')
+    attachMentions(
+      result,
+      'post',
+      undefined,
+      article.mentions.map((handle) => ({
+        type: 'mention',
+        original: `@${handle}`,
+      })),
+    )
+  }
+  // Only what the post has: no stand-in author. A post that only links its
+  // article says nothing the title does not.
+  const text = article
+    ? result.text
+        .replaceAll(`https://x.com/i/article/${article.article.id}`, '')
+        .trim()
+    : result.text
+  const body = article?.article.title
+    ? [text, `[文章] ${article.article.title}`].filter(Boolean).join(' ')
+    : text
+  result.summary = [result.authorName, `${body}${markers}`]
     .filter(Boolean)
     .join('：')
   return result

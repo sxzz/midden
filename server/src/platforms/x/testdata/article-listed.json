@@ -1,0 +1,80 @@
+{
+  "type": "status",
+  "url": "https://x.com/fixture_user/status/900000000000000110",
+  "id": "900000000000000110",
+  "text": "https://x.com/i/article/900000000000000100",
+  "raw_text": {
+    "text": "https://t.co/fixture0001",
+    "display_text_range": [0, 23],
+    "facets": [
+      {
+        "type": "url",
+        "indices": [0, 23],
+        "original": "https://t.co/fixture0001",
+        "replacement": "https://x.com/i/article/900000000000000100",
+        "display": "x.com/i/article/9000…"
+      }
+    ]
+  },
+  "author": {
+    "screen_name": "fixture_user",
+    "url": "https://example.test/profile/fixture",
+    "id": "900000000000000003",
+    "followers": 12,
+    "following": 3,
+    "likes": 24,
+    "media_count": 2,
+    "statuses": 5,
+    "name": "测试作者",
+    "description": "合成资料，仅用于离线测试。",
+    "raw_description": {
+      "text": "合成资料，仅用于离线测试。",
+      "facets": []
+    },
+    "location": "示例地点",
+    "banner_url": "https://media.test/banner.jpg",
+    "avatar_url": "https://media.test/avatar.jpg",
+    "joined": "Thu Jan 01 00:00:00 +0000 2026",
+    "protected": false,
+    "website": {
+      "url": "https://example.test",
+      "display_url": "example.test"
+    },
+    "verification": {
+      "verified": true,
+      "verified_at": null,
+      "type": "individual"
+    },
+    "type": "profile"
+  },
+  "replies": 2,
+  "reposts": 3,
+  "likes": 5,
+  "bookmarks": 7,
+  "quotes": 1,
+  "embed_card": "tweet",
+  "created_at": "Fri Jan 02 03:04:05 +0000 2026",
+  "created_timestamp": 1767323045,
+  "possibly_sensitive": false,
+  "views": 120,
+  "is_note_tweet": false,
+  "community_note": null,
+  "lang": "zh",
+  "replying_to": null,
+  "media": {},
+  "article": {
+    "created_at": "1970-01-01T00:00:00.000Z",
+    "modified_at": "1970-01-01T00:00:00.000Z",
+    "id": "900000000000000100",
+    "title": "合成测试文章",
+    "preview_text": "📌 详见 example.test/guide 与 @fixture_friend 的说明。",
+    "cover_media": {},
+    "content": {
+      "blocks": [],
+      "entityMap": []
+    },
+    "media_entities": []
+  },
+  "provider": "twitter",
+  "reposted_by": null
+}

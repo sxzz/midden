@@ -31,3 +31,51 @@ export interface ExternalMedia {
 export interface Contradiction {
   terms: [string, string]
 }
+
+/**
+ * An X Article (long-form post), kept in the data of the post that
+ * publishes it (`x.post`'s `article`): the post's revision, metrics,
+ * author and media are the article's.
+ */
+export interface Article {
+  /** The article's own id (`x.com/i/article/<id>`), not the post's. */
+  id: string
+  title: string
+  /** The cover's position among the post's content media (`assets`). */
+  cover?: number
+  published_at?: string
+  /** Set only when the article was modified after it was published. */
+  edited_at?: string
+  blocks: ArticleBlock[]
+}
+
+/** A run of a text block. Offsets are UTF-16 code units, end exclusive. */
+export type ArticleSpan =
+  | {
+      start: number
+      end: number
+      /** `bold`, `italic` or `strikethrough`; others as X names them. */
+      style: string
+    }
+  | { start: number; end: number; link: string }
+
+export interface ArticleText {
+  text: string
+  spans?: ArticleSpan[]
+}
+
+export type ArticleBlock =
+  | ({ type: 'paragraph' | 'quote' } & ArticleText)
+  | ({ type: 'heading'; level: 1 | 2 } & ArticleText)
+  /** Consecutive items of the same kind make one list. */
+  | ({ type: 'list_item'; ordered: boolean } & ArticleText)
+  /**
+   * Positions among the post's content media, as for `cover`; one the
+   * capture could not keep is left out.
+   */
+  | { type: 'image'; media: number[]; caption?: string }
+  /** An embedded post, by its id; also a related `embedded` entity. */
+  | { type: 'post'; id: string }
+  /** Markdown as X stores it, mostly a fenced code block. */
+  | { type: 'markdown'; markdown: string }
+  | { type: 'divider' }

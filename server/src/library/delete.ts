@@ -38,7 +38,7 @@ export interface DeleteCounts {
    * Posts of the selected accounts that stay, each counted once, by the
    * first reason that holds: another saved account lists them (`listed`),
    * the owner saved them on their own (`saved`), they carry tags or a note
-   * (`annotated`), or a saved post that stays quotes or reposts them
+   * (`annotated`), or a saved post that stays quotes, reposts or embeds them
    * (`quoted`). Related and kept are all zero without `withPosts`.
    */
   kept: Record<KeepReason, number>
@@ -80,7 +80,7 @@ const savedOnItsOwnSQL = (column: string) => sql`(
 
 /**
  * Candidates that a saved collection staying in the library points at with
- * a quote or a repost from its newest revision's root.
+ * a quote, a repost or an article embed from its newest revision's root.
  */
 const quotedByRemainingSQL = sql`
   SELECT r.id FROM ${sql.raw(RELATED)} r
@@ -89,7 +89,7 @@ const quotedByRemainingSQL = sql`
   CROSS JOIN revision_entities target ON target.entity_version_id = v.id
   CROSS JOIN entity_relations relation ON relation.revision_id = target.revision_id
     AND relation.target_key = target.entity_key
-    AND relation.kind IN ('quoted', 'reposted')
+    AND relation.kind IN ('quoted', 'reposted', 'embedded')
   CROSS JOIN revision_entities source ON source.revision_id = relation.revision_id
     AND source.entity_key = relation.source_key AND source.is_root = 1
   CROSS JOIN revisions rv ON rv.id = relation.revision_id
@@ -198,14 +198,14 @@ function collectRelated(tx: Transaction): void {
       AND e.kind <> 'mentions'
       AND e.collection_id NOT IN (SELECT id FROM ${sql.raw(SELECTED)})
     GROUP BY e.collection_id`)
-  // What his own posts quote or repost came in with them.
+  // What his own posts quote, repost or embed came in with them.
   tx.run(sql`
     INSERT OR IGNORE INTO ${sql.raw(RELATED)} (id, authored)
     SELECT DISTINCT k.collection_id, 0
     FROM ${sql.raw(RELATED)} r
     CROSS JOIN catalog rk ON rk.collection_id = r.id
     CROSS JOIN entity_relations relation ON relation.revision_id = rk.revision_id
-      AND relation.kind IN ('quoted', 'reposted')
+      AND relation.kind IN ('quoted', 'reposted', 'embedded')
     CROSS JOIN revision_entities source ON source.revision_id = relation.revision_id
       AND source.entity_key = relation.source_key AND source.is_root = 1
     CROSS JOIN revision_entities target ON target.revision_id = relation.revision_id

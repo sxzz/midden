@@ -40,7 +40,9 @@ export function pace(ctx: Pick<CaptureContext, 'pace'>): Promise<void> {
   return ctx.pace ? ctx.pace() : new Promise((resolve) => setImmediate(resolve))
 }
 
-export const MAX_MEDIA = 20
+// An X article's cover and images are content media too: the most seen
+// so far is 18.
+export const MAX_MEDIA = 50
 export const MAX_PURPOSED_MEDIA = 16
 // A running capture enqueues its related task itself when it ends; the one
 // queued at submit time is only the fallback.

@@ -6,7 +6,7 @@ import {
   type FetchResponse,
 } from '../protocol.ts'
 import { avatarThumbnail } from './thumbnails.ts'
-import type { ExternalMedia, PhotoTags } from '@midden/shared'
+import type { Article, ExternalMedia, PhotoTags } from '@midden/shared'
 
 function timestamp(value: unknown): string {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
@@ -69,6 +69,7 @@ export function attachEntities(
   raw?: any,
   photoTags: PhotoTags[] = [],
   external?: ExternalMedia,
+  article?: Article,
 ): void {
   const author = post.author
   result.authorName = author?.name?.trim() || author?.screen_name?.trim() || ''
@@ -132,6 +133,7 @@ export function attachEntities(
     data.edited_at_source = editedAtSource
   }
   if (editIds.length) data.edit_ids = editIds
+  if (article) data.article = article
   const graph = EntityGraph.fromPartial({
     root: 'post',
     entities: [
@@ -216,27 +218,37 @@ function attachPostReferences(
     const id = post?.[field]?.id
     if (typeof id !== 'string' || !/^\d+$/.test(id) || id === result.externalId)
       continue
-    let entity = result.graph!.entities.find(
-      (item) => item.type === 'x.post' && item.externalId === id,
-    )
-    if (!entity) {
-      entity = {
-        key: `post_${result.graph!.entities.length}`,
-        type: 'x.post',
-        externalId: id,
-        contextOnly: true,
-        dataJson: Buffer.from(JSON.stringify({ text: '' })),
-        resourceIndices: [],
-      }
-      result.graph!.entities.push(entity)
-    }
-    addRelation(result, source, entity.key, relation)
-    const url = `https://x.com/i/web/status/${id}`
-    if (result.relatedTargets.every((target) => target.url !== url))
-      result.relatedTargets.push(
-        RelatedTarget.fromPartial({ url, refreshAfterSeconds: 60 }),
-      )
+    referencePost(result, source, id, relation)
   }
+}
+
+/** Point `source` at another post by reference, and capture that post. */
+export function referencePost(
+  result: FetchResponse,
+  source: string,
+  id: string,
+  relation: string,
+): void {
+  let entity = result.graph!.entities.find(
+    (item) => item.type === 'x.post' && item.externalId === id,
+  )
+  if (!entity) {
+    entity = {
+      key: `post_${result.graph!.entities.length}`,
+      type: 'x.post',
+      externalId: id,
+      contextOnly: true,
+      dataJson: Buffer.from(JSON.stringify({ text: '' })),
+      resourceIndices: [],
+    }
+    result.graph!.entities.push(entity)
+  }
+  addRelation(result, source, entity.key, relation)
+  const url = `https://x.com/i/web/status/${id}`
+  if (result.relatedTargets.every((target) => target.url !== url))
+    result.relatedTargets.push(
+      RelatedTarget.fromPartial({ url, refreshAfterSeconds: 60 }),
+    )
 }
 
 // References use stable IDs whenever the upstream supplies them. Handle-only

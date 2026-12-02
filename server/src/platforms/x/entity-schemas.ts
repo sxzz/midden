@@ -44,6 +44,19 @@ export const entitySchemas = {
           type: 'string',
         },
       },
+      // The article the post publishes: `Article` in @midden/shared.
+      article: {
+        type: 'object',
+        required: ['id', 'title', 'blocks'],
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          cover: { type: 'integer', minimum: 0 },
+          published_at: { type: 'string', format: 'date-time' },
+          edited_at: { type: 'string', format: 'date-time' },
+          blocks: { type: 'array', items: { type: 'object' } },
+        },
+      },
     },
     additionalProperties: false,
   },
