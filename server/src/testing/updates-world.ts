@@ -98,7 +98,7 @@ export function setup(
                 providerId: req.providerId,
                 incomplete: true,
                 interrupted: true,
-                warnings: ['帖子获取中断：请求超时。'],
+                warnings: ['动态获取中断：请求超时。'],
               }
             const posts = state.timelines[id] ?? []
             const start = Number(req.pageCursor || 0)

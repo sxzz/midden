@@ -30,7 +30,7 @@ export interface CommandInfo {
 
 export const COMMANDS: CommandInfo[] = [
   { name: 'start', description: '开始使用', viewers: true, groups: false },
-  { name: 'save', description: '保存帖子', viewers: false, groups: true },
+  { name: 'save', description: '保存动态', viewers: false, groups: true },
   {
     name: 'usage',
     description: '查看收藏库统计',
@@ -67,7 +67,7 @@ export function helpText(role: BotRole, group: boolean): string {
           // A forward is read in private only (`forwards.ts`).
           group
             ? '发送支持的平台链接保存内容（每次最多 200 个）。'
-            : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的帖子。',
+            : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
         ]
       : []
   for (const command of commandsFor(role, group))
@@ -307,7 +307,7 @@ export function progressMessage(
 ): Rendered {
   let body: string
   if (p.rootState === 'failed') {
-    body = `帖子列表获取失败\n输入：${p.input}\n${p.rootError}`
+    body = `动态列表获取失败\n输入：${p.input}\n${p.rootError}`
   } else {
     const heading = p.stopped
       ? '采集已中止'

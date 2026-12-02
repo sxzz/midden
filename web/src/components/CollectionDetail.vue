@@ -341,7 +341,7 @@ const removable = computed(
 function removeAll() {
   removal.value = {
     target: { ids: [props.id] },
-    title: '删除此帖所有媒体？',
+    title: '删除这条动态的所有媒体？',
   }
 }
 /** Delete all videos of a profile: its confirmation, then the job it starts. */
@@ -613,7 +613,7 @@ const CARD_BUTTON =
       v-slot="{ item }"
       :open="menuOpen"
       :opener="menu"
-      :label="isProfile ? '账号操作' : '帖子操作'"
+      :label="isProfile ? '账号操作' : '动态操作'"
       @cancel="menuOpen = false"
     >
       <button
@@ -649,7 +649,7 @@ const CARD_BUTTON =
         :disabled="busy"
         @click="choose(removeAll)"
       >
-        删除此帖所有媒体
+        删除这条动态的所有媒体
       </button>
       <button
         v-if="deletable && isProfile"

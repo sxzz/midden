@@ -224,7 +224,7 @@ it("heads an old record's only list as the posts", async () => {
   )
   await vi.waitFor(() => expect(el.textContent).toContain('status/3'))
   expect(tabs()).toEqual([])
-  expect(el.querySelector('h2')?.textContent).toBe('帖子')
+  expect(el.querySelector('h2')?.textContent).toBe('动态')
 })
 
 it('an update: its target as the title, its profiles part by part, its lists as members', async () => {
@@ -298,7 +298,7 @@ it('an update: its target as the title, its profiles part by part, its lists as 
   click('账号')
   await vi.waitFor(() =>
     expect(el.textContent).toContain(
-      '资料 ✓ · 帖子34/100 · 关注 ✓ · 粉丝 跳过',
+      '资料 ✓ · 动态34/100 · 关注 ✓ · 粉丝 跳过',
     ),
   )
   expect(el.textContent).toContain('@cat')
@@ -373,7 +373,7 @@ it('continues a profile the post cap stopped, inside the same record', async () 
     .find((tab) => tab.textContent!.startsWith('账号'))!
     .click()
   await vi.waitFor(() =>
-    expect(el.textContent).toContain('资料 ✓ · 帖子1000（未到已有数据）'),
+    expect(el.textContent).toContain('资料 ✓ · 动态1000（未到已有数据）'),
   )
   // What the update ran with stays visible.
   expect(el.textContent).toContain('选项抓到已有数据为止 · 仅媒体')
@@ -381,7 +381,7 @@ it('continues a profile the post cap stopped, inside the same record', async () 
     (b) => b.textContent?.trim() === '继续抓取',
   )!
   button.click()
-  await vi.waitFor(() => expect(el.textContent).toContain('帖子1000/1100'))
+  await vi.waitFor(() => expect(el.textContent).toContain('动态1000/1100'))
   expect(sent).toEqual([{ collection_id: 'p1' }])
   expect(el.textContent).not.toContain('继续抓取')
 })
@@ -509,7 +509,7 @@ it('opens accounts when it is the first tab, and heads it when it is the only on
 })
 
 it('says why a protected account has no posts, as a note rather than a failure, and keeps retry page', async () => {
-  const note = '锁推账号，采集账号无权查看帖子（未关注或请求未通过）'
+  const note = '私密账号，采集账号无权查看动态（未关注或请求未通过）'
   const { el, tabs } = mount(
     () =>
       ({
@@ -540,10 +540,10 @@ it('says why a protected account has no posts, as a note rather than a failure, 
   )
   await vi.waitFor(() => expect(el.textContent).toContain(note))
   expect(tabs()).toEqual([])
-  expect(el.textContent).toContain('@locked_fixture资料 ✓ · 帖子0')
+  expect(el.textContent).toContain('@locked_fixture资料 ✓ · 动态0')
   expect(el.querySelector('.state')?.textContent).toContain('已完成')
   expect(el.textContent).not.toContain('失败原因')
-  expect(el.textContent).not.toContain('帖子获取中断')
+  expect(el.textContent).not.toContain('动态获取中断')
   const labels = [...el.querySelectorAll('button')].map((b) =>
     b.textContent!.trim(),
   )
@@ -738,13 +738,13 @@ it('offers a retry next to each failed or incomplete part, and all at once', asy
       .click()
   await vi.waitFor(() => expect(el.querySelector('[role=tab]')).not.toBeNull())
   tab('账号')
-  await vi.waitFor(() => expect(el.textContent).toContain('帖子第2页'))
+  await vi.waitFor(() => expect(el.textContent).toContain('动态第2页'))
   expect(buttons()).toEqual(
     expect.arrayContaining([
       '全部重试',
       '重试 @cat 资料',
-      '重试 @cat 帖子第2页',
-      '重试 @cat 帖子',
+      '重试 @cat 动态第2页',
+      '重试 @cat 动态',
       '重试 @cat 关注名单',
     ]),
   )
@@ -757,8 +757,8 @@ it('offers a retry next to each failed or incomplete part, and all at once', asy
   expect(buttons()).not.toContain('重试 x.com/fixture/status/gone')
 
   tab('账号')
-  await vi.waitFor(() => expect(el.textContent).toContain('帖子第2页'))
-  el.querySelector<HTMLElement>('[aria-label="重试 @cat 帖子第2页"]')!.click()
+  await vi.waitFor(() => expect(el.textContent).toContain('动态第2页'))
+  el.querySelector<HTMLElement>('[aria-label="重试 @cat 动态第2页"]')!.click()
   await vi.waitFor(() => expect(sent).toEqual([{ id: 'page-2' }]))
   // Retries under way show as running, with nothing left to retry.
   await vi.waitFor(() => expect(buttons()).not.toContain('全部重试'))
@@ -831,13 +831,13 @@ it('follows a retry until its result shows, even when the record still reads as 
       ...before,
       state: 'partial',
       retryable: 1,
-      reasons: [{ reason: '帖子暂不可见', count: 1 }],
+      reasons: [{ reason: '动态暂不可见', count: 1 }],
     },
   }
   const lists: Record<string, object[]> = {
     updated: [member('1'), member('2')],
     problem: [
-      { ...member('3', 'failed'), error: '帖子暂不可见', retryable: true },
+      { ...member('3', 'failed'), error: '动态暂不可见', retryable: true },
     ],
   }
   const reads: string[] = []

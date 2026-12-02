@@ -687,7 +687,7 @@ export class CaptureStrategy {
         result.incomplete = true
         result.interrupted = true
         result.interruption = error
-        result.warnings.push(`帖子获取中断：${error.message}。`)
+        result.warnings.push(`动态获取中断：${error.message}。`)
         recovered(error)
         break
       }
@@ -754,7 +754,7 @@ export class CaptureStrategy {
     if (!isPost(found))
       throw new ProviderError(
         status.FAILED_PRECONDITION,
-        '这条消息不是帖子（是频道的系统通知）',
+        '这条消息不是动态（是频道的系统通知）',
       )
     const album =
       typeof found.groupedId === 'string'

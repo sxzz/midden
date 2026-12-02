@@ -56,8 +56,8 @@ describe('on the link form', () => {
     const summary = () => el.querySelector('.summary')?.textContent
     expect(el.querySelector('details')).not.toBeNull()
     expect(summary()).toBe('最新100条')
-    await toggle('仅采集含图片或视频的帖子')
-    await choose('发帖日期', '7')
+    await toggle('仅采集含图片或视频的动态')
+    await choose('发布日期', '7')
     await toggle('抓关系网')
     expect(summary()).toBe('仅媒体 · 最近7天 · 抓关系网')
     expect(model.value).toEqual({
@@ -66,7 +66,7 @@ describe('on the link form', () => {
       since_days: 7,
       relations: true,
     })
-    await choose('帖子范围', 'until_existing')
+    await choose('抓取范围', 'until_existing')
     expect(model.value).not.toHaveProperty('count')
     expect(summary()).toBe('抓到已有数据为止 · 仅媒体 · 最近7天 · 抓关系网')
   })
@@ -75,17 +75,17 @@ describe('on the link form', () => {
     const { el, model, row, choose } = mount({ collapsible: true })
     const count = () => row('条数')?.querySelector('input')
     expect(count()?.value).toBe('100')
-    await choose('帖子范围', 'max')
+    await choose('抓取范围', 'max')
     count()!.value = '250'
     count()!.dispatchEvent(new Event('change'))
     await nextTick()
     expect(model.value).toMatchObject({ posts: 'max', count: 250 })
     expect(el.querySelector('.summary')?.textContent).toBe('最多250条')
-    await choose('帖子范围', 'all')
+    await choose('抓取范围', 'all')
     expect(count()).toBeUndefined()
     expect(model.value.posts).toBe('max')
     expect(model.value).not.toHaveProperty('count')
-    expect(el.querySelector('.summary')?.textContent).toBe('全部帖子')
+    expect(el.querySelector('.summary')?.textContent).toBe('全部动态')
   })
 })
 
@@ -136,21 +136,21 @@ describe('in the update sheet', () => {
   it("shows a profile's sub-options only while fetch posts is on", async () => {
     const { model, toggle, labels } = mount({ posts: false })
     expect(labels()).toEqual([
-      '抓帖子',
-      '帖子范围',
+      '抓动态',
+      '抓取范围',
       '条数',
-      '发帖日期',
-      '仅采集含图片或视频的帖子',
-      '包含引用转帖和纯转发',
+      '发布日期',
+      '仅采集含图片或视频的动态',
+      '包含引用和转发',
       '采集引用、转发的原帖',
       '抓关系网',
       '文件大小上限',
     ])
-    await toggle('抓帖子')
+    await toggle('抓动态')
     expect(model.value.posts).toBe('none')
-    expect(labels()).toEqual(['抓帖子', '抓关系网', '文件大小上限'])
+    expect(labels()).toEqual(['抓动态', '抓关系网', '文件大小上限'])
     // Back on, with the scope it had.
-    await toggle('抓帖子')
+    await toggle('抓动态')
     expect(model.value).toMatchObject({ posts: 'latest', count: 100 })
   })
 
@@ -185,9 +185,9 @@ describe('summary', () => {
       capture_references: false,
       relations: true,
     }
-    expect(optionsSummary(options, all)).toBe('不抓帖子 · 不抓原帖 · 抓关系网')
+    expect(optionsSummary(options, all)).toBe('不抓动态 · 不抓原帖 · 抓关系网')
     expect(optionsSummary(options, { profiles: true, posts: false })).toBe(
-      '不抓帖子 · 抓关系网',
+      '不抓动态 · 抓关系网',
     )
     expect(optionsSummary(options, { profiles: false, posts: true })).toBe(
       '不抓原帖',
@@ -200,6 +200,6 @@ describe('summary', () => {
         { ...defaultOptions(), include_shared: false, count: 20 },
         all,
       ),
-    ).toBe('最新20条 · 不含转帖')
+    ).toBe('最新20条 · 不含引用和转发')
   })
 })

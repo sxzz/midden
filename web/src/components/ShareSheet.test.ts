@@ -24,7 +24,7 @@ const sent = (method: string, path: string) =>
 
 const post = collection({
   id: ID,
-  text: '帖子',
+  text: '动态',
   graph: {
     root: 'root',
     entities: [entity({ key: 'root', type: 'x.post' })],

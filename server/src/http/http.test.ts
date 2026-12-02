@@ -855,13 +855,13 @@ describe('api', () => {
     await ctx.queue.drain()
 
     const created = await send('POST', '/folders', {
-      name: '帖子',
+      name: '动态',
       filter: 'entity_type=fake.post&layout=album',
     })
     expect(created.status).toBe(200)
     const folder = (await created.json()) as { id: string }
     expect(folder).toMatchObject({
-      name: '帖子',
+      name: '动态',
       // A folder keeps the platform only; its tabs choose the kind.
       filter: 'entity_type=fake.post%2Cfake.profile',
       count: 1,
@@ -894,17 +894,17 @@ describe('api', () => {
     expect((await call('/library/stats?tz=Nowhere%2FCity')).status).toBe(400)
 
     const renamed = await send('PATCH', `/folders/${folder.id}`, {
-      name: '全部帖子',
+      name: '全部动态',
     })
     expect(await renamed.json()).toMatchObject({
-      name: '全部帖子',
+      name: '全部动态',
       filter: 'entity_type=fake.post%2Cfake.profile',
     })
     const refiltered = await send('PATCH', `/folders/${folder.id}`, {
       filter: 'q=post&sort=saved',
     })
     expect(await refiltered.json()).toMatchObject({
-      name: '全部帖子',
+      name: '全部动态',
       filter: 'q=post&sort=saved',
       count: 1,
     })

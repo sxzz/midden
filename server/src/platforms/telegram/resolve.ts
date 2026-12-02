@@ -111,7 +111,7 @@ export function parseLink(raw: string): Link {
   } catch {
     throw new ProviderError(
       status.INVALID_ARGUMENT,
-      '不支持的 Telegram 链接：只支持频道和频道帖子的链接',
+      '不支持的 Telegram 链接：只支持频道和频道动态的链接',
     )
   }
 }

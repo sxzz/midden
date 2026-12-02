@@ -92,7 +92,7 @@ function copy() {
     v-slot="{ item }"
     :open="open"
     :opener="opener"
-    :label="isProfile ? '账号操作' : '帖子操作'"
+    :label="isProfile ? '账号操作' : '动态操作'"
     @cancel="close"
   >
     <button
@@ -149,7 +149,7 @@ function copy() {
         v-bind="item"
         @click="choose('media')"
       >
-        删除此帖所有媒体
+        删除这条动态的所有媒体
       </button>
       <button
         v-if="isProfile"
@@ -204,7 +204,7 @@ function copy() {
       v-if="deletable"
       :open="sheet === 'media'"
       :target="{ ids: [id] }"
-      title="删除此帖所有媒体？"
+      title="删除这条动态的所有媒体？"
       @removed="
         (effect) => {
           toast(`已删除${effect.media}个媒体`)

@@ -80,7 +80,7 @@ test('charts a profile’s counts from its detail and returns to it', async ({
   await expect(charts.locator('.label')).toHaveText([
     '关注者',
     '正在关注',
-    '帖子',
+    '动态',
   ])
   const followers = charts.first()
   await expect(followers.locator('.value')).toHaveText('1,300')

@@ -619,7 +619,7 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
   )
   await assert.rejects(
     () => parseSessionResult('900125', structuredClone(raw), host),
-    /平台返回的帖子数据无效/,
+    /平台返回的动态数据无效/,
   )
 })
 
@@ -714,7 +714,7 @@ test("a repost's link is saved as the reposted post", async () => {
 
 test('missing posts are reported as not found, other failures stay generic', () => {
   for (const [error, message] of [
-    [responseError(404, null, 'post'), '帖子不存在或已删除'],
+    [responseError(404, null, 'post'), '动态不存在或已删除'],
     [responseError(404, null, 'profile'), '账号不存在或已改名'],
     // An X endpoint's 404 refuses the request; it says nothing about a post.
     [responseError(404, null, 'api'), 'X 接口请求被拒绝'],
@@ -723,7 +723,7 @@ test('missing posts are reported as not found, other failures stay generic', () 
       responseError(404, null, 'post', 'suspended'),
       '账号已被封禁，解封后可重新抓取',
     ],
-    [responseError(400, null, 'post'), '无法获取该帖子'],
+    [responseError(400, null, 'post'), '无法获取该动态'],
     [responseError(400, null, 'list'), '无法获取关注列表'],
   ] as const) {
     assert.equal(error.message, message)
@@ -769,7 +769,7 @@ test('the public post API marks a missing post deleted and a suspended one suspe
       body = { code: 404, status: { type: 'tombstone', reason } }
       const error = await failure()
       assert.equal(sourceState(error), undefined)
-      assert.equal(error.message, '无法获取该帖子')
+      assert.equal(error.message, '无法获取该动态')
     }
     body = { code: 404, message: 'NOT_FOUND' }
     assert.equal(explicit(await failure()), undefined)

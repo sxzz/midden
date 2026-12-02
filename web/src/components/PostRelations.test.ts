@@ -67,7 +67,7 @@ function mount(
 function unexplained(el: Element) {
   expect(el.querySelector('.context')).toBeNull()
   expect(el.textContent).not.toMatch(
-    /引用了这条帖子|转发了这条帖子|转发此帖的账号|当前帖子|在X|在Instagram/,
+    /引用了这条动态|转发了这条动态|转发这条动态的账号|当前动态|在X|在Instagram/,
   )
 }
 const root = { key: 'post', type: 'x.post', external_id: '123', data: {} }
@@ -125,7 +125,7 @@ it('shows a quoted post kept by reference with its saved summary, or as an X lin
   document.body.replaceChildren()
   const unsaved = quote(false)
   unexplained(document.body)
-  expect(named(unsaved)).toContain('帖子456')
+  expect(named(unsaved)).toContain('动态456')
   expect(unsaved.getAttribute('href')).toBe('https://x.com/x/status/456')
 })
 it('heads a quoted post kept by reference with its saved author', () => {
@@ -350,7 +350,7 @@ it('attributes an incoming quote to the author the relation supplies', () => {
         type: 'x.profile',
         external_id: '789',
         saved_collection_id: 'saved-author',
-        data: { username: 'quoting_account', name: '引用此帖的账号' },
+        data: { username: 'quoting_account', name: '引用这条动态的账号' },
       },
     },
   ])
@@ -360,7 +360,7 @@ it('attributes an incoming quote to the author the relation supplies', () => {
   expect(named(link)).toContain('合成引用内容')
   const author = el.querySelector<HTMLAnchorElement>('.relation-author')!
   expect(author.getAttribute('href')).toBe('/collection/saved-author')
-  expect(author.textContent).toContain('引用此帖的账号')
+  expect(author.textContent).toContain('引用这条动态的账号')
   expect(author.textContent).toContain('@quoting_account')
   // No avatar was saved for this author, so the header simply omits one.
   expect(author.querySelector('img')).toBeNull()

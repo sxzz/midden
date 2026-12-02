@@ -161,7 +161,7 @@ it("puts update, open original and overflow in the card's corner; update opens t
   })
   await vi.waitFor(() => expect(sheet.textContent).toContain('抓关系网'))
   expect(sheet.textContent).toContain('更新 @synthetic')
-  expect(sheet.textContent).toContain('帖子范围')
+  expect(sheet.textContent).toContain('抓取范围')
   expect(sheet.textContent).toContain(
     '关注320 · 粉丝2.1万（超过5000，将跳过粉丝名单）',
   )
@@ -209,7 +209,7 @@ it('a post opens the sheet with its references alone', async () => {
   await vi.waitFor(() =>
     expect(sheet.textContent).toContain('采集引用、转发的原帖'),
   )
-  expect(sheet.textContent).not.toContain('抓帖子')
+  expect(sheet.textContent).not.toContain('抓动态')
   expect(sheet.textContent).not.toContain('抓关系网')
   button(sheet, '开始更新').click()
   await vi.waitFor(() => expect(corner(el)[0]).toBe('更新中，查看进度'))
@@ -294,7 +294,7 @@ it('lists the posts quoting or reposting a post under it, headed by their counts
           type: 'x.post',
           external_id: '3',
           saved_collection_id: 'quoting',
-          data: { text: '引用它的帖子' },
+          data: { text: '引用它的动态' },
         },
       },
       {
@@ -318,10 +318,10 @@ it('lists the posts quoting or reposting a post under it, headed by their counts
     '1条引用 · 1次转发',
   )
   expect(section.querySelectorAll('.relation')).toHaveLength(2)
-  expect(section.textContent).toContain('引用它的帖子')
+  expect(section.textContent).toContain('引用它的动态')
   // Not on the card, and nothing explains them.
   expect(el.querySelector('article.post .relation')).toBeNull()
-  expect(el.textContent).not.toContain('当前帖子')
+  expect(el.textContent).not.toContain('当前动态')
 })
 
 it('has no such section when nothing quotes or reposts it', async () => {

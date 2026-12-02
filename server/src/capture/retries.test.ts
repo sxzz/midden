@@ -92,7 +92,7 @@ function setup(
               if (world.brokenPosts.has(req.externalId))
                 throw new FakeFailure(
                   status.FAILED_PRECONDITION,
-                  '帖子暂不可见',
+                  '动态暂不可见',
                 )
               return {
                 text: `post ${req.externalId}`,

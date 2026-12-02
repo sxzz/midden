@@ -83,7 +83,7 @@ test('a folder shows posts and accounts in tabs, and updates as expanded', async
   })
   await page.goto(`/folder/${folderId}`)
   const tabs = page.getByRole('navigation', { name: '类型' })
-  await expect(tabs.getByRole('link', { name: '帖子' })).toHaveAttribute(
+  await expect(tabs.getByRole('link', { name: '动态' })).toHaveAttribute(
     'aria-current',
     'page',
   )
@@ -99,7 +99,7 @@ test('a folder shows posts and accounts in tabs, and updates as expanded', async
   await page.getByRole('button', { name: '管理收藏夹' }).click()
   await page.getByRole('menuitem', { name: '更新收藏夹' }).click()
   await expect(
-    page.getByRole('dialog', { name: '更新1个账号、1条帖子' }),
+    page.getByRole('dialog', { name: '更新1个账号、1条动态' }),
   ).toBeVisible()
 })
 
@@ -152,7 +152,7 @@ test('posts or accounts typed in a folder’s query are its tab, never its query
   await mockKinds(page, [folder], lists)
   await page.goto(`/folder/${folderId}`)
   await expect(page).toHaveURL(/q=cat/)
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
 
   // Typed, the term goes and the tab it asks for opens.
   await box(page).fill('cat type:profile')
@@ -186,7 +186,7 @@ test('a folder’s tabs ask for their own kind of the address’s platforms', as
   await mockKinds(page, [folder], lists)
   // Types naming posts alone, on a folder of both kinds: a platform.
   await page.goto(`/folder/${folderId}?q=cat&entity_type=x.post`)
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('.total')).toHaveText('3条')
 
   await kindTab(page, '账号').click()
@@ -194,7 +194,7 @@ test('a folder’s tabs ask for their own kind of the address’s platforms', as
   await expect(page.locator('.total')).toHaveText('2个账号')
   expect(new URLSearchParams(lists.at(-1)).get('entity_type')).toBe('x.profile')
 
-  await kindTab(page, '帖子').click()
+  await kindTab(page, '动态').click()
   await expect(page.locator('.total')).toHaveText('3条')
   expect(new URLSearchParams(lists.at(-1)).get('entity_type')).toBe('x.post')
 })

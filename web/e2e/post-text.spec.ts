@@ -49,7 +49,7 @@ const post = {
         type: 'x.post',
         external_id: '900',
         saved_collection_id: quotedId,
-        data: { text: '被引用的帖子 https://example.org/snow' },
+        data: { text: '被引用的动态 https://example.org/snow' },
       },
     ],
     relations: [
@@ -62,7 +62,7 @@ const quoted = {
   ...post,
   id: quotedId,
   url: 'https://x.com/mountain_log/status/900',
-  text: '被引用的帖子 https://example.org/snow',
+  text: '被引用的动态 https://example.org/snow',
   assets: [],
   graph: {
     root: 'post',

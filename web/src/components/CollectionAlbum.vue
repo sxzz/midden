@@ -67,7 +67,7 @@ function caption(collection: Collection) {
       const author = authorIdentity(authoredBy(graph, target.key))
       return [
         {
-          text: own || '查看引用的帖子',
+          text: own || '查看引用的动态',
           lang: own ? target.saved_lang : undefined,
           // A tile is a button, so attribution stays plain text here.
           author: authorLabel(author),

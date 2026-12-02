@@ -9,10 +9,10 @@ const TAKES: Partial<Record<string, string>> = {
   from: '@用户名、x:@用户名、账号键或账号id',
   'reposted-by': '@用户名、x:@用户名、账号键或账号id',
   mentions: '@用户名或x:@用户名',
-  quotes: '帖子id或@用户名',
-  reposts: '帖子id或@用户名',
+  quotes: '动态id或@用户名',
+  reposts: '动态id或@用户名',
   rel: 'following:、followers:、mutual:、following-only:或followers-only:加账号，如rel:following:@alice',
-  related: '收藏的帖子或账号的id',
+  related: '收藏的动态或账号的id',
   domain: '域名，如x.com',
   lang: '语言代码，如ja、zh、en',
   platform: `${PLATFORM_IDS.slice(0, -1).join('、')}或${PLATFORM_IDS.at(-1)}`,
@@ -41,7 +41,7 @@ const TEXT: Record<QueryErrorKind, (d: QueryErrorDetail) => string> = {
     d.allowed
       ? `${d.key}: 只能是 ${String(d.allowed).replaceAll(', ', '、')}`
       : `${d.key}: 要写${TAKES[String(d.key)] ?? '有效的值'}`,
-  no_replies: () => '收藏库不记录哪些帖子是回复，没有is:reply',
+  no_replies: () => '收藏库不记录哪些动态是回复，没有is:reply',
   too_many_terms: (d) => `最多${d.max}项，这里有${d.count}项`,
   value_too_long: (d) => `一个值最多${d.max}个字`,
   too_deep: (d) => `括号、OR和-最多嵌套${d.max}层`,

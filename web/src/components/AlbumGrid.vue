@@ -101,7 +101,7 @@ const placeholders = 12
         <span
           v-if="tile.caption.quote"
           class="quote opacity-90 [overflow-wrap:anywhere] line-clamp-1"
-          ><span class="font-semibold mr-1">引用的帖子</span
+          ><span class="font-semibold mr-1">引用的动态</span
           ><span
             v-if="tile.caption.quoteAuthor"
             class="quote-author font-semibold"

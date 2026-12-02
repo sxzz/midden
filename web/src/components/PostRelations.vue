@@ -100,7 +100,7 @@ const META = computed(() => [
     v-if="relations.length"
     class="relations grid"
     :class="[rootClass, { compact, incoming }]"
-    :aria-label="incoming ? undefined : replied ? '回复的帖子' : '帖子关联'"
+    :aria-label="incoming ? undefined : replied ? '回复的动态' : '动态关联'"
   >
     <div
       v-for="relation in relations"

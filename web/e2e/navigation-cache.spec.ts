@@ -152,7 +152,7 @@ test('a profile keeps its related order, layout and pages after a nested post', 
   await list.locator('.album button').first().click()
   await page
     .getByRole('dialog')
-    .getByRole('link', { name: '查看帖子', exact: true })
+    .getByRole('link', { name: '查看动态', exact: true })
     .click()
   await expect(page).toHaveURL(new RegExp(`/collection/${relatedIds[0]}$`))
   await expect(page.locator('.post .body')).toHaveText('合成帖子 1')
@@ -239,7 +239,7 @@ test('a profile rebuilt after a reload has its related order, layout and pages a
   await list.locator('.album button').first().click()
   await page
     .getByRole('dialog')
-    .getByRole('link', { name: '查看帖子', exact: true })
+    .getByRole('link', { name: '查看动态', exact: true })
     .click()
   await expect(page).toHaveURL(new RegExp(`/collection/${relatedIds[0]}$`))
   // Nothing of the profile's view is left in memory after this: what comes
@@ -274,7 +274,7 @@ test('back from a post opened from the viewer: the list as it was, the viewer on
   await expect(counter).toHaveText('2 / 3')
   await thumb(page, 3).click()
   await expect(counter).toHaveText('3 / 3')
-  await dialog.getByRole('link', { name: '查看帖子', exact: true }).click()
+  await dialog.getByRole('link', { name: '查看动态', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${albumId}$`))
   await expect(dialog).toHaveCount(0)
 

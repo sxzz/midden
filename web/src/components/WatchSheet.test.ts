@@ -137,7 +137,7 @@ it('watches a profile every so many of a unit, with the update options', async (
     '年',
   ])
   expect(el.querySelector('.every')?.textContent).toContain('最短5分钟')
-  expect(label('抓帖子')!.querySelector('input')!.checked).toBe(true)
+  expect(label('抓动态')!.querySelector('input')!.checked).toBe(true)
   expect(label('抓关系网')!.querySelector('input')!.checked).toBe(false)
   expect(el.querySelector('.action.destructive')).toBeNull()
   // Fewer than 5 minutes is made 5; more than 1000 is made 1000.
@@ -146,7 +146,7 @@ it('watches a profile every so many of a unit, with the update options', async (
   await setEvery('5000')
   expect(count().value).toBe('1000')
   await setEvery('6', 'hour')
-  await choose('帖子范围', 'until_existing')
+  await choose('抓取范围', 'until_existing')
   label('抓关系网')!.querySelector('input')!.click()
   await nextTick()
   const save = el.querySelector<HTMLButtonElement>('.action.primary')!

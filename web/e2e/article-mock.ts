@@ -66,7 +66,7 @@ export const articlePost = (value: Article = article) =>
         type: 'x.post',
         external_id: '900',
         saved_collection_id: EMBEDDED_POST_ID,
-        saved_text: '出发前看到的一条帖子：带够水。',
+        saved_text: '出发前看到的一条动态：带够水。',
         data: {},
       },
     ],

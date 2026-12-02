@@ -134,7 +134,7 @@ test.describe('fullscreen on a phone', () => {
     await fullscreen(page, PORTRAIT)
     await page.goto('/')
     const tabs = page.getByRole('navigation', { name: '类型' })
-    await expect(tabs.getByRole('link', { name: '帖子' })).toBeVisible()
+    await expect(tabs.getByRole('link', { name: '动态' })).toBeVisible()
     await expectInRow(tabs)
     // Nothing of the page's between the row and the content.
     const first = await page.evaluate(() => {

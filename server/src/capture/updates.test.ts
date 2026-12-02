@@ -267,7 +267,7 @@ describe('updates', () => {
         { target: 'collection', id },
         { options: resolveOptions({ count: 3 }), older: true },
       ),
-    ).toThrow('没有更多帖子了')
+    ).toThrow('没有更多动态了')
     // Without posts, only the profile is read again.
     state.timelines['100'] = [8, 9]
     const update = startUpdate(

@@ -162,7 +162,7 @@ describe('Vapor collection rendering', () => {
       '2026-09-28T10:00:00Z',
     )
     const stats = record.querySelector('.stats')!
-    expect(stats.getAttribute('aria-label')).toBe('帖子统计')
+    expect(stats.getAttribute('aria-label')).toBe('动态统计')
     expect(
       [...stats.querySelectorAll('.stat')].map((s) => s.textContent),
     ).toEqual(['回复0', '转发12', '点赞3,456'])

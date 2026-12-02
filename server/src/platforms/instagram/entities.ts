@@ -229,7 +229,7 @@ export function postResult(
   visibility: Visibility,
 ): FetchResponse {
   if (mediaId(node) !== requested)
-    throw new ProviderError(status.UNAVAILABLE, 'Instagram 返回了另一条帖子')
+    throw new ProviderError(status.UNAVAILABLE, 'Instagram 返回了另一条动态')
   const shortcode = shortcodeFromPk(requested)
   const user = node.user ?? node.owner ?? {}
   const text = captionFromMedia(node)

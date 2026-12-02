@@ -371,7 +371,7 @@ function interrupted(result: FetchResponse, error: unknown): void {
           (error.name === 'TimeoutError' || error.name === 'AbortError')
         ? '请求超时'
         : ''
-  result.warnings.push(why ? `帖子获取中断：${why}。` : '帖子获取中断。')
+  result.warnings.push(why ? `动态获取中断：${why}。` : '动态获取中断。')
   recovered(error)
 }
 
@@ -531,7 +531,7 @@ const userUnavailable = (error: unknown) =>
  * follow it, has a request pending or is blocked, so neither does this.
  */
 export const protectedPostsNote =
-  '锁推账号，采集账号无权查看帖子（未关注或请求未通过）'
+  '私密账号，采集账号无权查看动态（未关注或请求未通过）'
 
 // UserTweets lists posts in the same shape as the single-post response, so the
 // raw nodes can stand in for it. ProfileTimeline uses another shape.

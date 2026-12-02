@@ -60,7 +60,7 @@ for (const width of [390, 1280]) {
       )
       await expect(body.locator('hr')).toHaveCount(1)
       await expect(body.locator('.article-post .quote')).toContainText(
-        '出发前看到的一条帖子：带够水。',
+        '出发前看到的一条动态：带够水。',
       )
       await expect(body.locator('figcaption')).toHaveText('第二天早上的山谷')
       // The cover and the body image show in the article; the grid under

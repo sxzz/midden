@@ -83,7 +83,7 @@ async function confirm() {
         class="accent-destructive size-5"
         type="checkbox"
         :disabled="busy"
-      /><span>同时删除关联的帖子</span></label
+      /><span>同时删除关联的动态</span></label
     >
   </ConfirmSheet>
 </template>

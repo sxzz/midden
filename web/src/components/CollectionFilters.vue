@@ -202,7 +202,7 @@ const defaultSort = (f: Form, q = f.q) =>
 /** How the two directions of the chosen order read. */
 const SORT_NAMES: Record<string, string> = {
   relevance: '相关度',
-  published: '发帖时间',
+  published: '发布时间',
   saved: '添加时间',
   updated: '更新时间',
   storage: '存储空间',
@@ -231,7 +231,7 @@ function entityTypes(f: Form) {
     .join(',')
 }
 const postTypeNames: Record<string, string> = {
-  post: '贴文',
+  post: '原创',
   quote: '引用',
   repost: '转发',
 }
@@ -251,7 +251,7 @@ const sensitiveNames: Record<string, string> = {
 /** Source state as each tab names it: posts deleted, accounts suspended. */
 const sourceStateNames = computed<Record<string, string>>(() =>
   posts.value
-    ? { deleted: '原站已删除的帖子', suspended: '作者被封禁的帖子' }
+    ? { deleted: '原站已删除的动态', suspended: '作者被封禁的动态' }
     : { suspended: '被封禁的账号', deleted: '已不存在的账号' },
 )
 /** Local calendar day `days` before today, as a date input writes it. */
@@ -1052,7 +1052,7 @@ const MODE_INPUT =
             }}</span
             ><select v-model="form.sort" :class="SORT_FIELD" aria-label="排序">
               <option v-if="searching" value="relevance">相关度</option>
-              <option v-if="posts" value="published">发帖时间</option>
+              <option v-if="posts" value="published">发布时间</option>
               <option v-if="!shared" value="saved">添加时间</option>
               <option value="updated">更新时间</option>
               <option v-if="!shared" value="storage">存储空间</option>
@@ -1256,11 +1256,11 @@ const MODE_INPUT =
             />
           </div>
           <div :class="TAG_FILTER">
-            <p :class="TAG_TITLE">帖子类型</p>
+            <p :class="TAG_TITLE">动态类型</p>
             <FilterChips
               v-model:include="form.postTypes"
               v-model:exclude="form.notPostType"
-              label="帖子类型"
+              label="动态类型"
               :options="postTypeOptions"
             />
           </div>

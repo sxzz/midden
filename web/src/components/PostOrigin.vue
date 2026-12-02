@@ -33,7 +33,7 @@ const LINK = 'text-link no-underline hover:underline'
       :href="origin.reply.href"
       target="_blank"
       rel="noopener noreferrer"
-      >回复的帖子</a
+      >回复的动态</a
     ><template v-if="origin.reply.quote">：{{ origin.reply.quote }}</template>
   </p>
   <p v-if="origin.quote" :class="LINE">引用：{{ origin.quote }}</p>

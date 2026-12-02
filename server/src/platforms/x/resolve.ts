@@ -98,7 +98,7 @@ export function resolveTarget(raw: string): ResolveResponse {
     throw new ProviderError(
       status.INVALID_ARGUMENT,
       article
-        ? '文章链接无法直接采集，请提交发布文章的帖子链接'
+        ? '文章链接无法直接采集，请提交发布文章的动态链接'
         : '不支持的 X 链接',
     )
   }

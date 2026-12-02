@@ -141,7 +141,7 @@ export function recordStatus(r: CaptureRecord): RecordStatus {
   if (!r.done)
     return {
       label:
-        m.done && !relationsDone(r.relations) ? '正在抓关系网' : '正在保存帖子',
+        m.done && !relationsDone(r.relations) ? '正在抓关系网' : '正在保存动态',
       tone: 'active',
     }
   if (r.stopped) return { label: '已中止', tone: 'warn' }
@@ -177,9 +177,9 @@ export function recordCounts(r: CaptureRecord) {
       .filter(Boolean)
       .join(' · ')
   if (m) {
-    if (!m.total) return r.done ? '没有帖子' : ''
+    if (!m.total) return r.done ? '没有动态' : ''
     return [
-      `帖子${m.total - m.pending}/${m.total}`,
+      `动态${m.total - m.pending}/${m.total}`,
       m.added && `新增${m.added}`,
       m.updated && `更新${m.updated}`,
       m.partial && `不完整${m.partial}`,
@@ -316,12 +316,12 @@ export function recordTitle(r: CaptureRecord) {
   if (!r.url) return update
   if (r.kind !== 'profile') return `${update} ${linkTitle(r.url)}`
   const handle = profileHandle(r.url, u.handle)
-  return u.older ? `抓取 ${handle} 更早的帖子` : `${update} ${handle}`
+  return u.older ? `抓取 ${handle} 更早的动态` : `${update} ${handle}`
 }
 
 /** What an update covers (e.g. number of accounts and posts). */
 export function coverText(posts: number, profiles: number) {
-  return [profiles && `${profiles}个账号`, posts && `${posts}条帖子`]
+  return [profiles && `${profiles}个账号`, posts && `${posts}条动态`]
     .filter(Boolean)
     .join('、')
 }
@@ -363,12 +363,12 @@ export function profilePartText(p: PartSummary) {
     `资料 ${p.source_state ? sourceStateLabels[p.source_state] : (partMarks[p.state] ?? '进行中')}`,
   ]
   if (p.posts && canContinue(p))
-    parts.push(`帖子${p.posts.finished}（未到已有数据）`)
+    parts.push(`动态${p.posts.finished}（未到已有数据）`)
   else if (p.posts)
     parts.push(
       p.posts.done
-        ? `帖子${p.posts.total}`
-        : `帖子${p.posts.finished}/${p.posts.total}`,
+        ? `动态${p.posts.total}`
+        : `动态${p.posts.finished}/${p.posts.total}`,
     )
   for (const list of p.relations ?? []) parts.push(listPart(list))
   return parts.join(' · ')
@@ -393,7 +393,7 @@ export function retryParts(p: ProfilePart): RetryPart[] {
   if (p.retryable && p.job_id)
     parts.push(
       p.interrupted
-        ? { id: p.job_id, label: '资料与帖子', detail: '帖子获取中断' }
+        ? { id: p.job_id, label: '资料与动态', detail: '动态获取中断' }
         : {
             id: p.job_id,
             label: '资料',
@@ -404,14 +404,14 @@ export function retryParts(p: ProfilePart): RetryPart[] {
   for (const page of pages)
     parts.push({
       id: page.id,
-      label: `帖子第${page.number}页`,
+      label: `动态第${page.number}页`,
       detail: page.error || '失败',
     })
   const rest = (p.posts?.retryable ?? 0) - pages.length
   if (p.posts && rest > 0)
     parts.push({
       id: p.posts.retry_id,
-      label: '帖子',
+      label: '动态',
       detail: `失败或不完整${rest}项`,
     })
   for (const list of p.relations ?? [])

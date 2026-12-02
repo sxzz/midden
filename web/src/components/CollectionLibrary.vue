@@ -106,7 +106,7 @@ onUnmounted(() => {
 // and paging, so going back to a tab whose filters did not change costs
 // nothing.
 const tabs = [
-  { value: 'post', label: '帖子' },
+  { value: 'post', label: '动态' },
   { value: 'profile', label: '账号' },
 ] as const
 type Tab = Kind
@@ -123,7 +123,7 @@ const lists: Record<Tab, ReturnType<typeof createList>> = {
 }
 /** The open folder's list; one at a time, so opening another reloads it. */
 const folderList = createList('')
-const kindLabels: Record<Kind, string> = { post: '帖子', profile: '账号' }
+const kindLabels: Record<Kind, string> = { post: '动态', profile: '账号' }
 /**
  * A folder holds posts and accounts alike; each is its own list, and the
  * tabs only show when its results have both. Which one is shown is a view

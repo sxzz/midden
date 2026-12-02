@@ -51,12 +51,12 @@ export function forwardOf(message: Message): Forward | undefined {
     }
     case 'hidden_user':
       return {
-        refused: '这条转发隐藏了来源，看不出原帖在哪里。只能采集频道的帖子。',
+        refused: '这条转发隐藏了来源，看不出原帖在哪里。只能采集频道的动态。',
       }
     case 'user':
-      return { refused: '这是用户的消息，只能采集频道的帖子。' }
+      return { refused: '这是用户的消息，只能采集频道的动态。' }
     default:
-      return { refused: '这是群组的消息，只能采集频道的帖子。' }
+      return { refused: '这是群组的消息，只能采集频道的动态。' }
   }
 }
 

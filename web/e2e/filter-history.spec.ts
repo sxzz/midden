@@ -111,7 +111,7 @@ async function filterAround(page: Page, clear: string) {
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
   await box(page).fill('type:post dog')
   await box(page).press('Enter')
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveURL(/q=dog/)
   await page.getByRole('combobox', { name: '排序', exact: true }).selectOption({
     label: '更新时间',
@@ -166,8 +166,8 @@ test('the library’s two tabs show one set of filters', async ({ page }) => {
     .getByRole('combobox', { name: '排序方向', exact: true })
     .selectOption({ label: '从少到多' })
   await expect(page).toHaveURL(/sort=followers&order=asc/)
-  await kindTab(page, '帖子').click()
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await kindTab(page, '动态').click()
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveURL(/\/\?q=dog$/)
   await expect(box(page)).toHaveValue('dog')
   await expect(
@@ -196,7 +196,7 @@ test('tapping Explore again clears the filters of both tabs', async ({
     .getByRole('link', { name: '探索', exact: true })
     .click()
   await expect(page).toHaveURL(/:\d+\/$/)
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   await expect(box(page)).toHaveValue('')
   await expect(kindTab(page, '账号')).toHaveAttribute(
     'href',
@@ -233,7 +233,7 @@ test('the accounts tab says what it leaves out, on the library, in a folder and 
     await expect(page).toHaveURL(/media_type=image/)
     await expect(total, start).toHaveText('1个账号 · 已忽略：媒体')
     // Back on posts it applies again, and nothing is left out.
-    await kindTab(page, '帖子').click()
+    await kindTab(page, '动态').click()
     await expect(page).toHaveURL(/media_type=image/)
     await expect(total, start).toHaveText('1条')
   }
@@ -279,8 +279,8 @@ test('a share’s other tab keeps the filters, but not an order it has not', asy
   await expect(page).toHaveURL(/entity_type=x\.profile/)
   await expect(page).not.toHaveURL(/sort=|order=/)
   await expect(box(page)).toHaveValue('cat has:image')
-  await kindTab(page, '帖子').click()
-  await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+  await kindTab(page, '动态').click()
+  await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveURL(/q=cat/)
   await expect(page).not.toHaveURL(/entity_type/)
   await expect(box(page)).toHaveValue('cat has:image')

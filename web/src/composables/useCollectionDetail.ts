@@ -326,7 +326,7 @@ export function useCollectionDetail(
         ),
       )
       if (controller.signal.aborted) return
-      toast(body.older ? '已开始抓取更早的帖子' : '已开始更新')
+      toast(body.older ? '已开始抓取更早的动态' : '已开始更新')
       started(result.id)
     } catch (e) {
       if (!controller.signal.aborted) report(e)

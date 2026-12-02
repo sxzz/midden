@@ -196,7 +196,7 @@ function buildCards(
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
     const placeholder =
       platformOf(entity.type)?.postPlaceholder?.(externalId) ??
-      `帖子${externalId}`
+      `动态${externalId}`
     // A profile card is its own account, so it never repeats an attribution.
     const attribution = postLink ? author : undefined
     const published =

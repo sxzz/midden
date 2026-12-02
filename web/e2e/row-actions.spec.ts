@@ -316,7 +316,7 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
     '复制链接',
     '我的整理',
     '公开分享',
-    '删除此帖所有媒体',
+    '删除这条动态的所有媒体',
     '删除这条收藏',
   ])
   await expect(

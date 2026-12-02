@@ -249,10 +249,10 @@ function usage(c: CommandContext): Reply {
   const number = (n: number) => n.toLocaleString('en-US')
   return {
     text: [
-      `帖子：${number(stats.posts)}`,
+      `动态：${number(stats.posts)}`,
       `账号：${number(stats.accounts)}`,
-      `含图片的帖子：${number(stats.with_images)}`,
-      `含视频的帖子：${number(stats.with_videos)}`,
+      `含图片的动态：${number(stats.with_images)}`,
+      `含视频的动态：${number(stats.with_videos)}`,
       `已用空间：${formatBytes(stats.used_bytes)}`,
     ].join('\n'),
   }

@@ -49,8 +49,8 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
       { example: 'from:@alice', text: '作者', insert: 'from:' },
       { example: 'mentions:@alice', text: '提到', insert: 'mentions:' },
       { example: 'reposted-by:@alice', text: '转发者', insert: 'reposted-by:' },
-      { example: 'quotes:@alice', text: '引用其帖子', insert: 'quotes:' },
-      { example: 'reposts:@alice', text: '转发其帖子', insert: 'reposts:' },
+      { example: 'quotes:@alice', text: '引用其动态', insert: 'quotes:' },
+      { example: 'reposts:@alice', text: '转发其动态', insert: 'reposts:' },
       {
         example: 'rel:following:@alice',
         text: '关注关系',
@@ -78,7 +78,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
       },
       {
         example: 'is:quote',
-        text: '帖子类型',
+        text: '动态类型',
         insert: 'is:',
         more: 'original、quote、repost',
       },
@@ -87,11 +87,11 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: '时间',
     rows: [
-      { example: 'since:2026-01-01', text: '发帖日期起', insert: 'since:' },
-      { example: 'until:2026-02-01', text: '发帖日期前', insert: 'until:' },
+      { example: 'since:2026-01-01', text: '发布日期起', insert: 'since:' },
+      { example: 'until:2026-02-01', text: '发布日期前', insert: 'until:' },
       {
         example: 'within:30d',
-        text: '最近发帖',
+        text: '最近发布',
         insert: 'within:',
         more: '30d、12h',
       },
@@ -127,7 +127,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
       },
       {
         example: 'type:profile',
-        text: '帖子或账号',
+        text: '动态或账号',
         insert: 'type:',
         more: 'post、profile',
       },

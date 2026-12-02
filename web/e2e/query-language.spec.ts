@@ -151,7 +151,7 @@ test('a query filters the list, and the controls show what they can say', async 
 
   // A control's change is a term in the box.
   await page
-    .getByRole('group', { name: '帖子类型' })
+    .getByRole('group', { name: '动态类型' })
     .getByRole('button', { name: /^引用：/ })
     .click()
   await expect(box(page)).toHaveValue('#猫 cat has:image is:quote')
@@ -197,7 +197,7 @@ test('posts or accounts typed in the query are the library’s tab, never its qu
     .toBe('x.profile,instagram.profile,telegram.profile')
   expect(seen.lists.at(-1)?.get('q')).toBe('cat')
   // Both tabs show one set of filters: the posts tab has the query too.
-  await kindTab('帖子').click()
+  await kindTab('动态').click()
   await expect(page).toHaveURL(/\/\?q=cat$/)
   await expect(box(page)).toHaveValue('cat')
 
@@ -446,10 +446,10 @@ test('behind a share the box takes the query in a share’s sight: a negation an
       .getByRole('group', { name: group })
       .getByRole('button', { name: new RegExp(`^${name}：`) })
   await expect(chip('媒体类型', '视频')).toHaveAccessibleName('视频：排除')
-  await expect(chip('帖子类型', '贴文')).toHaveAccessibleName('贴文：包含')
-  await expect(chip('帖子类型', '引用')).toHaveAccessibleName('引用：包含')
+  await expect(chip('动态类型', '原创')).toHaveAccessibleName('原创：包含')
+  await expect(chip('动态类型', '引用')).toHaveAccessibleName('引用：包含')
   // A tap moves a chip on, and the box and the list follow.
-  await chip('帖子类型', '引用').click()
+  await chip('动态类型', '引用').click()
   await expect(box(page)).toHaveValue('cat -has:video is:original -is:quote')
   await expect
     .poll(() => lists.at(-1)?.get('q'))

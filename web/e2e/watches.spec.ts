@@ -110,12 +110,12 @@ test('watch a profile from its detail, then edit the watch', async ({
   await expect(sheet.getByLabel('间隔')).toHaveValue('1')
   await expect(sheet.getByLabel('单位')).toHaveValue('day')
   await expect(sheet.getByText('最短5分钟')).toBeVisible()
-  await expect(sheet.getByLabel('抓帖子')).toBeChecked()
+  await expect(sheet.getByLabel('抓动态')).toBeChecked()
   await expect(sheet.getByLabel('抓关系网')).not.toBeChecked()
   // A custom interval: every 6 hours.
   await sheet.getByLabel('间隔').fill('6')
   await sheet.getByLabel('单位').selectOption('hour')
-  await sheet.getByLabel('帖子范围').selectOption('until_existing')
+  await sheet.getByLabel('抓取范围').selectOption('until_existing')
   await sheet.getByLabel('抓关系网').check()
   await sheet.getByRole('button', { name: '开启定期更新' }).click()
   await expect(page.getByText('已开启定期更新')).toBeVisible()
@@ -156,7 +156,7 @@ test('watch a profile from its detail, then edit the watch', async ({
   await row.click()
   await expect(sheet.getByLabel('间隔')).toHaveValue('6')
   await expect(sheet.getByLabel('单位')).toHaveValue('hour')
-  await expect(sheet.getByLabel('帖子范围')).toHaveValue('until_existing')
+  await expect(sheet.getByLabel('抓取范围')).toHaveValue('until_existing')
   await expect(sheet.getByLabel('抓关系网')).toBeChecked()
   await expect(sheet.getByText('下次23:05')).toBeVisible()
   // Every 2 months; too few minutes would be made 5.

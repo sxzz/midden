@@ -109,7 +109,7 @@ it('gives an article’s embedded post a card of its own, and a link to X withou
   // The article's embeds never show among what the post quotes.
   expect(relationCards(shown).map((item) => item.type)).toEqual(['quoted'])
   expect(relationCards(shown, { embedded: '88' })[0]).toMatchObject({
-    text: '帖子88',
+    text: '动态88',
     href: 'https://x.com/x/status/88',
     external: true,
   })
@@ -184,7 +184,7 @@ it('shows the post a Telegram post replies to, saved or by its link', () => {
   // Not saved (yet): its number in the channel, linking to Telegram.
   expect(relationCards(graph(false))).toMatchObject([
     {
-      text: '帖子 #5',
+      text: '动态 #5',
       href: 'https://t.me/c/1500000001/5',
       external: true,
     },

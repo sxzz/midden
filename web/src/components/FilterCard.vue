@@ -142,7 +142,7 @@ const setRange = (event: Event) =>
         <span :class="SELECT"
           ><select v-model="form.sort" :class="FIELD" aria-label="排序">
             <option v-if="searching" value="relevance">相关度</option>
-            <option v-if="posts" value="published">发帖时间</option>
+            <option v-if="posts" value="published">发布时间</option>
             <option v-if="!shared" value="saved">添加时间</option>
             <option value="updated">更新时间</option>
             <option v-if="!shared" value="storage">存储空间</option>
@@ -164,12 +164,12 @@ const setRange = (event: Event) =>
 
     <template v-if="posts">
       <div :class="GROUP">
-        <span :class="LABEL" aria-hidden="true">帖子类型</span>
+        <span :class="LABEL" aria-hidden="true">动态类型</span>
         <!-- Chips as the tags', so a type can be excluded too. -->
         <FilterChips
           v-model:include="form.postTypes"
           v-model:exclude="form.notPostType"
-          label="帖子类型"
+          label="动态类型"
           :options="postTypeOptions"
         />
       </div>

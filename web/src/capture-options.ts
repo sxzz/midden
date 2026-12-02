@@ -101,11 +101,11 @@ export interface OptionScope {
 function postsText(o: CaptureOptions) {
   switch (o.posts ?? 'latest') {
     case 'none':
-      return '不抓帖子'
+      return '不抓动态'
     case 'until_existing':
       return '抓到已有数据为止'
     case 'max':
-      return o.count === undefined ? '全部帖子' : `最多${o.count}条`
+      return o.count === undefined ? '全部动态' : `最多${o.count}条`
     default:
       return `最新${o.count ?? DEFAULT_COUNT}条`
   }
@@ -125,7 +125,7 @@ export function optionsSummary(o: CaptureOptions, applies: OptionScope) {
   }
   if (timeline) {
     if (o.media_only) parts.push('仅媒体')
-    if (o.include_shared === false) parts.push('不含转帖')
+    if (o.include_shared === false) parts.push('不含引用和转发')
   }
   if ((timeline || applies.posts) && o.capture_references === false)
     parts.push('不抓原帖')

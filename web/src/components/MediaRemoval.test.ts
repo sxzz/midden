@@ -335,10 +335,10 @@ async function mountDetail(shown: Collection | (() => Collection)) {
 describe('the post detail', () => {
   it("removes all of the post's media after stating the space freed", async () => {
     const { el, sent } = await mountDetail(post)
-    buttons(el, '删除此帖所有媒体')[0]!.click()
+    buttons(el, '删除这条动态的所有媒体')[0]!.click()
     const sheet = await vi.waitFor(() => {
       const found = [...document.querySelectorAll('dialog')].find(
-        (d) => d.open && d.textContent?.includes('删除此帖所有媒体？'),
+        (d) => d.open && d.textContent?.includes('删除这条动态的所有媒体？'),
       )
       expect(found?.textContent).toContain('可释放3.0 MB')
       return found!
@@ -354,7 +354,7 @@ describe('the post detail', () => {
 
   it('has no post action once every media item is removed', async () => {
     const { el } = await mountDetail({ ...post, assets: [removedVideo] })
-    expect(buttons(el, '删除此帖所有媒体')).toHaveLength(0)
+    expect(buttons(el, '删除这条动态的所有媒体')).toHaveLength(0)
   })
 
   it('restores an item still stored at once, capturing nothing', async () => {
@@ -583,7 +583,7 @@ describe('the profile detail', () => {
         (d) => d.open && d.textContent?.includes('删除所有视频？'),
       )
       expect(found?.textContent).toContain(
-        '将删除5条帖子的7个视频，可释放3.0 MB（保留3条帖子的视频：单独收藏2条、已整理1条）',
+        '将删除5条动态的7个视频，可释放3.0 MB（保留3条动态的视频：单独收藏2条、已整理1条）',
       )
       return found!
     })

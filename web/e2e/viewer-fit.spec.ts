@@ -5,7 +5,7 @@ import { thumb } from './viewer'
 
 const longText = Array.from(
   { length: 40 },
-  (_, i) => `第 ${i + 1} 行：这是一段很长的帖子正文，用来撑高底部的文字区域。`,
+  (_, i) => `第 ${i + 1} 行：这是一段很长的动态正文，用来撑高底部的文字区域。`,
 ).join('\n')
 const collection = {
   id: '11111111-1111-4111-8111-111111111111',

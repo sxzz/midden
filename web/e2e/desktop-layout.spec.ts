@@ -64,7 +64,7 @@ test.describe('from 700px', () => {
     await mockDesktop(page)
     await page.goto('/')
     await page.locator('.row').first().locator('.head').click()
-    await expect(page.locator('h1')).toHaveText('帖子')
+    await expect(page.locator('h1')).toHaveText('动态')
     await item(page, '关系').click()
     await expect(page.locator('h1')).toHaveText('关系')
     await expect(item(page, '关系')).toHaveAttribute('aria-current', 'page')
@@ -79,14 +79,14 @@ test.describe('from 700px', () => {
     await expect(page.locator('h1')).toHaveText('设置')
     await expect(item(page, '采集')).toHaveAttribute('href', '/captures')
     await item(page, '探索').click()
-    await expect(page.locator('h1')).toHaveText('帖子')
+    await expect(page.locator('h1')).toHaveText('动态')
 
     const opened = context.waitForEvent('page')
     await item(page, '关系').click({ modifiers: ['ControlOrMeta'] })
     const other = await opened
     await expect(other).toHaveURL(/\/relations/)
     await other.close()
-    await expect(page.locator('h1')).toHaveText('帖子')
+    await expect(page.locator('h1')).toHaveText('动态')
   })
 })
 
@@ -328,7 +328,7 @@ test.describe('captures tab', () => {
     for (const address of ['/', '/captures', '/captures/watches']) {
       await page.goto(address)
       await expect(stats, address).toBeVisible()
-      await expect(stats.locator('dt').first(), address).toHaveText('帖子')
+      await expect(stats.locator('dt').first(), address).toHaveText('动态')
       await expect(stats.locator('dt'), address).toContainText(['今天采集'])
     }
     // Neither the library's folders nor its count come with it.
@@ -528,11 +528,11 @@ test.describe('a public link', () => {
     await expect(nav(page)).toHaveCount(0)
     const shared = sidebar(page).getByRole('region', { name: '公开分享' })
     await expect(shared).toContainText('公开的风景')
-    await expect(shared).toContainText('128条帖子')
+    await expect(shared).toContainText('128条动态')
     // The folder's list has its own search box; below it, the sidebar's.
     await expect(sidebar(page).getByRole('searchbox')).toHaveCount(0)
     await page.locator('.row').first().locator('.head').click()
-    await expect(page.locator('h1')).toHaveText('帖子')
+    await expect(page.locator('h1')).toHaveText('动态')
     await expect(shared.getByRole('link', { name: '分享首页' })).toBeVisible()
     const box = sidebar(page).getByRole('searchbox', { name: '在分享中搜索' })
     await box.fill('湖')

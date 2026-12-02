@@ -23,7 +23,7 @@ async function telegram(page: Page, platform = 'ios') {
   // From the library to a post, so back has somewhere to go.
   await page.goto('/')
   await page.goto(`/collection/${POST_ID}`)
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
 }
 
 /** The impacts Telegram gave on this page. */
@@ -68,7 +68,7 @@ test('a swipe from the middle of the screen along an arc goes back, with one tap
   await telegram(page)
   // Starts mid-screen, rises and falls by some 40px as it goes.
   await drag(page, path(120, 500, 16, 12, 0.6))
-  await expect(page.locator('h1')).not.toHaveText('帖子')
+  await expect(page.locator('h1')).not.toHaveText('动态')
   await expect.poll(() => impacts(page)).toEqual(['impact medium'])
 })
 
@@ -77,7 +77,7 @@ test('a short swipe, or one that set off up or down, stays', async ({
 }) => {
   await telegram(page)
   await drag(page, path(120, 500, 3, 10))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   // Mostly downward first, then sideways: the page's scroll, not swipe-back.
   await drag(page, [
     [120, 300],
@@ -86,7 +86,7 @@ test('a short swipe, or one that set off up or down, stays', async ({
     [200, 380],
     [300, 390],
   ])
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   expect(await impacts(page)).toEqual([])
 })
 
@@ -109,15 +109,15 @@ test('what scrolls sideways, a slider, an open menu keep the swipe', async ({
   })
   await drag(page, path(60, 340, 16, 12))
   await drag(page, path(30, 460, 16, 12))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await page.evaluate(() => {
     document.querySelector('#strip')?.remove()
     document.querySelector('main input[type=range]')?.remove()
   })
   await page.getByRole('button', { name: '更多操作' }).first().click()
-  await expect(page.getByRole('menu', { name: '帖子操作' })).toBeVisible()
+  await expect(page.getByRole('menu', { name: '动态操作' })).toBeVisible()
   await drag(page, path(120, 200, 16, 12))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
 })
 
 test('a tap anywhere is still a tap', async ({ page }) => {
@@ -140,7 +140,7 @@ test('a tap anywhere is still a tap', async ({ page }) => {
 test('Android has its own back gesture: none here', async ({ page }) => {
   await telegram(page, 'android')
   await drag(page, path(120, 500, 16, 12))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
 })
 
 test('a swipe back stays in the tab, and a tab’s first page has none', async ({

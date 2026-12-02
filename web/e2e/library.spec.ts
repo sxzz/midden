@@ -146,9 +146,9 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   await expect(page.locator('.timeline .when')).toContainText('最新版本')
   // A post's sheet has its references alone.
   await page.getByRole('button', { name: '更新', exact: true }).click()
-  const updateSheet = page.getByRole('dialog', { name: '更新1条帖子' })
+  const updateSheet = page.getByRole('dialog', { name: '更新1条动态' })
   await expect(updateSheet.getByLabel('采集引用、转发的原帖')).toBeChecked()
-  await expect(updateSheet.getByText('抓帖子')).toHaveCount(0)
+  await expect(updateSheet.getByText('抓动态')).toHaveCount(0)
   await updateSheet.getByRole('button', { name: '开始更新' }).click()
   await page.getByRole('link', { name: '查看进度' }).click()
   await expect(page).toHaveURL(new RegExp(`/captures/${recordId}$`))
@@ -191,7 +191,7 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   await page.getByRole('menuitem', { name: '删除这条收藏' }).click()
   const sheet = page.getByRole('dialog', { name: '删除这条收藏？' })
   // A post has no posts of its own to offer.
-  await expect(sheet.getByText('将删除1条帖子')).toBeVisible()
+  await expect(sheet.getByText('将删除1条动态')).toBeVisible()
   await expect(sheet.getByRole('checkbox')).toHaveCount(0)
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('收藏库')
@@ -497,7 +497,7 @@ test('a failed update says why every time it is tried', async ({ page }) => {
   await page.goto(`/collection/${id}`)
   await expect(page.getByText(collection.text)).toBeVisible()
   await page.getByRole('button', { name: '更新', exact: true }).click()
-  const sheet = page.getByRole('dialog', { name: '更新1条帖子' })
+  const sheet = page.getByRole('dialog', { name: '更新1条动态' })
   for (let i = 1; i <= 2; i++) {
     await sheet.getByRole('button', { name: '开始更新' }).click()
     await expect.poll(() => attempts).toBe(i)

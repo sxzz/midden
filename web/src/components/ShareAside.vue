@@ -46,7 +46,7 @@ const shared = computed(() => {
       name: share.name ?? '',
       facts: [
         '收藏夹',
-        share.posts && `${share.posts.toLocaleString('zh-CN')}条帖子`,
+        share.posts && `${share.posts.toLocaleString('zh-CN')}条动态`,
         share.profiles && `${share.profiles.toLocaleString('zh-CN')}个账号`,
       ],
     }

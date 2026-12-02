@@ -37,7 +37,7 @@ const post = {
   saved_at: '2026-11-05T08:00:00Z',
   revision_id: 'r2',
   author_name: '中心账号',
-  text: '一条帖子',
+  text: '一条动态',
   assets: [],
   graph: {
     root: 'post',
@@ -200,7 +200,7 @@ test('library items, folders and records open in a new tab', async ({
 }) => {
   await mock(page)
   await page.goto('/')
-  const row = page.locator('.row', { hasText: '一条帖子' })
+  const row = page.locator('.row', { hasText: '一条动态' })
   await opensInNewTab(page, row.locator('.head'), /\/collection\/5{8}-/)
   await opensInNewTab(
     page,

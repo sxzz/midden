@@ -18,7 +18,7 @@ it('names a collection page by what it is', () => {
   expect(collectionKind(withRoot('x.post'))).toBe('post')
   // Shown as a post when its root is not an account.
   expect(collectionKind({ graph: undefined } as Collection)).toBe('post')
-  expect(detailTitle('a', withRoot('x.post'))).toBe('帖子')
+  expect(detailTitle('a', withRoot('x.post'))).toBe('动态')
   expect(detailTitle('a', withRoot('x.profile'))).toBe('账号')
 })
 
@@ -29,8 +29,8 @@ it('knows a page’s kind once the page has loaded it', () => {
 })
 
 it('titles the browser tab after the page', () => {
-  setDocumentTitle('帖子')
-  expect(document.title).toBe('帖子 · Midden')
+  setDocumentTitle('动态')
+  expect(document.title).toBe('动态 · Midden')
   setDocumentTitle('')
   expect(document.title).toBe('Midden')
 })

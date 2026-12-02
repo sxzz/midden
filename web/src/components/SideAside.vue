@@ -108,10 +108,10 @@ const figures = computed(() => {
   // An answer without the figures (an older server) shows none.
   if (typeof s?.posts !== 'number') return []
   return [
-    { label: '帖子', value: s.posts },
+    { label: '动态', value: s.posts },
     { label: '账号', value: s.accounts },
-    { label: '含图片的帖子', value: s.with_images },
-    { label: '含视频的帖子', value: s.with_videos },
+    { label: '含图片的动态', value: s.with_images },
+    { label: '含视频的动态', value: s.with_videos },
     { label: '今天新增', value: s.saved_today },
     { label: '本周新增', value: s.saved_this_week },
     { label: '今天采集', value: s.captures_today },

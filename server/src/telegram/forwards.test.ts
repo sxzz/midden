@@ -47,7 +47,7 @@ test('a forward of a person, a hidden sender or a group says what is captured', 
       forwarded({ type: 'hidden_user', date: 0, sender_user_name: 'X' }),
     ),
   ).toEqual({
-    refused: '这条转发隐藏了来源，看不出原帖在哪里。只能采集频道的帖子。',
+    refused: '这条转发隐藏了来源，看不出原帖在哪里。只能采集频道的动态。',
   })
   expect(
     forwardOf(
@@ -57,7 +57,7 @@ test('a forward of a person, a hidden sender or a group says what is captured', 
         sender_user: { id: 5, first_name: 'P' },
       }),
     ),
-  ).toEqual({ refused: '这是用户的消息，只能采集频道的帖子。' })
+  ).toEqual({ refused: '这是用户的消息，只能采集频道的动态。' })
   expect(
     forwardOf(
       forwarded({
@@ -66,7 +66,7 @@ test('a forward of a person, a hidden sender or a group says what is captured', 
         sender_chat: { id: -5, type: 'group' },
       }),
     ),
-  ).toEqual({ refused: '这是群组的消息，只能采集频道的帖子。' })
+  ).toEqual({ refused: '这是群组的消息，只能采集频道的动态。' })
   expect(
     forwardOf({ ...forwarded(undefined), forward_origin: undefined }),
   ).toBe(undefined)

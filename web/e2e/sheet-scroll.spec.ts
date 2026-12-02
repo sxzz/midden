@@ -386,7 +386,7 @@ test('updating, whose options come after loading, is a card too', async ({
   await page.getByRole('checkbox', { name: /作者1/ }).tap()
   await page.getByRole('checkbox', { name: /作者2/ }).tap()
   await page.getByRole('button', { name: '更新', exact: true }).tap()
-  const sheet = page.getByRole('dialog', { name: '更新2条帖子' })
+  const sheet = page.getByRole('dialog', { name: '更新2条动态' })
   await expect(sheet.getByLabel('采集引用、转发的原帖')).toBeVisible()
   await expectCard(page, sheet)
   await sheet.getByRole('button', { name: '关闭' }).tap()

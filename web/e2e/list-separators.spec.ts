@@ -9,7 +9,7 @@ const post = {
   external_id: '2',
   provider_id: 'x',
   revision_id: 'r',
-  text: '一条帖子',
+  text: '一条动态',
   text_kind: 'plain',
   adapter_version: '1',
   author_name: '作者',

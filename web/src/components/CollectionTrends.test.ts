@@ -74,7 +74,7 @@ it('charts each count with its newest value and its change over the captures', a
   )
   expect(charts()).toEqual([
     { label: '关注者', value: '12,345', meta: '期间 +345' },
-    { label: '帖子', value: '40', meta: '期间 无变化' },
+    { label: '动态', value: '40', meta: '期间 无变化' },
   ])
   expect(el.querySelectorAll('.trend path.line')).toHaveLength(2)
   // The table lists every capture, newest first, leaving out what one missed.
@@ -95,7 +95,7 @@ it('inspects one capture on every chart that read it', async () => {
   await nextTick()
   expect(charts()).toEqual([
     { label: '关注者', value: '12,000', meta: shortTime(at(1)) },
-    { label: '帖子', value: '40', meta: shortTime(at(1)) },
+    { label: '动态', value: '40', meta: shortTime(at(1)) },
   ])
   expect(el.querySelectorAll('.crosshair')).toHaveLength(2)
   // Capture c2 read no statuses: that chart goes back to its newest reading.
@@ -103,7 +103,7 @@ it('inspects one capture on every chart that read it', async () => {
   await nextTick()
   expect(charts()).toEqual([
     { label: '关注者', value: '12,500', meta: shortTime(at(2)) },
-    { label: '帖子', value: '40', meta: '期间 无变化' },
+    { label: '动态', value: '40', meta: '期间 无变化' },
   ])
   // A scroll that takes over the touch lets go, as does a tap elsewhere.
   plots()[1]!.dispatchEvent(pointer('pointercancel', 0))

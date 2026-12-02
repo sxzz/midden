@@ -96,7 +96,7 @@ it('preserves root text while showing a compact quote and direct relation labels
   const quote = el.querySelector<HTMLAnchorElement>('.relation')!
   // A card under the row's text, as on X, with nothing saying what it is.
   expect(el.querySelector('.context')).toBeNull()
-  expect(el.textContent).not.toContain('引用了这条帖子')
+  expect(el.textContent).not.toContain('引用了这条动态')
   expect(named(quote)).toContain('被引用帖的独立内容')
   expect(quote.getAttribute('href')).toBe('/collection/quote')
   expect(quote.closest('button')).toBeNull()

@@ -14,7 +14,7 @@ const OTHER = '00000000-0000-7000-8000-000000000003'
 
 const post = collection({
   id: POST,
-  text: '公开的帖子',
+  text: '公开的动态',
   assets: [asset({ id: 'img', url: '/media/a', sensitive: true })],
   graph: {
     root: 'root',
@@ -145,7 +145,7 @@ const buttons = (el: HTMLElement) =>
 it('opens a shared folder without login, with a tab per kind it holds', async () => {
   share = { target: 'folder', name: '精选', posts: 1, profiles: 1 }
   const el = await mount(`/s/${SLUG}`)
-  await vi.waitFor(() => expect(el.textContent).toContain('公开的帖子'))
+  await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   expect(el.querySelector('h1')?.textContent).toBe('精选')
   // Counted within the share, for the tab shown.
   await vi.waitFor(() =>
@@ -198,7 +198,7 @@ it('opens a shared folder without login, with a tab per kind it holds', async ()
 it('filters a shared folder newest posts first, without tags', async () => {
   share = { target: 'folder', name: '精选', posts: 1, profiles: 0 }
   const el = await mount(`/s/${SLUG}`)
-  await vi.waitFor(() => expect(el.textContent).toContain('公开的帖子'))
+  await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   const listed = () =>
     paths()
       .filter((path) => path.startsWith(`/public/${SLUG}/collections?`))
@@ -213,7 +213,7 @@ it('filters a shared folder newest posts first, without tags', async () => {
   const sort = el.querySelector<HTMLSelectElement>('select[aria-label=排序]')!
   expect(sort.value).toBe('published')
   expect([...sort.options].map((option) => option.textContent?.trim())).toEqual(
-    ['发帖时间', '更新时间'],
+    ['发布时间', '更新时间'],
   )
   expect(
     el.querySelector<HTMLSelectElement>('select[aria-label=排序方向]')!.value,
@@ -233,7 +233,7 @@ it('filters a shared folder newest posts first, without tags', async () => {
   // A choice goes to the address and to the public list.
   const quote = () =>
     el.querySelector<HTMLButtonElement>(
-      '[aria-label=帖子类型] [aria-label^=引用]',
+      '[aria-label=动态类型] [aria-label^=引用]',
     )!
   quote().click()
   await vi.waitFor(() =>
@@ -291,7 +291,7 @@ it('filters a shared folder newest posts first, without tags', async () => {
 it('shows a shared post read-only, its links kept inside the share', async () => {
   share = { target: 'collection', collection_id: POST }
   const el = await mount(`/s/${SLUG}`)
-  await vi.waitFor(() => expect(el.textContent).toContain('公开的帖子'))
+  await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   for (const label of [
     '正在更新',
     '查看进度',

@@ -62,7 +62,7 @@ const labels: Record<
   avatar: '头像',
   // As the capture records name the image.
   banner: '主页封面',
-  pinned: '置顶帖子',
+  pinned: '置顶动态',
 }
 
 /**

@@ -919,7 +919,7 @@ export function postResult(
 ): FetchResponse {
   const messages = album.toSorted((a, b) => a.id - b.id)
   const first = messages[0]
-  if (!first) throw new ProviderError(status.UNAVAILABLE, 'Telegram 帖子无效')
+  if (!first) throw new ProviderError(status.UNAVAILABLE, 'Telegram 动态无效')
   const id = postId(channel.id, first.id)
   const result = FetchResponse.fromPartial({
     externalId: requested,

@@ -214,7 +214,7 @@ function locate(
   }
   throw new ProviderError(
     status.NOT_FOUND,
-    'Telegram 上已没有这个文件（帖子被修改或删除）',
+    'Telegram 上已没有这个文件（动态被修改或删除）',
   )
 }
 

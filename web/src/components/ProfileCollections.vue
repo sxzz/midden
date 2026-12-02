@@ -82,7 +82,7 @@ function search(value: string) {
       v-if="totalStorageBytes !== undefined"
       class="text-subtle mb-3 mt-0 px-gutter text-13"
     >
-      帖子占用总量{{ storageSize(totalStorageBytes) }}
+      动态占用总量{{ storageSize(totalStorageBytes) }}
     </p>
     <CollectionView
       :items="items"
@@ -110,7 +110,7 @@ function search(value: string) {
     <!-- Below the whole list: the posts it lacks come after the last one. -->
     <ListSection v-if="older && !next && !loading && !error" class="mt-3">
       <ListButton
-        label="抓取更早的帖子"
+        label="抓取更早的动态"
         :disabled="olderBusy"
         @select="emit('older')"
       />

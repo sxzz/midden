@@ -168,7 +168,7 @@ export const SKIP_TEXT: Record<UpdateSkipReason, string> = {
   removed: '已移出收藏库',
   unsupported: '平台不支持采集',
   account: '没有可用的采集账号',
-  no_more_pages: '没有更早的帖子',
+  no_more_pages: '没有更早的动态',
   unknown: '无法更新',
 }
 

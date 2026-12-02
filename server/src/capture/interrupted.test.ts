@@ -74,7 +74,7 @@ function setup(cuts: Cut[]) {
       incomplete: true,
       interrupted: true,
       interruption: error,
-      warnings: ['帖子获取中断。'],
+      warnings: ['动态获取中断。'],
     }
   }
   const c = testContext({

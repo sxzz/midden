@@ -99,7 +99,7 @@ test('entity tabs share their filters and mobile statistic layout', async ({
     page.locator('.head').filter({ hasText: '测试账号' }),
   ).toBeVisible()
   expect(type()).toBe('x.post,instagram.post,telegram.post')
-  const posts = kindTab(page, '帖子')
+  const posts = kindTab(page, '动态')
   const accounts = kindTab(page, '账号')
   await expect(posts).toHaveAttribute('aria-current', 'page')
   await page.getByRole('button', { name: /^筛选/ }).click()
@@ -353,7 +353,7 @@ test.describe('on a touch phone', () => {
       locator.evaluate((el) => getComputedStyle(el).fontSize)
     const toggle = page.getByRole('button', { name: '筛选' })
     const shown = sort.locator('xpath=..').locator('.sort-value')
-    await expect(shown).toHaveText('发帖时间')
+    await expect(shown).toHaveText('发布时间')
     expect(await size(shown)).toBe(await size(toggle))
     expect(await size(sort)).toBe('16px')
     // Picking still goes through the select.

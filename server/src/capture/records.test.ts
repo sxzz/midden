@@ -53,7 +53,7 @@ function setup(broken: Set<string>) {
             if (broken.has(req.externalId))
               throw new FakeFailure(
                 status.FAILED_PRECONDITION,
-                '帖子不存在或已删除',
+                '动态不存在或已删除',
               )
             return { text: 'post', graph: postGraph(req.externalId, {}) }
           }
@@ -108,7 +108,7 @@ describe('capture records', () => {
     expect(plans[0]).toContain('SEARCH a USING INDEX assets_position')
     expect(plans[0]).not.toMatch(/^SCAN (a|c)$/m)
     expect(recordDetail(c.db, record.id).reasons).toEqual([
-      { reason: '帖子不存在或已删除', count: 1 },
+      { reason: '动态不存在或已删除', count: 1 },
     ])
   })
 
@@ -137,7 +137,7 @@ describe('capture records', () => {
     expect(record.members).toMatchObject({ added: 1, updated: 0 })
     expect(record.retryable).toBe(1)
     expect(recordDetail(c.db, record.id).reasons).toEqual([
-      { reason: '帖子不存在或已删除', count: 1 },
+      { reason: '动态不存在或已删除', count: 1 },
     ])
     expect(
       recordMembers(c.db, record.id, 'problem').items.map((m) => m.url),
@@ -254,7 +254,7 @@ describe('capture records', () => {
     const page = listRecords(c.db).items[0]!
     expect(page.members).toMatchObject({ total: 2, complete: 2 })
     expect(page.pages?.more).toBe(false)
-    expect(() => recordPage(c, page.id, 'more')).toThrow('没有更多帖子了')
+    expect(() => recordPage(c, page.id, 'more')).toThrow('没有更多动态了')
     expect(() => recordPage(c, page.id, 'sideways')).toThrow('不支持')
   })
 

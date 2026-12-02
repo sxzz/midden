@@ -293,7 +293,7 @@ it('updates the open folder from its menu, then links to the progress', async ()
   button(el, '更新收藏夹').click()
   await vi.waitFor(() =>
     expect(el.querySelector('dialog[open] .sheet-title')?.textContent).toBe(
-      '更新3条帖子',
+      '更新3条动态',
     ),
   )
   await vi.waitFor(() => expect(button(el, '开始更新').disabled).toBe(false))
@@ -358,7 +358,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
   const el = await mount(`/folder/${MIXED}`)
   await vi.waitFor(() =>
     expect(tabs(el)).toEqual([
-      ['帖子', 'true'],
+      ['动态', 'true'],
       ['账号', 'false'],
     ]),
   )
@@ -378,7 +378,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
     ),
   )
   expect(tabs(el)).toEqual([
-    ['帖子', 'false'],
+    ['动态', 'false'],
     ['账号', 'true'],
   ])
   expect(listQueries().at(-1)?.get('sort')).toBe('saved')

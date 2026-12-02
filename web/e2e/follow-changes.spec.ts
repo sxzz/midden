@@ -243,7 +243,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
     'true',
   )
   await expect(page.locator('.profile')).toContainText(
-    '资料 ✓ · 帖子0 · 关注 ✓ · 粉丝 跳过',
+    '资料 ✓ · 动态0 · 关注 ✓ · 粉丝 跳过',
   )
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))

@@ -82,27 +82,27 @@ it('a folder: what it covers as the title, every option when it has profiles', a
     { posts: 340, profiles: 12, listable: 12, name: '猫' },
   )
   expect(el.querySelector('.sheet-title')?.textContent).toBe(
-    '更新12个账号、340条帖子',
+    '更新12个账号、340条动态',
   )
   // The link form's options, with the same defaults.
-  expect(label('抓帖子')!.querySelector('input')!.checked).toBe(true)
-  expect(label('帖子范围')!.querySelector('select')!.value).toBe('latest')
+  expect(label('抓动态')!.querySelector('input')!.checked).toBe(true)
+  expect(label('抓取范围')!.querySelector('select')!.value).toBe('latest')
   expect(label('条数')!.querySelector('input')!.value).toBe('100')
-  expect(label('发帖日期')).toBeDefined()
-  expect(label('仅采集含图片或视频的帖子')).toBeDefined()
-  expect(label('包含引用转帖和纯转发')).toBeDefined()
+  expect(label('发布日期')).toBeDefined()
+  expect(label('仅采集含图片或视频的动态')).toBeDefined()
+  expect(label('包含引用和转发')).toBeDefined()
   expect(label('采集引用、转发的原帖')).toBeDefined()
   expect(label('抓关系网')!.querySelector('input')!.checked).toBe(false)
   // Sub-options show only under a checked parent.
-  await toggle('抓帖子')
-  expect(label('帖子范围')).toBeUndefined()
-  expect(label('仅采集含图片或视频的帖子')).toBeUndefined()
-  await toggle('抓帖子')
-  const scope = label('帖子范围')!.querySelector('select')!
+  await toggle('抓动态')
+  expect(label('抓取范围')).toBeUndefined()
+  expect(label('仅采集含图片或视频的动态')).toBeUndefined()
+  await toggle('抓动态')
+  const scope = label('抓取范围')!.querySelector('select')!
   scope.value = 'until_existing'
   scope.dispatchEvent(new Event('change'))
   await nextTick()
-  await toggle('仅采集含图片或视频的帖子')
+  await toggle('仅采集含图片或视频的动态')
   await toggle('抓关系网')
   await start()
   expect(sent).toEqual([
@@ -125,9 +125,9 @@ it('posts alone have only their references; profiles without lists have no fetch
     { posts: 2, profiles: 0, listable: 0 },
   )
   expect(posts.el.querySelector('.sheet-title')?.textContent).toBe(
-    '更新2条帖子',
+    '更新2条动态',
   )
-  expect(posts.label('抓帖子')).toBeUndefined()
+  expect(posts.label('抓动态')).toBeUndefined()
   expect(posts.label('抓关系网')).toBeUndefined()
   await posts.toggle('采集引用、转发的原帖')
   await posts.start()
@@ -147,7 +147,7 @@ it('posts alone have only their references; profiles without lists have no fetch
   // A platform without lists offers no fetch relations option.
   expect(profiles.label('抓关系网')).toBeUndefined()
   // Without a single post, the references follow the posts.
-  await profiles.toggle('抓帖子')
+  await profiles.toggle('抓动态')
   expect(profiles.label('采集引用、转发的原帖')).toBeUndefined()
   await profiles.start()
   expect(profiles.sent).toEqual([

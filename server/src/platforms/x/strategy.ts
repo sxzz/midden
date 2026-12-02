@@ -292,7 +292,7 @@ export class CaptureStrategy {
             )
           } else {
             result.incomplete = true
-            result.warnings.push('帖子受保护，需添加有访问权限的采集账号。')
+            result.warnings.push('动态受保护，需添加有访问权限的采集账号。')
           }
         } else {
           // Fetch only the timeline here; reuse the profile response obtained above.
@@ -326,7 +326,7 @@ export class CaptureStrategy {
           throw error.protectedPost
             ? new ProviderError(
                 status.PERMISSION_DENIED,
-                '帖子受保护，需添加有访问权限的采集账号。',
+                '动态受保护，需添加有访问权限的采集账号。',
               )
             : error
         discovered = await this.session(req.externalId, credential, signal)
@@ -335,7 +335,7 @@ export class CaptureStrategy {
         (e) => e.type === 'x.profile',
       )
       if (!authorNode)
-        throw new ProviderError(status.UNAVAILABLE, '无法确认帖子作者')
+        throw new ProviderError(status.UNAVAILABLE, '无法确认动态作者')
       const profile = await this.profile(authorNode.externalId, false, signal)
       if (discovered.providerId === 'x-session') {
         result = discovered
@@ -344,7 +344,7 @@ export class CaptureStrategy {
         if (!credential)
           throw new ProviderError(
             status.PERMISSION_DENIED,
-            '帖子受保护，需添加有访问权限的采集账号。',
+            '动态受保护，需添加有访问权限的采集账号。',
           )
         result = await this.session(req.externalId, credential, signal)
       } else result = discovered

@@ -89,7 +89,7 @@ export const posts = Array.from({ length: 24 }, (_, index) => ({
               type: 'x.post',
               external_id: '900',
               saved_collection_id: QUOTED_ID,
-              data: { text: '被引用的一条帖子：秋天的第一场雪。' },
+              data: { text: '被引用的一条动态：秋天的第一场雪。' },
             },
           ]
         : []),
@@ -310,7 +310,7 @@ export async function mockDesktop(page: Page) {
       return json({
         ...posts[1]!,
         id: QUOTED_ID,
-        text: '被引用的一条帖子：秋天的第一场雪。',
+        text: '被引用的一条动态：秋天的第一场雪。',
       })
     return json({ items: [] })
   })

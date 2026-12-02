@@ -100,7 +100,7 @@ it('links a post or account kept by reference, by what its platform names it', (
   expect(telegram({ kind: 'post', external_id: '204', data: {} })).toBe(
     undefined,
   )
-  expect(platform('telegram')!.postPlaceholder!('15:204')).toBe('帖子 #204')
+  expect(platform('telegram')!.postPlaceholder!('15:204')).toBe('动态 #204')
   expect(platform('x')!.postPlaceholder).toBeUndefined()
 })
 

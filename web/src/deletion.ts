@@ -12,7 +12,7 @@ const reasons = [
   ['listed', '其他账号也关联'],
   ['saved', '单独收藏'],
   ['annotated', '已整理'],
-  ['quoted', '被其他帖子引用'],
+  ['quoted', '被其他动态引用'],
 ] as const
 
 /**
@@ -26,7 +26,7 @@ export function deletionSummary(
   const posts = counts.posts + (withPosts ? counts.related : 0)
   const parts = [
     ...(counts.profiles ? [`${counts.profiles}个账号`] : []),
-    ...(posts ? [`${posts}条帖子`] : []),
+    ...(posts ? [`${posts}条动态`] : []),
   ]
   let text = `将删除${parts.join('、')}`
   const kept = reasons.filter(([key]) => counts.kept[key] > 0)
@@ -47,7 +47,7 @@ export function deletionSummary(
  */
 export function videoRemovalSummary(effect: VideoRemovalEffect): string {
   let text = effect.videos
-    ? `将删除${effect.posts}条帖子的${effect.videos}个视频`
+    ? `将删除${effect.posts}条动态的${effect.videos}个视频`
     : '没有可删除的视频'
   if (effect.videos) {
     const freed = effect.freed_bytes
@@ -63,7 +63,7 @@ export function videoRemovalSummary(effect: VideoRemovalEffect): string {
   if (kept.length) {
     const total = kept.reduce((n, [key]) => n + effect.kept[key], 0)
     notes.push(
-      `保留${total}条帖子的视频：${kept
+      `保留${total}条动态的视频：${kept
         .map(([key, label]) => `${label}${effect.kept[key]}条`)
         .join('、')}`,
     )

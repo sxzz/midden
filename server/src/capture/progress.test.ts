@@ -131,7 +131,7 @@ describe('an update’s progress is kept exact', () => {
     const record = updateDetail(ctx.db, update)
     expect(record.retryable).toBe(1)
     expect(record.reasons).toEqual([
-      { reason: '帖子获取中断：请求超时。', count: 1 },
+      { reason: '动态获取中断：请求超时。', count: 1 },
     ])
     expect(
       record.profiles.find((p) => p.url === 'https://fake.test/u/100'),

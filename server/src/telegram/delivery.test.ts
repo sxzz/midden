@@ -214,9 +214,9 @@ describe('telegram commands', () => {
     const start = handle(c, request(admin, { command: 'start' }))
     expect(start).toEqual({
       text: [
-        '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的帖子。',
+        '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
         '/start — 开始使用',
-        '/save — 保存帖子',
+        '/save — 保存动态',
         '/usage — 查看收藏库统计',
         '/passkey — 添加网页登录的通行密钥',
         '/login — 在浏览器中登录',
@@ -236,7 +236,7 @@ describe('telegram commands', () => {
     expect(
       handle(c, request(admin, { command: 'help', group: true })).text,
     ).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
     )
     // Without the Mini App, no button.
     expect(
@@ -270,7 +270,7 @@ describe('telegram commands', () => {
     await ctx.queue.drain()
     const usage = handle(c, request(admin, { command: 'usage' }))
     expect(usage.text).toMatch(
-      /^帖子：1\n账号：\d+\n含图片的帖子：0\n含视频的帖子：0\n已用空间：\d+\.\d MiB$/,
+      /^动态：1\n账号：\d+\n含图片的动态：0\n含视频的动态：0\n已用空间：\d+\.\d MiB$/,
     )
     expect(
       handle(c, request(admin, { command: 'usage', group: true })).text,

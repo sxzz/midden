@@ -317,7 +317,7 @@ test('an article link asks for the post that publishes it', () => {
     'https://x.com/i/article/900000000000000100',
     'https://x.com/fixture_user/article/900000000000000100',
   ])
-    assert.throws(() => resolveTarget(url), /请提交发布文章的帖子链接/)
+    assert.throws(() => resolveTarget(url), /请提交发布文章的动态链接/)
   assert.throws(
     () => resolveTarget('https://x.com/i/bookmarks'),
     /不支持的 X 链接/,

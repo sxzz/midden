@@ -14,7 +14,7 @@ const post = (shown: Shown | boolean, extra: object = {}) => {
     external_id: '2',
     provider_id: 'x',
     revision_id: 'r',
-    text: '带视频的帖子',
+    text: '带视频的动态',
     text_kind: 'plain',
     adapter_version: '1',
     author_name: '作者',
@@ -117,11 +117,11 @@ test('remove a post’s media, then see it as removed and restore it', async ({
     )(r)
   })
   await page.goto(`/collection/${id}`)
-  await expect(page.getByText('带视频的帖子')).toBeVisible()
+  await expect(page.getByText('带视频的动态')).toBeVisible()
   // In the card's ⋯ menu.
   await page.getByRole('button', { name: '更多操作' }).click()
-  await page.getByRole('menuitem', { name: '删除此帖所有媒体' }).click()
-  const sheet = page.getByRole('dialog', { name: '删除此帖所有媒体？' })
+  await page.getByRole('menuitem', { name: '删除这条动态的所有媒体' }).click()
+  const sheet = page.getByRole('dialog', { name: '删除这条动态的所有媒体？' })
   await expect(sheet.getByText('可释放4.8 MB')).toBeVisible()
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
   // The kept thumbnail with a small badge; nothing else on the tile.
@@ -129,7 +129,7 @@ test('remove a post’s media, then see it as removed and restore it', async ({
   await expect(tile.getByText('已移除')).toBeVisible()
   await page.getByRole('button', { name: '更多操作' }).click()
   await expect(
-    page.getByRole('menuitem', { name: '删除此帖所有媒体' }),
+    page.getByRole('menuitem', { name: '删除这条动态的所有媒体' }),
   ).toHaveCount(0)
   await page.keyboard.press('Escape')
   // In the viewer's overflow menu: the post on the platform, and restore, which,
@@ -177,7 +177,7 @@ test('restore media past the grace period: downloading until it is in', async ({
     )(r)
   })
   await page.goto(`/collection/${id}`)
-  await expect(page.getByText('带视频的帖子')).toBeVisible()
+  await expect(page.getByText('带视频的动态')).toBeVisible()
   await page
     .getByRole('button', { name: '视频已移除，播放视频' })
     .click({ position: { x: 4, y: 4 } })
@@ -214,7 +214,7 @@ test('remove the media of a selection from the multi-select bar', async ({
     return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
   })
   await page.goto('/')
-  await expect(page.getByText('带视频的帖子')).toBeVisible()
+  await expect(page.getByText('带视频的动态')).toBeVisible()
   await page.getByRole('button', { name: '多选' }).click()
   await page.getByRole('checkbox', { name: /作者/ }).click()
   await page.getByRole('button', { name: '更多操作' }).click()
@@ -323,7 +323,7 @@ test('remove all videos of a profile, stated first and run as a job', async ({
   const sheet = page.getByRole('dialog', { name: '删除所有视频？' })
   await expect(
     sheet.getByText(
-      '将删除12条帖子的15个视频，可释放238.4 MB（保留3条帖子的视频：其他账号也关联2条、单独收藏1条；另有1个视频其他收藏也有，保留）',
+      '将删除12条动态的15个视频，可释放238.4 MB（保留3条动态的视频：其他账号也关联2条、单独收藏1条；另有1个视频其他收藏也有，保留）',
     ),
   ).toBeVisible()
   await sheet.getByRole('button', { name: '删除', exact: true }).click()

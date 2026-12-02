@@ -16,7 +16,7 @@ async function mockQuoted(page: Page) {
       json: {
         ...posts[1]!,
         id: QUOTED_ID,
-        text: '被引用的一条帖子：秋天的第一场雪。',
+        text: '被引用的一条动态：秋天的第一场雪。',
         incoming_relations: [
           {
             type: 'quoted',
@@ -43,7 +43,7 @@ async function mockQuoted(page: Page) {
               key: 'q2',
               type: 'x.post',
               external_id: '1001',
-              data: { text: '另一条引用它的帖子' },
+              data: { text: '另一条引用它的动态' },
             },
           },
         ],
@@ -128,10 +128,10 @@ for (const width of [390, 1280]) {
       await page.goto(`/collection/${POST_ID}`)
       const card = page.locator('article.post')
       const quote = card.locator('.quote')
-      await expect(quote).toContainText('被引用的一条帖子：秋天的第一场雪。')
+      await expect(quote).toContainText('被引用的一条动态：秋天的第一场雪。')
       await expect(page.locator('.context')).toHaveCount(0)
       await expect(page.locator('main.page')).not.toContainText(
-        /引用了这条帖子|当前帖子/,
+        /引用了这条动态|当前动态/,
       )
       await expect(page.locator('.quoted-by')).toHaveCount(0)
       // Under the body, inside the card's width.
@@ -149,7 +149,7 @@ for (const width of [390, 1280]) {
       await mockReply(page)
       await page.goto(`/collection/${REPLY_ID}`)
       const card = page.locator('article.post')
-      const replied = card.locator('.relations[aria-label="回复的帖子"]')
+      const replied = card.locator('.relations[aria-label="回复的动态"]')
       await expect(replied).toContainText('今天几点涨潮？')
       await expect(replied).toContainText('Harbor Notes')
       await expect(replied.locator('.relation')).toHaveAttribute(
@@ -188,12 +188,12 @@ for (const width of [390, 1280]) {
         'href',
         'https://x.com/i/user/8',
       )
-      await expect(section).toContainText('另一条引用它的帖子')
+      await expect(section).toContainText('另一条引用它的动态')
       // Not on the card, and no labels saying what they are.
       await expect(page.locator('article.post .relation')).toHaveCount(0)
       await expect(page.locator('.context')).toHaveCount(0)
       await expect(page.locator('main.page')).not.toContainText(
-        /当前帖子|转发此帖的账号|在X/,
+        /当前动态|转发这条动态的账号|在X/,
       )
       // Right after the card, as wide as it, never wider than the window.
       const card = (await page.locator('article.post').boundingBox())!

@@ -53,7 +53,7 @@ test('a bare handle is captured as the account of the platform chosen, which is 
   await expect(choice).toHaveCount(0)
   // Handles on lines of their own, a link beside them; X by default.
   await field.fill(
-    '@harbor_notes\ntide_office\nhttps://x.com/fixture/status/1\n看 @someone 的帖子',
+    '@harbor_notes\ntide_office\nhttps://x.com/fixture/status/1\n看 @someone 的动态',
   )
   await expect(choice).toBeVisible()
   await expect(page.getByText('2个用户名是')).toBeVisible()
@@ -262,7 +262,7 @@ test('shows collection progress, member failures, stop and retry', async ({
     url: 'https://x.com/fixture',
     state: 'complete',
     members,
-    reasons: [{ reason: '帖子不存在或已删除', count: 1 }],
+    reasons: [{ reason: '动态不存在或已删除', count: 1 }],
     media: { total: 2, ready: 2, failed: 0 },
     media_items: [
       { position: 0, kind: 'image', purpose: 'avatar', state: 'ready' },
@@ -286,7 +286,7 @@ test('shows collection progress, member failures, stop and retry', async ({
         saved: true,
         url: 'https://x.com/fixture/status/2',
         state: 'failed',
-        error: '帖子不存在或已删除',
+        error: '动态不存在或已删除',
         retryable: true,
         reasons: [],
         created_at: '2026-10-14T08:00:01Z',
@@ -370,13 +370,13 @@ test('shows collection progress, member failures, stop and retry', async ({
   await page.goto(`/captures/${profile}`)
   // The toast region is a status too; this is the record's own line.
   const status = page.locator('p[role=status]')
-  await expect(status).toContainText('正在保存帖子 · 帖子2/3 · 失败1')
+  await expect(status).toContainText('正在保存动态 · 动态2/3 · 失败1')
   await expect(page.getByRole('progressbar')).toBeVisible()
   // Saved media are only counted; there is nothing missing to list.
-  await expect(status).toContainText('帖子2/3')
+  await expect(status).toContainText('动态2/3')
   await expect(page.getByText('已保存2/2，失败0')).toBeVisible()
   await expect(page.getByRole('heading', { name: /媒体/ })).toHaveCount(0)
-  await expect(page.getByText('帖子不存在或已删除').first()).toBeVisible()
+  await expect(page.getByText('动态不存在或已删除').first()).toBeVisible()
 
   // Its members predate telling new posts from updates, so all are listed
   // by default; problems remain available in their tab.
@@ -480,7 +480,7 @@ test('a finished profile record fetches more pages as its own record', async ({
       const { op } = request.postDataJSON()
       ops.push(op)
       if (op === 'more1000')
-        return r.fulfill({ status: 409, json: { error: '没有更多帖子了' } })
+        return r.fulfill({ status: 409, json: { error: '没有更多动态了' } })
       return r.fulfill({ status: 202, json: { id: `job-${next}` } })
     }
     if (path === `/v1/captures/${profile}/members`) {
@@ -502,7 +502,7 @@ test('a finished profile record fetches more pages as its own record', async ({
   })
   await page.goto(`/captures/${profile}`)
   await expect(page.locator('p[role=status]')).toContainText(
-    '已完成 · 帖子100/100 · 新增40 · 更新60',
+    '已完成 · 动态100/100 · 新增40 · 更新60',
   )
   await expect(page.getByText('新增40，更新60')).toBeVisible()
   // Posts are split by what this record did to the library.
@@ -516,7 +516,7 @@ test('a finished profile record fetches more pages as its own record', async ({
   expect(memberQueries).toEqual(['added'])
   await expect(page.getByRole('button', { name: '重试本页' })).toHaveCount(0)
   await page.getByRole('button', { name: '抓取1000条' }).click()
-  await expect(page.getByText('没有更多帖子了')).toBeVisible()
+  await expect(page.getByText('没有更多动态了')).toBeVisible()
   await page.getByRole('button', { name: '抓取更多' }).click()
   await expect(page).toHaveURL(new RegExp(`/captures/${next}$`))
   // The next page is still running, so it offers nothing to continue yet.
@@ -775,10 +775,10 @@ test("an update's profile stopped by the post cap reads on in the same record", 
   ])
   await page.getByRole('tab', { name: '账号 1' }).click()
   const profiles = page.locator('body')
-  await expect(profiles).toContainText('资料 ✓ · 帖子1000（未到已有数据）')
+  await expect(profiles).toContainText('资料 ✓ · 动态1000（未到已有数据）')
   await page.getByRole('button', { name: '继续抓取' }).click()
   // The same record, now reading on.
-  await expect(profiles).toContainText('资料 ✓ · 帖子1000/1100')
+  await expect(profiles).toContainText('资料 ✓ · 动态1000/1100')
   await expect(page).toHaveURL(new RegExp(`/captures/${retried}$`))
   await expect(page.getByRole('button', { name: '继续抓取' })).toHaveCount(0)
   expect(sent).toEqual([{ collection_id: profile }])
@@ -878,7 +878,7 @@ test("an update's failed parts are retried one at a time or all at once", async 
                           saved: true,
                           url: 'https://x.com/fixture/status/9',
                           state: 'failed',
-                          error: '帖子暂不可见',
+                          error: '动态暂不可见',
                           reasons: [],
                           retryable: true,
                           created_at: '2026-10-14T08:00:01Z',
@@ -908,8 +908,8 @@ test("an update's failed parts are retried one at a time or all at once", async 
     page.getByRole('button', { name, exact: true })
   await expect(retry('重试 @cat 资料')).toBeVisible()
   await expect(page.getByText('时间线读取失败')).toBeVisible()
-  await retry('重试 @cat 帖子第2页').click()
-  await expect(retry('重试 @cat 帖子第2页')).toHaveCount(0)
+  await retry('重试 @cat 动态第2页').click()
+  await expect(retry('重试 @cat 动态第2页')).toHaveCount(0)
   await retry('重试 @cat 关注名单').click()
   await expect(retry('重试 @cat 关注名单')).toHaveCount(0)
   // The rest at once: the profile and the failed post.
@@ -1149,7 +1149,7 @@ test("a member's text selects like a post's; a click opens it", async ({
 test("an update's profile whose posts were cut short is retried from the record", async ({
   page,
 }) => {
-  const reason = '帖子获取中断：请求超时。'
+  const reason = '动态获取中断：请求超时。'
   let retried = false
   const sent: unknown[] = []
   const update = () =>
@@ -1241,9 +1241,9 @@ test("an update's profile whose posts were cut short is retried from the record"
   // Under the accounts tab, its posts and profile are read again as one part.
   await page.getByRole('tab', { name: '账号 1' }).click()
   await expect(
-    page.getByRole('button', { name: '重试 @cat 资料与帖子', exact: true }),
+    page.getByRole('button', { name: '重试 @cat 资料与动态', exact: true }),
   ).toBeVisible()
-  await expect(page.getByText('帖子获取中断', { exact: true })).toBeVisible()
+  await expect(page.getByText('动态获取中断', { exact: true })).toBeVisible()
   // Under the errors tab, with its reason and its own retry.
   await page.getByRole('tab', { name: '异常记录 1' }).click()
   const row = page.locator('.member', { hasText: '@cat' })

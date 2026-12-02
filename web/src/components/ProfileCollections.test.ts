@@ -48,7 +48,7 @@ it('shows related posts using the library and the total across all pages', async
       {
         id: 'post',
         url: 'https://example.test/post',
-        text: '关联帖子',
+        text: '关联动态',
         author_name: '作者',
         observed_at: '2026-10-01T00:00:00Z',
         visibility: 'public',
@@ -67,8 +67,8 @@ it('shows related posts using the library and the total across all pages', async
   })
   app.mount(el)
   unmount = () => app.unmount()
-  await vi.waitFor(() => expect(el.textContent).toContain('关联帖子'))
-  expect(el.textContent).toContain('帖子占用总量4.0 KB')
+  await vi.waitFor(() => expect(el.textContent).toContain('关联动态'))
+  expect(el.textContent).toContain('动态占用总量4.0 KB')
   expect(
     request.mock.calls.filter(([path]) =>
       String(path).startsWith('/collections?'),
@@ -189,7 +189,7 @@ it('orders posts by when they were added or last updated, dated to match', async
         {
           id: 'post',
           url: 'https://example.test/post',
-          text: '关联帖子',
+          text: '关联动态',
           author_name: '作者',
           observed_at: '2024-03-04T12:00:00Z',
           saved_at: '2023-05-06T12:00:00Z',
@@ -213,7 +213,7 @@ it('orders posts by when they were added or last updated, dated to match', async
   await vi.waitFor(() => expect(el.textContent).toContain('2022-07-08'))
   const sort = el.querySelector<HTMLSelectElement>('[aria-label="排序"]')!
   expect([...sort.options].map((o) => o.textContent?.trim())).toEqual([
-    '发帖时间',
+    '发布时间',
     '添加时间',
     '更新时间',
     '存储空间',
@@ -243,7 +243,7 @@ it('offers the posts before the last page read below the whole list', async () =
   unmount = () => app.unmount()
   const button = await vi.waitFor(() => {
     const found = [...el.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === '抓取更早的帖子',
+      (b) => b.textContent?.trim() === '抓取更早的动态',
     )
     expect(found).toBeDefined()
     return found!

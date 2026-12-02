@@ -60,7 +60,7 @@ const post = {
   ...base,
   id: postId,
   author_name: '主账号',
-  text: '相关帖子也提到 @friend',
+  text: '相关动态也提到 @friend',
   storage_bytes: 1024,
   relation_types: ['reposted'],
   graph: {
@@ -114,7 +114,7 @@ test('Instagram profile queries Instagram posts and links dotted mentions', asyn
   }
   const igPost = {
     ...post,
-    text: 'Instagram 帖子提到 @friend.name',
+    text: 'Instagram 动态提到 @friend.name',
     relation_types: [],
     graph: {
       root: 'post',
@@ -204,7 +204,7 @@ test('profile shows related collection rows and total storage, with internal bio
   })
   await page.goto(`/collection/${profileId}`)
   const related = page.getByRole('region', { name: '关联的收藏' })
-  await expect(related.getByText('帖子占用总量2.0 MB')).toBeVisible()
+  await expect(related.getByText('动态占用总量2.0 MB')).toBeVisible()
   await expect(related.locator('.feed .section-body')).toHaveCSS(
     'border-top-width',
     '1px',
@@ -213,14 +213,14 @@ test('profile shows related collection rows and total storage, with internal bio
   await expect(related.locator('.total')).toHaveText('1条')
   await expect(related.locator('.row .repost')).toContainText('主账号 已转发')
   await expect(related.locator('.row .quote')).toContainText('合成被引用正文')
-  await expect(related.locator('.row')).not.toContainText('引用了这条帖子')
+  await expect(related.locator('.row')).not.toContainText('引用了这条动态')
   await related.locator('.row .relation').click()
   await expect(page).toHaveURL(new RegExp(`/collection/${quoteId}$`))
   await expect(page.locator('.post .body')).toHaveText('合成被引用正文')
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
   await expect(related.locator('.row .preview')).toHaveText(
-    '相关帖子也提到 @friend',
+    '相关动态也提到 @friend',
   )
   expect(
     queries.some(
@@ -236,7 +236,7 @@ test('profile shows related collection rows and total storage, with internal bio
   await related.getByRole('button', { name: '信息流', exact: true }).click()
   await related.locator('.row .preview').click({ position: { x: 4, y: 4 } })
   await expect(page).toHaveURL(new RegExp(`/collection/${postId}$`))
-  await expect(page.locator('.post .body')).toHaveText('相关帖子也提到 @friend')
+  await expect(page.locator('.post .body')).toHaveText('相关动态也提到 @friend')
   await page
     .locator('.post .body')
     .getByRole('link', { name: '@friend', exact: true })
@@ -258,7 +258,7 @@ test('profile update links to its record and shows new posts on return', async (
   const postN = (n: number) => ({
     ...post,
     id: `66666666-6666-4666-8666-66666666666${n}`,
-    text: `新帖子 ${n}`,
+    text: `新动态 ${n}`,
     relation_types: [],
     graph: undefined,
   })
@@ -311,16 +311,16 @@ test('profile update links to its record and shows new posts on return', async (
   await page.goto(`/collection/${profileId}`)
   const related = page.getByRole('region', { name: '关联的收藏' })
   // The posts, without the button below them.
-  const rows = related.locator('.row').filter({ hasNotText: '抓取更早的帖子' })
+  const rows = related.locator('.row').filter({ hasNotText: '抓取更早的动态' })
   await expect(rows).toHaveCount(1)
   await expect(page.getByRole('link', { name: '查看进度' })).toHaveCount(0)
   await page.getByRole('button', { name: '更新', exact: true }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByLabel('帖子范围')).toHaveValue('latest')
+  await expect(sheet.getByLabel('抓取范围')).toHaveValue('latest')
   await expect(sheet.getByLabel('条数')).toHaveValue('100')
-  await sheet.getByLabel('帖子范围').selectOption('until_existing')
+  await sheet.getByLabel('抓取范围').selectOption('until_existing')
   await expect(sheet.getByLabel('条数')).toHaveCount(0)
-  await sheet.getByLabel('仅采集含图片或视频的帖子').check()
+  await sheet.getByLabel('仅采集含图片或视频的动态').check()
   await sheet.getByRole('button', { name: '开始更新' }).click()
   await expect(page.locator('.toast')).toHaveText('已开始更新')
   expect(started).toEqual([
@@ -342,7 +342,7 @@ test('profile update links to its record and shows new posts on return', async (
   await page.getByRole('link', { name: '返回', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/collection/${profileId}$`))
   await expect(rows).toHaveCount(3)
-  await expect(rows.first()).toContainText('新帖子 3')
+  await expect(rows.first()).toContainText('新动态 3')
 
   // A soft refresh reloads the list in place.
   saved = [postN(4), ...saved]
@@ -352,8 +352,8 @@ test('profile update links to its record and shows new posts on return', async (
   expect(listLoads).toBe(before + 1)
 
   // Below the whole list: the posts after the last page read.
-  await related.getByRole('button', { name: '抓取更早的帖子' }).click()
-  await expect(page.locator('.toast')).toHaveText('已开始抓取更早的帖子')
+  await related.getByRole('button', { name: '抓取更早的动态' }).click()
+  await expect(page.locator('.toast')).toHaveText('已开始抓取更早的动态')
   expect(started.at(-1)).toEqual({
     target: { target: 'collection', id: profileId },
     older: true,

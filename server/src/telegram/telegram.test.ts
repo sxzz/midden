@@ -152,7 +152,7 @@ describe('commands', () => {
       '/start — 开始使用\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(helpText('admin', true)).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
     )
   })
 })
@@ -228,13 +228,13 @@ describe('presentation', () => {
     const message = collectionMessage(
       collection({
         text: '',
-        warnings: ['帖子不存在或已删除'],
-        assets: [asset('a', { state: 'failed', error: '帖子不存在或已删除' })],
+        warnings: ['动态不存在或已删除'],
+        assets: [asset('a', { state: 'failed', error: '动态不存在或已删除' })],
       }),
       'partial',
     )
     expect(message.text).toBe(
-      `${collection().id}\n\nAuthor\n\n部分内容未保存\n\n未完整保存原因：帖子不存在或已删除`,
+      `${collection().id}\n\nAuthor\n\n部分内容未保存\n\n未完整保存原因：动态不存在或已删除`,
     )
   })
 

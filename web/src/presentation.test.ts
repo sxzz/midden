@@ -103,7 +103,7 @@ it('presents Instagram profiles, comments, dotted mentions, and absent counts', 
   expect(present(profile).stats?.items.map((item) => item.label)).toEqual([
     '关注者',
     '正在关注',
-    '帖子',
+    '动态',
   ])
   a.graph!.entities[0]!.data = { text: 'Hello' }
   expect(present(a).stats).toBeUndefined()
@@ -178,7 +178,7 @@ it('counts a post from the post, keeping zero and dropping non-counts', () => {
     { followers: 1234, likes: 56 },
   )
   expect(present(a).stats).toEqual({
-    label: '帖子统计',
+    label: '动态统计',
     items: [
       { label: '回复', value: '0' },
       { label: '转发', value: '12' },
@@ -309,9 +309,9 @@ it('shows warnings as written, once each', () => {
     warningList([
       '部分资源类型不支持或资源数量超过限制',
       '部分资源类型不支持或资源数量超过限制',
-      '帖子获取中断。',
+      '动态获取中断。',
     ]),
-  ).toEqual(['部分资源类型不支持或资源数量超过限制', '帖子获取中断。'])
+  ).toEqual(['部分资源类型不支持或资源数量超过限制', '动态获取中断。'])
 })
 
 const xProfile = (description?: string): Collection => ({
@@ -593,7 +593,7 @@ it('says what a list of accounts left out, in words', () => {
   expect(ignoredText([])).toBe('')
   expect(ignoredText(['media', 'author'])).toBe('已忽略：媒体、作者')
   expect(ignoredText(['post_type', 'sensitive', 'reposted_by'])).toBe(
-    '已忽略：帖子类型、敏感内容、转发者',
+    '已忽略：动态类型、敏感内容、转发者',
   )
 })
 

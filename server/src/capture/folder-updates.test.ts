@@ -136,7 +136,7 @@ describe('folder updates', () => {
 
   test('a tag on posts updates those posts alone', async () => {
     const { tag, covers } = await setup()
-    const id = tag('帖子', '1', '5')
+    const id = tag('动态', '1', '5')
     expect(covers(`tag=${id}`)).toMatchObject({ posts: 2, profiles: 0 })
   })
 
@@ -245,14 +245,14 @@ describe('folder updates, planned on a read thread', () => {
 
   test('the plan is written while the folder is as it was', async () => {
     const { c, tag, ids } = await setup()
-    const id = tag('帖子', '1', '3')
+    const id = tag('动态', '1', '3')
     const folder = createFolder(c.db, { name: 'posts', filter: `tag=${id}` })
     const input = { target: 'folder', id: folder.id } as const
     const plan = planUpdate(c.db, input)
     // A post tagged meanwhile is left out, as one tagged just after the
     // update started; one taken out of the library meanwhile is skipped
     // at its turn, as one taken out while the update runs.
-    tag('帖子', '5')
+    tag('动态', '5')
     c.db.delete(library).where(eq(library.collectionId, ids['3']!)).run()
     const update = startUpdate(c, input, {
       plan,
@@ -268,7 +268,7 @@ describe('folder updates, planned on a read thread', () => {
 
   test('a folder changed or gone since its plan is read again', async () => {
     const { c, tag, ids } = await setup()
-    const id = tag('帖子', '1', '3')
+    const id = tag('动态', '1', '3')
     const folder = createFolder(c.db, { name: 'posts', filter: `tag=${id}` })
     const input = { target: 'folder', id: folder.id } as const
     let plan = planUpdate(c.db, input)

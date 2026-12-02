@@ -55,7 +55,7 @@ test('extracts links from pasted text', () => {
 test('takes handles only from lines that hold nothing else', () => {
   expect(
     extractHandles(
-      '@harbor_notes\ntide.office  @Orla_Fixture\nhttps://t.me/x/1\n看 @someone 的帖子\n@HARBOR_NOTES\n\n',
+      '@harbor_notes\ntide.office  @Orla_Fixture\nhttps://t.me/x/1\n看 @someone 的动态\n@HARBOR_NOTES\n\n',
     ),
   ).toEqual(['harbor_notes', 'tide.office', 'Orla_Fixture'])
   // Prose, links and what no platform could call a handle are not.
@@ -108,11 +108,11 @@ test('a collection follows its members after its own capture ends', () => {
   }
   const running = record({ kind: 'profile', state: 'complete', members })
   expect(recordStatus(running)).toEqual({
-    label: '正在保存帖子',
+    label: '正在保存动态',
     tone: 'active',
   })
   expect(recordProgress(running)).toBe(0.6)
-  expect(recordCounts(running)).toBe('帖子6/10 · 不完整1 · 失败2')
+  expect(recordCounts(running)).toBe('动态6/10 · 不完整1 · 失败2')
   const finished = record({
     kind: 'profile',
     state: 'complete',
@@ -157,16 +157,16 @@ test('says which saved posts were new to the library', () => {
       members: { ...members, ...patch },
     })
   const known = profile({ added: 30, updated: 90 })
-  expect(recordCounts(known)).toBe('帖子120/120 · 新增30 · 更新90 · 不完整2')
+  expect(recordCounts(known)).toBe('动态120/120 · 新增30 · 更新90 · 不完整2')
   expect(recordAdditions(known)).toBe('新增30，更新90')
   expect(recordCounts(profile({ added: 0, updated: 120 }))).toBe(
-    '帖子120/120 · 更新120 · 不完整2',
+    '动态120/120 · 更新120 · 不完整2',
   )
   expect(recordAdditions(profile({ added: 0, updated: 120 }))).toBe(
     '新增0，更新120',
   )
   // Older records do not know: nothing rather than a guess.
-  expect(recordCounts(profile({}))).toBe('帖子120/120 · 不完整2')
+  expect(recordCounts(profile({}))).toBe('动态120/120 · 不完整2')
   expect(recordAdditions(profile({}))).toBe('')
 
   const post = record({
@@ -259,7 +259,7 @@ test('a profile record runs on while its lists are fetched', () => {
     state: 'complete',
     members: { ...members, pending: 1, complete: 1, done: false },
   })
-  expect(recordStatus(posts).label).toBe('正在保存帖子')
+  expect(recordStatus(posts).label).toBe('正在保存动态')
 })
 
 const update = (patch: Partial<UpdateInfo>): UpdateInfo => ({
@@ -287,7 +287,7 @@ test('an update is titled by what it covers', () => {
         older: true,
       }),
     }),
-  ).toBe('抓取 @cat 更早的帖子')
+  ).toBe('抓取 @cat 更早的动态')
   expect(
     recordTitle(record({ update: update({ posts: 1, profiles: 0 }) })),
   ).toBe('更新 x.com/fixture/status/1')
@@ -317,8 +317,8 @@ test('an update is titled by what it covers', () => {
     ),
   ).toBe('定期更新收藏夹「猫」')
   expect(profileHandle('https://www.instagram.com/dog/')).toBe('@dog')
-  expect(coverText(340, 12)).toBe('12个账号、340条帖子')
-  expect(coverText(1, 0)).toBe('1条帖子')
+  expect(coverText(340, 12)).toBe('12个账号、340条动态')
+  expect(coverText(1, 0)).toBe('1条动态')
   expect(countText(320)).toBe('320')
   expect(countText(21_000)).toBe('2.1万')
   expect(countText(10_049)).toBe('1万')
@@ -369,7 +369,7 @@ test('a profile of an update tells how each part went', () => {
       },
     ],
   }
-  expect(profilePartText(part)).toBe('资料 ✓ · 帖子34/100 · 关注 ✓ · 粉丝 跳过')
+  expect(profilePartText(part)).toBe('资料 ✓ · 动态34/100 · 关注 ✓ · 粉丝 跳过')
   expect(
     profilePartText({
       ...part,
@@ -380,7 +380,7 @@ test('a profile of an update tells how each part went', () => {
         { list: 'followers', state: 'failed', fetched: 0 },
       ],
     }),
-  ).toBe('资料 进行中 · 帖子0/0 · 关注 进行中 · 粉丝 失败')
+  ).toBe('资料 进行中 · 动态0/0 · 关注 进行中 · 粉丝 失败')
   expect(
     profilePartText({
       collection_id: 'p',
@@ -388,7 +388,7 @@ test('a profile of an update tells how each part went', () => {
       state: 'complete',
       posts: { total: 40, finished: 40, pending: 0, done: true, capped: false },
     }),
-  ).toBe('资料 ✓ · 帖子40')
+  ).toBe('资料 ✓ · 动态40')
   // Stopped by the post cap: what it read, and that saved posts are ahead.
   expect(
     profilePartText({
@@ -403,7 +403,7 @@ test('a profile of an update tells how each part went', () => {
         capped: true,
       },
     }),
-  ).toBe('资料 ✓ · 帖子1000（未到已有数据）')
+  ).toBe('资料 ✓ · 动态1000（未到已有数据）')
 })
 
 test('a capture that saw its source gone again reads as that, not as a failure', () => {
@@ -481,7 +481,7 @@ test('a profile whose posts were cut short is read again whole, not as its profi
     retryable: true,
   }
   expect(retryParts({ ...part, interrupted: true })).toEqual([
-    { id: 'job', label: '资料与帖子', detail: '帖子获取中断' },
+    { id: 'job', label: '资料与动态', detail: '动态获取中断' },
   ])
   expect(retryParts(part)).toEqual([
     { id: 'job', label: '资料', detail: '不完整' },

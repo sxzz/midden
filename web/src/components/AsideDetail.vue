@@ -83,10 +83,10 @@ function line(entity: Entity, author?: ReturnType<typeof authorIdentity>) {
     if (text) return who ? `${who}：${text}` : text
     const kinds = new Set(entity.assets?.map((asset) => asset.kind))
     const held = kinds.has('video')
-      ? '视频帖子'
+      ? '视频动态'
       : kinds.has('image')
-        ? '图片帖子'
-        : '没有文字的帖子'
+        ? '图片动态'
+        : '没有文字的动态'
     return who ? `${who}的${held}` : held
   }
   const name = asText(entity.data.name)

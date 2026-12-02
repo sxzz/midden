@@ -1,11 +1,11 @@
 # Midden
 
-将 X、Instagram 与 Telegram 频道的帖子、账号、图片和视频保存到自己的服务器，通过 Telegram、网页或 REST API 提交和查看。只供一位所有者使用。
+将 X、Instagram 与 Telegram 频道的动态、账号、图片和视频保存到自己的服务器，通过 Telegram、网页或 REST API 提交和查看。只供一位所有者使用。
 
 - 在 Telegram 私聊 Bot 发送链接即可保存，每条消息最多 200 个链接；群聊中需 @Bot。
 - 自动下载图片与视频，按内容去重；重新抓取时保留内容变化前的版本。
 - X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Telegram 频道用一个 Telegram 账号读取：在管理员面板填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
-- 保存账号时会连同时间线中的帖子一起保存，可按条件筛选、继续翻页或中止。
+- 保存账号时会连同时间线中的动态一起保存，可按条件筛选、继续翻页或中止。
 - 网页（含 Telegram Mini App）用于浏览、筛选、多选更新与删除、标签与备注、管理采集账号。
 
 所有数据保存在一个目录中：SQLite 数据库 `midden.db` 和按内容哈希存放的 `media/`。媒体原文件也可以存到 Cloudflare R2，上传确认后本地只留缩略图。

@@ -370,7 +370,7 @@ describe('a timeline', () => {
     expect(result.relatedTargets).toHaveLength(90)
     expect(result).toMatchObject({ incomplete: true, interrupted: true })
     expect(result.warnings).toEqual([
-      '帖子获取中断：Telegram 请求过于频繁，请稍后重试。',
+      '动态获取中断：Telegram 请求过于频繁，请稍后重试。',
     ])
     expect(
       isProviderFailure(result.interruption) &&

@@ -287,9 +287,9 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ### 采集
 
-- 链接：`t.me/<频道>`、`t.me/s/<频道>`（频道），`t.me/<频道>/<编号>`、`t.me/c/<内部编号>/<编号>`（帖子）。只支持频道：群组、机器人、用户和邀请链接（`t.me/+…`）不支持。私有频道要账号先在 Telegram 中加入，之后用 `t.me/c/<内部编号>/<编号>` 采集其中的帖子，或在帖子的作者页更新整个频道。
-- 频道可以像账号一样更新和定期更新（最新若干条、抓到已有数据为止、更早的帖子）。
-- 大文件：默认不限大小，频道里的文件多大都会下载。在采集选项（采集链接、更新、定期更新）里设了「文件大小上限」后，超过它的文件只保存缩略图和文件信息，之后可以手动下载：图片和视频在查看器的「⋯ → 下载」，其他文件在帖子详情中文件一行右侧的「下载」。
+- 链接：`t.me/<频道>`、`t.me/s/<频道>`（频道），`t.me/<频道>/<编号>`、`t.me/c/<内部编号>/<编号>`（动态）。只支持频道：群组、机器人、用户和邀请链接（`t.me/+…`）不支持。私有频道要账号先在 Telegram 中加入，之后用 `t.me/c/<内部编号>/<编号>` 采集其中的动态，或在动态的作者页更新整个频道。
+- 频道可以像账号一样更新和定期更新（最新若干条、抓到已有数据为止、更早的动态）。
+- 大文件：默认不限大小，频道里的文件多大都会下载。在采集选项（采集链接、更新、定期更新）里设了「文件大小上限」后，超过它的文件只保存缩略图和文件信息，之后可以手动下载：图片和视频在查看器的「⋯ → 下载」，其他文件在动态详情中文件一行右侧的「下载」。
 - 限流：Telegram 要求等待时（`FLOOD_WAIT`），用到这个方法的任务等到时间再继续，「后台任务」页的「限流」一栏写着「Telegram @账号 · 方法」和恢复时间。按用户名查找频道（`contacts.resolveUsername`）限得最严，所以每个账号查到的结果存在 `telegram_peers` 表中，重启后不再查。
 
 ### 排查
@@ -319,7 +319,7 @@ Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周�
   删除失败时任务按上传的间隔重试（记 `job will retry`），`remote_at` 不会被清除；重试用完时记 `deleting the local copy of uploaded media gave up; media-prune-local removes it`。
 
 - 删除时正在读这个文件的地方不受影响：Telegram 发送、带文件名的下载和 `/media/…` 都先打开文件再读，已打开的文件删除后仍能读完；打开前已删除时改从 R2 读。之后再下载到相同内容（已在 R2 中的媒体）时不再写本地文件。
-- 缩略图同样存到 R2（同名键），下载时直接写入，浏览器从公开域名读取（原因见[架构](architecture.md#缩略图)）；R2 中已有相同字节的对象直接沿用。改用 `r2` 之前生成、只在本地的缩略图留在本地，经本服务提供，响应头为 `Cache-Control: public, max-age=31536000, immutable`（视频和带文件名的下载仍为 `private`，不进 CDN）。本地和 R2 中都找不到缩略图文件时，请求它的 `/media/…` 当场从平台再下载一次（资产记下的 `thumbnail_url`）并移到 R2；字节不同时记在新的键下，并把请求重定向过去。平台不再提供时（Instagram 的地址会过期、帖子已删除），图片重定向到原文件，视频返回 404。
+- 缩略图同样存到 R2（同名键），下载时直接写入，浏览器从公开域名读取（原因见[架构](architecture.md#缩略图)）；R2 中已有相同字节的对象直接沿用。改用 `r2` 之前生成、只在本地的缩略图留在本地，经本服务提供，响应头为 `Cache-Control: public, max-age=31536000, immutable`（视频和带文件名的下载仍为 `private`，不进 CDN）。本地和 R2 中都找不到缩略图文件时，请求它的 `/media/…` 当场从平台再下载一次（资产记下的 `thumbnail_url`）并移到 R2；字节不同时记在新的键下，并把请求重定向过去。平台不再提供时（Instagram 的地址会过期、动态已删除），图片重定向到原文件，视频返回 404。
 - 带文件名的下载经本服务从本地或 R2 流式返回，带 `Content-Disposition`。服务端的读取（Telegram 发送、下载）都先读本地，没有时通过 S3 API 读 R2，不经公开域名。
 - 不另设本地原文件缓存：缩略图从平台下载，不读原文件；Telegram 按 `file_id` 复用已上传的文件；其余读取（第一次发送到 Telegram、带文件名的下载）在本地原文件删除后都读 R2。
 - 设为 `r2` 并运行后，不能再改回 `local`：本地实现不读 R2，已删除本地原文件的媒体会缺失。要回退，先把存储桶下载回 `media/`（如 `rclone copy r2:<bucket> ~/midden/data/media`）再改。
@@ -425,7 +425,7 @@ S3 密钥由 `CF_API_TOKEN` 派生（[Cloudflare 文档](https://developers.clou
 
 2. 推送到 `main`。自动部署用新镜像重建容器（同时读入新的 `.env`），日志中应有 `cloudflare token verified` 和 `listening`。没有 `CF_API_TOKEN` 或验证失败时新版本退出，`/healthz` 不响应，部署回滚到旧版本，Bot 发来 `rolled back …`；改好 `.env` 后在部署目录运行 `node scripts/deploy.ts` 重新部署。
 3. 验证：
-   - 上传：采集一个带图片的帖子。上传任务先 PUT 再读回（HEAD）确认，所以几秒后网页中这张图的地址变为 `https://media.example.com/…` 就说明写和读都可用；失败时日志有 `jobType` 为 `upload` 的 `job will retry`，带 `S3 PutObject failed: 403` 之类的原因。
+   - 上传：采集一个带图片的动态。上传任务先 PUT 再读回（HEAD）确认，所以几秒后网页中这张图的地址变为 `https://media.example.com/…` 就说明写和读都可用；失败时日志有 `jobType` 为 `upload` 的 `job will retry`，带 `S3 PutObject failed: 403` 之类的原因。
    - 清除缓存：用同一个 token 直接请求一次（清除一个不存在的地址无害）：
 
      ```sh
@@ -506,9 +506,9 @@ R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没�
 | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `SESSION_PROXY` | `http://<host>:<port>`（HTTP 代理，经 CONNECT 隧道）或 `socks5://<host>:<port>`。只有主机和端口，不带用户名、密码或路径 |
 
-- 经代理：X 的账号接口（GraphQL：帖子、时间线、按用户名查询、关注与粉丝列表、账号验证 `Viewer`）和账号的 `x.com/home` 页面（请求签名、账号验证），Instagram 的全部账号请求。
+- 经代理：X 的账号接口（GraphQL：动态、时间线、按用户名查询、关注与粉丝列表、账号验证 `Viewer`）和账号的 `x.com/home` 页面（请求签名、账号验证），Instagram 的全部账号请求。
 - 直接发出：FxTwitter 与其他公开接口、媒体原文件与缩略图、头像（平台给出的地址不需要 cookie）、X 签名用的公开脚本（`abs.twimg.com`）、t.co 短链、R2 与 Cloudflare、Telegram。
-- 代理连不上（拒绝连接、解析不到、10 秒内连不上）或拒绝隧道（CONNECT 的回答不是 200、SOCKS5 握手失败）时，请求失败，不改为直接发出：错误为「采集账号代理不可达」（`UNAVAILABLE`），任务日志的 `errorCode` 为 `session_proxy_unreachable`，与平台的临时失败一样重试；每次记 `session proxy unreachable; the session request was not sent`（warn，带 `proxy`、`host`、`reason`）。时间线读到一半时已读到的保留，记录不完整，警告「帖子获取中断：采集账号代理不可达。」；添加、验证账号时提示「账号验证失败：采集账号代理不可达」，账号不会因此标为需要重新授权。代理长时间不可用时，用到账号的任务用完重试次数后失败，恢复后在记录中「重试」。
+- 代理连不上（拒绝连接、解析不到、10 秒内连不上）或拒绝隧道（CONNECT 的回答不是 200、SOCKS5 握手失败）时，请求失败，不改为直接发出：错误为「采集账号代理不可达」（`UNAVAILABLE`），任务日志的 `errorCode` 为 `session_proxy_unreachable`，与平台的临时失败一样重试；每次记 `session proxy unreachable; the session request was not sent`（warn，带 `proxy`、`host`、`reason`）。时间线读到一半时已读到的保留，记录不完整，警告「动态获取中断：采集账号代理不可达。」；添加、验证账号时提示「账号验证失败：采集账号代理不可达」，账号不会因此标为需要重新授权。代理长时间不可用时，用到账号的任务用完重试次数后失败，恢复后在记录中「重试」。
 - 启动：两个进程各自经代理向 `https://x.com/` 发一次 HEAD（不带账号，15 秒超时），记 `session proxy reachable`（info，带 `status`）或 `session proxy unreachable at startup; session requests fail until it is back`（warn，带 `reason`）。只记日志，不影响启动。
 - SOCKS5 用的是 undici 的实验性支持，进程启动时输出一次 `ExperimentalWarning`。
 
@@ -594,7 +594,7 @@ Litestream 0.5 把 WAL 中新提交的页面写成 LTX 文件（按页 LZ4 压�
 
 WAL 的大小：Litestream 做快照时（每天 00:00 UTC；以及它丢了在 WAL 中的位置、重新上传整个数据库时，见「部署与 WAL 中的位置」）直到上传完都不做检查点，WAL 随写入一直变大，负载高时几分钟就超过 1 GB。WAL 超过 `truncate-page-n` 时它先试 PASSIVE，不行再做阻塞的 TRUNCATE；0.5.18 在 TRUNCATE 之后总要在持有写锁的情况下把整个数据库写成一份快照（`checkpoint boundary snapshot`），这期间服务的每个写入都在等待，超过 busy timeout 就以 `database is locked` 失败，并且又上传一次整个数据库。默认的阈值约 500 MB，快照期间的增长就会越过它；一个持续几分钟的读事务（例如每天的数据库组成）也会，所以组成只在 worker 空闲时读（网页上点「重新统计」除外）。`litestream.yml` 把它设为 1,000,000 页（约 3.8 GiB），只作为最后的保护：快照或读事务结束后，下一次普通的 PASSIVE 检查点（WAL 超过 1000 页时，每次同步之后）把 WAL 写回数据库并从头开始。这个检查点期间 Litestream 也持有写锁，WAL 越大越久。磁盘上要留出 WAL 的空间。设为 `0` 不能关闭它：0.5.16 起 0 表示默认值（#1348），与 Litestream 的文档不同。
 
-负载测试（`server/scripts/bench-load.ts`，见 CONTRIBUTING）中，一边做 3,000 条帖子的更新、一边持有 60 秒读事务：默认的阈值下 WAL 涨到 2.3 GB，Litestream 强制 TRUNCATE 9 次；阈值提高后 0 次，读事务结束后 WAL 照常从头开始。
+负载测试（`server/scripts/bench-load.ts`，见 CONTRIBUTING）中，一边做 3,000 条动态的更新、一边持有 60 秒读事务：默认的阈值下 WAL 涨到 2.3 GB，Litestream 强制 TRUNCATE 9 次；阈值提高后 0 次，读事务结束后 WAL 照常从头开始。
 
 Litestream 在数据库中建两张表 `_litestream_seq`、`_litestream_lock`，恢复出的数据库中也有，不影响服务。
 
@@ -898,7 +898,7 @@ docker compose up -d --wait midden && docker compose up -d --wait midden-worker
 - 查询慢：读取线程上 300 毫秒以上的语句记 `slow query`（路由、查询或筛选、SQL、参数、毫秒数、行数，2 秒内最多一条，`skipped` 是其间省略的条数），最新 500 条留在 `slow_queries` 表中，「后台任务」页的「慢查询」列出最新的 100 条。要加索引时先看这里：同一条 SQL 反复出现的，用 `EXPLAIN QUERY PLAN` 和其中的参数在数据库副本上试。
 - `GET /healthz` 返回 `ok` 表示 HTTP 服务与数据库正常，不含 Telegram；Bot 的状态看 `GET /v1/instance` 的 `bot`，或日志中的 `telegram bot started`、`telegram bot start failed; retrying`、`telegram bot could not start`。
 - 日志为 JSON，`job failed` 表示任务最终失败，`delivery rejected` 表示 Telegram 拒绝了某条消息。
-- 抓取失败：每次尝试都有记录，自动重试不会覆盖之前的日志。`upstream request failed` 是失败的上游请求：`upstream` 中有来源（`fxtwitter`、`x-graphql`、`instagram` 等）、接口、去掉凭据与查询 token 的 URL、状态码、`retry-after` 与 `x-rate-limit-*` 等响应头、响应开头 2 KB（已遮盖 token），另有任务编号与次数、`captureId`、目标和错误分类（`errorCode`、`retryable`、`final`）。之后还会重试的为 warn，不再重试的为 error，抓取最终仍成功的为 info。`job will retry` / `job failed` 是任务每次失败的结果与耗时，`capture failed` 是抓取记录最终失败。平台代码处理掉、没有让抓取失败的错误（时间线读到一半中断、锁推账号的帖子看不到、某条帖子无法解析而略去）记为 `platform call went on past an error`（warn），带同样的任务字段（`captureId`、`platform`、采集账号 `connectionId`）、错误（`errorCode`、`errorMessage`，以及 `errorDetails` 中上游另外说的：GraphQL 的 `typename` 如 `UserUnavailable`、错误码 `graphqlErrors`）和此前最后一个请求（`upstream`，含状态码与响应开头），记录上只写简短的原因（如「帖子获取中断：来源平台限流。」）。抓关系网的任务（`jobType` 为 `relations`）带 `relationFetchId`、`list` 与 `providerId`（`fxtwitter` 或 `x-session`）；用采集账号读时，查询限流后的切换记为 `relations query rate-limited; switching to the other query`，两个查询都限流时记为 `both relations queries rate-limited; waiting for the earlier reset`。
+- 抓取失败：每次尝试都有记录，自动重试不会覆盖之前的日志。`upstream request failed` 是失败的上游请求：`upstream` 中有来源（`fxtwitter`、`x-graphql`、`instagram` 等）、接口、去掉凭据与查询 token 的 URL、状态码、`retry-after` 与 `x-rate-limit-*` 等响应头、响应开头 2 KB（已遮盖 token），另有任务编号与次数、`captureId`、目标和错误分类（`errorCode`、`retryable`、`final`）。之后还会重试的为 warn，不再重试的为 error，抓取最终仍成功的为 info。`job will retry` / `job failed` 是任务每次失败的结果与耗时，`capture failed` 是抓取记录最终失败。平台代码处理掉、没有让抓取失败的错误（时间线读到一半中断、私密账号的动态看不到、某条动态无法解析而略去）记为 `platform call went on past an error`（warn），带同样的任务字段（`captureId`、`platform`、采集账号 `connectionId`）、错误（`errorCode`、`errorMessage`，以及 `errorDetails` 中上游另外说的：GraphQL 的 `typename` 如 `UserUnavailable`、错误码 `graphqlErrors`）和此前最后一个请求（`upstream`，含状态码与响应开头），记录上只写简短的原因（如「动态获取中断：来源平台限流。」）。抓关系网的任务（`jobType` 为 `relations`）带 `relationFetchId`、`list` 与 `providerId`（`fxtwitter` 或 `x-session`）；用采集账号读时，查询限流后的切换记为 `relations query rate-limited; switching to the other query`，两个查询都限流时记为 `both relations queries rate-limited; waiting for the earlier reset`。
 - 限流：接口回答 429（或 X 的错误 88、Instagram 的「please wait」）时，用到它的任务等到限流结束，日志 `job waits for a rate limit`（带 `scope`、`until`），不算尝试。「后台任务」页的「限流」一栏列出仍在限流中的范围、恢复时间和等待的任务数，「解除」立即放行（见架构文档「限流」）。没有结束时间的限流按 15 分钟（采集账号）或 5 分钟（FxTwitter）计。
 - 日志位置：容器标准输出（`docker compose logs`，json-file 按 10 MB × 5 轮转，部署重建容器后清空），以及数据目录中的 `logs/midden.log`（网页进程）和 `logs/worker.log`（任务，抓取失败在这里），各按 10 MB 轮转，保留 5 个文件，跨部署保留。查找某个账号的失败：
 

@@ -99,7 +99,7 @@ test('protected posts use the selected account once the public API declines them
       calls.push('public-post')
       const error = new ProviderError(
         status.FAILED_PRECONDITION,
-        '公共来源无法保存受保护的帖子',
+        '公共来源无法保存受保护的动态',
       )
       error.protectedPost = true
       throw error
@@ -1132,7 +1132,7 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
   assert.equal(open.incomplete, true)
   // Cut short by a failure: a retry reads it again.
   assert.equal(open.interrupted, true)
-  assert.deepEqual(open.warnings, ['帖子获取中断：平台返回的时间线无效。'])
+  assert.deepEqual(open.warnings, ['动态获取中断：平台返回的时间线无效。'])
   assert.deepEqual(logged[0]!.errorDetails, { typename: 'UserUnavailable' })
 
   // Protected, but posts came first: what is missing is missing.
@@ -1186,7 +1186,7 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
   )
   assert.equal(pages, 2)
   assert.equal(read.incomplete, true)
-  assert.deepEqual(read.warnings, ['帖子获取中断：平台返回的时间线无效。'])
+  assert.deepEqual(read.warnings, ['动态获取中断：平台返回的时间线无效。'])
 
   // A rate limit after posts were read keeps them and says why.
   const limitedLater = normalizeProfile(
@@ -1241,7 +1241,7 @@ test('an unavailable timeline is an interruption that says and logs why: an acco
           }),
   )
   assert.equal(limitedLater.incomplete, true)
-  assert.deepEqual(limitedLater.warnings, ['帖子获取中断：来源平台限流。'])
+  assert.deepEqual(limitedLater.warnings, ['动态获取中断：来源平台限流。'])
 })
 test('a rate limit before any post was read fails the call, for its job to wait', async () => {
   // Nothing is lost by waiting for the limit's end, after which the posts
@@ -1287,7 +1287,7 @@ test("the public timeline's interruption says and logs why", async () => {
   )
   assert.equal(r.incomplete, true)
   assert.deepEqual(r.warnings, [
-    '帖子获取中断：来源平台暂时不可用，请稍后重试。',
+    '动态获取中断：来源平台暂时不可用，请稍后重试。',
   ])
   assert.equal(logged.length, 1)
   assert.equal(logged[0]!.errorCode, 'UNAVAILABLE')

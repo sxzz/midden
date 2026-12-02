@@ -177,10 +177,10 @@ test.describe('a viewer', () => {
     await page.goto('/')
     const stats = page.getByRole('region', { name: '全站统计' })
     await expect(stats.locator('dt')).toHaveText([
-      '帖子',
+      '动态',
       '账号',
-      '含图片的帖子',
-      '含视频的帖子',
+      '含图片的动态',
+      '含视频的动态',
       '今天新增',
       '本周新增',
       '今天采集',

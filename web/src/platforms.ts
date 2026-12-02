@@ -52,7 +52,7 @@ export interface PlatformInfo {
    * for a card whose entity has no collection here.
    */
   referenceURL?: (entity: EntityRef) => string | undefined
-  /** What names such a post without text, by its id; else `帖子<id>`. */
+  /** What names such a post without text, by its id; else `动态<id>`. */
   postPlaceholder?: (externalId: string) => string | undefined
   /**
    * An account's page by its handle as typed (`@` dropped), when the
@@ -142,7 +142,7 @@ const x = {
     profile: [
       ['followers', '关注者'],
       ['following', '正在关注'],
-      ['statuses', '帖子'],
+      ['statuses', '动态'],
       ['media_count', '媒体'],
       ['likes', '喜欢过'],
     ],
@@ -219,7 +219,7 @@ const telegram = {
   // By its number in the channel.
   postPlaceholder: (externalId) => {
     const post = TELEGRAM_POST.exec(externalId)
-    return post ? `帖子 #${post[2]}` : undefined
+    return post ? `动态 #${post[2]}` : undefined
   },
   text: {
     // A username: a letter, then at least three more characters. Telegram

@@ -112,7 +112,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
     >
       <template v-if="profiles">
         <label :class="ROW"
-          ><span>抓帖子</span
+          ><span>抓动态</span
           ><input
             :class="SWITCH"
             type="checkbox"
@@ -122,11 +122,11 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
         /></label>
         <template v-if="timeline">
           <label :class="SUB"
-            ><span>帖子范围</span
+            ><span>抓取范围</span
             ><span class="flex-none relative"
               ><select
                 :class="`${FIELD} appearance-none py-1 pl-2.5 pr-7.5`"
-                aria-label="帖子范围"
+                aria-label="抓取范围"
                 :value="scope"
                 @change="model = withScope(model, chosen($event) as Scope)"
               >
@@ -150,11 +150,11 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
               @change="setCount"
           /></label>
           <label :class="SUB"
-            ><span>发帖日期</span
+            ><span>发布日期</span
             ><span class="flex-none relative"
               ><select
                 :class="`${FIELD} appearance-none py-1 pl-2.5 pr-7.5`"
-                aria-label="发帖日期"
+                aria-label="发布日期"
                 :value="String(model.since_days ?? '')"
                 @change="setSince(chosen($event))"
               >
@@ -170,7 +170,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
                 class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
           ></label>
           <label :class="SUB"
-            ><span>仅采集含图片或视频的帖子</span
+            ><span>仅采集含图片或视频的动态</span
             ><input
               :class="SWITCH"
               type="checkbox"
@@ -179,7 +179,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
               @change="set({ media_only: checked($event) })"
           /></label>
           <label :class="SUB"
-            ><span>包含引用转帖和纯转发</span
+            ><span>包含引用和转发</span
             ><input
               :class="SWITCH"
               type="checkbox"

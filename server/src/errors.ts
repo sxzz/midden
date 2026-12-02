@@ -39,7 +39,7 @@ const messages: Record<ErrorKind, string> = {
     '自定义链接只能用小写字母、数字和 -，3 到 64 个字符，不能以 - 开头或结尾',
   invalid_cursor: '翻页位置无效，请刷新后重试',
   invalid_request: '请求无效',
-  no_more_pages: '没有更多帖子了',
+  no_more_pages: '没有更多动态了',
   collection_stopped: '采集已中止',
   dev_only: '只在开发模式中可用',
 }

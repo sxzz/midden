@@ -107,7 +107,7 @@ it('multi-select shows a bar to update or delete the selection', async () => {
   expect(menu.open).toBe(false)
   const sheet = () => el.querySelector<HTMLElement>('dialog[open]')
   await vi.waitFor(() =>
-    expect(sheet()?.textContent).toContain('将删除1个账号、1条帖子'),
+    expect(sheet()?.textContent).toContain('将删除1个账号、1条动态'),
   )
   expect(sheet()!.textContent).toContain('删除2项收藏？')
   // Counted once with the accounts' posts, which are not deleted by default.
@@ -118,7 +118,7 @@ it('multi-select shows a bar to update or delete the selection', async () => {
   option.click()
   await nextTick()
   expect(sheet()!.textContent).toContain(
-    '将删除1个账号、41条帖子（保留3条：其他账号也关联2条、单独收藏1条）',
+    '将删除1个账号、41条动态（保留3条：其他账号也关联2条、单独收藏1条）',
   )
   button(sheet()!, '删除')!.click()
   await vi.waitFor(() => expect(el.textContent).not.toContain('第 3 条'))
@@ -147,7 +147,7 @@ it('a single post offers no option for posts', async () => {
     unmount = () => {}
     app.unmount()
   }
-  await vi.waitFor(() => expect(el.textContent).toContain('将删除1条帖子'))
+  await vi.waitFor(() => expect(el.textContent).toContain('将删除1条动态'))
   expect(el.querySelector('input[type="checkbox"]')).toBeNull()
   button(el, '删除')!.click()
   await vi.waitFor(() => expect(deleted).toEqual([false]))

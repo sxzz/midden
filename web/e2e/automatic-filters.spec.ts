@@ -64,7 +64,7 @@ test('filter changes apply immediately without collapsing controls', async ({
   const requests = queries.length
   await page
     .getByRole('navigation', { name: '类型' })
-    .getByRole('link', { name: '帖子' })
+    .getByRole('link', { name: '动态' })
     .click()
   await expect(panel).toHaveAttribute('aria-expanded', 'true')
   await expect(list.getByRole('option', { name: '作者乙' })).toHaveAttribute(

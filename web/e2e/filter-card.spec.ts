@@ -42,7 +42,7 @@ test.describe('at 1280px', () => {
     ).toBeDisabled()
     // Switching tabs puts the other list's card there, whichever of the
     // two lists shows or hides first: still no box of its own.
-    for (const name of ['账号', '帖子', '账号', '帖子']) {
+    for (const name of ['账号', '动态', '账号', '动态']) {
       await kindTab(page, name).click()
       await expect(kindTab(page, name)).toHaveAttribute('aria-current', 'page')
       await expect(card(page)).toBeVisible()
@@ -52,7 +52,7 @@ test.describe('at 1280px', () => {
     }
 
     // A change applies at once, and the box says it too.
-    await chip(page, '帖子类型', '引用').click()
+    await chip(page, '动态类型', '引用').click()
     await expect(page).toHaveURL(/post_type=quote/)
     await expect(box(page)).toHaveValue('is:quote')
     await chip(page, '媒体类型', '视频').click()
@@ -64,7 +64,7 @@ test.describe('at 1280px', () => {
     await box(page).fill('is:repost')
     await box(page).press('Enter')
     await expect(page).toHaveURL(/post_type=repost/)
-    await expect(chip(page, '帖子类型', '转发')).toHaveClass(/include/)
+    await expect(chip(page, '动态类型', '转发')).toHaveClass(/include/)
     await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
       '视频：不限',
     )
@@ -86,7 +86,7 @@ test.describe('at 1280px', () => {
     await expect(box(page)).toHaveValue('')
     await expect(
       card(page)
-        .getByRole('group', { name: '帖子类型' })
+        .getByRole('group', { name: '动态类型' })
         .getByRole('button', { name: '全部', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   })
@@ -109,16 +109,16 @@ test.describe('at 1280px', () => {
       'text-decoration-line',
       'line-through',
     )
-    await expect(chip(page, '帖子类型', '贴文')).toHaveAccessibleName(
-      '贴文：排除',
+    await expect(chip(page, '动态类型', '原创')).toHaveAccessibleName(
+      '原创：排除',
     )
     // The rest are neither, and All is not lit.
-    await expect(chip(page, '帖子类型', '引用')).toHaveAccessibleName(
+    await expect(chip(page, '动态类型', '引用')).toHaveAccessibleName(
       '引用：不限',
     )
     await expect(
       card(page)
-        .getByRole('group', { name: '帖子类型' })
+        .getByRole('group', { name: '动态类型' })
         .getByRole('button', { name: '全部', exact: true }),
     ).toHaveAttribute('aria-pressed', 'false')
 
@@ -143,8 +143,8 @@ test.describe('at 1280px', () => {
     await expect(chip(page, '媒体类型', '图片')).toHaveAccessibleName(
       '图片：排除',
     )
-    await expect(chip(page, '帖子类型', '贴文')).toHaveAccessibleName(
-      '贴文：排除',
+    await expect(chip(page, '动态类型', '原创')).toHaveAccessibleName(
+      '原创：排除',
     )
     await expect(box(page)).toHaveValue('-has:image -is:original')
   })
@@ -154,7 +154,7 @@ test.describe('at 1280px', () => {
   }) => {
     await mockDesktop(page)
     await page.goto('/')
-    await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+    await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
     await kindTab(page, '账号').click()
     await expect(page).toHaveURL(
       /\/\?entity_type=x\.profile,instagram\.profile,telegram\.profile$/,
@@ -163,12 +163,12 @@ test.describe('at 1280px', () => {
     // An account has no post type to filter by; one card at a time.
     await expect(card(page)).toHaveCount(1)
     await expect(
-      card(page).getByRole('group', { name: '帖子类型' }),
+      card(page).getByRole('group', { name: '动态类型' }),
     ).toHaveCount(0)
-    await kindTab(page, '帖子').click()
+    await kindTab(page, '动态').click()
     await expect(page).toHaveURL(/:\d+\/$/)
     await expect(
-      card(page).getByRole('group', { name: '帖子类型' }),
+      card(page).getByRole('group', { name: '动态类型' }),
     ).toBeVisible()
   })
 
@@ -181,7 +181,7 @@ test.describe('at 1280px', () => {
     )
     await page.goto(`/s/${FOLDER_SLUG}`)
     await expect(page.locator('h1')).toHaveText('公开的风景')
-    await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+    await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
     await expect(card(page)).toBeVisible()
     // Nothing of the owner's own: tags, save dates, relations.
     await expect(card(page)).not.toContainText('标签')
@@ -266,7 +266,7 @@ test.describe('at 800px', () => {
     await expect(sidebar(page)).toHaveCount(0)
     await expect(page.locator('.filter-card')).toHaveCount(0)
     await page.getByRole('button', { name: /^筛选/ }).click()
-    await expect(page.getByLabel('帖子类型', { exact: true })).toBeVisible()
-    await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByLabel('动态类型', { exact: true })).toBeVisible()
+    await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   })
 })

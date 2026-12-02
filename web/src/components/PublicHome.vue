@@ -23,7 +23,7 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const tabs = [
-  { value: 'post', label: '帖子' },
+  { value: 'post', label: '动态' },
   { value: 'profile', label: '账号' },
 ] as const
 type Kind = (typeof tabs)[number]['value']

@@ -67,7 +67,7 @@ it('presents a channel post as any post, with what Telegram counts', () => {
     locked: false,
   })
   expect(view.stats).toEqual({
-    label: '帖子统计',
+    label: '动态统计',
     items: [
       { label: '浏览', value: '107' },
       { label: '转发', value: '2' },

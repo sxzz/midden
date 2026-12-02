@@ -37,9 +37,9 @@ test('select collections and update them as one record', async ({ page }) => {
   await expect(bar.getByText('已选2项')).toBeVisible()
   await page.getByRole('button', { name: '更新', exact: true }).click()
   // The sheet says what the update covers; posts have only their own.
-  const sheet = page.getByRole('dialog', { name: '更新2条帖子' })
+  const sheet = page.getByRole('dialog', { name: '更新2条动态' })
   await expect(sheet).toBeVisible()
-  await expect(sheet.getByText('抓帖子')).toHaveCount(0)
+  await expect(sheet.getByText('抓动态')).toHaveCount(0)
   await expect(sheet.getByText('抓关系网')).toHaveCount(0)
   await expect(sheet.getByLabel('采集引用、转发的原帖')).toBeChecked()
   await sheet.getByRole('button', { name: '开始更新' }).click()
@@ -123,14 +123,14 @@ test("delete a selection, with the accounts' posts only when asked", async ({
   await menu.getByRole('menuitem', { name: '删除', exact: true }).click()
   await expect(menu).toBeHidden()
   const sheet = page.getByRole('dialog', { name: '删除2项收藏？' })
-  await expect(sheet.getByText('将删除1个账号、1条帖子')).toBeVisible()
+  await expect(sheet.getByText('将删除1个账号、1条动态')).toBeVisible()
   // The accounts' posts stay unless asked for.
-  const option = sheet.getByRole('checkbox', { name: '同时删除关联的帖子' })
+  const option = sheet.getByRole('checkbox', { name: '同时删除关联的动态' })
   await expect(option).not.toBeChecked()
   await option.check()
   await expect(
     sheet.getByText(
-      '将删除1个账号、411条帖子（保留37条：其他账号也关联12条、单独收藏20条、已整理5条）',
+      '将删除1个账号、411条动态（保留37条：其他账号也关联12条、单独收藏20条、已整理5条）',
     ),
   ).toBeVisible()
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
@@ -237,7 +237,7 @@ test.describe('on a phone that can vibrate', () => {
     await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2)
     await expect(html).toHaveAttribute('data-pulses', '8;')
     await page.getByRole('button', { name: '更新', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: '更新2条帖子' })
+    const sheet = page.getByRole('dialog', { name: '更新2条动态' })
     await sheet.getByRole('button', { name: '开始更新' }).click()
     await expect(sheet).toBeHidden()
     await expect(html).toHaveAttribute('data-pulses', '8;14;')

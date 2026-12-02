@@ -185,7 +185,7 @@ const social: Presenter = (a, root, options = {}) => {
     // Counts come from the entity the collection is about, and only that one.
     stats: isProfile
       ? group('账号统计', metadata(profile), countFields(root?.type))
-      : post && group('帖子统计', post, countFields(root?.type)),
+      : post && group('动态统计', post, countFields(root?.type)),
     details: [
       ...details(
         a,
@@ -261,7 +261,7 @@ export function listsProfiles(query: string | URLSearchParams) {
 const POST_ONLY_NAMES: Record<string, string> = {
   author: '作者',
   media: '媒体',
-  post_type: '帖子类型',
+  post_type: '动态类型',
   sensitive: '敏感内容',
   quotes: '引用',
   reposts: '转发',

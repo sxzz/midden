@@ -357,7 +357,7 @@ describe('the bot', () => {
     const [help, started] = sent()
     expect(help).toMatchObject({
       chat_id: String(GROUP),
-      text: '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存帖子\n/help — 查看使用帮助',
+      text: '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
       reply_parameters: { message_id: asked },
     })
     expect(started!.chat_id).toBe(String(OWNER))

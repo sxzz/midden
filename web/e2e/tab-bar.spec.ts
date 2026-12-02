@@ -168,7 +168,7 @@ test('moves between the three tabs, lighting the one shown', async ({
   await tab(page, '探索').click()
   await expect(page.locator('h1')).toHaveText('收藏库')
   await page.locator('.row').first().locator('.head').click()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
   await tab(page, '探索').click()
   await expect(page.locator('h1')).toHaveText('收藏库')
@@ -269,7 +269,7 @@ test('each tab returns to the page and scroll it was left on', async ({
   await mock(page)
   await page.goto('/')
   await page.locator('.row').first().locator('.head').click()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   const detail = page.url()
   await page.evaluate(() =>
     window.scrollTo(0, (document.body.scrollHeight - innerHeight) / 2),
@@ -288,13 +288,13 @@ test('each tab returns to the page and scroll it was left on', async ({
   )
   await tab(page, '探索').click()
   await expect(page).toHaveURL(detail)
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await expect.poll(() => scrollY(page)).toBe(left)
   // Settings kept its section too.
   await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
   // A reload keeps every tab where it was.
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await expect.poll(() => scrollY(page)).toBe(left)
   await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
   // Back goes to Explore's list, never to Settings, which is behind this
@@ -316,7 +316,7 @@ test('the open tab, tapped, goes to its root, then to the top', async ({
   await mock(page)
   await page.goto('/')
   await page.locator('.row').nth(5).locator('.head').click()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await tab(page, '探索').click()
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(page).toHaveURL(/\/$/)
@@ -374,8 +374,8 @@ test('the open tab, tapped again, resets it; the first tap still restores it', a
 test('titles a post and an account by what they are', async ({ page }) => {
   await mock(page)
   await page.goto(`/collection/${items[0]!.id}`)
-  await expect(page.locator('h1')).toHaveText('帖子')
-  await expect(page).toHaveTitle('帖子 · Midden')
+  await expect(page.locator('h1')).toHaveText('动态')
+  await expect(page).toHaveTitle('动态 · Midden')
   await page.goto(`/collection/${PROFILE_ID}`)
   await expect(page.locator('h1')).toHaveText('账号')
   await expect(page).toHaveTitle('账号 · Midden')

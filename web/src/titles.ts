@@ -7,7 +7,7 @@ export type DetailKind = 'post' | 'profile'
 
 /** The same words as the library's posts and accounts lists. */
 export const detailTitles: Record<DetailKind, string> = {
-  post: '帖子',
+  post: '动态',
   profile: '账号',
 }
 

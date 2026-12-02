@@ -54,7 +54,7 @@ function setup() {
         : { text: 'hello', graph: postGraph('1', { text: 'hello' }) }
     throw new FakeFailure(
       status.FAILED_PRECONDITION,
-      state.answer === 'suspended' ? '账号已被封禁' : '帖子不存在或已删除',
+      state.answer === 'suspended' ? '账号已被封禁' : '动态不存在或已删除',
       {
         'source-state': state.answer === 'suspended' ? 'suspended' : 'deleted',
         ...(state.answer === 'explicit'

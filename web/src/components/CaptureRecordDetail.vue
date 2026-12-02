@@ -157,7 +157,7 @@ const filters = computed((): FilterOption[] => {
 const heading = computed(() => {
   const [only, other] = filters.value
   if (!only || other) return undefined
-  return only.value ? only.label : '帖子'
+  return only.value ? only.label : '动态'
 })
 /** Pages loaded per tab, so going back to a tab shows it at once. */
 const cache = new Map<MemberFilter, { items: CaptureMember[]; next: string }>()
@@ -566,7 +566,7 @@ useRetry(() => !!error.value || stalled, load)
             <dd>{{ optionsText }}</dd>
           </div>
           <div v-if="record.members && !record.update">
-            <dt>帖子</dt>
+            <dt>动态</dt>
             <dd>
               {{
                 `已保存${record.members.complete}，不完整${record.members.partial}，失败${record.members.failed}，进行中${record.members.pending}`

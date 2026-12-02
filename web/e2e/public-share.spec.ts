@@ -23,7 +23,7 @@ const post = {
   external_id: '1',
   provider_id: 'x',
   revision_id: 'revision-1',
-  text: '公开的帖子',
+  text: '公开的动态',
   text_kind: 'plain',
   adapter_version: '1',
   warnings: [],
@@ -115,7 +115,7 @@ test('a public link opens a folder and its items without login', async ({
 
   await page.goto(`/s/${slug}`)
   await expect(page.locator('h1')).toHaveText('公开收藏夹')
-  await expect(page.getByText('公开的帖子')).toBeVisible()
+  await expect(page.getByText('公开的动态')).toBeVisible()
   await expect(page.locator('.total')).toHaveText('1条')
   await expect(page.getByRole('button', { name: '多选' })).toHaveCount(0)
   // Sensitive media starts covered for a visitor.
@@ -130,7 +130,7 @@ test('a public link opens a folder and its items without login', async ({
     'published',
   )
   await page.getByRole('button', { name: '筛选' }).click()
-  await expect(page.getByText('帖子类型')).toBeVisible()
+  await expect(page.getByText('动态类型')).toBeVisible()
   await expect(page.getByText('标签')).toHaveCount(0)
   await expect(page.getByText('收藏日期')).toHaveCount(0)
   // Nor relations: its accounts reach beyond the share.
@@ -143,7 +143,7 @@ test('a public link opens a folder and its items without login', async ({
 
   await page.locator('.row .head').click()
   await expect(page).toHaveURL(new RegExp(`/s/${slug}/collection/${postId}$`))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   for (const action of ['删除这条收藏', '公开分享', '我的整理'])
     await expect(page.getByText(action)).toHaveCount(0)
   await expect(
@@ -184,7 +184,7 @@ test('a share page goes back by the round arrow, within the share, and to its fi
   await expect(page.locator('h1')).toHaveText('公开收藏夹')
   await expect(back).toHaveCount(0)
   await page.locator('.row .head').click()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   // The arrow alone, first in the header, as the library's: no home icon,
   // no "Back" text label.
   await expect(back).toBeVisible()

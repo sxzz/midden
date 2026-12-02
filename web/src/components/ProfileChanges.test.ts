@@ -91,7 +91,7 @@ const profileAt = (name: string, revision: string): Collection =>
     saved_at: '2026-01-01T00:00:00.000Z',
     storage_bytes: 2048,
     source_state: 'suspended',
-    warnings: ['帖子获取中断。'],
+    warnings: ['动态获取中断。'],
     graph: {
       root: 'profile',
       relations: [],
@@ -268,7 +268,7 @@ it('links each pinned post to its collection, else to the platform', async () =>
   }
   const { el } = await mount(() => pinned)
   const [changed, set, unset] = [...el.querySelectorAll('.entry')]
-  expect(text(changed!.querySelector('.label'))).toBe('置顶帖子')
+  expect(text(changed!.querySelector('.label'))).toBe('置顶动态')
   const links = [...changed!.querySelectorAll('a')]
   expect(links.map(text)).toEqual(['x.com/x/status/7', '置顶的话'])
   expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -279,8 +279,8 @@ it('links each pinned post to its collection, else to the platform', async () =>
   expect(
     [...changed!.querySelectorAll('.post .mark')].map((m) => text(m)),
   ).toEqual(['原', '新'])
-  expect(text(set!.querySelector('.label'))).toBe('置顶帖子新增')
-  expect(text(unset!.querySelector('.label'))).toBe('置顶帖子取消置顶')
+  expect(text(set!.querySelector('.label'))).toBe('置顶动态新增')
+  expect(text(unset!.querySelector('.label'))).toBe('置顶动态取消置顶')
   expect(
     [...unset!.querySelectorAll('.post .mark')].map((m) => text(m)),
   ).toEqual(['原'])
@@ -306,7 +306,7 @@ it('moves through the profile with the timeline, showing only what can change', 
     'UUID',
     '占用',
     '已被封禁',
-    '帖子获取中断',
+    '动态获取中断',
   ])
     expect(versions.textContent).not.toContain(fact)
   // The timeline sits under the profile, then the list of changes.

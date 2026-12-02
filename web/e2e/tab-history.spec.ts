@@ -141,7 +141,7 @@ async function visit(page: Page) {
   await expect(page.locator('.row')).toHaveCount(30)
   await open(page, 2)
   await expect(page).toHaveURL(postURL(2))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await tab(page, '采集').click()
   await expect(page).toHaveURL(/\/captures$/)
   await page.locator('a.record').click()
@@ -161,7 +161,7 @@ test('the browser’s Back follows the visits in order, across tabs', async ({
   await lit(page, '采集')
   await page.goBack()
   await expect(page).toHaveURL(postURL(2))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await lit(page, '探索')
   await page.goBack()
   await expect(page).toHaveURL(/:\d+\/$/)
@@ -222,7 +222,7 @@ test('a link inside a tab never switches tabs, whatever it leads to', async ({
   // The record's post: a page of Explore by its address, opened in Captures.
   await page.getByRole('link', { name: '查看收藏' }).click()
   await expect(page).toHaveURL(postURL(0))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await lit(page, '采集')
   await expect(backLink(page)).toHaveAttribute('href', `/captures/${RECORD}`)
   // Another tab's root too: it is a page of this tab, with a way back.
@@ -350,7 +350,7 @@ test('the same post opened in two tabs is two pages, each with its own state', a
   await page.goto('/')
   await open(page, 0)
   await expect(page).toHaveURL(postURL(0))
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   const inExplore = await scrollDown(page, 700)
   // The same post from Captures' record: a page of its own, at the top.
   await tab(page, '采集').click()
@@ -371,7 +371,7 @@ test('the same post opened in two tabs is two pages, each with its own state', a
   await expect.poll(() => scrollY(page)).toBe(inCaptures)
   // And so does every entry of the browser's history, after a reload too.
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await lit(page, '采集')
   await expect.poll(() => scrollY(page)).toBe(inCaptures)
   await page.goBack()
@@ -436,7 +436,7 @@ test('a page rebuilt after a reload is as it was left: scroll, pages read, what 
   await expect(page).toHaveURL(postURL(5))
   // Nothing of the list is left in memory after this.
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await page.goBack()
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(rows).toHaveCount(60)
@@ -512,7 +512,7 @@ test('multi-select comes back with its entry: the mode and what is selected, wit
   await expect(page).toHaveURL(postURL(5))
   gone.add(id(3))
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('帖子')
+  await expect(page.locator('h1')).toHaveText('动态')
   await page.goBack()
   await expect(bar.getByText('已选1项')).toBeVisible()
   await expect(checked).toHaveCount(1)

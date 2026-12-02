@@ -64,13 +64,13 @@ export function sourceState(error: unknown): SourceState | undefined {
  */
 export type ErrorTarget = 'post' | 'profile' | 'list' | 'api'
 const forbidden: Record<ErrorTarget, string> = {
-  post: '采集账号无权访问该帖子',
+  post: '采集账号无权访问该动态',
   profile: '采集账号无权访问该账号',
   list: '采集账号无权查看该列表',
   api: '采集账号无权访问该接口',
 }
 const failed: Record<ErrorTarget, string> = {
-  post: '无法获取该帖子',
+  post: '无法获取该动态',
   profile: '无法获取该账号资料',
   list: '无法获取关注列表',
   api: 'X 接口请求失败',
@@ -126,7 +126,7 @@ export function responseError(
     const error = new ProviderError(
       status.FAILED_PRECONDITION,
       target === 'post'
-        ? '帖子不存在或已删除'
+        ? '动态不存在或已删除'
         : target === 'profile'
           ? '账号不存在或已改名'
           : 'X 接口请求被拒绝',
@@ -213,13 +213,13 @@ export function normalize(
   raw?: any,
 ): FetchResponse {
   if (post?.type === 'tombstone')
-    throw new ProviderError(status.PERMISSION_DENIED, '采集账号无权访问该帖子')
+    throw new ProviderError(status.PERMISSION_DENIED, '采集账号无权访问该动态')
   if (
     post?.type !== 'status' ||
     post.id !== id ||
     typeof post.text !== 'string'
   )
-    throw new ProviderError(status.UNAVAILABLE, '平台返回的帖子数据无效')
+    throw new ProviderError(status.UNAVAILABLE, '平台返回的动态数据无效')
   const result = FetchResponse.fromPartial({
     externalId: id,
     providerId: provider,
@@ -319,7 +319,7 @@ export function normalize(
     if (unsupported) warn('不支持此类媒体。')
     if (invalid) warn('部分媒体缺少有效下载地址。')
   } else {
-    warn('未能确认帖子媒体信息。')
+    warn('未能确认动态媒体信息。')
   }
   // The post's own content media only: no external thumbnail, nor the
   // article's, which its title stands for.
@@ -352,7 +352,7 @@ export function normalize(
   )
     throw new ProviderError(
       status.FAILED_PRECONDITION,
-      '帖子没有可保存的正文或媒体',
+      '动态没有可保存的正文或媒体',
     )
   attachEntities(result, post, raw, tags, external, article?.article, poll)
   if (article) {
@@ -425,7 +425,7 @@ export function publicPost(
   if (post?.author?.protected) {
     const error = new ProviderError(
       status.FAILED_PRECONDITION,
-      '公共来源无法保存受保护的帖子',
+      '公共来源无法保存受保护的动态',
     )
     error.protectedPost = true
     throw error

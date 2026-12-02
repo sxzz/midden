@@ -102,7 +102,7 @@ it('orders a search by relevance, and by the chosen order within it', async () =
 it('offers the count orders on the accounts tab only', async () => {
   const posts = await mount('')
   expect(options(posts.el, '排序')).toEqual([
-    '发帖时间',
+    '发布时间',
     '添加时间',
     '更新时间',
     '存储空间',
@@ -153,8 +153,8 @@ it('filters deleted posts and suspended accounts, behind a share too', async () 
   const posts = await mount('')
   expect(options(posts.el, '原站状态')).toEqual([
     '全部',
-    '原站已删除的帖子',
-    '作者被封禁的帖子',
+    '原站已删除的动态',
+    '作者被封禁的动态',
   ])
   await choose(posts.el, '原站状态', 'deleted')
   expect(posts.search).toHaveBeenLastCalledWith('source_state=deleted')
@@ -196,9 +196,9 @@ it('shows excluded media and post types as excluded chips, both ways', async () 
   expect(select(el, '排序').value).toBe('published')
   expect(chip('媒体类型', '视频').className).toContain('exclude')
   expect(chip('媒体类型', '视频').getAttribute('aria-label')).toBe('视频：排除')
-  expect(chip('帖子类型', '贴文').className).toContain('exclude')
+  expect(chip('动态类型', '原创').className).toContain('exclude')
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
-    '非视频 · 非贴文',
+    '非视频 · 非原创',
   )
   expect(box().value).toBe('-has:video -is:original')
 
@@ -208,30 +208,30 @@ it('shows excluded media and post types as excluded chips, both ways', async () 
   expect(last().get('q')).toBe('-is:original')
   expect(chip('媒体类型', '视频').className).not.toContain('exclude')
   // Neither, wanted, excluded.
-  chip('帖子类型', '引用').click()
+  chip('动态类型', '引用').click()
   await nextTick()
   expect(last().get('post_type')).toBe('quote')
   expect(box().value).toBe('is:quote -is:original')
-  chip('帖子类型', '引用').click()
+  chip('动态类型', '引用').click()
   await nextTick()
   expect(last().get('post_type')).toBeNull()
   expect(last().get('q')).toBe('-is:original -is:quote')
   expect(box().value).toBe('-is:original -is:quote')
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
-    '非贴文、非引用',
+    '非原创、非引用',
   )
   // Several wanted types are any of them; text-only excluded is any media.
-  chip('帖子类型', '转发').click()
+  chip('动态类型', '转发').click()
   await nextTick()
-  chip('帖子类型', '贴文').click()
+  chip('动态类型', '原创').click()
   await nextTick()
   expect(last().get('post_type')).toBe('repost')
-  chip('帖子类型', '贴文').click()
+  chip('动态类型', '原创').click()
   await nextTick()
   expect(last().get('post_type')).toBe('post,repost')
   expect(box().value).toBe('(is:original OR is:repost) -is:quote')
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
-    '贴文、转发、非引用',
+    '原创、转发、非引用',
   )
   chip('媒体类型', '纯文字').click()
   chip('媒体类型', '纯文字').click()
