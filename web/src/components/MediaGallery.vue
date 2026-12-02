@@ -81,27 +81,47 @@ useViewerReopen(
   () => previews.value,
   (id) => (selected.value = previews.value.find((asset) => asset.id === id)),
 )
+// A tile of the group: the media's frame, with its hairline.
+const FRAME =
+  'frame media-hairline block size-full overflow-hidden rounded-lg bg-fill p-0'
+// The glyph in the middle of a tile, over it.
+const CENTERED =
+  'pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/55 text-white'
+const LABEL = `sensitive-label ${CENTERED} w-max max-w-[95%] rounded-5 p-2 text-12`
+const NOTICE = 'm-0 block rounded-lg bg-fill p-3.5 text-14 text-subtle'
 </script>
 
 <template>
   <div
     v-if="assets.length"
-    class="media-group"
-    :class="{ sized: groupRatio }"
+    class="media-group mt-3 max-w-160 [--media-max-height:min(30rem,70vh)] relative"
+    :class="
+      groupRatio
+        ? 'w-[min(100%,calc(var(--media-max-height)*var(--group-ratio)))]'
+        : undefined
+    "
     :style="groupRatio ? { '--group-ratio': groupRatio } : undefined"
   >
     <!-- While one veil covers the group, nothing beneath it may be tabbed to. -->
     <div
-      class="media"
-      :class="{ many: assets.length > 4 }"
+      class="media gap-1 grid"
+      :class="
+        assets.length > 4
+          ? 'max-h-[var(--media-max-height)] overflow-y-auto'
+          : undefined
+      "
       :inert="covered || undefined"
       @load.capture="measure"
     >
       <div
         v-for="row in rows"
         :key="row.cells[0]!.item.asset.id"
-        class="row"
-        :class="{ boxed: row.ratio }"
+        class="row gap-1 grid"
+        :class="
+          row.ratio
+            ? 'w-[min(100%,calc(var(--media-max-height)*var(--row-ratio)))]'
+            : undefined
+        "
         :style="
           row.ratio
             ? {
@@ -116,8 +136,8 @@ useViewerReopen(
         <figure
           v-for="{ item, flex } in row.cells"
           :key="item.asset.id"
-          class="item"
-          :class="{ boxed: row.ratio }"
+          class="m-0 min-h-0 min-w-0"
+          :class="row.ratio ? 'aspect-[var(--cell-ratio)]' : undefined"
           :style="row.ratio ? { '--cell-ratio': flex } : undefined"
           :data-asset="item.asset.id"
         >
@@ -125,8 +145,7 @@ useViewerReopen(
             :is="isViewable(item.asset) ? 'button' : 'div'"
             v-if="notSaved(item.asset)"
             :type="isViewable(item.asset) ? 'button' : undefined"
-            class="frame"
-            :class="{ sensitive: hidden(item.asset) }"
+            :class="[FRAME, { sensitive: hidden(item.asset) }]"
             :aria-label="
               hidden(item.asset) && !covered
                 ? '敏感内容，点按显示'
@@ -144,28 +163,29 @@ useViewerReopen(
           >
             <LoadingImage
               v-if="keptSource(item.asset).src"
-              class="kept"
-              :class="{ blurred: hidden(item.asset) }"
+              class="kept size-full block !min-h-0"
+              :class="hidden(item.asset) ? 'blurred scale-112' : undefined"
               :src="keptSource(item.asset).src"
               :fallback="keptSource(item.asset).fallback"
               :alt="item.asset.alt_text || ''"
             />
-            <span class="not-saved" aria-hidden="true">{{
-              isRestoring(item.asset) ? '下载中' : '已移除'
-            }}</span>
-            <span v-if="hidden(item.asset) && !covered" class="sensitive-label"
+            <span
+              class="not-saved text-white px-1.5 py-0.25 rounded-md bg-black/60 pointer-events-none whitespace-nowrap bottom-1.5 right-1.5 absolute text-11"
+              aria-hidden="true"
+              >{{ isRestoring(item.asset) ? '下载中' : '已移除' }}</span
+            >
+            <span v-if="hidden(item.asset) && !covered" :class="LABEL"
               ><EyeIcon
             /></span>
           </component>
           <!-- Still downloading, it shows from the platform where it can. -->
-          <p v-else-if="!isShown(item.asset)" class="notice">
+          <p v-else-if="!isShown(item.asset)" class="notice" :class="NOTICE">
             {{ mediaNotice(item.asset) }}
           </p>
           <button
             v-else-if="isMedia(item.asset)"
             type="button"
-            class="frame"
-            :class="{ sensitive: hidden(item.asset) }"
+            :class="[FRAME, { sensitive: hidden(item.asset) }]"
             :aria-label="
               hidden(item.asset) && !covered
                 ? '敏感内容，点按显示'
@@ -182,21 +202,22 @@ useViewerReopen(
               fit="contain"
               eager
               :alt="item.asset.alt_text"
-              :class="{ blurred: hidden(item.asset) }"
+              :class="hidden(item.asset) ? 'blurred scale-112' : undefined"
             />
-            <span v-if="hidden(item.asset) && !covered" class="sensitive-label"
+            <span v-if="hidden(item.asset) && !covered" :class="LABEL"
               ><EyeIcon
             /></span>
             <span
               v-else-if="
                 !hidden(item.asset) && mediaKind(item.asset) === 'video'
               "
-              class="play"
+              class="play rounded-full grid size-12 place-items-center"
+              :class="CENTERED"
               aria-hidden="true"
               >▶</span
             >
           </button>
-          <a v-else class="download" :href="assetURL(item.asset, false)"
+          <a v-else :class="NOTICE" :href="assetURL(item.asset, false)"
             >下载文件</a
           >
         </figure>
@@ -205,7 +226,7 @@ useViewerReopen(
     <button
       v-if="covered"
       type="button"
-      class="group-veil"
+      class="group-veil text-white rounded-lg bg-black/35 grid w-full inset-0 place-items-center absolute text-14 focus-visible:(outline-white outline-offset--4)"
       aria-label="敏感内容，点按显示"
       @click.stop="revealAll"
     >
@@ -223,140 +244,11 @@ useViewerReopen(
 </template>
 
 <style scoped>
-.media-group {
-  /* A row is as tall as its media's shape makes it, and no taller than the
-     tallest single box would be: a tall one is narrowed to keep its shape. */
-  --media-max-height: min(480px, 70vh);
-  position: relative;
-  margin-top: 12px;
-  max-width: 640px;
-}
-.media-group.sized {
-  width: min(100%, calc(var(--media-max-height) * var(--group-ratio)));
-}
-.media {
-  display: grid;
-  gap: 4px;
-}
-/* Past four items the group scrolls instead of running down the page. */
-.media.many {
-  max-height: var(--media-max-height);
-  overflow-y: auto;
-}
-.row {
-  display: grid;
-  gap: 4px;
-}
-.row.boxed {
-  width: min(100%, calc(var(--media-max-height) * var(--row-ratio)));
-}
-/* One veil for the whole group, sized to it, so the label has room to read. */
-.group-veil {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font-size: 14px;
-}
-.group-veil:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -4px;
-}
-.item {
-  margin: 0;
-  min-width: 0;
-  min-height: 0;
-}
-/* Each cell is the shape its width share is, so a row of two has no gap's
-   worth of bars. */
-.item.boxed {
-  aspect-ratio: var(--cell-ratio);
-}
-.frame {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 8px;
-  background: var(--fill);
-}
-/* A hairline inside each tile's own rounded edge, so dark media stays apart
-   from a dark page and from its neighbour across the gap. */
-.frame::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--media-edge);
-  pointer-events: none;
-}
-.frame .blurred {
-  transform: scale(1.12);
-}
+/* The media's own DOM: what the preview and the image component render. */
 .frame :deep(.blurred img) {
-  filter: blur(18px);
-}
-.play,
-.sensitive-label {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
-  pointer-events: none;
-}
-.play {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-}
-.sensitive-label {
-  width: max-content;
-  max-width: 95%;
-  padding: 8px;
-  border-radius: 20px;
-  font-size: 12px;
-}
-/* The kept thumbnail, dimmed under what became of the media. */
-.kept {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+  filter: blur(1.125rem);
 }
 .kept :deep(img) {
   object-fit: contain;
-}
-/* Not saved here: a small badge in a corner, as the list's tiles have. */
-.not-saved {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 11px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.notice,
-.download {
-  display: block;
-  margin: 0;
-  padding: 14px;
-  border-radius: 8px;
-  background: var(--fill);
-  color: var(--subtle);
-  font-size: 14px;
 }
 </style>

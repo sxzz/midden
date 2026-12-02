@@ -163,6 +163,10 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                             |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                     |
 | `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton) |
+| `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                            |
+| `viewer-button`    | the media viewer's round 44px button on its dark glass: white, ring white, eased scale and shade; the press (`active:(scale-90 bg-white/16)`) is the caller's |
+| `viewer-menu`      | the viewer's dropdown surface: dark, blurred, rounded, shadowed; the position is the caller's                                                                      |
+| `viewer-menu-item` | an item of that menu: a 44px row, lightened under a hovering pointer and while pressed (`pressable`'s shade, but light: the viewer's `--fill` is darker than the menu)                                                                                                 |
 
 Add one only for a combination that recurs across components, named for
 what it is, and add it to this table.

@@ -119,7 +119,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
 <template>
   <span
     v-if="tiles.length"
-    class="thumbs-group"
+    class="thumbs-group mt-2 flex max-w-full w-[min(100%,calc(var(--attachment-height)*var(--preview-ratio)))] relative"
     :class="[
       `size-${size || 'small'}`,
       `desktop-${desktopSize || 'medium'}`,
@@ -130,8 +130,13 @@ const overflow = computed(() => media.value.length - tiles.value.length)
   >
     <!-- While one veil covers the group, nothing beneath it may be tabbed to. -->
     <span
-      class="thumbs"
-      :class="{ shaped: shape }"
+      class="thumbs gap-1 grid auto-rows-[minmax(0,1fr)] grid-cols-[repeat(2,minmax(0,1fr))] min-w-0 w-full"
+      :class="[
+        shape
+          ? 'shaped aspect-[var(--preview-ratio)] self-start'
+          : 'h-[var(--attachment-height)]',
+        { 'grid-rows-[repeat(2,minmax(0,1fr))]': tiles.length === 3 },
+      ]"
       :style="
         shape
           ? { gridTemplateColumns: shape.columns, gridTemplateRows: shape.rows }
@@ -145,7 +150,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
         :key="asset.id"
         :type="tileLink(asset) ? undefined : 'button'"
         :href="tileLink(asset)"
-        class="tile"
+        class="tile media-hairline rounded-lg bg-fill shrink-0 grid size-full min-h-0 place-items-center overflow-hidden"
         :aria-label="
           isRestoring(asset)
             ? `下载中，${viewable(asset) ? action(asset) : detailLabel}`
@@ -161,7 +166,10 @@ const overflow = computed(() => media.value.length - tiles.value.length)
                     : '播放视频'
                   : detailLabel
         "
-        :class="{ blurred: hidden(asset) }"
+        :class="{
+          blurred: hidden(asset),
+          'row-span-2': tiles.length === 3 && index === 0,
+        }"
         :data-asset="asset.id"
         @click.stop="view(asset)"
       >
@@ -171,9 +179,10 @@ const overflow = computed(() => media.value.length - tiles.value.length)
             :fallback="keptSource(asset).fallback"
             alt=""
           />
-          <span class="removed">{{
-            isRestoring(asset) ? '下载中' : '已移除'
-          }}</span>
+          <span
+            class="removed text-white px-1.5 py-0.25 rounded-md bg-black/60 bottom-1 right-1 absolute text-11"
+            >{{ isRestoring(asset) ? '下载中' : '已移除' }}</span
+          >
         </template>
         <MediaPreview
           v-else-if="mediaKind(asset)"
@@ -181,17 +190,21 @@ const overflow = computed(() => media.value.length - tiles.value.length)
           thumbnail
           :fit="tiles.length > 1 ? 'cover' : 'contain'"
         />
-        <span v-else class="veil">文件</span>
+        <span v-else class="text-subtle text-12">文件</span>
         <span
           v-if="mediaKind(asset) === 'video' && !hidden(asset)"
-          class="play"
+          class="play text-white pointer-events-none absolute text-16"
           aria-hidden="true"
           >▶</span
         >
-        <span v-if="hidden(asset) && !covered" class="sensitive-label"
+        <span
+          v-if="hidden(asset) && !covered"
+          class="sensitive-label text-white bg-black/25 grid inset-0 place-items-center absolute text-12"
           ><EyeIcon
         /></span>
-        <span v-if="overflow && index === tiles.length - 1" class="more"
+        <span
+          v-if="overflow && index === tiles.length - 1"
+          class="more text-white bg-black/55 grid inset-0 place-items-center absolute text-14"
           >+{{ overflow }}</span
         >
       </component>
@@ -199,7 +212,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
     <button
       v-if="covered"
       type="button"
-      class="group-veil"
+      class="group-veil text-white leading-[1.3] p-1 text-center rounded-lg bg-black/35 grid inset-0 place-items-center absolute text-11 focus-visible:(outline-white outline-offset--3)"
       aria-label="敏感内容，点按显示"
       @click.stop="revealAll"
     >
@@ -217,101 +230,34 @@ const overflow = computed(() => media.value.length - tiles.value.length)
 </template>
 
 <style scoped>
+/* The tile's height is a variable of the group, set by its size class, and
+   the desktop's own by the layout's breakpoint. */
 .size-small {
-  --attachment-height: 120px;
+  --attachment-height: 7.5rem;
 }
 .size-medium {
-  --attachment-height: 180px;
+  --attachment-height: 11.25rem;
 }
 .size-large {
-  --attachment-height: 260px;
+  --attachment-height: 16.25rem;
 }
 @container app (width >= 48em) {
   .desktop-small {
-    --attachment-height: 120px;
+    --attachment-height: 7.5rem;
   }
   .desktop-medium {
-    --attachment-height: 180px;
+    --attachment-height: 11.25rem;
   }
   .desktop-large {
-    --attachment-height: 260px;
+    --attachment-height: 16.25rem;
   }
 }
-.thumbs-group {
-  position: relative;
-  display: flex;
-  width: min(100%, calc(var(--attachment-height) * var(--preview-ratio)));
-  max-width: 100%;
-  margin-top: 8px;
-}
-.thumbs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  min-width: 0;
-  height: var(--attachment-height);
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 4px;
-}
-/* One veil across the strip, so a uniformly sensitive row asks once. */
-.group-veil {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font-size: 11px;
-  line-height: 1.3;
-  text-align: center;
-}
-.group-veil:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -3px;
-}
-.thumbs.shaped {
-  /* Not stretched to the group: the height comes from the ratio. */
-  align-self: flex-start;
-  height: auto;
-  aspect-ratio: var(--preview-ratio);
-}
-.count-3 .thumbs {
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-.count-3 .tile:first-child {
-  grid-row: span 2;
-}
-/* A hairline inside each tile's own rounded edge, so dark media stays apart
-   from a dark page and from its neighbour across the gap. */
-.tile::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--media-edge);
-  pointer-events: none;
-}
-.tile {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  flex-shrink: 0;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--fill);
-}
+/* The preview's own DOM. */
 .tile :deep(.image-shell) {
   width: 100%;
   height: 100%;
+  min-height: 0;
   object-fit: contain;
-}
-.tile :deep(.image-shell) {
-  min-height: 0;
 }
 /* Several tiles fill their cells, cropped about the centre as X does; a
    single one keeps its own shape (`shape`). The viewer shows it whole. */
@@ -319,45 +265,7 @@ const overflow = computed(() => media.value.length - tiles.value.length)
   object-fit: cover;
 }
 .tile.blurred :deep(img) {
-  filter: blur(8px);
+  filter: blur(0.5rem);
   transform: scale(1.2);
-}
-.sensitive-label {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.25);
-  color: #fff;
-  font-size: 12px;
-}
-.veil {
-  font-size: 12px;
-  color: var(--subtle);
-}
-.play {
-  position: absolute;
-  color: white;
-  pointer-events: none;
-  font-size: 16px;
-}
-.removed {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 11px;
-}
-.more {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: 14px;
 }
 </style>

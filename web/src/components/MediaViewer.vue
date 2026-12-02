@@ -978,12 +978,15 @@ watch(
     wantMore()
   },
 )
+// The capsule's round buttons: shaded while pressed or while their menu is open.
+const BAR_BUTTON =
+  'viewer-button aria-expanded:bg-white/16 not-disabled:active:(scale-90 bg-white/16) disabled:opacity-50'
 </script>
 
 <template>
   <dialog
     ref="viewer"
-    class="viewer dark-theme"
+    class="viewer dark-theme text-white m-0 p-0 overscroll-contain border-0 bg-black max-w-[100vw] w-screen [color-scheme:dark] inset-0 fixed h-dvh max-h-dvh backdrop:bg-black open:block"
     :aria-label="isVideo ? '视频预览' : '图片预览'"
     @cancel.prevent="close"
     @close="emit('close')"
@@ -992,43 +995,52 @@ watch(
     <!-- The dialog's initial focus lands on the canvas, not the close button:
          opening by tap must not leave a focus ring sitting on "close". Tab
          still reaches the controls, and their rings stay visible. -->
-    <div ref="stage" class="stage" tabindex="-1" autofocus />
+    <div
+      ref="stage"
+      class="stage inset-0 absolute overflow-hidden touch-pan-y touch-pinch-zoom focus:outline-none"
+      tabindex="-1"
+      autofocus
+    />
 
-    <div ref="topBar" class="chrome chrome-top">
+    <div
+      ref="topBar"
+      class="pb-3 pl-[calc(var(--app-inset-left)+0.875rem)] pr-[calc(var(--app-inset-right)+0.875rem)] pt-[calc(var(--app-inset-top)+0.75rem)] gap-3 grid grid-cols-[1fr_auto_1fr] pointer-events-none items-center inset-x-0 top-0 absolute"
+    >
       <button
         type="button"
-        class="glass close"
+        class="glass viewer-button col-start-1 pointer-events-auto justify-self-start active:scale-90"
         :aria-label="isVideo ? '关闭视频' : '关闭图片'"
         @click="close"
       >
-        <svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.9"
-          stroke-linecap="round"
-        >
-          <path d="M6.6 6.6 17.4 17.4M17.4 6.6 6.6 17.4" />
-        </svg>
+        <span class="i-lucide-x size-5.25" aria-hidden="true" />
       </button>
-      <div class="middle">
+      <div
+        class="middle flex gap-2 col-start-2 min-w-0 pointer-events-none items-center"
+      >
         <p
           v-if="list.length > 1"
-          class="glass counter"
+          class="counter glass text-[rgba(255,255,255,0.92)] tracking-[0.02em] font-semibold m-0 px-3.25 rounded-full flex min-h-8 pointer-events-none items-center tabular-nums text-13"
           role="status"
           aria-live="polite"
         >
           {{ Math.min(index + 1, list.length) }} / {{ list.length }}
         </p>
         <!-- Not saved here: a label of what it is, not a control. -->
-        <p v-if="notSavedStatus.length" class="not-saved">
-          <span v-for="label in notSavedStatus" :key="label">{{ label }}</span>
+        <p v-if="notSavedStatus.length" class="not-saved m-0 flex gap-1">
+          <span
+            v-for="label in notSavedStatus"
+            :key="label"
+            class="text-white px-1.5 py-0.25 rounded-md bg-black/60 whitespace-nowrap shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.24)] text-11"
+            >{{ label }}</span
+          >
         </p>
       </div>
       <!-- One capsule of icon buttons, as in the iOS toolbar. -->
-      <div class="glass actions" role="toolbar" aria-label="操作">
+      <div
+        class="glass text-white p-0.75 rounded-full flex gap-0.5 col-start-3 pointer-events-auto items-center justify-self-end relative"
+        role="toolbar"
+        aria-label="操作"
+      >
         <ViewerDetailButton
           v-if="selectedCollection"
           :href="collectionHref(selectedCollection)"
@@ -1042,47 +1054,31 @@ watch(
         <button
           v-if="selected?.url"
           type="button"
-          class="bar-button save"
+          :class="BAR_BUTTON"
           :disabled="saving"
           :aria-label="saving ? '准备中…' : '下载'"
           :aria-busy="saving"
           :title="saving ? '准备中…' : '下载'"
           @click="save"
         >
-          <svg
-            class="icon"
-            viewBox="0 0 24 24"
+          <span
+            class="size-5.25"
+            :class="saving ? 'i-lucide-ellipsis' : 'i-lucide-download'"
             aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path v-if="saving" d="M5 12h.01M12 12h.01M19 12h.01" />
-            <path v-else d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" />
-          </svg>
+          />
         </button>
         <button
           v-if="canRemove"
           type="button"
-          class="bar-button more"
+          class="more"
+          :class="BAR_BUTTON"
           aria-label="更多"
           title="更多"
           aria-haspopup="menu"
           :aria-expanded="menuOpen"
           @click="menuOpen = !menuOpen"
         >
-          <svg
-            class="icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="currentColor"
-          >
-            <circle cx="5.5" cy="12" r="1.6" />
-            <circle cx="12" cy="12" r="1.6" />
-            <circle cx="18.5" cy="12" r="1.6" />
-          </svg>
+          <span class="i-lucide-ellipsis size-5.25" aria-hidden="true" />
         </button>
         <ViewerRemoved
           v-if="selected && notSaved(selected)"
@@ -1090,41 +1086,42 @@ watch(
           :collection="selectedCollection"
           :source="selectedSource"
         />
-        <div v-if="menuOpen" class="menu" role="menu" aria-label="更多">
+        <div
+          v-if="menuOpen"
+          class="menu viewer-menu min-w-44 right-0 top-[calc(100%+0.625rem)] absolute"
+          role="menu"
+          aria-label="更多"
+        >
           <button
             type="button"
             role="menuitem"
-            class="danger"
+            class="text-destructive px-3 viewer-menu-item gap-2.5"
             @click="askRemove"
           >
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"
-              />
-            </svg>
+            <span class="i-lucide-trash-2 size-5.25" aria-hidden="true" />
             删除此媒体
           </button>
         </div>
       </div>
     </div>
-    <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
+    <p
+      v-if="saveError"
+      class="px-3.5 py-2.5 text-center rounded-xl bg-black/80 left-[calc(var(--app-inset-left)+0.875rem)] right-[calc(var(--app-inset-right)+0.875rem)] top-[calc(var(--app-inset-top)+4rem)] absolute"
+      role="alert"
+    >
+      {{ saveError }}
+    </p>
 
     <!-- Always in the page, so the room it leaves is always read: the strip of
          thumbnails when there are several items, else just the safe area. -->
-    <div ref="bottomBar" class="chrome chrome-bottom">
+    <div
+      ref="bottomBar"
+      class="pb-[calc(var(--app-inset-bottom)+0.5rem)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] pt-2.5 bg-black/55 pointer-events-none inset-x-0 bottom-0 absolute"
+    >
       <div
         v-if="list.length > 1"
         ref="strip"
-        class="strip"
+        class="px-[calc(50%-1.125rem)] py-1 overscroll-x-contain flex gap-1 cursor-grab pointer-events-auto select-none [scrollbar-width:none] overflow-x-auto snap-x snap-mandatory touch-pan-x [&::-webkit-scrollbar]:hidden"
         role="group"
         aria-label="媒体缩略图"
         @scroll.passive="stripScrolled"
@@ -1141,8 +1138,13 @@ watch(
           v-for="(item, slot) in list"
           :key="item.id"
           type="button"
-          class="thumb"
-          :class="{ on: slot === index, removed: isRemoved(item) }"
+          class="thumb rounded-md bg-[#1c1c1e] flex-none h-12 w-9 [transition:opacity_200ms_ease] relative overflow-hidden snap-center focus-visible:outline-white after:(rounded-[inherit] pointer-events-none content-empty inset-0 absolute) disabled:cursor-default motion-reduce:transition-none"
+          :class="[
+            slot === index
+              ? 'opacity-100 after:shadow-[inset_0_0_0_2px_#fff,inset_0_0_0_3px_rgba(0,0,0,0.45)]'
+              : 'opacity-55 after:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]',
+            { removed: isRemoved(item) },
+          ]"
           :disabled="!opened"
           :aria-label="`第${slot + 1}项，共${list.length}项`"
           :aria-current="slot === index || undefined"
@@ -1153,7 +1155,11 @@ watch(
       </div>
     </div>
     <!-- Off screen: captions are measured here before their slides exist. -->
-    <div ref="measurer" class="measurer" aria-hidden="true" />
+    <div
+      ref="measurer"
+      class="invisible pointer-events-none inset-x-0 bottom-0 absolute"
+      aria-hidden="true"
+    />
 
     <MediaRemovalSheet
       v-if="selectedCollection && selected"
@@ -1167,43 +1173,16 @@ watch(
 </template>
 
 <style scoped>
+/* The page's theme tokens, retinted for the viewer: `.dark-theme` sets the
+   same variables, and a utility would only tie with it. Shared skeleton
+   tokens, so loading never flashes light grey. */
 .viewer {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: #000;
-  color: #fff;
-  color-scheme: dark;
-  overscroll-behavior: contain;
-  /* Retint the shared skeleton tokens so loading never flashes light grey. */
   --fill: #1c1c1e;
   --card: #2c2c2e;
   --subtle: rgba(235, 235, 245, 0.6);
 }
-.viewer[open] {
-  display: block;
-}
-.viewer::backdrop {
-  background: #000;
-}
 
-/* Canvas: the photo owns the whole viewport, chrome only floats above it. */
-.stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  touch-action: pan-y pinch-zoom;
-}
-/* Only the programmatic initial focus target; a ring here would be noise. */
-.stage:focus {
-  outline: none;
-}
+/* PhotoSwipe's DOM and the slides built into it. */
 .stage :deep(.pswp) {
   position: absolute;
   z-index: 0;
@@ -1223,7 +1202,7 @@ watch(
 }
 .stage :deep(.pswp__error-msg) {
   color: var(--subtle);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .stage :deep(.video-slide) {
@@ -1242,7 +1221,7 @@ watch(
 .stage :deep(.kept-box) {
   width: 100%;
   height: 100%;
-  border-radius: 12px;
+  border-radius: 0.75rem;
   background: rgb(255 255 255 / 0.06);
 }
 .stage :deep(.video-slide video),
@@ -1252,82 +1231,7 @@ watch(
   object-fit: contain;
 }
 
-.chrome {
-  position: absolute;
-  right: 0;
-  left: 0;
-  pointer-events: none;
-}
-.chrome-top {
-  top: 0;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  padding: calc(var(--app-inset-top) + 12px) calc(var(--app-inset-right) + 14px)
-    12px calc(var(--app-inset-left) + 14px);
-}
-.chrome-bottom {
-  bottom: 0;
-  padding: 10px var(--app-inset-right) calc(var(--app-inset-bottom) + 8px)
-    var(--app-inset-left);
-  background: rgba(0, 0, 0, 0.55);
-}
-/* The thumbnails, as in the iOS Photos viewer: the item shown sits in the
-   middle, the rest scroll past it. Scrolling is native, with snapping. */
-.strip {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  /* Half a strip each side lets the first and the last thumbnail centre. */
-  padding: 4px calc(50% - 18px);
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  pointer-events: auto;
-  cursor: grab;
-  -webkit-user-select: none;
-  user-select: none;
-}
-.strip::-webkit-scrollbar {
-  display: none;
-}
-/* The viewer is dark whatever the theme: a light hairline, and on the item
-   shown a white ring with a dark edge (so it holds on a white picture). Both
-   are drawn inside the tile, following its corners, so the tile shown is the
-   size of the others and nothing of it reaches past the strip's edges. */
-.thumb::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  pointer-events: none;
-}
-.thumb {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 48px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #1c1c1e;
-  opacity: 0.55;
-  scroll-snap-align: center;
-  transition: opacity 200ms ease;
-}
-.thumb.on {
-  opacity: 1;
-}
-.thumb.on::after {
-  box-shadow:
-    inset 0 0 0 2px #fff,
-    inset 0 0 0 3px rgba(0, 0, 0, 0.45);
-}
-.thumb:disabled {
-  cursor: default;
-}
+/* The thumbnails' images are the preview component's own DOM. */
 .thumb :deep(.media-preview) {
   height: 100%;
 }
@@ -1341,18 +1245,9 @@ watch(
 .thumb.removed :deep(img) {
   filter: grayscale(1) brightness(0.7);
 }
-.measurer {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
 
 /* One glass family: a tinted pane, a specular top edge and a lifted shadow. */
 .glass {
-  border-radius: 999px;
   background-color: rgba(18, 18, 20, 0.58);
   background-image: linear-gradient(
     to bottom,
@@ -1363,10 +1258,9 @@ watch(
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.26),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
-    0 8px 28px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  pointer-events: auto;
+    0 0.5rem 1.75rem rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(1.625rem) saturate(180%);
+  -webkit-backdrop-filter: blur(1.625rem) saturate(180%);
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -1378,153 +1272,6 @@ watch(
     background-color: rgba(18, 18, 20, 0.86);
   }
 }
-
-.close {
-  display: grid;
-  place-items: center;
-  grid-column: 1;
-  justify-self: start;
-  width: 44px;
-  height: 44px;
-  color: #fff;
-  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-.close:active {
-  transform: scale(0.9);
-}
-/* The viewer's actions, one capsule of evenly spaced icon buttons. */
-.actions {
-  position: relative;
-  display: flex;
-  align-items: center;
-  grid-column: 3;
-  justify-self: end;
-  gap: 2px;
-  padding: 3px;
-  color: #fff;
-}
-.bar-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  color: #fff;
-  transition:
-    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
-    background-color 160ms ease;
-}
-.bar-button:active:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.16);
-  transform: scale(0.9);
-}
-.bar-button:disabled {
-  opacity: 0.5;
-}
-.bar-button[aria-expanded='true'] {
-  background-color: rgba(255, 255, 255, 0.16);
-}
-/* Keyboard users keep a clear ring on every control. */
-.close:focus-visible,
-.bar-button:focus-visible,
-.thumb:focus-visible,
-.menu button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  min-width: 176px;
-  padding: 6px;
-  border-radius: 18px;
-  background-color: rgba(34, 34, 36, 0.94);
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-    0 12px 36px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  pointer-events: auto;
-}
-.menu button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-size: 16px;
-  white-space: nowrap;
-}
-.menu button:active {
-  background-color: rgba(255, 255, 255, 0.12);
-}
-.menu .danger {
-  color: #ff6a6a;
-}
-.save-error {
-  position: absolute;
-  top: calc(var(--app-inset-top) + 64px);
-  right: calc(var(--app-inset-right) + 14px);
-  left: calc(var(--app-inset-left) + 14px);
-  padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.8);
-  border-radius: 12px;
-  text-align: center;
-}
-.middle {
-  display: flex;
-  align-items: center;
-  grid-column: 2;
-  gap: 8px;
-  min-width: 0;
-  pointer-events: none;
-}
-/* As the list's tiles mark it: small, one line, not a button. */
-.not-saved {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-}
-.not-saved span {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.24);
-  color: #fff;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.counter {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  margin: 0;
-  padding: 0 13px;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  pointer-events: none;
-}
-.icon {
-  display: block;
-  width: 21px;
-  height: 21px;
-}
-
-/* style.css already neutralises durations; restated so the intent is local. */
-@media (prefers-reduced-motion: reduce) {
-  .thumb,
-  .bar-button,
-  .close {
-    transition: none;
-  }
-}
 </style>
 
 <style>
@@ -1532,10 +1279,10 @@ watch(
    reach it. */
 .viewer .slide-caption {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
   justify-items: center;
-  padding: 24px calc(var(--app-inset-right) + 14px) 8px
-    calc(var(--app-inset-left) + 14px);
+  padding: 1.5rem calc(var(--app-inset-right) + 0.875rem) 0.5rem
+    calc(var(--app-inset-left) + 0.875rem);
   color: #fff;
 }
 .viewer .pswp__item > .slide-caption {
@@ -1548,8 +1295,8 @@ watch(
 }
 .viewer .post-caption {
   display: flex;
-  gap: 10px;
-  width: min(100%, 760px);
+  gap: 0.625rem;
+  width: min(100%, 47.5rem);
   color: #fff;
   text-align: left;
   text-decoration: none;
@@ -1560,8 +1307,8 @@ watch(
   place-items: center;
   align-self: start;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: 50%;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.15);
@@ -1595,22 +1342,22 @@ watch(
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-  margin-top: 2px;
-  font-size: 14px;
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 .viewer .slide-caption .alt {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  max-width: 640px;
+  max-width: 40rem;
   margin: 0;
   overflow: hidden;
   color: rgba(235, 235, 245, 0.78);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.45;
   text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.55);
   pointer-events: auto;
 }
 /* In a short viewport the post's text is all there is room for. */

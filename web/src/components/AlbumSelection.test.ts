@@ -70,7 +70,9 @@ it('tiles toggle their post while the album is selecting', async () => {
     'true',
     'false',
   ])
-  expect(el.querySelectorAll('.selected .check svg')).toHaveLength(2)
+  expect(
+    el.querySelectorAll('.selected .check .i-lucide-bold-check'),
+  ).toHaveLength(2)
   // A blurred tile is chosen, not revealed, and nothing opens.
   tiles(el)[2]!.click()
   await nextTick()

@@ -50,40 +50,34 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="quality" @keydown="keydown">
+  <div class="quality relative" @keydown="keydown">
     <button
       type="button"
-      class="quality-button"
+      class="viewer-button active:(bg-white/16 scale-94) aria-expanded:bg-white/16"
       aria-label="画质"
       :title="`画质 · ${state.active?.label ?? '自动'}`"
       aria-haspopup="menu"
       :aria-expanded="open"
       @click="open = !open"
     >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <rect x="1.5" y="4.5" width="21" height="15" rx="3" />
-        <path d="M6 9v6m5-6v6m-5-3h5m3-3h1.5a3 3 0 0 1 0 6H14z" />
-      </svg>
+      <span class="i-lucide-hd size-5" aria-hidden="true" />
     </button>
-    <div v-if="open" class="quality-menu" role="menu" aria-label="画质">
+    <div
+      v-if="open"
+      class="viewer-menu min-w-35 right--0.75 top-[calc(100%+0.8125rem)] absolute z-1"
+      role="menu"
+      aria-label="画质"
+    >
       <button
         v-for="item in items"
         :key="item.key"
         type="button"
         role="menuitemradio"
+        class="text-white pl-2 pr-3 viewer-menu-item gap-2"
         :aria-checked="checked === item.key"
         @click="pick(item.key)"
       >
-        <span class="check" aria-hidden="true">{{
+        <span class="text-center w-4" aria-hidden="true">{{
           checked === item.key ? '✓' : ''
         }}</span>
         {{ item.label }}
@@ -91,73 +85,3 @@ function keydown(event: KeyboardEvent) {
     </div>
   </div>
 </template>
-
-<style scoped>
-.quality {
-  position: relative;
-}
-.quality-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 22px;
-  color: #fff;
-  transition:
-    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
-    background-color 160ms ease;
-}
-.quality-button:active,
-.quality-button[aria-expanded='true'] {
-  background-color: rgba(255, 255, 255, 0.16);
-}
-.quality-button:active {
-  transform: scale(0.94);
-}
-.quality-button:focus-visible,
-.quality-menu button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.quality-menu {
-  position: absolute;
-  top: calc(100% + 13px);
-  right: -3px;
-  z-index: 1;
-  min-width: 140px;
-  padding: 6px;
-  border-radius: 18px;
-  background-color: rgba(34, 34, 36, 0.94);
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-    0 12px 36px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  pointer-events: auto;
-}
-.quality-menu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px 0 8px;
-  border-radius: 12px;
-  color: #fff;
-  font-size: 16px;
-  white-space: nowrap;
-}
-.quality-menu button:active {
-  background-color: rgba(255, 255, 255, 0.12);
-}
-.check {
-  width: 16px;
-  text-align: center;
-}
-@media (prefers-reduced-motion: reduce) {
-  .quality-button {
-    transition: none;
-  }
-}
-</style>

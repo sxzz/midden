@@ -64,30 +64,28 @@ const users = computed(() => {
 </script>
 
 <template>
-  <p v-if="users.length" class="photo-tags">
-    <svg
-      class="icon"
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+  <!-- One line under the media, with room to stand apart from it; a long
+       list wraps rather than overflowing. -->
+  <p
+    v-if="users.length"
+    class="photo-tags text-subtle leading-[1.4] mx-0 mb-0 mt-2.5 flex gap-1 items-start text-13"
+  >
+    <!-- On the first line's centre: (13px × 1.4 − 14px) / 2. -->
+    <span
+      class="i-lucide-user mt-0.5 size-3.5"
       role="img"
       aria-label="照片圈人"
-    >
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </svg>
-    <span class="users"
+    />
+    <span class="min-w-0 [overflow-wrap:anywhere]"
       ><template v-for="(user, index) in users" :key="user.username"
         ><template v-if="index">、</template
-        ><AppLink :href="user.href" :title="user.name" class="user"
+        ><AppLink
+          :href="user.href"
+          :title="user.name"
+          class="text-link whitespace-nowrap"
           ><img
             v-if="user.avatar"
-            class="avatar"
+            class="mr-0.75 align-[-0.1875rem] rounded-full bg-fill size-4 object-cover"
             :src="user.avatar"
             alt=""
             loading="lazy"
@@ -98,43 +96,3 @@ const users = computed(() => {
     >
   </p>
 </template>
-
-<style scoped>
-/* One line under the media, with room to stand apart from it; a long list
-   wraps rather than overflowing. */
-.photo-tags {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--subtle);
-}
-.icon {
-  flex: none;
-  /* On the first line's centre: (13px × 1.4 − 14px) / 2. */
-  margin-top: 2px;
-}
-.users {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.photo-tags a {
-  color: var(--link);
-}
-/* A saved account: its avatar, round and as tall as the line, before the
-   handle, both one link. */
-.user {
-  white-space: nowrap;
-}
-.avatar {
-  width: 16px;
-  height: 16px;
-  margin-right: 3px;
-  border-radius: 50%;
-  object-fit: cover;
-  vertical-align: -3px;
-  background: var(--fill);
-}
-</style>

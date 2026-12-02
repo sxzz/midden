@@ -52,9 +52,9 @@ it('puts everyone tagged in one line, once each, without item or count', () => {
   const lines = el.querySelectorAll('.photo-tags')
   expect(lines).toHaveLength(1)
   expect(lines[0]!.textContent).toBe('@alpha、@beta、@gamma')
-  expect(lines[0]!.querySelector('svg')?.getAttribute('aria-label')).toBe(
-    '照片圈人',
-  )
+  expect(
+    lines[0]!.querySelector('[role="img"]')?.getAttribute('aria-label'),
+  ).toBe('照片圈人')
   const links = [...lines[0]!.querySelectorAll('a')]
   expect(links.map((a) => a.getAttribute('href'))).toEqual([
     'https://x.com/alpha',

@@ -11,51 +11,12 @@ const emit = defineEmits<{ navigate: [] }>()
 
 <template>
   <AppLink
-    class="detail"
+    class="viewer-button active:(bg-white/16 scale-90)"
     :href="href"
     :aria-label="label"
     :title="label"
     @navigate="emit('navigate')"
   >
-    <svg
-      class="icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.9"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <rect x="3.6" y="4.4" width="16.8" height="15.2" rx="3" />
-      <path d="M7.8 9.2h8.4M7.8 12.8h8.4M7.8 16.4h5" />
-    </svg>
+    <span class="i-lucide-square-menu size-5.25" aria-hidden="true" />
   </AppLink>
 </template>
-
-<style scoped>
-.detail {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: #fff;
-  transition:
-    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
-    background-color 160ms ease;
-}
-.detail:active {
-  background-color: rgba(255, 255, 255, 0.16);
-  transform: scale(0.9);
-}
-.detail:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.icon {
-  display: block;
-  width: 21px;
-  height: 21px;
-}
-</style>

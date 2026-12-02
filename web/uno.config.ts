@@ -228,6 +228,20 @@ export default defineConfig({
       // starts it where the row's text does, as iOS's grouped lists).
       'hairline-between':
         'relative [&+&]:before:(content-empty absolute top-0 right-0 left-[var(--hairline-start,0px)] h-px bg-separator)',
+      // A hairline inside a media tile's own rounded edge, so dark media
+      // stays apart from a dark page and from its neighbour across the gap.
+      'media-hairline':
+        'relative after:(pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--media-edge)] content-empty)',
+      // The media viewer's round button on its dark glass (close, download,
+      // the quality and overflow menus): press shading and scale are the
+      // caller's (`active:(scale-90 bg-white/16)`), the ring is white.
+      'viewer-button':
+        'grid size-11 place-items-center rounded-full p-0 text-white [transition:scale_220ms_cubic-bezier(0.32,0.72,0,1),background-color_160ms_ease] focus-visible:outline-white motion-reduce:transition-none',
+      // The viewer's dropdown surface and its items (position is the caller's).
+      'viewer-menu':
+        'pointer-events-auto rounded-4.5 bg-[rgba(34,34,36,0.94)] p-1.5 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12),0_12px_36px_rgba(0,0,0,0.5)] backdrop-blur-[1.625rem] backdrop-saturate-180',
+      'viewer-menu-item':
+        'flex min-h-11 w-full items-center rounded-xl text-16 whitespace-nowrap active:bg-white/12 hover:bg-white/12 focus-visible:outline-white',
     },
   ],
 })

@@ -78,37 +78,40 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="removed-actions" @keydown="keydown">
+  <div
+    class="removed-actions flex gap-0.5 items-center relative"
+    @keydown="keydown"
+  >
     <template v-if="canRestore() || source">
       <button
         ref="more"
         type="button"
-        class="more"
+        class="more viewer-button active:(bg-white/16 scale-90) aria-expanded:bg-white/16"
         aria-label="更多"
         title="更多"
         aria-haspopup="menu"
         :aria-expanded="open"
         @click="open = !open"
       >
-        <svg
-          class="icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="currentColor"
-        >
-          <circle cx="5.5" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="18.5" cy="12" r="1.6" />
-        </svg>
+        <span class="i-lucide-ellipsis size-5.25" aria-hidden="true" />
       </button>
-      <div v-if="open" class="menu" role="menu" aria-label="更多">
-        <p v-if="canRestore() && asset.restore_error" class="note">
+      <div
+        v-if="open"
+        class="menu viewer-menu min-w-44 right--0.75 top-[calc(100%+0.8125rem)] absolute z-1"
+        role="menu"
+        aria-label="更多"
+      >
+        <p
+          v-if="canRestore() && asset.restore_error"
+          class="note text-[rgba(235,235,245,0.6)] mx-3 mb-0.5 mt-1 max-w-60 whitespace-normal text-13"
+        >
           无法重新下载：{{ asset.restore_error }}
         </p>
         <button
           v-if="canRestore()"
           type="button"
           role="menuitem"
+          class="text-white px-3 viewer-menu-item"
           @click="restore"
         >
           {{ restoreLabel(asset) }}
@@ -116,6 +119,7 @@ function keydown(event: KeyboardEvent) {
         <a
           v-if="source"
           role="menuitem"
+          class="text-white px-3 viewer-menu-item no-underline"
           :href="source"
           target="_blank"
           rel="noopener noreferrer"
@@ -126,87 +130,3 @@ function keydown(event: KeyboardEvent) {
     </template>
   </div>
 </template>
-
-<style scoped>
-.removed-actions {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.more {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  color: #fff;
-  transition:
-    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
-    background-color 160ms ease;
-}
-.more:active,
-.more[aria-expanded='true'] {
-  background-color: rgba(255, 255, 255, 0.16);
-}
-.more:active {
-  transform: scale(0.9);
-}
-.icon {
-  display: block;
-  width: 21px;
-  height: 21px;
-}
-.menu {
-  position: absolute;
-  top: calc(100% + 13px);
-  right: -3px;
-  z-index: 1;
-  min-width: 176px;
-  padding: 6px;
-  border-radius: 18px;
-  background-color: rgba(34, 34, 36, 0.94);
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-    0 12px 36px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  pointer-events: auto;
-}
-.menu button,
-.menu a {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  color: #fff;
-  font-size: 16px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.note {
-  max-width: 240px;
-  margin: 4px 12px 2px;
-  color: rgba(235, 235, 245, 0.6);
-  font-size: 13px;
-  white-space: normal;
-}
-.menu button:active,
-.menu a:active {
-  background-color: rgba(255, 255, 255, 0.12);
-}
-.more:focus-visible,
-.menu button:focus-visible,
-.menu a:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .more {
-    transition: none;
-  }
-}
-</style>

@@ -48,11 +48,16 @@ onMounted(() => {
   observer.observe(root.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
+const PENDING = 'block h-[var(--media-height,100%)] bg-fill'
 </script>
 
 <template>
-  <span ref="root" class="media-preview" :style="{ '--media-fit': fit }">
-    <span v-if="!near" class="pending" aria-hidden="true" />
+  <span
+    ref="root"
+    class="media-preview rounded-[inherit] h-[var(--media-height,100%)] w-full block overflow-hidden"
+    :style="{ '--media-fit': fit }"
+  >
+    <span v-if="!near" :class="PENDING" aria-hidden="true" />
     <!-- A video is never fetched for a preview: each one would pull the whole
          file from storage. Its poster stands for it, or a plain box until the
          viewer, which plays it, is opened. -->
@@ -62,29 +67,18 @@ onBeforeUnmount(() => observer?.disconnect())
       :fallback="image.fallback"
       :alt="alt || ''"
     />
-    <span v-else-if="kind === 'video'" class="pending" aria-hidden="true" />
+    <span v-else-if="kind === 'video'" :class="PENDING" aria-hidden="true" />
   </span>
 </template>
 
 <style scoped>
-.media-preview {
-  display: block;
-  width: 100%;
-  height: var(--media-height, 100%);
-  overflow: hidden;
-  border-radius: inherit;
-}
+/* What the image component renders inside. */
 .media-preview :deep(.image-shell) {
   display: block;
   width: 100%;
   height: var(--media-height, 100%);
   min-height: 0;
   object-fit: var(--media-fit);
-}
-.pending {
-  display: block;
-  height: var(--media-height, 100%);
-  background: var(--fill);
 }
 .media-preview :deep(img) {
   height: var(--media-height, 100%);
