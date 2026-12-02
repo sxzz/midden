@@ -1304,6 +1304,9 @@ export const updateSkipReasons = [
   'account',
   // Fetch older posts: the profile has no older posts.
   'no_more_pages',
+  // A watch's run: someone captured it in the last 10 minutes, or is
+  // capturing it now (docs/design/multi-user.md §10.6).
+  'recent',
   // Skipped before reasons were kept.
   'unknown',
 ] as const

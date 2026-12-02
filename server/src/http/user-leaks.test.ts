@@ -16,6 +16,8 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { addAccount } from '#accounts/accounts.ts'
 import { pooledReads } from '#agent/runner.ts'
+import { resolveOptions } from '#capture/options.ts'
+import { setWatch } from '#capture/watches.ts'
 import { users } from '#db/schema.ts'
 import { updateAnnotation } from '#library/annotations.ts'
 import { createFolder } from '#library/folders.ts'
@@ -80,6 +82,16 @@ async function canaries() {
     { credential: Buffer.from('alice'), name: 'CANARY-ACCOUNT-g7h8' },
     { userId: adminId(db), scope: 'personal' },
   )
+  const watch = setWatch(
+    ctx,
+    { target: 'folder', id: secret.id },
+    {
+      every: { count: 1, unit: 'day' },
+      options: resolveOptions({}),
+      userId: adminId(db),
+      admin: true,
+    },
+  )
   await countedFolders(db)
   const all = (sql: string) =>
     db.$client
@@ -98,6 +110,7 @@ async function canaries() {
       ...all('SELECT id FROM tags'),
       secret.id,
       shared.id,
+      watch,
       ...all('SELECT id FROM submissions'),
       ...all('SELECT id FROM updates'),
       account.id,
@@ -197,6 +210,7 @@ function routes(w: World) {
     '/tags',
     '/accounts',
     '/captures',
+    '/watches',
     '/session',
     '/tokens',
     '/sessions',
@@ -220,6 +234,7 @@ function routes(w: World) {
     ['/folders'],
     ['/tags'],
     ['/capture-accounts'],
+    ['/watches'],
     ...['posts', 'accounts'].flatMap((kind) =>
       searches.flatMap((q) => [
         [`/${kind}${q}`] as [string],

@@ -77,6 +77,11 @@ const V1_FOR_MEMBERS = [
   'GET /account-logins/:id',
   'POST /account-logins/:id/password',
   'DELETE /account-logins/:id',
+  // Their own watches, within their limits (the admin's: anyone's).
+  'GET /watches',
+  'PUT /watches',
+  'PATCH /watches/:id',
+  'DELETE /watches/:id',
   // Relations, a collection and its history.
   'GET /collections/compare',
   'GET /collections/graph',
@@ -129,6 +134,7 @@ const AGENT_FOR_MEMBERS = [
   'GET /tags',
   'GET /capture-accounts',
   'GET /updates/:id',
+  'GET /watches',
 ]
 
 /** What needs no login. */

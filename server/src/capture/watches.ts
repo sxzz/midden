@@ -10,7 +10,6 @@ import {
 } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
 import { AppError, isAppError } from '#errors.ts'
-import { adminId } from '#users/users.ts'
 import { checkOptions, type CaptureOptions } from './options.ts'
 import {
   handles,
@@ -21,6 +20,7 @@ import {
 import {
   checkInterval,
   checkTimeZone,
+  fixedMs,
   nextSlot,
   type Interval,
 } from './watch-schedule.ts'
@@ -44,6 +44,35 @@ import type { CaptureContext } from './context.ts'
 
 /** Watch runs going at once; others wait their turn. */
 export const MAX_RUNS = 2
+
+/**
+ * What a user other than the admin may watch (docs/design/multi-user.md
+ * §10.6, Q120): at most this many watches, each at least an hour apart.
+ * The admin has neither limit (Q133).
+ */
+export const USER_WATCHES = 20
+const USER_MIN_INTERVAL_MS = 60 * 60_000
+
+/** Who acts on a watch: its user, or the admin, who manages anyone's (Q134). */
+export interface WatchActor {
+  userId: string
+  admin: boolean
+}
+
+/** A user's interval, when the admin's limits do not apply. */
+function checkUserInterval(every: Interval): void {
+  const ms = fixedMs(every)
+  if (ms !== undefined && ms < USER_MIN_INTERVAL_MS)
+    throw new AppError('invalid_request', '间隔最短 1 小时')
+}
+
+/** A watch the actor may change: their own, or for the admin anyone's. */
+function ownWatch(tx: Executor, id: string, actor: WatchActor): Watch {
+  const watch = tx.select().from(watches).where(eq(watches.id, id)).get()
+  if (!watch || (!actor.admin && watch.userId !== actor.userId))
+    throw new AppError('not_found')
+  return watch
+}
 
 type Watch = typeof watches.$inferSelect
 export type WatchTarget = { target: 'collection' | 'folder'; id: string }
@@ -85,6 +114,10 @@ const targetWhere = (target: WatchTarget) =>
     target.target === 'folder' ? watches.folderId : watches.collectionId,
     target.id,
   )
+
+/** A user's watch of a target: each user has their own (§10.6). */
+const ownTarget = (target: WatchTarget, userId: string) =>
+  and(targetWhere(target), eq(watches.userId, userId))
 
 const everyOf = (watch: Watch): Interval => ({
   count: watch.everyCount,
@@ -136,9 +169,10 @@ function restarted(
 }
 
 /**
- * Watch a target, or change how its watch runs: one watch per target. A new
- * interval (or time zone) starts from its next slot. `timeZone` is the
- * owner's, for months and years; UTC when not given.
+ * Watch a target, or change how its watch runs: one watch per user and
+ * target. A new interval (or time zone) starts from its next slot.
+ * `timeZone` is the owner's, for months and years; UTC when not given. A
+ * user other than the admin keeps to `USER_WATCHES` and an hour apart.
  */
 export function setWatch(
   ctx: CaptureContext,
@@ -147,17 +181,33 @@ export function setWatch(
     every: Interval
     options: CaptureOptions
     timeZone?: string
-    /** Whose it is; the admin when not given, the only one who watches. */
-    userId?: string
+    /** Whose it is. */
+    userId: string
+    /** The admin's limits (none) rather than a user's. */
+    admin: boolean
   },
 ): string {
   checkOptions(input.options)
   checkInterval(input.every)
+  if (!input.admin) checkUserInterval(input.every)
   const now = clock(ctx)
   return ctx.db.transaction((tx) => {
-    const userId = input.userId ?? adminId(tx)
+    const { userId } = input
     checkTarget(tx, target, userId)
-    const existing = tx.select().from(watches).where(targetWhere(target)).get()
+    const existing = tx
+      .select()
+      .from(watches)
+      .where(ownTarget(target, userId))
+      .get()
+    if (!existing && !input.admin) {
+      const count = tx
+        .select({ n: sql<number>`count(*)`.mapWith(Number) })
+        .from(watches)
+        .where(eq(watches.userId, userId))
+        .get()!.n
+      if (count >= USER_WATCHES)
+        throw new AppError('invalid_request', `最多 ${USER_WATCHES} 个定期更新`)
+    }
     const timeZone = input.timeZone
       ? checkTimeZone(input.timeZone)
       : (existing?.timeZone ?? 'UTC')
@@ -194,7 +244,10 @@ export function setWatch(
   })
 }
 
-/** Change a watch: its interval, options, or whether it runs. */
+/**
+ * Change a watch: its interval, options, or whether it runs. Its own user's,
+ * or the admin's for anyone's (Q134), with the actor's limits.
+ */
 export function editWatch(
   ctx: CaptureContext,
   id: string,
@@ -204,13 +257,14 @@ export function editWatch(
     options?: CaptureOptions
     enabled?: boolean
   },
+  actor: WatchActor,
 ): void {
   if (input.options) checkOptions(input.options)
   if (input.every) checkInterval(input.every)
+  if (input.every && !actor.admin) checkUserInterval(input.every)
   const now = clock(ctx)
   ctx.db.transaction((tx) => {
-    const watch = tx.select().from(watches).where(eq(watches.id, id)).get()
-    if (!watch) throw new AppError('not_found')
+    const watch = ownWatch(tx, id, actor)
     const every = input.every ?? everyOf(watch)
     const timeZone = input.timeZone
       ? checkTimeZone(input.timeZone)
@@ -232,9 +286,10 @@ export function editWatch(
   })
 }
 
-export function deleteWatch(db: Executor, id: string): void {
-  const { changes } = db.delete(watches).where(eq(watches.id, id)).run()
-  if (!Number(changes)) throw new AppError('not_found')
+/** Delete a watch: its own user's, or the admin's for anyone's (Q134). */
+export function deleteWatch(db: Executor, id: string, actor: WatchActor): void {
+  ownWatch(db, id, actor)
+  db.delete(watches).where(eq(watches.id, id)).run()
 }
 
 /** Each watch's newest run, by watch id. */
@@ -362,6 +417,8 @@ export function runWatches(ctx: CaptureContext): WatchTick {
 
 export interface WatchView {
   id: string
+  /** Whose it is. */
+  userId: string | null
   target: 'collection' | 'folder'
   targetId: string
   /** The folder's name. */
@@ -386,10 +443,13 @@ export interface WatchView {
   }
 }
 
-/** Watches, all of them, of one target or by id, oldest first. */
+/**
+ * Watches, oldest first: one user's (`userId`), or everyone's (the admin's
+ * view of the site); of one target or by id.
+ */
 export function listWatches(
   db: Executor,
-  only: { target?: WatchTarget; id?: string } = {},
+  only: { target?: WatchTarget; id?: string; userId?: string } = {},
 ): WatchView[] {
   const rows = db
     .select({
@@ -404,6 +464,7 @@ export function listWatches(
       and(
         only.target ? targetWhere(only.target) : undefined,
         only.id ? eq(watches.id, only.id) : undefined,
+        only.userId === undefined ? undefined : eq(watches.userId, only.userId),
       ),
     )
     .orderBy(asc(watches.createdAt), asc(watches.id))
@@ -424,6 +485,7 @@ export function listWatches(
     const record = run && records.get(run.id)
     return {
       id: watch.id,
+      userId: watch.userId,
       target: watch.collectionId ? 'collection' : 'folder',
       targetId: watch.collectionId ?? watch.folderId!,
       name: folder ?? '',

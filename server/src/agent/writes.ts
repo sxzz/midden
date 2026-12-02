@@ -270,6 +270,7 @@ export function writeRoutes(
         timeZone: input.time_zone,
         options: resolveOptions(input.options),
         userId: as(c).principal.userId,
+        admin: as(c).principal.role === 'admin',
       },
     )
     return c.json(watchOf(c, id))
@@ -286,12 +287,20 @@ export function writeRoutes(
     )
     const id = c.req.param('id')
     if (!isUUID(id)) throw notFound()
-    editWatch(ctx, id.toLowerCase(), {
-      every: input.every,
-      timeZone: input.time_zone,
-      options: input.options && resolveOptions(input.options),
-      enabled: input.enabled,
-    })
+    // The token's user's own watches only: this API has no site-wide view.
+    watchOf(c, id.toLowerCase())
+    const { principal } = as(c)
+    editWatch(
+      ctx,
+      id.toLowerCase(),
+      {
+        every: input.every,
+        timeZone: input.time_zone,
+        options: input.options && resolveOptions(input.options),
+        enabled: input.enabled,
+      },
+      { userId: principal.userId, admin: principal.role === 'admin' },
+    )
     return c.json(watchOf(c, id.toLowerCase()))
   })
 

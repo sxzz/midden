@@ -12,12 +12,15 @@ import { deleteCollections } from '#library/delete.ts'
 import { createFolder, deleteFolder } from '#library/folders.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
-import { adminId } from '#users/users.ts'
+import { addUser } from '#testing/users.ts'
+import { adminId, deleteUser, revokeUser } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { resolveOptions } from './options.ts'
 import { captureURL } from './records.ts'
+import { startUpdate } from './update-start.ts'
 import { pauseUpdate, resumeUpdate, updateRecord } from './updates.ts'
 import {
+  deleteWatch,
   editWatch,
   listWatches,
   MAX_RUNS,
@@ -27,6 +30,7 @@ import {
 } from './watches.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { FetchRequest } from '#platforms/protocol.ts'
+import type { Interval } from './watch-schedule.ts'
 
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
@@ -125,7 +129,7 @@ describe('watches (scheduled updates)', () => {
     const id = setWatch(
       ctx,
       { target: 'collection', id: profile },
-      { every: DAILY, options },
+      { userId: adminId(ctx.db), admin: true, every: DAILY, options },
     )
     expect(watchRow(ctx, id).nextRunAt.getTime()).toBe(
       watchNextRun(watchRow(ctx, id), START),
@@ -134,20 +138,25 @@ describe('watches (scheduled updates)', () => {
       setWatch(
         ctx!,
         { target: 'collection', id: post },
-        { every: DAILY, options },
+        { userId: adminId(ctx!.db), admin: true, every: DAILY, options },
       ),
     ).toThrow('只能定期更新账号或收藏夹')
     setWatch(
       ctx,
       { target: 'folder', id: folder.id },
-      { every: WEEKLY, options },
+      { userId: adminId(ctx.db), admin: true, every: WEEKLY, options },
     )
     // Watching again edits the same watch, from the new interval's slot.
     expect(
       setWatch(
         ctx,
         { target: 'collection', id: profile },
-        { every: SIX_HOURS, options: resolveOptions({ relations: true }) },
+        {
+          userId: adminId(ctx.db),
+          admin: true,
+          every: SIX_HOURS,
+          options: resolveOptions({ relations: true }),
+        },
       ),
     ).toBe(id)
     expect(watchRow(ctx, id)).toMatchObject({
@@ -167,10 +176,17 @@ describe('watches (scheduled updates)', () => {
   test('a due watch runs as an ordinary update with its own options, and tells nobody', async () => {
     const { ctx, clock, requests } = setup()
     const profile = await save(ctx, 'https://fake.test/u/100')
+    // Saved long before: a run leaves what was captured just now. (Captures
+    // are stamped by the wall clock, not this test's.)
+    ctx.db.$client
+      .prepare('UPDATE captures SET created_at = ?')
+      .run(START - DAY)
     const id = setWatch(
       ctx,
       { target: 'collection', id: profile },
       {
+        userId: adminId(ctx.db),
+        admin: true,
         every: DAILY,
         options: resolveOptions({ count: 3, include_shared: false }),
       },
@@ -223,7 +239,12 @@ describe('watches (scheduled updates)', () => {
     const id = setWatch(
       ctx,
       { target: 'collection', id: profile },
-      { every: SIX_HOURS, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: SIX_HOURS,
+        options: resolveOptions({}),
+      },
     )
     clock.now = watchRow(ctx, id).nextRunAt.getTime()
     const [first] = runWatches(ctx).started
@@ -248,7 +269,12 @@ describe('watches (scheduled updates)', () => {
     const id = setWatch(
       ctx,
       { target: 'collection', id: profile },
-      { every: SIX_HOURS, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: SIX_HOURS,
+        options: resolveOptions({}),
+      },
     )
     // Ten days down: forty slots passed.
     clock.now = watchRow(ctx, id).nextRunAt.getTime() + 10 * 24 * HOUR + 1234
@@ -270,7 +296,12 @@ describe('watches (scheduled updates)', () => {
         setWatch(
           ctx,
           { target: 'collection', id: profile },
-          { every: DAILY, options: resolveOptions({}) },
+          {
+            userId: adminId(ctx.db),
+            admin: true,
+            every: DAILY,
+            options: resolveOptions({}),
+          },
         ),
       )
     }
@@ -295,7 +326,12 @@ describe('watches (scheduled updates)', () => {
         setWatch(
           ctx,
           { target: 'collection', id: profile },
-          { every: DAILY, options: resolveOptions({}) },
+          {
+            userId: adminId(ctx.db),
+            admin: true,
+            every: DAILY,
+            options: resolveOptions({}),
+          },
         ),
       )
     }
@@ -315,7 +351,12 @@ describe('watches (scheduled updates)', () => {
         setWatch(
           ctx,
           { target: 'collection', id: profile },
-          { every: SIX_HOURS, options: resolveOptions({}) },
+          {
+            userId: adminId(ctx.db),
+            admin: true,
+            every: SIX_HOURS,
+            options: resolveOptions({}),
+          },
         ),
       )
     }
@@ -349,7 +390,12 @@ describe('watches (scheduled updates)', () => {
     const id = setWatch(
       ctx,
       { target: 'folder', id: folder.id },
-      { every: DAILY, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: DAILY,
+        options: resolveOptions({}),
+      },
     )
     clock.now = watchRow(ctx, id).nextRunAt.getTime()
     expect(runWatches(ctx).failed).toEqual([id])
@@ -365,12 +411,27 @@ describe('watches (scheduled updates)', () => {
     const id = setWatch(
       ctx,
       { target: 'collection', id: profile },
-      { every: DAILY, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: DAILY,
+        options: resolveOptions({}),
+      },
     )
-    editWatch(ctx, id, { enabled: false })
+    editWatch(
+      ctx,
+      id,
+      { enabled: false },
+      { userId: adminId(ctx.db), admin: true },
+    )
     clock.now += 3 * DAY
     expect(runWatches(ctx).started).toEqual([])
-    editWatch(ctx, id, { enabled: true })
+    editWatch(
+      ctx,
+      id,
+      { enabled: true },
+      { userId: adminId(ctx.db), admin: true },
+    )
     expect(watchRow(ctx, id).nextRunAt.getTime()).toBe(
       watchNextRun(watchRow(ctx, id), clock.now),
     )
@@ -387,12 +448,22 @@ describe('watches (scheduled updates)', () => {
     const onProfile = setWatch(
       ctx,
       { target: 'collection', id: profile },
-      { every: DAILY, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: DAILY,
+        options: resolveOptions({}),
+      },
     )
     setWatch(
       ctx,
       { target: 'folder', id: folder.id },
-      { every: DAILY, options: resolveOptions({}) },
+      {
+        userId: adminId(ctx.db),
+        admin: true,
+        every: DAILY,
+        options: resolveOptions({}),
+      },
     )
     clock.now = watchRow(ctx, onProfile).nextRunAt.getTime()
     const run = runWatches(ctx).started.find((s) => s.watchId === onProfile)
@@ -407,5 +478,174 @@ describe('watches (scheduled updates)', () => {
     deleteFolder(ctx.db, adminId(ctx.db), folder.id)
     expect(listWatches(ctx.db)).toEqual([])
     expect(ctx.db.select().from(collections).all().length).toBeGreaterThan(0)
+  })
+})
+
+describe('each user’s watches (docs/design/multi-user.md §10.6)', () => {
+  test('a user has at most 20, an hour apart at least; the admin neither limit; each may watch the same account', async () => {
+    const { ctx } = setup()
+    const admin = adminId(ctx.db)
+    const friend = addUser(ctx.db)
+    const profile = await save(ctx, 'https://fake.test/u/100')
+    const target = { target: 'collection', id: profile } as const
+    const options = resolveOptions({})
+    const as = (userId: string, every: Interval) =>
+      setWatch(ctx, target, {
+        every,
+        options,
+        userId,
+        admin: userId === admin,
+      })
+    const minutes = { count: 30, unit: 'minute' } as const
+    expect(() => as(friend, minutes)).toThrow('间隔最短 1 小时')
+    const theirs = as(friend, { count: 1, unit: 'hour' })
+    const mine = as(admin, minutes)
+    expect(theirs).not.toBe(mine)
+    // Changing theirs keeps to their limit; the admin's own does not.
+    expect(() =>
+      editWatch(
+        ctx,
+        theirs,
+        { every: minutes },
+        { userId: friend, admin: false },
+      ),
+    ).toThrow('间隔最短 1 小时')
+    editWatch(
+      ctx,
+      mine,
+      { every: { count: 5, unit: 'minute' } },
+      {
+        userId: admin,
+        admin: true,
+      },
+    )
+    // Twenty in all, then no more for them; changing one still works.
+    for (let i = 0; i < 19; i++) {
+      const folder = createFolder(ctx.db, friend, { name: `f${i}`, filter: '' })
+      setWatch(
+        ctx,
+        { target: 'folder', id: folder.id },
+        { every: DAILY, options, userId: friend, admin: false },
+      )
+    }
+    const last = createFolder(ctx.db, friend, { name: 'last', filter: '' })
+    expect(() =>
+      setWatch(
+        ctx,
+        { target: 'folder', id: last.id },
+        { every: DAILY, options, userId: friend, admin: false },
+      ),
+    ).toThrow('最多 20 个定期更新')
+    expect(as(friend, DAILY)).toBe(theirs)
+    for (let i = 0; i < 25; i++) {
+      const folder = createFolder(ctx.db, admin, { name: `a${i}`, filter: '' })
+      setWatch(
+        ctx,
+        { target: 'folder', id: folder.id },
+        { every: DAILY, options, userId: admin, admin: true },
+      )
+    }
+    expect(listWatches(ctx.db, { userId: admin })).toHaveLength(26)
+    // Another's watch is none to them; the admin changes or removes anyone's.
+    expect(() =>
+      editWatch(
+        ctx,
+        mine,
+        { enabled: false },
+        { userId: friend, admin: false },
+      ),
+    ).toThrow('内容不存在或已删除')
+    expect(() =>
+      deleteWatch(ctx.db, mine, { userId: friend, admin: false }),
+    ).toThrow('内容不存在或已删除')
+    editWatch(ctx, theirs, { enabled: false }, { userId: admin, admin: true })
+    expect(watchRow(ctx, theirs).enabled).toBe(false)
+    deleteWatch(ctx.db, theirs, { userId: admin, admin: true })
+    expect(listWatches(ctx.db, { id: theirs })).toEqual([])
+  })
+
+  test('a run leaves what anyone captured in the last 10 minutes or is capturing; not what failed; an update by hand leaves nothing', async () => {
+    const { ctx, clock } = setup()
+    const admin = adminId(ctx.db)
+    const friend = addUser(ctx.db)
+    const ids: Record<string, string> = {}
+    for (const id of ['100', '101', '102', '103'])
+      ids[id] = await save(ctx, `https://fake.test/u/${id}`)
+    // Saved long before (captures are stamped by the wall clock).
+    ctx.db.$client
+      .prepare('UPDATE captures SET created_at = ?')
+      .run(START - DAY)
+    const folder = createFolder(ctx.db, friend, {
+      name: 'accounts',
+      query: '',
+    })
+    const id = setWatch(
+      ctx,
+      { target: 'folder', id: folder.id },
+      {
+        every: DAILY,
+        options: resolveOptions({ posts: 'none' }),
+        userId: friend,
+        admin: false,
+      },
+    )
+    clock.now = watchRow(ctx, id).nextRunAt.getTime()
+    const latest = (collection: string) =>
+      ctx.db.$client
+        .prepare(
+          `SELECT id FROM captures WHERE collection_id = ?
+            ORDER BY created_at DESC LIMIT 1`,
+        )
+        .get(collection)!.id as string
+    const stamp = (collection: string, at: number, state: string) =>
+      ctx.db.$client
+        .prepare('UPDATE captures SET created_at = ?, state = ? WHERE id = ?')
+        .run(at, state, latest(collection))
+    // 101: the admin captured it five minutes ago. 102: that capture
+    // failed. 103: someone has been capturing it for half an hour.
+    stamp(ids['101']!, clock.now - 5 * 60_000, 'complete')
+    stamp(ids['102']!, clock.now - 5 * 60_000, 'failed')
+    stamp(ids['103']!, clock.now - 30 * 60_000, 'queued')
+    const run = runWatches(ctx).started[0]!.updateId
+    await ctx.queue.drain()
+    const skipped = ctx.db.$client
+      .prepare(
+        'SELECT collection_id AS id, reason FROM update_skips WHERE update_id = ?',
+      )
+      .all(run)
+    expect(
+      Object.fromEntries(skipped.map((s) => [s.id as string, s.reason])),
+    ).toEqual({ [ids['101']!]: 'recent', [ids['103']!]: 'recent' })
+    expect(updateRecord(ctx.db, run).update.skipped).toBe(2)
+    // By hand, nothing is left out.
+    const manual = startUpdate(
+      ctx,
+      { target: 'folder', id: folder.id },
+      { userId: friend, options: resolveOptions({ posts: 'none' }) },
+    )
+    await ctx.queue.drain()
+    expect(updateRecord(ctx.db, manual).update.skipped).toBe(0)
+    expect(admin).not.toBe(friend)
+  })
+
+  test('a revoked user’s watches stop running; a deleted user’s go', async () => {
+    const { ctx, clock } = setup()
+    const friend = addUser(ctx.db)
+    const other = addUser(ctx.db, '另一位')
+    const profile = await save(ctx, 'https://fake.test/u/100')
+    const watch = (userId: string) =>
+      setWatch(
+        ctx,
+        { target: 'collection', id: profile },
+        { every: DAILY, options: resolveOptions({}), userId, admin: false },
+      )
+    const theirs = watch(friend)
+    const others = watch(other)
+    revokeUser(ctx.db, friend)
+    expect(watchRow(ctx, theirs).enabled).toBe(false)
+    clock.now += 2 * DAY
+    expect(runWatches(ctx).started.map((s) => s.watchId)).toEqual([others])
+    deleteUser(ctx.db, other)
+    expect(listWatches(ctx.db)).toHaveLength(1)
   })
 })

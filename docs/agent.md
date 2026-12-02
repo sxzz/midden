@@ -451,7 +451,7 @@ Poll it every 10 seconds or more until `done` is true. `paused` or `paused_all` 
 
 ### GET /agent/v1/watches
 
-**Admin only.** Scheduled updates: accounts and folders the archive updates by itself.
+Your user's scheduled updates: accounts and folders the archive updates by itself for them.
 
 ```json
 {

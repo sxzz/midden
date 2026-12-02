@@ -13,6 +13,7 @@ import {
   telegramBindings,
   telegramBindTokens,
   users,
+  watches,
   webSessions,
   type UserRole,
 } from '#db/schema.ts'
@@ -214,6 +215,12 @@ export function revokeUser(
     tx.delete(telegramBindings).where(eq(telegramBindings.userId, id)).run()
     tx.delete(telegramBindTokens).where(eq(telegramBindTokens.userId, id)).run()
     revokeAccounts(tx, id)
+    // Their watches stop running; they stay, as their organisation does
+    // (Q134). Deleting the user deletes them.
+    tx.update(watches)
+      .set({ enabled: false })
+      .where(eq(watches.userId, id))
+      .run()
     if (!row.revokedAt)
       tx.update(users)
         .set({ revokedAt: new Date(now) })

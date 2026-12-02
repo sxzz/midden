@@ -232,3 +232,83 @@ describe('a user’s captures', () => {
     ).toBe(404)
   })
 })
+
+describe('a user’s watches', () => {
+  test('are theirs; the admin lists everyone’s with scope=all, unnamed folders and whose, and pauses, changes or deletes any', async () => {
+    const w = await world()
+    const asUser = w.as(w.user)
+    const asAdmin = w.as(w.admin)
+    const account = w.ids['7']!
+    const folder = createFolder(w.db, w.user, {
+      name: 'THEIR-FOLDER-y2',
+      query: 'cat',
+    })
+    const daily = { count: 1, unit: 'day' }
+    const theirs = await asUser('/watches', 'PUT', {
+      target: 'collection',
+      id: account,
+      every: daily,
+    })
+    expect(theirs.status).toBe(200)
+    const theirFolder = await asUser('/watches', 'PUT', {
+      target: 'folder',
+      id: folder.id,
+      every: daily,
+    })
+    expect(
+      (
+        await asUser('/watches', 'PUT', {
+          target: 'collection',
+          id: account,
+          every: { count: 10, unit: 'minute' },
+        })
+      ).json,
+    ).toEqual({ error: '间隔最短 1 小时' })
+    const mine = await asAdmin('/watches', 'PUT', {
+      target: 'collection',
+      id: account,
+      every: { count: 10, unit: 'minute' },
+    })
+    expect(mine.status).toBe(200)
+    expect(mine.json.id).not.toBe(theirs.json.id)
+    // Their list: their own, and how many they may have.
+    const listed = (await asUser('/watches')).json
+    expect(listed.items.map((i: Item) => i.id).toSorted()).toEqual(
+      [theirs.json.id, theirFolder.json.id].toSorted(),
+    )
+    expect(listed.limit).toEqual({ max: 20, used: 2 })
+    expect((await asAdmin('/watches')).json).toEqual({
+      items: [expect.objectContaining({ id: mine.json.id })],
+    })
+    expect((await asUser('/watches?scope=all')).status).toBe(403)
+    const all = (await asAdmin('/watches?scope=all')).json.items as (Item & {
+      target: string
+    })[]
+    expect(all).toHaveLength(3)
+    const folderWatch = all.find((i) => i.id === theirFolder.json.id)!
+    expect(folderWatch.by).toEqual({ id: w.user, name: '朋友' })
+    expect(folderWatch).not.toHaveProperty('name')
+    expect(JSON.stringify(all)).not.toContain('THEIR-FOLDER-y2')
+    expect(all.find((i) => i.id === mine.json.id)).not.toHaveProperty('by')
+    // Another's watch is none to a user; the admin manages anyone's.
+    for (const [method, body] of [
+      ['PATCH', { enabled: false }],
+      ['DELETE', undefined],
+    ] as const)
+      expect(
+        (await asUser(`/watches/${mine.json.id}`, method, body)).status,
+      ).toBe(404)
+    const paused = await asAdmin(`/watches/${theirs.json.id}`, 'PATCH', {
+      enabled: false,
+    })
+    expect(paused.json).toMatchObject({ enabled: false, by: { id: w.user } })
+    expect(
+      (await asAdmin(`/watches/${theirFolder.json.id}`, 'DELETE')).status,
+    ).toBe(204)
+    expect((await asUser('/watches')).json.limit).toEqual({ max: 20, used: 1 })
+    // Their own they delete with their session.
+    expect((await asUser(`/watches/${theirs.json.id}`, 'DELETE')).status).toBe(
+      204,
+    )
+  })
+})

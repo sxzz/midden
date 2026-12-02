@@ -624,9 +624,13 @@ function watchJson(w: WatchView) {
   }
 }
 
+/** The token's user's own watches. */
 function watchesOf(r: AgentReader, input: { id?: string } = {}) {
   return {
-    items: listWatches(r.db, input.id ? { id: input.id } : {}).map(watchJson),
+    items: listWatches(r.db, {
+      userId: r.principal.userId,
+      ...(input.id ? { id: input.id } : {}),
+    }).map(watchJson),
   }
 }
 

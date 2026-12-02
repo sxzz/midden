@@ -327,7 +327,7 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
 
 ## 定期更新
 
-- 定期更新（watch）按时更新一个已保存的账号或一个收藏夹，只有所有者加上的才有，默认没有。每个目标最多一个（`watches` 表：`user_id` 是它所属的用户（现在只有管理员），开始的更新以他为发起者，收藏夹只能是他自己的；`collection_id` 指向 `library`，`folder_id` 指向 `folders`，两者恰有一个；间隔是 `every_count` 个 `every_unit`，单位为 `minute`、`hour`、`day`、`week`、`month`、`year`；`time_zone`、`anchor_at` 见下；`options` 是「采集选项」一节的选项，与更新面板相同，抓动态默认开、抓关系网默认关、最新 100 条；`enabled`；`next_run_at`；`error`）。动态不能定期更新。
+- 定期更新（watch）按时更新一个已保存的账号或一个收藏夹，每个用户各有自己的，默认没有。每人每个目标最多一个，两个用户可以各自定期更新同一个账号（`watches` 表：`user_id` 是它所属的用户，开始的更新以他为发起者，用他的账号，收藏夹只能是他自己的；唯一索引 `watches_collection` 是 (`user_id`, `collection_id`)；`collection_id` 指向 `library`，`folder_id` 指向 `folders`，两者恰有一个；间隔是 `every_count` 个 `every_unit`，单位为 `minute`、`hour`、`day`、`week`、`month`、`year`；`time_zone`、`anchor_at` 见下；`options` 是「采集选项」一节的选项，与更新面板相同，抓动态默认开、抓关系网默认关、最新 100 条；`enabled`；`next_run_at`；`error`）。动态不能定期更新。
 - 每次运行就是一次普通的更新（`startUpdate`，目标是这个账号或收藏夹，选项是它自己的），`updates.origin` 为 `watch`、`updates.watch_id` 指向它。所以它和手动开始的更新一样只有一条采集记录，暂停、继续、中止、重试、继续抓取都照常可用；记录的 `update.watch` 为真，标题写「定期更新 @foo」「定期更新收藏夹「猫」」。它不发 Telegram 消息：只有 Bot 的命令会登记 `telegram_deliveries`，网页和 worker 开始的更新都没有进度消息。
 - 间隔（`capture/watch-schedule.ts`）：每「X」分钟、小时、天、周、月或年，X 为 1 到 1000 的整数，最短 5 分钟（更频繁只会对平台多发请求、在存档中多出没有变化的抓取）。迁移 `watch_intervals` 把原来的三种写成 6 小时、1 天、1 周，时刻不变。
 - 时刻：
@@ -339,10 +339,13 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
   - 它上一次运行还没结束（仍在提交项、已暂停，或在 `jobs` 中还有属于它的任务，包括重试和下载；`raw`、`upload` 队列的上传不算，它们是后台的存储工作，可能等上几小时，以前排下的、仍带着更新 id 的也一样）：跳过这一次，`next_run_at` 设为下一个时刻，日志 `watch slot skipped: its last run still goes`。不叠加运行。中止或失败的运行算结束。
   - 同时进行的定期更新已有 2 个（`MAX_RUNS`）：这次不开始，仍是到期状态，等其中一个结束后的下一分钟开始。
   - 否则开始一次更新，`next_run_at` 设为现在之后的第一个时刻，日志 `watch run started`。无法开始时（收藏夹是空的、超过 10000 项）把原因记在 `error`，网页显示为「上次未开始：…」，下一个时刻再试。
+- 每人的限制（多用户设计 10.6，`USER_WATCHES`）：管理员以外的用户最多 20 个定期更新，间隔至少 1 小时，超出时新建答 400「最多 20 个定期更新」，间隔答 400「间隔最短 1 小时」（修改也检查间隔）；管理员两样都不受限（Q133）。限制按操作的人算：管理员修改用户的定期更新时不受用户的限制。
+- 10 分钟去重（`capture/updates.ts` 的 `capturedSince`，Q120、Q138）：定期更新的运行（`updates.origin = 'watch'`）轮到一项时，如果这一项 10 分钟内被任何人（包括管理员）抓取过且那次没有失败，或者此刻正在抓取（`queued`、`downloading`，不论开始了多久），就跳过，跳过原因 `recent`，显示「10 分钟内已更新」；管理员的定期更新同样去重。按 `captures_collection` 找这一条的抓取，一次查找。手动开始的更新从不跳过；一次运行不限项数（Q135）。
+- 用户被撤销时他的定期更新都停用（`enabled = false`，`revokeUser`），删除时随之删除（外键，Q134）。同时进行的定期更新仍是全站共 2 个（`MAX_RUNS`）。
 - 没有补跑：时刻是从运行的那一刻往后算的，所以 worker 停了几天之后每个定期更新只运行一次，不会为错过的每个时刻各运行一次。时刻都存在数据库中，重启和部署后照旧。worker 因为有新版本的迁移而停止取任务时（见「进程」）也不开始新的运行。
 - 优先级：定期更新的任务排在手动更新之后、维护之前（见「任务」）。级别由所属的更新决定（`jobs.update_id` 指向的 `updates.origin`），所以它的抓取、下载、related 展开，以及之后在网页上对它的重试，都在这一级。全部暂停、按类型暂停、账号限流都照常作用于它的任务：它们只是排得更晚。
 - 账号或收藏夹被删除时，定期更新随之删除（外键 `ON DELETE CASCADE`）；它以前的运行仍是采集记录，`watch_id` 变为空，`origin` 不变。
-- 接口：`GET /v1/watches`（全部；`?target=collection|folder&id=` 只给这个目标的，零或一项）给出目标（收藏夹名称或账号的用户名与链接）、频率、选项、`enabled`、`next_run_at`、`error` 和上一次运行（`last_run`：记录 id、状态、是否结束、是否暂停或中止、开始时间）；`PUT /v1/watches`（`target`、`id`、`every`、`time_zone`、`options`；`every` 如 `{"count": 6, "unit": "hour"}`）加上或修改一个目标的定期更新；`PATCH /v1/watches/:id`（`every`、`time_zone`、`options`、`enabled`）；`DELETE /v1/watches/:id`。列出时同样给出 `every` 和 `time_zone`。少于 5 分钟答 400「间隔最短 5 分钟」。
+- 接口（都对用户开放，只作用于自己的，别人的 id 答 404；管理员可以修改、停用、删除任何人的，Q134）：`GET /v1/watches`（自己的；`?target=collection|folder&id=` 只给自己对这个目标的，零或一项；管理员加 `scope=all` 列出全站的，别的用户答 403，别人的每项带 `by`（同采集记录），别人的收藏夹不带名称；管理员以外的用户的列表另有 `limit: { max: 20, used }`）给出目标（收藏夹名称或账号的用户名与链接）、频率、选项、`enabled`、`next_run_at`、`error` 和上一次运行（`last_run`：记录 id、状态、是否结束、是否暂停或中止、开始时间）；`PUT /v1/watches`（`target`、`id`、`every`、`time_zone`、`options`；`every` 如 `{"count": 6, "unit": "hour"}`）加上或修改一个目标的定期更新；`PATCH /v1/watches/:id`（`every`、`time_zone`、`options`、`enabled`）；`DELETE /v1/watches/:id`（网页会话，`sessionOnly`）。Agent API 的 `GET /watches`、`PUT`、`PATCH` 只作用于令牌所属用户自己的。列出时同样给出 `every` 和 `time_zone`。少于 5 分钟答 400「间隔最短 5 分钟」。
 - 网页：账号详情页的更新一组中有「定期更新」，右侧是频率（关闭时为「已关闭」），下面一行是下一次运行的时间；收藏夹右上角菜单中有「定期更新」（有时写成「定期更新 · 每天」）；1000px 起账号详情的这一组在侧栏的「采集」中，「定期更新」一行写出间隔和下一次运行（没有时为「未开启」），整行点按打开面板。两者打开同一个面板：频率「每 [X] [分钟/小时/天/周/月/年]」（数字框和单位选择，下方说明「最短 5 分钟；上一次还没结束时跳过这一次」，输入的数字按单位改到 1–1000、分钟至少 5）、更新面板的选项（只显示对目标有意义的）、下一次运行和上一次运行（链接到它的采集记录）、「开启定期更新」或「保存」、「取消定期更新」。「采集 → 定期更新」（`/captures/watches`）列出全部：目标（链接到账号或收藏夹）、间隔与选项摘要、下一次和上一次运行、开关、「编辑」（同一个面板）和「删除」。间隔读作「每 6 小时」「每天」「每 2 周」「每月」「每 3 个月」；时间都按浏览器的本地时间显示，如「下次 明天 9:05」。
 
 ## 删除

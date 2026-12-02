@@ -246,7 +246,7 @@ export function createAgentApi(o: AgentOptions) {
   app.get('/jobs', async (c) =>
     c.json(await reads.run(c.get('principal'), 'queue', undefined)),
   )
-  app.get('/watches', async (c) =>
+  app.get('/watches', members, async (c) =>
     c.json(await reads.run(c.get('principal'), 'watches', {})),
   )
   app.get('/shares', async (c) => {

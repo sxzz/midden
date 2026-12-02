@@ -1,4 +1,14 @@
-import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm'
 import {
   assets,
   captures,
@@ -126,6 +136,17 @@ function submitItem(
   const item = itemKinds(ctx.db, [collectionId]).get(collectionId)
   if (!item) return { skipped: 'removed' }
   const key = `update:${update.id}:${position}`
+  // A watch's run leaves what anyone captured just now; an update started
+  // by hand never does.
+  if (
+    update.origin === 'watch' &&
+    capturedSince(
+      ctx.db,
+      collectionId,
+      (ctx.now?.() ?? Date.now()) - RECENT_CAPTURE_MS,
+    )
+  )
+    return { skipped: 'recent' }
   try {
     if (item.kind === 'profile' && update.older) {
       const page = olderPage(ctx.db, collectionId)
@@ -153,6 +174,37 @@ function submitItem(
   }
 }
 
+/**
+ * How recently someone (anyone, the admin too) must have captured an item
+ * for a watch's run to leave it (docs/design/multi-user.md §10.6, Q120).
+ */
+export const RECENT_CAPTURE_MS = 10 * 60_000
+
+/**
+ * Whether the collection was captured since `since` (a capture that did not
+ * fail), or is being captured now, however long it has been going (Q138).
+ * Through `captures_collection`: a collection has few captures.
+ */
+function capturedSince(db: Executor, collectionId: string, since: number) {
+  return !!db
+    .select({ id: captures.id })
+    .from(captures)
+    .where(
+      and(
+        eq(captures.collectionId, collectionId),
+        or(
+          and(
+            gte(captures.createdAt, new Date(since)),
+            ne(captures.state, 'failed'),
+          ),
+          inArray(captures.state, ['queued', 'downloading']),
+        ),
+      ),
+    )
+    .limit(1)
+    .get()
+}
+
 /** Why an item is skipped, by the error its submission gave. */
 const SKIPS: Partial<Record<string, UpdateSkipReason>> = {
   not_found: 'removed',
@@ -169,6 +221,7 @@ export const SKIP_TEXT: Record<UpdateSkipReason, string> = {
   unsupported: '平台不支持采集',
   account: '没有可用的采集账号',
   no_more_pages: '没有更早的动态',
+  recent: '10 分钟内已更新',
   unknown: '无法更新',
 }
 
