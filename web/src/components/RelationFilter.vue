@@ -68,130 +68,65 @@ watch(
       label="关系"
       @known="(value) => (known = value)"
     />
-    <div v-if="relOf.length" class="mode">
-      <div class="segments" role="radiogroup" aria-label="关系方向">
-        <label v-for="option in RELS" :key="option.value"
-          ><input v-model="rel" type="radio" :value="option.value" /><span>{{
-            option.label
-          }}</span></label
+    <div v-if="relOf.length" class="px-inset pb-3">
+      <div
+        class="p-0.5 rounded-2.25 bg-fill flex gap-0.5"
+        role="radiogroup"
+        aria-label="关系方向"
+      >
+        <label
+          v-for="option in RELS"
+          :key="option.value"
+          class="flex-1 cursor-pointer relative"
+          ><input
+            v-model="rel"
+            type="radio"
+            class="peer m-0 size-px [clip-path:inset(50%)] absolute overflow-hidden"
+            :value="option.value"
+          /><span
+            class="px-2 py-1.5 text-center rounded-1.75 block whitespace-nowrap text-13 peer-checked:(font-semibold bg-card shadow-[0_1px_2px_rgba(0,0,0,0.12)]) peer-focus-visible:(outline-offset-1 [outline:2px_solid_var(--link)])"
+            >{{ option.label }}</span
+          ></label
         >
       </div>
       <div
         v-if="relOf.length > 1"
-        class="min"
+        class="mt-2.5 flex gap-2 items-center text-14"
         role="group"
         aria-label="至少几人"
       >
-        <span class="min-label">至少</span>
+        <span class="text-subtle">至少</span>
         <button
           type="button"
-          class="step"
+          class="text-text leading-none rounded-full bg-fill grid size-8 place-items-center text-18 disabled:opacity-35"
           aria-label="减少"
           :disabled="min <= 1"
           @click="step(-1)"
         >
           −
         </button>
-        <output class="min-value" aria-live="polite">{{ min }}</output>
+        <output
+          class="font-semibold text-center min-w-[1.5em] tabular-nums"
+          aria-live="polite"
+          >{{ min }}</output
+        >
         <button
           type="button"
-          class="step"
+          class="text-text leading-none rounded-full bg-fill grid size-8 place-items-center text-18 disabled:opacity-35"
           aria-label="增加"
           :disabled="min >= relOf.length"
           @click="step(1)"
         >
           +
         </button>
-        <span class="min-label">人 / 共{{ relOf.length }}人</span>
+        <span class="text-subtle">人 / 共{{ relOf.length }}人</span>
       </div>
-      <ul v-if="notes.length" class="note">
+      <ul
+        v-if="notes.length"
+        class="note text-subtle leading-[1.5] mx-0 mb-0 mt-2 p-0 list-none text-12"
+      >
         <li v-for="note in notes" :key="note">{{ note }}</li>
       </ul>
     </div>
   </div>
 </template>
-
-<style scoped>
-.mode {
-  padding: 0 var(--inset) 12px;
-}
-.segments {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--fill);
-}
-.segments label {
-  position: relative;
-  flex: 1;
-  cursor: pointer;
-}
-.segments input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.segments span {
-  display: block;
-  padding: 6px 8px;
-  border-radius: 7px;
-  font-size: 13px;
-  text-align: center;
-  white-space: nowrap;
-}
-.segments input:checked + span {
-  background: var(--card);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  font-weight: 600;
-}
-.segments input:focus-visible + span {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
-}
-.min {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: 14px;
-}
-.min-label {
-  color: var(--subtle);
-}
-.step {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1;
-}
-.step:disabled {
-  opacity: 0.35;
-}
-.step:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.min-value {
-  min-width: 1.5em;
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.note {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 1.5;
-}
-</style>

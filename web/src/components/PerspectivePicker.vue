@@ -134,22 +134,14 @@ defineExpose({ load })
     @search="search"
     @more="load(true)"
   />
-  <p v-if="error" class="hint" role="alert">
+  <p
+    v-if="error"
+    class="text-subtle leading-[1.5] m-0 px-inset pb-2.5 text-12"
+    role="alert"
+  >
     {{ error }}
-    <button type="button" class="retry" @click="load()">重试</button>
+    <button type="button" class="text-link min-h-8" @click="load()">
+      重试
+    </button>
   </p>
 </template>
-
-<style scoped>
-.hint {
-  margin: 0;
-  padding: 0 var(--inset) 10px;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.retry {
-  min-height: 32px;
-  color: var(--link);
-}
-</style>

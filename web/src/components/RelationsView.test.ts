@@ -131,7 +131,9 @@ it('shows only the picker without any relation data', async () => {
   )
   // Nothing but the picker, which reads its label alone.
   expect(
-    [...el.querySelector('.relations')!.children].map((c) => c.className),
-  ).toEqual(['picker'])
+    [...el.querySelector('.relations')!.children].map((c) =>
+      c.classList.contains('picker'),
+    ),
+  ).toEqual([true])
   expect(el.querySelector('summary')?.textContent?.trim()).toBe('中心')
 })

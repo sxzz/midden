@@ -253,41 +253,68 @@ const libraryRoute = computed(() => ({
 }))
 // Not read: read again when it may work now.
 useRetry(() => !!error.value && !loading.value, load)
+
+const FRAME = 'bg-card shadow-[0_0_0_1px_var(--card-edge)]'
+const SEGMENT = 'min-h-7.5 rounded-3.75 px-3.5 text-14 disabled:opacity-40'
+const SEGMENT_ON =
+  'bg-card text-text font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+const STEP =
+  'size-8 grid place-items-center rounded-full bg-card text-18 text-text leading-none shadow-[inset_0_0_0_1px_var(--separator)] disabled:opacity-35'
+const ZOOM =
+  'size-9 grid place-items-center text-text pressable [&+button]:shadow-[inset_0_1px_0_var(--separator)]'
+// The matrix: every cell is 30px square, filled by what it says.
+const CELL = 'h-7.5 w-7.5 p-0 text-center'
+const CELL_KIND = {
+  self: 'bg-fill',
+  none: '',
+  follows: 'text-link font-bold',
+  mutual: 'bg-link text-card font-bold',
+}
+// A name for the screen reader alone, drawn as the avatar's label.
+const SR =
+  'absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]'
 </script>
 
 <template>
-  <div class="compare-page">
-    <section class="accounts" aria-label="对比的账号">
-      <ul class="centers">
-        <li v-for="(account, i) in accounts" :key="account.node.key">
+  <div class="px-gutter">
+    <section class="accounts mb-3" aria-label="对比的账号">
+      <ul class="m-0 px-0 py-1 list-none flex gap-1 overflow-x-auto">
+        <li
+          v-for="(account, i) in accounts"
+          :key="account.node.key"
+          class="flex-none relative"
+        >
           <button
             type="button"
-            class="center"
-            :class="{ on: account.key === selected }"
+            class="center px-0.5 py-1.5 rounded-xl pressable flex flex-col gap-1 w-19 items-center"
+            :class="{ 'bg-fill': account.key === selected }"
             @click="choose(account.key, $event)"
             @auxclick="choose(account.key, $event)"
           >
-            <span class="avatar"
+            <span
+              class="inline-grid relative [&_.viewer-mark]:(right--0.75 top--0.75 absolute)"
               ><MiniAvatar :view="account" :size="48" /><ViewerMark
                 v-if="account.viewer"
                 :relation="account.viewer"
             /></span>
-            <span class="name" :lang="account.lang">{{ account.label }}</span>
+            <span
+              class="name max-w-full truncate text-12"
+              :lang="account.lang"
+              >{{ account.label }}</span
+            >
           </button>
           <button
             v-if="accounts.length > 1"
             type="button"
-            class="remove"
+            class="text-subtle rounded-full bg-card grid size-5.5 shadow-[0_1px_3px_rgba(0,0,0,0.2)] right-1 top-0 place-items-center absolute"
             :aria-label="`移除 ${account.label}`"
             @click="remove(i)"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m7 7 10 10M17 7 7 17" />
-            </svg>
+            <span class="i-lucide-x size-3.5" aria-hidden="true" />
           </button>
         </li>
       </ul>
-      <div class="add">
+      <div class="add mt-2 rounded overflow-hidden" :class="FRAME">
         <PerspectivePicker
           v-model="adding"
           label="添加账号"
@@ -295,21 +322,40 @@ useRetry(() => !!error.value && !loading.value, load)
           :exclude="keys"
         />
       </div>
-      <div v-if="accounts.length > 1" class="matrix-wrap">
-        <table class="matrix">
+      <div
+        v-if="accounts.length > 1"
+        class="mt-2 px-inset py-2 rounded overflow-x-auto"
+        :class="FRAME"
+      >
+        <table class="matrix border-collapse text-13">
           <thead>
             <tr>
-              <td class="corner" colspan="2" rowspan="2">
+              <td
+                class="corner text-subtle pb-1 pl-0 pr-2 pt-0 text-left align-bottom h-7.5 w-7.5 whitespace-nowrap text-12"
+                colspan="2"
+                rowspan="2"
+              >
                 关注者 <span aria-hidden="true">→</span> 被关注
               </td>
-              <th class="axis" scope="colgroup" :colspan="accounts.length">
+              <th
+                class="axis text-subtle font-medium px-0 pb-0.5 pt-0 text-center h-auto w-7.5 text-12"
+                scope="colgroup"
+                :colspan="accounts.length"
+              >
                 被关注
               </th>
             </tr>
             <tr>
-              <th v-for="account in accounts" :key="account.key" scope="col">
+              <th
+                v-for="account in accounts"
+                :key="account.key"
+                :class="CELL"
+                scope="col"
+              >
                 <MiniAvatar :view="account" :size="22" />
-                <span class="sr" :lang="account.lang">{{ account.label }}</span>
+                <span :class="SR" :lang="account.lang">{{
+                  account.label
+                }}</span>
               </th>
             </tr>
           </thead>
@@ -317,22 +363,23 @@ useRetry(() => !!error.value && !loading.value, load)
             <tr v-for="(row, a) in cells" :key="a">
               <th
                 v-if="a === 0"
-                class="axis side"
+                class="axis text-subtle tracking-[0.125rem] font-medium py-0 pl-0 pr-1 text-center h-7.5 w-4.5 [writing-mode:vertical-rl] text-12"
                 scope="rowgroup"
                 :rowspan="cells.length"
               >
                 关注者
               </th>
-              <th scope="row">
+              <th :class="CELL" scope="row">
                 <MiniAvatar :view="accounts[a]!" :size="22" />
-                <span class="sr" :lang="accounts[a]!.lang">{{
+                <span :class="SR" :lang="accounts[a]!.lang">{{
                   accounts[a]!.label
                 }}</span>
               </th>
               <td
                 v-for="(cell, b) in row"
                 :key="b"
-                :class="cell.kind"
+                class="shadow-[inset_0_0_0_0.5px_var(--separator)]"
+                :class="[CELL, CELL_KIND[cell.kind]]"
                 :title="cell.text || undefined"
                 :aria-label="cell.text || undefined"
               >
@@ -350,25 +397,35 @@ useRetry(() => !!error.value && !loading.value, load)
       </div>
       <ul
         v-if="sentences.length"
-        class="sentences"
-        :class="{ phone: accounts.length > SENTENCES_ALWAYS }"
+        class="sentences leading-[1.7] mx-0 mb-0 mt-2 px-inset py-2 list-none rounded text-14"
+        :class="[FRAME, accounts.length > SENTENCES_ALWAYS && 'sm:hidden']"
         aria-label="互相关注"
       >
         <li v-for="sentence in sentences" :key="sentence">{{ sentence }}</li>
       </ul>
-      <ul v-if="notes.length" class="notes">
+      <ul
+        v-if="notes.length"
+        class="notes text-subtle leading-[1.6] mx-1 mb-0 mt-2 p-0 list-none text-12"
+      >
         <li v-for="note in notes" :key="note">{{ note }}</li>
       </ul>
     </section>
 
-    <div ref="controls" class="controls">
-      <div class="row">
-        <div class="segments" role="group" aria-label="对比方向">
+    <div ref="controls" class="pb-2 flex flex-col gap-2">
+      <div class="flex flex-wrap gap-2 items-center">
+        <div
+          class="p-0.5 rounded-4.25 bg-fill inline-flex gap-0.5"
+          role="group"
+          aria-label="对比方向"
+        >
           <button
             v-for="option in SIDES"
             :key="option.value"
             type="button"
-            :class="{ on: side === option.value }"
+            :class="[
+              SEGMENT,
+              side === option.value ? SEGMENT_ON : 'text-subtle',
+            ]"
             :aria-pressed="side === option.value"
             @click="go({ rel: option.value, only: undefined })"
           >
@@ -377,35 +434,40 @@ useRetry(() => !!error.value && !loading.value, load)
         </div>
         <div
           v-if="keys.length > 1"
-          class="min"
+          class="flex gap-2 items-center text-14"
           role="group"
           aria-label="至少几人"
         >
-          <span class="min-label">至少</span>
+          <span class="text-subtle">至少</span>
           <button
             type="button"
-            class="step"
+            :class="STEP"
             aria-label="减少"
             :disabled="min <= 1"
             @click="step(-1)"
           >
             −
           </button>
-          <output class="min-value" aria-live="polite">{{ min }}</output>
+          <output
+            class="font-semibold text-center min-w-[1.5em] tabular-nums"
+            aria-live="polite"
+            >{{ min }}</output
+          >
           <button
             type="button"
-            class="step"
+            :class="STEP"
             aria-label="增加"
             :disabled="min >= keys.length"
             @click="step(1)"
           >
             +
           </button>
-          <span class="min-label">人</span>
+          <span class="text-subtle">人</span>
         </div>
+        <!-- Refresh keeps to the row's trailing end. -->
         <RefreshButton
           v-if="keys.length"
-          class="refresh"
+          class="ml-auto"
           :busy="loading && !!data"
           @refresh="load"
         />
@@ -424,28 +486,38 @@ useRetry(() => !!error.value && !loading.value, load)
         :marked="marked"
         @change="setViewer"
       />
-      <div class="row result">
-        <p class="total">
+      <div class="flex flex-wrap gap-2 items-center">
+        <p
+          class="total mx-1 my-0 flex flex-1 flex-wrap gap-2 items-center tabular-nums text-14"
+        >
           <template v-if="data"
             >{{ formatCount(data.total) }}个账号<button
               v-if="onlyText"
               type="button"
-              class="only"
+              class="only text-link px-2.5 rounded-3.5 bg-card min-h-7 shadow-[inset_0_0_0_1px_var(--separator)] text-13"
               :aria-label="`${onlyText}，显示全部组合`"
               @click="pick(undefined)"
             >
               {{ onlyText }} ×
             </button></template
           >
-          <Spinner v-if="loading" label="正在加载" class="busy" />
+          <Spinner v-if="loading" label="正在加载" class="text-subtle" />
         </p>
-        <AppLink v-if="keys.length" class="link" :to="libraryRoute">
+        <AppLink
+          v-if="keys.length"
+          class="text-link px-3 inline-flex min-h-8.5 items-center text-14"
+          :to="libraryRoute"
+        >
           在收藏库中查看
         </AppLink>
-        <div class="modes" role="group" aria-label="显示方式">
+        <div
+          class="p-0.5 rounded-4.25 bg-fill inline-flex gap-0.5"
+          role="group"
+          aria-label="显示方式"
+        >
           <button
             type="button"
-            :class="{ on: mode === 'grid' }"
+            :class="[SEGMENT, mode === 'grid' ? SEGMENT_ON : 'text-subtle']"
             :aria-pressed="mode === 'grid'"
             @click="go({ view: undefined })"
           >
@@ -453,7 +525,7 @@ useRetry(() => !!error.value && !loading.value, load)
           </button>
           <button
             type="button"
-            :class="{ on: mode === 'graph' }"
+            :class="[SEGMENT, mode === 'graph' ? SEGMENT_ON : 'text-subtle']"
             :aria-pressed="mode === 'graph'"
             :disabled="!!canvasError"
             @click="go({ view: 'graph' })"
@@ -463,40 +535,71 @@ useRetry(() => !!error.value && !loading.value, load)
         </div>
       </div>
       <LoadError v-if="error" :error="error" @retry="load" />
-      <p v-if="canvasError" class="banner" role="alert">{{ canvasError }}</p>
+      <p
+        v-if="canvasError"
+        class="m-0 px-inset py-3 rounded text-15"
+        :class="FRAME"
+        role="alert"
+      >
+        {{ canvasError }}
+      </p>
     </div>
 
-    <div ref="stage" class="stage" :style="{ height: `${height}px` }">
-      <div v-show="mode === 'graph'" ref="surface" class="surface" />
-      <div v-if="mode === 'grid'" class="person-grid">
-        <p v-if="data && !data.total && !loading" class="empty">
+    <div
+      ref="stage"
+      class="stage rounded relative overflow-hidden"
+      :class="FRAME"
+      :style="{ height: `${height}px` }"
+    >
+      <div
+        v-show="mode === 'graph'"
+        ref="surface"
+        class="surface inset-0 absolute touch-none"
+      />
+      <div
+        v-if="mode === 'grid'"
+        class="person-grid px-2 pb-24 pt-2 overscroll-contain inset-0 absolute overflow-y-auto"
+      >
+        <p
+          v-if="data && !data.total && !loading"
+          class="text-subtle mx-0 my-6 text-center"
+        >
           没有符合条件的账号
         </p>
-        <ul>
+        <ul
+          class="m-0 p-0 list-none gap-1 grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]"
+        >
           <li v-for="item in items" :key="item.key">
             <button
               type="button"
-              class="person"
-              :class="{ on: item.key === selected }"
+              class="person px-1 py-2 text-center rounded-xl pressable flex flex-col gap-1 w-full items-center"
+              :class="{ 'bg-fill': item.key === selected }"
               @click="choose(item.key, $event)"
               @auxclick="choose(item.key, $event)"
             >
               <span
-                class="avatar"
-                :class="{ faded: dim && marked && !item.viewer }"
+                class="avatar inline-grid relative [&_.viewer-mark]:(right--0.75 top--0.75 absolute)"
+                :class="dim && !!marked && !item.viewer && 'faded opacity-25'"
                 ><MiniAvatar :view="item" :size="52" /><ViewerMark
                   v-if="item.viewer"
                   :relation="item.viewer"
               /></span>
-              <span class="name" :lang="item.lang">{{ item.label }}</span>
-              <span class="badges" :aria-label="labels(item.of)">
+              <span
+                class="name leading-[1.3] max-w-full [word-break:break-word] line-clamp-2 text-13"
+                :lang="item.lang"
+                >{{ item.label }}</span
+              >
+              <span
+                class="flex gap-0.5 items-center"
+                :aria-label="labels(item.of)"
+              >
                 <MiniAvatar
                   v-for="i in item.of.slice(0, BADGES)"
                   :key="i"
                   :view="accounts[i]!"
                   :size="16"
                 />
-                <span v-if="item.of.length > BADGES" class="extra"
+                <span v-if="item.of.length > BADGES" class="text-subtle text-11"
                   >+{{ item.of.length - BADGES }}</span
                 >
               </span>
@@ -506,502 +609,71 @@ useRetry(() => !!error.value && !loading.value, load)
       </div>
       <SkeletonBox
         v-if="!data && loading"
-        class="stage-skeleton"
+        class="inset-0 absolute rounded-none!"
         height="100%"
         role="status"
         aria-label="正在读取关系"
       />
       <div
         v-if="mode === 'graph' && data && !canvasError"
-        class="zoom"
+        class="zoom rounded-2.5 bg-card flex-col hidden shadow-[0_2px_12px_rgba(0,0,0,0.16)] right-2 top-2 absolute z-1 overflow-hidden [@media(hover:hover)_and_(pointer:fine)]:flex"
         role="group"
         aria-label="缩放"
       >
         <button
           type="button"
+          :class="ZOOM"
           aria-label="放大"
           title="放大"
           @click="canvas?.zoomIn()"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 6v12M6 12h12" />
-          </svg>
+          <span class="i-lucide-plus size-4.5" aria-hidden="true" />
         </button>
         <button
           type="button"
+          :class="ZOOM"
           aria-label="缩小"
           title="缩小"
           @click="canvas?.zoomOut()"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 12h12" />
-          </svg>
+          <span class="i-lucide-minus size-4.5" aria-hidden="true" />
         </button>
         <button
           type="button"
+          :class="ZOOM"
           aria-label="显示全部"
           title="显示全部"
           @click="canvas?.fit()"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4" />
-          </svg>
+          <span class="i-lucide-maximize size-4.5" aria-hidden="true" />
         </button>
       </div>
-      <div class="overlay">
+      <div
+        class="flex flex-col gap-2 pointer-events-none items-center inset-x-2 bottom-2 absolute z-1 [&>*]:pointer-events-auto"
+      >
         <button
           v-if="data && items.length < data.total"
           type="button"
-          class="more"
+          class="more text-link px-4 rounded-4.5 bg-card min-h-9 shadow-[0_2px_12px_rgba(0,0,0,0.16)] text-14 disabled:opacity-60"
           :disabled="loading"
           @click="more"
         >
-          显示更多<span class="count"
+          显示更多<span class="text-subtle ml-1"
             >{{ formatCount(items.length) }} /
             {{ formatCount(data.total) }}</span
           >
         </button>
         <GraphNodeCard
           v-if="selectedView"
+          class="mx-auto max-w-120 w-full self-stretch"
           :view="selectedView"
           :show-sensitive="showSensitive"
           :viewer-name="viewerName"
           @close="selected = undefined"
         >
-          <span v-if="why" class="why">{{ why }}</span>
+          <span v-if="why" class="why mt-1 text-13">{{ why }}</span>
         </GraphNodeCard>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.compare-page {
-  padding: 0 var(--gutter);
-}
-.accounts {
-  margin-bottom: 12px;
-}
-.centers {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  padding: 4px 0;
-  overflow-x: auto;
-  list-style: none;
-}
-.centers li {
-  position: relative;
-  flex: none;
-}
-.center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 76px;
-  padding: 6px 2px;
-  border-radius: 12px;
-}
-.center.on,
-.center:active {
-  background: var(--fill);
-}
-.center .name {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.remove {
-  position: absolute;
-  top: 0;
-  right: 4px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--subtle);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-.remove svg,
-.zoom svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.add {
-  margin-top: 8px;
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  overflow: hidden;
-}
-.matrix-wrap {
-  margin-top: 8px;
-  padding: 8px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  overflow-x: auto;
-}
-.matrix {
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.matrix .corner {
-  padding: 0 8px 4px 0;
-  color: var(--subtle);
-  font-size: 12px;
-  white-space: nowrap;
-  text-align: left;
-  vertical-align: bottom;
-}
-.matrix th.axis {
-  height: auto;
-  padding-bottom: 2px;
-  color: var(--subtle);
-  font-size: 12px;
-  font-weight: 500;
-}
-.matrix th.side {
-  width: 18px;
-  padding-right: 4px;
-  writing-mode: vertical-rl;
-  letter-spacing: 2px;
-}
-.matrix th,
-.matrix td {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  text-align: center;
-}
-.matrix td {
-  box-shadow: inset 0 0 0 0.5px var(--separator);
-}
-.matrix td.corner {
-  box-shadow: none;
-}
-.matrix td.self {
-  background: var(--fill);
-}
-.matrix td.follows {
-  color: var(--link);
-  font-weight: 700;
-}
-.matrix td.mutual {
-  background: var(--link);
-  color: var(--card);
-  font-weight: 700;
-}
-.sentences {
-  margin: 8px 0 0;
-  padding: 8px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  list-style: none;
-  font-size: 14px;
-  line-height: 1.7;
-}
-/* Many accounts make many sentences: the matrix says it on wide screens. */
-@container app (width >= 37.5em) {
-  .sentences.phone {
-    display: none;
-  }
-}
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.notes {
-  margin: 8px 4px 0;
-  padding: 0;
-  list-style: none;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
-}
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.segments,
-.modes {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 17px;
-  background: var(--fill);
-}
-.segments button,
-.modes button {
-  min-height: 30px;
-  padding: 0 14px;
-  border-radius: 15px;
-  color: var(--subtle);
-  font-size: 14px;
-}
-.segments button.on,
-.modes button.on {
-  background: var(--card);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-.modes button:disabled {
-  opacity: 0.4;
-}
-/* Refresh keeps to the row's trailing end. */
-.refresh {
-  margin-left: auto;
-}
-.min {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-.min-label {
-  color: var(--subtle);
-}
-.step {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1;
-  box-shadow: inset 0 0 0 1px var(--separator);
-}
-.step:disabled {
-  opacity: 0.35;
-}
-.min-value {
-  min-width: 1.5em;
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.result .total {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0 4px;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.only {
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 14px;
-  background: var(--card);
-  color: var(--link);
-  font-size: 13px;
-  box-shadow: inset 0 0 0 1px var(--separator);
-}
-.link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 12px;
-  color: var(--link);
-  font-size: 14px;
-}
-button:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.busy {
-  color: var(--subtle);
-}
-.banner {
-  margin: 0;
-  padding: 12px var(--inset);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  font-size: 15px;
-}
-.stage {
-  position: relative;
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  overflow: hidden;
-}
-.surface {
-  position: absolute;
-  inset: 0;
-  touch-action: none;
-}
-.person-grid {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 8px 8px 96px;
-}
-.person-grid ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.empty {
-  margin: 24px 0;
-  color: var(--subtle);
-  text-align: center;
-}
-.person {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  padding: 8px 4px;
-  border-radius: 12px;
-  text-align: center;
-}
-.person:active,
-.person.on {
-  background: var(--fill);
-}
-.avatar {
-  position: relative;
-  display: inline-grid;
-}
-.avatar.faded {
-  opacity: 0.25;
-}
-.avatar :deep(.viewer-mark) {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-}
-.person .name {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 1.3;
-  word-break: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-.badges {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.extra {
-  color: var(--subtle);
-  font-size: 11px;
-}
-/* The first read fills the stage it will draw on. */
-.stage-skeleton {
-  position: absolute;
-  inset: 0;
-  border-radius: 0;
-}
-.zoom {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 1;
-  display: none;
-  flex-direction: column;
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
-  overflow: hidden;
-}
-@media (hover: hover) and (pointer: fine) {
-  .zoom {
-    display: flex;
-  }
-}
-.zoom button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--text);
-}
-.zoom svg {
-  width: 18px;
-  height: 18px;
-}
-.zoom button + button {
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-.overlay {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-.overlay > * {
-  pointer-events: auto;
-}
-.overlay > :deep(.card) {
-  align-self: stretch;
-  max-width: 480px;
-  margin: 0 auto;
-  width: 100%;
-}
-.why {
-  margin-top: 4px;
-  font-size: 13px;
-}
-.more {
-  min-height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  background: var(--card);
-  color: var(--link);
-  font-size: 14px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
-}
-.more .count {
-  margin-left: 4px;
-  color: var(--subtle);
-}
-.more:disabled {
-  opacity: 0.6;
-}
-</style>

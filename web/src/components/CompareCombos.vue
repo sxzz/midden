@@ -26,119 +26,53 @@ const names = (of: number[]) =>
 </script>
 
 <template>
-  <section class="combos" aria-label="组合">
-    <ul>
+  <section
+    class="combos rounded bg-card shadow-[0_0_0_1px_var(--card-edge)] overflow-x-auto"
+    aria-label="组合"
+  >
+    <ul class="m-0 py-1 list-none">
       <li v-for="row in shown" :key="row.key">
         <button
           type="button"
-          class="row"
-          :class="{ on: row.key === selected }"
+          class="row px-inset py-1 pressable flex gap-2.5 min-h-9 w-full items-center focus-visible:outline-offset--2"
+          :class="{ 'bg-fill': row.key === selected }"
           :aria-pressed="row.key === selected"
           :aria-label="`${names(row.of)}：${row.count}`"
           @click="emit('pick', row.key === selected ? undefined : row.of)"
         >
-          <span class="dots" aria-hidden="true">
+          <span class="flex flex-none gap-1 items-center" aria-hidden="true">
             <template v-for="(account, i) in accounts" :key="account.key">
               <MiniAvatar
                 v-if="row.of.includes(i)"
                 :view="account"
                 :size="20"
               />
-              <span v-else class="dot" />
+              <span
+                v-else
+                class="inline-grid size-5 place-items-center before:(rounded-full bg-separator size-1.5 content-empty)"
+              />
             </template>
           </span>
-          <span class="bar" aria-hidden="true"
-            ><span :style="{ width: `${Math.max(2, row.share * 100)}%` }"
+          <span
+            class="rounded-sm bg-fill flex-1 h-2 min-w-12 overflow-hidden"
+            aria-hidden="true"
+            ><span
+              class="rounded-sm bg-link h-full block"
+              :style="{ width: `${Math.max(2, row.share * 100)}%` }"
           /></span>
-          <span class="count">{{ formatCount(row.count) }}</span>
+          <span class="text-right flex-none min-w-[3em] tabular-nums text-14">{{
+            formatCount(row.count)
+          }}</span>
         </button>
       </li>
     </ul>
     <button
       v-if="rows.length > FIRST && !all"
       type="button"
-      class="all"
+      class="text-link min-h-10 w-full shadow-[inset_0_1px_0_var(--separator)] text-14 focus-visible:outline-offset--2"
       @click="all = true"
     >
       显示全部{{ rows.length }}种组合
     </button>
   </section>
 </template>
-
-<style scoped>
-.combos {
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--card-edge);
-  overflow-x: auto;
-}
-ul {
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 36px;
-  padding: 4px var(--inset);
-}
-.row.on,
-.row:active {
-  background: var(--fill);
-}
-.row:focus-visible,
-.all:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
-}
-.dots {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.dot {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-}
-.dot::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--separator);
-}
-.bar {
-  flex: 1;
-  min-width: 48px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--fill);
-  overflow: hidden;
-}
-.bar span {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--link);
-}
-.count {
-  flex: none;
-  min-width: 3em;
-  font-size: 14px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.all {
-  width: 100%;
-  min-height: 40px;
-  color: var(--link);
-  font-size: 14px;
-  box-shadow: inset 0 1px 0 var(--separator);
-}
-</style>

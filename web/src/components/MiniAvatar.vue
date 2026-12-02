@@ -9,43 +9,25 @@ const broken = shallowRef(false)
 
 <template>
   <span
-    class="mini-avatar"
-    :style="{ '--size': `${size ?? 20}px` }"
+    class="align-middle rounded-full bg-fill flex-none inline-grid size-[var(--size)] place-items-center overflow-hidden"
+    :style="{ '--size': `${(size ?? 20) / 16}rem` }"
     :title="view.label"
   >
     <img
       v-if="view.image && !broken"
       :src="view.image"
+      class="size-full object-cover"
       alt=""
       loading="lazy"
       decoding="async"
       referrerpolicy="no-referrer"
       @error="broken = true"
     />
-    <span v-else class="initial" aria-hidden="true">{{ view.initial }}</span>
+    <span
+      v-else
+      class="leading-none font-semibold [font-size:calc(var(--size)*0.45)]"
+      aria-hidden="true"
+      >{{ view.initial }}</span
+    >
   </span>
 </template>
-
-<style scoped>
-.mini-avatar {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 50%;
-  overflow: hidden;
-  background: var(--fill);
-  vertical-align: middle;
-}
-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.initial {
-  font-size: calc(var(--size) * 0.45);
-  font-weight: 600;
-  line-height: 1;
-}
-</style>
