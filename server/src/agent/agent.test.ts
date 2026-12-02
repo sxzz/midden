@@ -14,7 +14,9 @@ import { createShare } from '#library/shares.ts'
 import {
   ACCOUNTS,
   agentFixture,
+  ARTICLE,
   LONG_TEXT,
+  post as postURL,
   profile,
   type AgentFixture,
 } from '#testing/agent.ts'
@@ -264,6 +266,19 @@ describe('posts and accounts', () => {
       handle: 'bob',
       name: 'Bob',
     })
+  })
+
+  test('an article: its title in compact items, all of it in full ones', async () => {
+    const f = await setup()
+    const id = (await capture(f.ctx, postURL('p5'))).collectionId
+    // Found by its body, as the post's text.
+    const [compact] = (await f.call('/posts?q=circle')).json.items
+    expect(compact.id).toBe(id)
+    expect(compact.article).toEqual({ title: 'How to draw a cat' })
+    const full = (await f.call(`/posts/${id}`)).json
+    expect(full.article).toEqual(ARTICLE)
+    // Its positions index the media.
+    expect(full.media).toHaveLength(2)
   })
 
   test('a quoted post comes with what the archive has of it', async () => {

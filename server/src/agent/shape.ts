@@ -245,6 +245,10 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
     : []
   const full = o.view === 'full'
   const mentions = full && root ? relatedTo(c, root.key, 'mentions') : []
+  // An X article: whole in full items, where `cover` and image blocks
+  // index `media`; its title alone in compact ones.
+  const article = record(data.article)
+  const articleTitle = text(article.title)
   return {
     id: c.id,
     kind: 'post' as const,
@@ -258,6 +262,9 @@ export function shapePost(c: CollectionView, o: ShapeOptions) {
     ...(c.published_at ? { published_at: c.published_at } : {}),
     ...(full && text(data.edited_at)
       ? { edited_at: text(data.edited_at) }
+      : {}),
+    ...(text(article.id)
+      ? { article: full ? article : { title: articleTitle } }
       : {}),
     ...(c.saved_at ? { saved_at: c.saved_at } : {}),
     updated_at: c.observed_at,

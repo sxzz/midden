@@ -1,6 +1,7 @@
 // A small archive and the agent API over it, for the agent API's tests:
 // two accounts on the fake platform and a few posts, captured through the
 // real pipeline, read in place (`inlineReads`) unless a test says otherwise.
+import { Buffer } from 'node:buffer'
 import { createAgentApi } from '#agent/app.ts'
 import { inlineReads, typeCatalog, type Reads } from '#agent/runner.ts'
 import { createToken, type Permission } from '#tokens/tokens.ts'
@@ -12,6 +13,7 @@ import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Gate, ViewerGates } from '#agent/gate.ts'
 import type { ReadBase } from '#agent/query.ts'
 import type { FetchResponse } from '#platforms/protocol.ts'
+import type { Article } from '@midden/shared'
 
 export const post = (id: string) => `https://fake.test/p/${id}`
 export const profile = (id: string) => `https://fake.test/u/${id}`
@@ -76,6 +78,33 @@ const ROUTES: Record<string, () => Partial<FetchResponse>> = {
     response.graph!.entities[0]!.resourceIndices = [0]
     return response
   },
+  // Captured only by the tests that read it (`ARTICLE`).
+  p5: () => {
+    const response = postOf('p5', '7', 'https://fake.test/a/50')
+    response.resources = [image('cover.jpg'), image('figure.jpg')]
+    const root = response.graph!.entities[0]!
+    root.resourceIndices = [0, 1]
+    root.dataJson = Buffer.from(
+      JSON.stringify({ text: response.text, article: ARTICLE }),
+    )
+    return response
+  },
+}
+
+/** The article post `p5` publishes. */
+export const ARTICLE: Article = {
+  id: '50',
+  title: 'How to draw a cat',
+  cover: 0,
+  published_at: '2026-01-02T00:00:00.000Z',
+  blocks: [
+    {
+      type: 'paragraph',
+      text: 'Start with a circle.',
+      spans: [{ start: 11, end: 17, style: 'bold' }],
+    },
+    { type: 'image', media: [1], caption: 'The circle' },
+  ],
 }
 
 export interface AgentFixture {
