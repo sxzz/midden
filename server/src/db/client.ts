@@ -240,16 +240,25 @@ export function pendingMigrations(db: Database): number {
 }
 
 /**
+ * One-off data migrations whose code was removed once they had run: still
+ * known, so a database that applied them is not taken for a newer version's.
+ */
+export const RETIRED_MIGRATIONS: readonly string[] = [
+  '20261202141120_dongtai_messages',
+]
+
+/**
  * Migrations this version does not know: a newer version migrated the
  * database, and this one must not write to it any more.
  */
 export function unknownMigrations(db: Database): number {
-  const local = new Set(
-    readMigrationFiles({ migrationsFolder: MIGRATIONS }).flatMap((m) => [
+  const local = new Set([
+    ...readMigrationFiles({ migrationsFolder: MIGRATIONS }).flatMap((m) => [
       m.name,
       m.hash,
     ]),
-  )
+    ...RETIRED_MIGRATIONS,
+  ])
   return applied(db).filter(
     (row) => (!row.name || !local.has(row.name)) && !local.has(row.hash),
   ).length

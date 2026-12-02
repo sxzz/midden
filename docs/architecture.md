@@ -376,7 +376,7 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
 
 生产环境（`compose.yaml`）是两个容器：`midden`（`web`）和 `midden-worker`（`worker`），同一个镜像、同一个数据目录和 `.env`。这样任务的数据库写入、CPU 和同步等待（node:sqlite 等锁时整个进程停住）都不在响应请求的进程中。
 
-- 迁移：只有网页进程应用迁移（两个进程同时应用会各执行一次）。worker 启动时等到它这个版本的迁移都已应用（日志 `waiting for the web process to migrate`），再开始取任务；运行中每 10 秒看一次 `schema_version`，数据库出现它不认识的迁移（更新的版本已经启动）时停止取任务（`a newer version migrated the database; no longer taking jobs`），等部署换掉它。
+- 迁移：只有网页进程应用迁移（两个进程同时应用会各执行一次）。worker 启动时等到它这个版本的迁移都已应用（日志 `waiting for the web process to migrate`），再开始取任务；运行中每 10 秒看一次 `schema_version`，数据库出现它不认识的迁移（更新的版本已经启动）时停止取任务（`a newer version migrated the database; no longer taking jobs`），等部署换掉它。一次性的数据迁移在生产库执行后可以删掉代码，但它的名字要写进 `db/client.ts` 的 `RETIRED_MIGRATIONS`，否则 worker 会把库里这条记录当成更新版本的迁移而停止取任务（2026-12-02 删掉 `dongtai_messages` 时发生过）。
 - 唤醒：网页进程写入的任务由 worker 每 250 毫秒查一次（只读，不取写锁）发现；同一进程中写入的任务立即开始。
 - Telegram：只有网页进程运行 Bot（同一个 token 只能有一个长轮询）。worker 的通知（存储用量提醒）直接调用 Bot API 的 `sendMessage` 发给所有者，不经过 Bot，失败只记日志。部署结果由部署机的 webhook 发送，与两个进程无关。
 - 定时器：每样只在一个进程中运行（上面的表），所以不会重复。

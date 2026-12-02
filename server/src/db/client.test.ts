@@ -9,6 +9,7 @@ import {
   isBusy,
   openDatabase,
   pendingMigrations,
+  RETIRED_MIGRATIONS,
   unknownMigrations,
   waitForMigrations,
 } from './client.ts'
@@ -126,6 +127,11 @@ describe('two processes', () => {
     // A newer version's migration, which this one does not know.
     web.run(
       sql`INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES ('later', 0, '29991231000000_later')`,
+    )
+    expect(unknownMigrations(worker)).toBe(1)
+    // A one-off migration that ran and whose code was removed since.
+    web.run(
+      sql`INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES ('retired', 0, ${RETIRED_MIGRATIONS[0]})`,
     )
     expect(unknownMigrations(worker)).toBe(1)
     worker.$client.close()
