@@ -246,6 +246,7 @@ export function pendingMigrations(db: Database): number {
 export const RETIRED_MIGRATIONS: readonly string[] = [
   '20261202141120_dongtai_messages',
   '20261202143935_telegram_forwards_reposted',
+  '20261202182330_catalog_article_poll_backfill',
 ]
 
 /**
