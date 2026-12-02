@@ -1,6 +1,9 @@
+import { eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import * as v from 'valibot'
 import { bothExtras } from '#agent/query.ts'
+import { initiators, type Initiator } from '#capture/owners.ts'
+import { captures, library } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { ownTagFilter } from '#library/annotations.ts'
 import { authorTerms } from '#library/author-terms.ts'
@@ -50,6 +53,7 @@ import { sees } from '#users/principal.ts'
 import { members, readCtx } from './auth.ts'
 import { Cursor, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
+import type { Executor } from '#db/client.ts'
 import type { ReadContext } from '#library/views.ts'
 import type { PostOnly } from '#query/kind.ts'
 import type { Contradiction } from '@midden/shared'
@@ -307,6 +311,19 @@ const noted = (selection: Selection): { contradiction?: Contradiction } => {
 }
 
 /** Reading the library: collections, their history, and entities. */
+/** Who captured each of these captures (`captures.user_id`), by capture id. */
+function captureUsers(db: Executor, ids: string[]): Map<string, string | null> {
+  if (!ids.length) return new Map()
+  return new Map(
+    db
+      .select({ id: captures.id, userId: captures.userId })
+      .from(captures)
+      .where(inArray(captures.id, ids))
+      .all()
+      .map((row) => [row.id, row.userId]),
+  )
+}
+
 export function libraryRoutes(ctx: AccountsContext) {
   return (
     new Hono<Env>()
@@ -413,19 +430,47 @@ export function libraryRoutes(ctx: AccountsContext) {
         )
       })
 
-      .get('/collections/:id', members, (c) =>
-        c.json(getCollection(ctx, c.req.param('id'))),
-      )
+      // With who brought it into the pool (Q129), for the signed in.
+      .get('/collections/:id', members, (c) => {
+        const id = c.req.param('id')
+        const view = getCollection(ctx, id)
+        const by =
+          ctx.db
+            .select({ userId: library.addedBy })
+            .from(library)
+            .where(eq(library.collectionId, id))
+            .get()?.userId ?? null
+        // Optional in the type: a share's view of it has none.
+        const added: { added_by?: Initiator } = {
+          added_by: initiators(ctx.db, [by])(by),
+        }
+        return c.json({ ...view, ...added })
+      })
 
-      .get('/collections/:id/history', members, query(Cursor), (c) =>
-        c.json(
-          listHistory(
-            ctx,
-            c.req.param('id'),
-            c.req.valid('query').cursor || undefined,
-          ),
-        ),
-      )
+      // Each version with who captured it (Q129): a user by their nickname
+      // now, `null` for maintenance. Signed-in readers only: a share's
+      // history names nobody.
+      .get('/collections/:id/history', members, query(Cursor), (c) => {
+        const page = listHistory(
+          ctx,
+          c.req.param('id'),
+          c.req.valid('query').cursor || undefined,
+        )
+        const users = captureUsers(
+          ctx.db,
+          page.items.map((p) => p.capture_id),
+        )
+        const named = initiators(ctx.db, [...users.values()])
+        return c.json({
+          ...page,
+          items: page.items.map((p) => {
+            const by: { by?: Initiator } = {
+              by: named(users.get(p.capture_id) ?? null),
+            }
+            return { ...p, ...by }
+          }),
+        })
+      })
 
       .get('/collections/:id/counts', members, query(CountsQuery), (c) =>
         c.json(listCounts(ctx, c.req.param('id'), c.req.valid('query').limit)),

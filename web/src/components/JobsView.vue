@@ -14,6 +14,7 @@ import {
   slowQueryText,
   webLatency,
 } from '../jobs'
+import { initiatorName } from '../user'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
@@ -166,6 +167,21 @@ const FIGURES = 'text-subtle tabular-nums text-right'
     <ListSection v-if="state.backlog.length" title="队列">
       <div v-for="row in state.backlog" :key="row.type" :class="LINE">
         <span>{{ jobTypeLabel(row.type) }}</span>
+        <span :class="FIGURES"
+          >等待{{ row.waiting
+          }}<template v-if="row.running"> · 进行中{{ row.running }}</template
+          ><template v-if="row.paused"> · 暂停{{ row.paused }}</template></span
+        >
+      </div>
+    </ListSection>
+    <!-- Whom the jobs are for (Q147): each user, or maintenance's. -->
+    <ListSection v-if="state.initiators.length" title="发起者">
+      <div
+        v-for="row in state.initiators"
+        :key="row.by?.id ?? ''"
+        :class="[LINE, 'initiator']"
+      >
+        <span>{{ initiatorName(row.by) }}</span>
         <span :class="FIGURES"
           >等待{{ row.waiting
           }}<template v-if="row.running"> · 进行中{{ row.running }}</template

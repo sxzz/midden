@@ -138,7 +138,7 @@ export function useCollectionDetail(
       void checkTrends()
       void checkChanges(result)
       void checkFollows(result)
-      // A public page offers no capture to check for, nor does a viewer's.
+      // A public page offers no capture to check for, nor does one who cannot capture.
       if (!shareSlug.value && can.capture) {
         void checkUpdate()
         available.value = await availability(id, signal)

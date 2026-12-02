@@ -332,6 +332,7 @@ describe('users and their own credentials', () => {
       can: {
         capture: true,
         organize: true,
+        tidy: true,
         share: true,
         delete: true,
         admin: true,
@@ -347,6 +348,7 @@ describe('users and their own credentials', () => {
     ).toHaveProperty('can', {
       capture: false,
       organize: false,
+      tidy: false,
       share: false,
       delete: false,
       admin: false,
@@ -359,6 +361,7 @@ describe('users and their own credentials', () => {
       can: {
         capture: true,
         organize: true,
+        tidy: true,
         share: false,
         delete: false,
         admin: false,

@@ -185,6 +185,8 @@ function read(query: string) {
     sensitive: params.get('sensitive') || '',
     /** What the platform now says of it: `deleted` or `suspended`. */
     sourceState: params.get('source_state') || '',
+    /** Who brought it in: `me` or `not_me`; it rides in `q`. */
+    addedBy: shared ? '' : own.addedBy,
     from: (!shared && params.get('from_date')) || '',
     to: (!shared && params.get('to_date')) || '',
     /** A relative range such as `7d`, counted again on every visit. */
@@ -282,6 +284,19 @@ const sourceStateOptions = computed(() => [
         { value: 'deleted', label: '已不存在' },
       ]),
 ])
+/**
+ * Who brought it into the pool: in full where it stands alone (the summary,
+ * a condition's chip), and short under the control's heading 「添加者」.
+ */
+const addedByNames: Record<string, string> = {
+  me: '我采集的',
+  not_me: '不是我采集的',
+}
+const addedByOptions = [
+  { value: '', label: '全部' },
+  { value: 'me', label: '我' },
+  { value: 'not_me', label: '别人' },
+]
 /** Local calendar day `days` before today, as a date input writes it. */
 function daysAgo(days: number) {
   const d = new Date()
@@ -352,6 +367,7 @@ const open = useEntryState(
     form.visibility ||
     form.sensitive ||
     form.sourceState ||
+    form.addedBy ||
     form.from ||
     form.to ||
     form.within
@@ -381,6 +397,7 @@ const active = computed(() =>
     visibilityNames[form.visibility],
     sensitiveNames[form.sensitive],
     sourceStateNames.value[form.sourceState],
+    addedByNames[form.addedBy],
     savedSummary.value,
     // Terms of the query no control shows.
     hasTerms(form.q) ? '自定义' : '',
@@ -511,6 +528,7 @@ const conditions = computed(() => {
     sourceStateNames.value[form.sourceState],
     () => (form.sourceState = ''),
   )
+  add('added-by', addedByNames[form.addedBy], () => (form.addedBy = ''))
   add('saved', savedSummary.value, () => (range.value = ''))
   // The words searched, which the basic box says too.
   add('q', form.q.trim() && `搜索：${wordsShown()}`, () => {
@@ -640,6 +658,7 @@ const NO_CONTROLS = {
   visibility: '',
   sensitive: '',
   sourceState: '',
+  addedBy: '',
   from: '',
   to: '',
   within: '',
@@ -752,6 +771,7 @@ watch(
     form.visibility,
     form.sensitive,
     form.sourceState,
+    form.addedBy,
     form.from,
     form.to,
     form.within,
@@ -986,6 +1006,7 @@ provide(FILTER_CARD, {
   range,
   rangeOptions,
   sourceStateOptions,
+  addedByOptions,
   relationSummary,
   clearable,
   clear,
@@ -1334,6 +1355,16 @@ const MODE_INPUT =
             :class="SEGMENTS"
             label="原站状态"
             :options="sourceStateOptions"
+          />
+        </div>
+        <!-- What one brought into the pool (Q129): only oneself. -->
+        <div v-if="!shared" :class="OPTION">
+          <span :class="SEGMENTS_LABEL">添加者</span
+          ><SegmentedControl
+            v-model="form.addedBy"
+            :class="SEGMENTS"
+            label="添加者"
+            :options="addedByOptions"
           />
         </div>
         <label v-if="!shared" :class="OPTION_BUTTON"

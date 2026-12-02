@@ -144,6 +144,8 @@ export function abilities(principal: Principal) {
   return {
     capture: write,
     organize: write,
+    // Deleting one's own tags, folders and watches: any web session.
+    tidy: principal.via === 'session',
     share: admin && write,
     delete: session,
     admin: session,

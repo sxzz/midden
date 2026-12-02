@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import { longTime } from '../time'
+import { initiatorName } from '../user'
 import TimeText from './ui/TimeText.vue'
 import type { HistoryPoint } from '../api'
 const props = defineProps<{
@@ -63,9 +64,15 @@ function settle() {
       <strong class="font-semibold tabular-nums"
         ><TimeText :at="at?.observed_at" form="long"
       /></strong>
-      <span class="text-subtle whitespace-nowrap text-13">{{
-        latest ? '最新版本' : `第${index + 1} / ${last + 1}次`
-      }}</span>
+      <span class="text-subtle whitespace-nowrap text-13"
+        >{{
+          latest ? '最新版本' : `第${index + 1} / ${last + 1}次`
+        }}<!-- Who captured this version (Q129); a share names nobody. --><template
+          v-if="at && at.by !== undefined"
+        >
+          · <span class="by">由{{ initiatorName(at.by) }}采集</span></template
+        ></span
+      >
     </p>
     <div class="h-9 relative">
       <div

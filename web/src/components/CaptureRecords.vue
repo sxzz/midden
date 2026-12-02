@@ -5,6 +5,7 @@ import {
   onDeactivated,
   onUnmounted,
   shallowRef,
+  watch,
 } from 'vue'
 import { call, client, errorText, type CaptureRecord } from '../api'
 import { appHref } from '../app-path'
@@ -31,6 +32,7 @@ import {
   PLATFORMS,
   type PlatformId,
 } from '../platforms'
+import { can, initiatorName } from '../user'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
@@ -49,6 +51,14 @@ const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
   saved: []
 }>()
+// One's own records; the admin may switch to the whole site's, each with
+// who started it (Q140, Q147).
+const SCOPES = [
+  { value: 'mine', label: '我的' },
+  { value: 'all', label: '全站' },
+]
+const scope = shallowRef('mine')
+const scoped = () => (scope.value === 'all' ? { scope: 'all' } : {})
 const items = shallowRef<CaptureRecord[]>([])
 const next = shallowRef('')
 const loading = shallowRef(true)
@@ -103,7 +113,7 @@ function schedule() {
 async function refresh() {
   const current = ++run
   try {
-    const page = await call(client.captures.$get({ query: {} }))
+    const page = await call(client.captures.$get({ query: scoped() }))
     const fresh = new Map(page.items.map((r) => [r.id, r]))
     const older = items.value.filter((r) => !fresh.has(r.id))
     const updates = await Promise.all(
@@ -149,7 +159,7 @@ async function more() {
   loading.value = true
   try {
     const page = await call(
-      client.captures.$get({ query: { cursor: next.value } }),
+      client.captures.$get({ query: { ...scoped(), cursor: next.value } }),
     )
     if (current !== run) return
     const known = new Set(items.value.map((r) => r.id))
@@ -174,6 +184,14 @@ useEntryPages('records', {
   loading: () => loading.value,
   next: () => !!next.value && !error.value,
   more,
+})
+watch(scope, () => {
+  ++run
+  items.value = []
+  next.value = ''
+  loaded.value = false
+  loading.value = true
+  void refresh()
 })
 // Records also come from the bot; reload whenever the page reappears.
 onActivated(() => {
@@ -292,7 +310,16 @@ async function submit() {
     </form>
   </ListSection>
   <!-- Refresh where the library's toolbar has it, there from the first paint. -->
-  <div class="toolbar mx-gutter mb-2 flex justify-end -mt-2.5">
+  <div
+    class="toolbar mx-gutter mb-2 flex gap-3 items-center justify-end -mt-2.5"
+  >
+    <SegmentedControl
+      v-if="can.admin"
+      v-model="scope"
+      class="scope mr-auto w-40"
+      label="采集记录的范围"
+      :options="SCOPES"
+    />
     <RefreshButton
       :busy="refreshing || (loading && !loaded)"
       @refresh="refreshNow"
@@ -320,7 +347,10 @@ async function submit() {
             :at="r.created_at"
             seconds
             :form="groupNamesDay(group.label) ? 'clock' : 'short'"
-          /><template v-if="recordCounts(r)"> · {{ recordCounts(r) }}</template>
+          /><template v-if="'by' in r">
+            ·
+            <span class="by">{{ initiatorName(r.by ?? null) }}</span></template
+          ><template v-if="recordCounts(r)"> · {{ recordCounts(r) }}</template>
         </span>
         <span
           v-if="r.error"

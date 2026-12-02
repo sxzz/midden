@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { shallowRef, watch } from 'vue'
+import { can } from '../user'
 import SheetDialog from './ui/SheetDialog.vue'
 const props = defineProps<{
   open: boolean
@@ -33,7 +34,7 @@ watch(
 function submit() {
   const value = credential.value.trim()
   if (value && !props.busy)
-    emit('submit', value, label.value.trim(), personal.value)
+    emit('submit', value, label.value.trim(), personal.value || !can.admin)
 }
 </script>
 
@@ -72,7 +73,12 @@ function submit() {
         placeholder="用于区分多个账号"
       />
     </label>
-    <label class="px-4 pt-3 flex gap-3 min-h-12 items-center justify-between">
+    <!-- Shared accounts are the admin's to add (Q119): anyone else's is
+         their own. -->
+    <label
+      v-if="can.admin"
+      class="px-4 pt-3 flex gap-3 min-h-12 items-center justify-between"
+    >
       <span class="text-15"
         >仅自己使用<small class="text-subtle block text-13"
           >关闭时所有用户的采集都可以用它</small
@@ -85,6 +91,9 @@ function submit() {
         aria-label="仅自己使用"
       />
     </label>
+    <p v-else class="own text-subtle leading-[1.5] m-0 px-4 pt-3 text-13">
+      只用于你自己的采集。用它采集到的内容，所有用户都能看到。
+    </p>
     <p
       v-if="error"
       class="text-destructive leading-[1.5] m-0 px-4 pt-3 text-14"

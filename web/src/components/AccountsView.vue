@@ -10,6 +10,7 @@ import {
 } from '../api'
 import { toast, toastFailure } from '../composables/useToast'
 import { DEFAULT_PLATFORM } from '../platforms'
+import { can } from '../user'
 import AddAccountSheet from './AddAccountSheet.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import TelegramLoginSheet from './TelegramLoginSheet.vue'
@@ -61,6 +62,17 @@ function label(a: Account) {
 function accountsOf(platform: string) {
   return data.value?.accounts.filter((a) => a.platform === platform) || []
 }
+/**
+ * Whether this user may choose a source: their own account always; the
+ * public source or a shared account is everyone's choice, the admin's to
+ * change, anyone else's only to go back to (`shared_account_id`).
+ */
+function choosable(p: AccountPlatform, a?: Account) {
+  if (can.admin || a?.scope === 'personal') return true
+  return (p.shared_account_id ?? '') === (a?.id ?? '')
+}
+/** Removing is the admin's for shared accounts, anyone's for their own. */
+const removable = (a: Account) => can.admin || a.scope === 'personal'
 function openAdd(platform: AccountPlatform) {
   addError.value = ''
   adding.value = platform
@@ -159,7 +171,7 @@ async function remove() {
           v-if="p.public"
           label="公共来源"
           :trailing="p.selected_account_id ? '' : '✓'"
-          :disabled="busy"
+          :disabled="busy || !choosable(p)"
           @select="select(p.id)"
         />
         <div
@@ -170,7 +182,7 @@ async function remove() {
           <button
             type="button"
             class="text-text py-2.75 pl-inset pr-0 flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 not-disabled:pressable disabled:opacity-100"
-            :disabled="busy || a.state !== 'ready'"
+            :disabled="busy || a.state !== 'ready' || !choosable(p, a)"
             :aria-pressed="a.selected"
             @click="select(p.id, a.id)"
           >
@@ -184,6 +196,10 @@ async function remove() {
                 v-else-if="a.scope === 'personal'"
                 class="scope text-subtle block text-13"
                 >仅自己使用</small
+              ><small
+                v-else-if="!can.admin"
+                class="scope text-subtle block text-13"
+                >共享账号{{ choosable(p, a) ? '' : '，由管理员选择' }}</small
               ></span
             ><span
               v-if="a.selected"
@@ -193,6 +209,7 @@ async function remove() {
             >
           </button>
           <button
+            v-if="removable(a)"
             type="button"
             class="text-destructive px-inset shrink-0 min-h-12 text-15 not-disabled:pressable"
             :aria-label="`删除 ${label(a)}`"

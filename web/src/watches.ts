@@ -14,9 +14,13 @@ export const units: { value: IntervalUnit; label: string }[] = [
 ]
 
 export const DEFAULT_EVERY: WatchEvery = { count: 1, unit: 'day' }
-/** The server's limits: at most this many of a unit, at least 5 minutes. */
+/**
+ * The server's limits: at most this many of a unit, at least 5 minutes;
+ * a user other than the admin at least an hour (`USER_MIN_MINUTES`).
+ */
 export const MAX_COUNT = 1000
 export const MIN_MINUTES = 5
+export const USER_MIN_MINUTES = 60
 
 /** Singular interval labels (hourly, daily, monthly, etc.). */
 const single: Record<IntervalUnit, string> = {
@@ -42,16 +46,24 @@ export function everyText(e: WatchEvery) {
   return e.count === 1 ? single[e.unit] : `每${e.count}${several[e.unit]}`
 }
 
-/** A count the server takes for the unit: 1–1000, minutes from 5. */
-export function fitCount(count: number, unit: IntervalUnit) {
+/**
+ * A count the server takes for the unit: 1–1000, minutes from 5 (from 60
+ * for a user other than the admin, `minMinutes`).
+ */
+export function fitCount(
+  count: number,
+  unit: IntervalUnit,
+  minMinutes = MIN_MINUTES,
+) {
   const whole = Number.isFinite(count) ? Math.round(count) : 1
-  const min = unit === 'minute' ? MIN_MINUTES : 1
+  const min = unit === 'minute' ? minMinutes : 1
   return Math.min(Math.max(whole, min), MAX_COUNT)
 }
 
 /** What a watch updates (e.g. "@foo" or a folder name). */
 export function watchTitle(w: Watch) {
-  if (w.target === 'folder') return `收藏夹「${w.name ?? ''}」`
+  // Another user's folder has no name here: it is theirs alone.
+  if (w.target === 'folder') return w.name ? `收藏夹「${w.name}」` : '收藏夹'
   return w.url ? profileHandle(w.url, w.handle) : (w.handle ?? '')
 }
 

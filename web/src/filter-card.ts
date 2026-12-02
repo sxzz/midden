@@ -36,6 +36,7 @@ export interface FilterCardContext {
     visibility: string
     sensitive: string
     sourceState: string
+    addedBy: string
     from: string
     to: string
     sort: string
@@ -72,6 +73,8 @@ export interface FilterCardContext {
   rangeOptions: ComputedRef<{ value: string; label: string }[]>
   /** The source states as the control names them, `全部` first. */
   sourceStateOptions: ComputedRef<{ value: string; label: string }[]>
+  /** Who brought it in, `全部` first: 「我采集的」 and its opposite. */
+  addedByOptions: { value: string; label: string }[]
   relationSummary: Ref<string>
   /** Anything to reset. */
   clearable: ComputedRef<boolean>

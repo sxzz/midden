@@ -17,12 +17,15 @@ import {
   type Options,
 } from '../capture-options'
 import { toast } from '../composables/useToast'
+import { can } from '../user'
 import {
   DEFAULT_EVERY,
   fitCount,
   lastRunStatus,
   MAX_COUNT,
+  MIN_MINUTES,
   units,
+  USER_MIN_MINUTES,
 } from '../watches'
 import CaptureOptions from './CaptureOptions.vue'
 import AppLink from './ui/AppLink.vue'
@@ -37,9 +40,16 @@ import TimeText from './ui/TimeText.vue'
 const props = defineProps<{
   open: boolean
   target: WatchTarget
+  /**
+   * Another user's watch, as the admin's site-wide list has it: changed
+   * and removed by its id, never made anew as the admin's own.
+   */
+  existing?: Watch
   /** What it updates, for the title (e.g. "@foo" or a folder name). */
   label?: string
 }>()
+/** A user other than the admin keeps to an hour at least. */
+const minMinutes = computed(() => (can.admin ? MIN_MINUTES : USER_MIN_MINUTES))
 const VALUE =
   'min-h-8 border-0 rounded-lg bg-fill text-15 text-inherit focus-visible:(outline-2 outline-link outline-offset-2 outline-solid)'
 const emit = defineEmits<{
@@ -72,12 +82,20 @@ async function load() {
   every.value = DEFAULT_EVERY
   options.value = defaultOptions()
   const target = props.target
+  const given = props.existing
   const [found, covers] = await Promise.allSettled([
-    call(
-      client.watches.$get({ query: { target: target.target, id: target.id } }),
-    ),
+    given
+      ? Promise.resolve({ items: [given] })
+      : call(
+          client.watches.$get({
+            query: { target: target.target, id: target.id },
+          }),
+        ),
     // Which options apply; an empty folder has none to say, and shows all.
-    call(client.updates.preview.$post({ json: { target } })),
+    // Another user's folder is none to read: all options show.
+    given?.target === 'folder'
+      ? Promise.reject(new Error('not read'))
+      : call(client.updates.preview.$post({ json: { target } })),
   ])
   if (n !== request) return
   if (found.status === 'rejected') error.value = errorText(found.reason)
@@ -116,22 +134,25 @@ async function save() {
   busy.value = true
   error.value = ''
   try {
+    const body = {
+      every: {
+        unit: every.value.unit,
+        count: fitCount(every.value.count, every.value.unit, minMinutes.value),
+      },
+      // Months and years count in the owner's zone: this browser's.
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      options: {
+        ...optionsBody(options.value),
+        relations: listable.value && options.value.relations,
+      },
+    }
     const written = await call(
-      client.watches.$put({
-        json: {
-          ...props.target,
-          every: {
-            unit: every.value.unit,
-            count: fitCount(every.value.count, every.value.unit),
-          },
-          // Months and years count in the owner's zone: this browser's.
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          options: {
-            ...optionsBody(options.value),
-            relations: listable.value && options.value.relations,
-          },
-        },
-      }),
+      props.existing
+        ? client.watches[':id'].$patch({
+            param: { id: props.existing.id },
+            json: body,
+          })
+        : client.watches.$put({ json: { ...props.target, ...body } }),
     )
     toast(current.value ? '已保存' : '已开启定期更新')
     current.value = written
@@ -162,7 +183,11 @@ async function remove() {
 /** The number typed, made one the server takes for the unit. */
 function setCount(event: Event) {
   const input = event.target as HTMLInputElement
-  const count = fitCount(Number(input.value), every.value.unit)
+  const count = fitCount(
+    Number(input.value),
+    every.value.unit,
+    minMinutes.value,
+  )
   input.value = String(count)
   every.value = { ...every.value, count }
 }
@@ -178,7 +203,10 @@ function typeCount(event: Event) {
 }
 function setUnit(event: Event) {
   const unit = (event.target as HTMLSelectElement).value as IntervalUnit
-  every.value = { unit, count: fitCount(every.value.count, unit) }
+  every.value = {
+    unit,
+    count: fitCount(every.value.count, unit, minMinutes.value),
+  }
 }
 </script>
 
@@ -238,7 +266,9 @@ function setUnit(event: Event) {
       >
         <span
           >频率<small class="text-subtle block text-13"
-            >最短5分钟；上一次还没结束时跳过这一次</small
+            >{{
+              can.admin ? '最短5分钟' : '最短1小时'
+            }}；上一次还没结束时跳过这一次，10分钟内有人更新过的也跳过</small
           ></span
         >
         <span class="flex flex-none gap-1.5 items-center"
@@ -293,7 +323,7 @@ function setUnit(event: Event) {
         {{ current ? '保存' : '开启定期更新' }}
       </button>
       <button
-        v-if="current"
+        v-if="current && can.tidy"
         type="button"
         class="action destructive"
         :disabled="busy"

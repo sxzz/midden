@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { shallowRef, watch } from 'vue'
 import { call, client, errorText, type Tag, type TagChange } from '../api'
+import { can } from '../user'
 import ConfirmSheet from './ConfirmSheet.vue'
 import SheetDialog from './ui/SheetDialog.vue'
 
@@ -141,7 +142,9 @@ async function remove() {
       >
         保存
       </button>
+      <!-- One's own tag, by a web session (a token deletes nothing). -->
       <button
+        v-if="can.tidy"
         type="button"
         class="action destructive"
         :disabled="busy"

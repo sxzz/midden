@@ -12,7 +12,7 @@ import {
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
 // An invite's link (`/invite#<token>`, the token from the fragment): a
-// nickname of their own and a passkey make a viewer, who is then signed
+// nickname of their own and a passkey make a user, who is then signed
 // in. Opened in Telegram (the Mini App link, `startapp=i_<token>`), the
 // nickname alone: the Telegram account opening it is bound to the new
 // viewer and signs them in, a passkey they may add later. The invite's

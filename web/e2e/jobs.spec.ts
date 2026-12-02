@@ -4,6 +4,10 @@ const view = (limits: unknown[]) => ({
   control: { paused: false, types: [] },
   pausable: ['upload', 'raw-upload'],
   backlog: [{ type: 'capture', waiting: 3, running: 0, paused: 0 }],
+  initiators: [
+    { by: { id: 'u1', name: '小明' }, waiting: 2, running: 1, paused: 0 },
+    { by: null, waiting: 1, running: 0, paused: 0 },
+  ],
   rate_limits: limits,
   worker: null,
   web: null,
@@ -47,6 +51,11 @@ test('background jobs lists rate limits and ends one early', async ({
   const time = `${day}${pad(until.getHours())}:${pad(until.getMinutes())}:${pad(until.getSeconds())}`
   await expect(row).toContainText(`${time}恢复，还有13分钟 · 等待3`)
   await expect(row).toContainText('解除')
+  // Whom the jobs are for: each user by nickname, maintenance as the system.
+  await expect(page.locator('.initiator')).toHaveText([
+    /^小明\s*等待2 · 进行中1$/,
+    /^系统\s*等待1$/,
+  ])
   await row.click()
   await expect(row).toHaveCount(0)
   expect(cleared).toEqual([{ scope: 'x:session:a:UserTweets' }])

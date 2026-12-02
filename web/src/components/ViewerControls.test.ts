@@ -25,6 +25,7 @@ const ADMIN: SessionInfo = {
   can: {
     capture: true,
     organize: true,
+    tidy: true,
     share: true,
     delete: true,
     admin: true,
@@ -35,6 +36,7 @@ const VIEWER: SessionInfo = {
   can: {
     capture: false,
     organize: false,
+    tidy: false,
     share: false,
     delete: false,
     admin: false,
@@ -241,12 +243,23 @@ describe('menus and forms', () => {
       '删除收藏夹',
     ])
     // The admin's token: it writes, but deletes nothing.
-    expect(open({ ...ADMIN, can: { ...ADMIN.can, delete: false } })).toEqual([
-      '更新收藏夹',
-      '定期更新',
-      '公开分享',
-      '重命名',
-    ])
+    expect(
+      open({ ...ADMIN, can: { ...ADMIN.can, delete: false, tidy: false } }),
+    ).toEqual(['更新收藏夹', '定期更新', '公开分享', '重命名'])
+    // Another user's session: their own folder, not shared, theirs to delete.
+    expect(
+      open({
+        user: { id: 'u', name: '小明', role: 'user' },
+        can: {
+          capture: true,
+          organize: true,
+          tidy: true,
+          share: false,
+          delete: false,
+          admin: false,
+        },
+      }),
+    ).toEqual(['更新收藏夹', '定期更新', '重命名', '删除收藏夹'])
   })
 
   it('gives a viewer selecting accounts the comparison alone', async () => {

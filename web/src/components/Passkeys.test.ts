@@ -275,7 +275,7 @@ describe('login link page', () => {
   it('where someone is signed in, says who and asks before switching', async () => {
     const api = mockApi((path) =>
       path === '/session'
-        ? { user: { id: 'u', name: '小明', role: 'viewer' }, can: {} }
+        ? { user: { id: 'u', name: '小明', role: 'user' }, can: {} }
         : undefined,
     )
     const done = vi.fn()

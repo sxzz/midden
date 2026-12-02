@@ -180,7 +180,7 @@ export const router = createRouter({
       component: PasskeySetup,
       meta: { setup: 'passkey' },
     },
-    // An invite (inviteLink on the server): a friend registers as a viewer,
+    // An invite (inviteLink on the server): a friend registers as a user,
     // which signs them in. The token is in the fragment, as above.
     {
       path: '/invite',
@@ -188,7 +188,7 @@ export const router = createRouter({
       component: InviteSetup,
       meta: { setup: 'invite' },
     },
-    // A viewer's Telegram bind link, opened in the Mini App
+    // A user's Telegram bind link, opened in the Mini App
     // (`startapp=b_<token>`, host.ts): binds the account and signs it in.
     {
       path: '/bind',

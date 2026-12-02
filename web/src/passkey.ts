@@ -140,7 +140,7 @@ export async function checkInvite(
 
 /**
  * Register with an invite (`/invite#<token>`): a passkey for this domain
- * under `name`, their nickname, which makes a viewer and signs them in.
+ * under `name`, their nickname, which makes a user and signs them in.
  */
 export async function joinWithInvite(
   token: string,

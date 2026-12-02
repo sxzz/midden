@@ -199,6 +199,11 @@ export interface Controls {
   visibility: string
   sensitive: string
   sourceState: string
+  /**
+   * Who brought it into the pool: `me` (`by:me`, 「我采集的」) or `not_me`
+   * (`-by:me`). The address has no parameter for it: it rides in `q`.
+   */
+  addedBy: string
   /** Local days, as the date fields write them. */
   from: string
   to: string
@@ -244,9 +249,19 @@ const ordered = (values: string[], terms: Record<string, string>) =>
     .filter((value) => values.includes(value))
     .map((value) => terms[value]!)
 
-/** The excluded media as terms. */
-export const exclusionTerms = (c: Pick<Controls, 'notMedia'>): string[] =>
-  ordered(c.notMedia, NOT_MEDIA_TERMS)
+/** What each `addedBy` writes. */
+const ADDED_BY_TERMS: Record<string, string> = {
+  me: 'by:me',
+  not_me: '-by:me',
+}
+
+/** The choices that ride in `q` as terms: excluded media, then who added it. */
+export const exclusionTerms = (
+  c: Pick<Controls, 'notMedia' | 'addedBy'>,
+): string[] => [
+  ...ordered(c.notMedia, NOT_MEDIA_TERMS),
+  ...(ADDED_BY_TERMS[c.addedBy] ? [ADDED_BY_TERMS[c.addedBy]!] : []),
+]
 
 /**
  * What wanted and excluded values of a choice that covers everything
@@ -267,6 +282,19 @@ export function selection(
   )
   if (!left.length) return undefined
   return left.length === all.length ? [] : left
+}
+
+/** `by:me` or `-by:me` as the choice it says. */
+function addedByOf(n: QueryNode): string | undefined {
+  if (n.type === 'atom' && n.key === 'by' && n.value === 'me') return 'me'
+  if (
+    n.type === 'not' &&
+    n.item.type === 'atom' &&
+    n.item.key === 'by' &&
+    n.item.value === 'me'
+  )
+    return 'not_me'
+  return undefined
 }
 
 /** The post type each `is:` value says. */
@@ -337,16 +365,23 @@ export function takeExclusions(
 ): {
   notMedia: string[]
   postTypes: string[]
+  addedBy: string
   q: string
 } {
-  const none = { notMedia: [], postTypes: [...postTypes], q: text }
+  const none = { notMedia: [], postTypes: [...postTypes], addedBy: '', q: text }
   const { node, error } = readQuery(text)
   if (error || !node) return none
   const notMedia: string[] = []
   const notPostType: string[] = []
+  let addedBy = ''
   const rest: QueryNode[] = []
   const typeTerms: QueryNode[] = []
   for (const n of conjuncts(node)) {
+    const by = addedByOf(n)
+    if (by && !addedBy) {
+      addedBy = by
+      continue
+    }
     const found = exclusionOf(n)
     if (!found || 'platform' in found) rest.push(n)
     else if ('media' in found) {
@@ -361,10 +396,12 @@ export function takeExclusions(
     ? selection(POST_TYPES, postTypes, notPostType)
     : [...postTypes]
   if (!types) rest.push(...typeTerms)
-  if (!notMedia.length && (!notPostType.length || !types)) return none
+  if (!notMedia.length && (!notPostType.length || !types) && !addedBy)
+    return none
   return {
     notMedia,
     postTypes: types ?? [...postTypes],
+    addedBy,
     q: printQuery(
       rest.length > 1
         ? { type: 'and', items: rest, start: 0, end: 0 }
@@ -422,6 +459,7 @@ export function controlTerms(
   if (c.sensitive)
     terms.push(`sensitive:${c.sensitive === 'contains' ? 'yes' : 'no'}`)
   if (c.sourceState) terms.push(`state:${c.sourceState}`)
+  if (ADDED_BY_TERMS[c.addedBy]) terms.push(ADDED_BY_TERMS[c.addedBy]!)
   if (c.within) terms.push(`saved:${c.within}`)
   else if (c.from && c.from === c.to) terms.push(`saved:${c.from}`)
   else {
@@ -584,6 +622,11 @@ export function splitQuery(
     }
     if (atom?.key === 'state' && !c.sourceState) {
       c.sourceState = v
+      continue
+    }
+    const by = addedByOf(n)
+    if (by && !c.addedBy) {
+      c.addedBy = by
       continue
     }
     if (atom?.key === 'rel' && !c.rel) {
@@ -751,6 +794,7 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   has: ['image', 'video', 'media', 'link', 'article', 'poll'],
   type: ['post', 'profile'],
   state: ['deleted', 'suspended'],
+  by: ['me'],
   sensitive: ['yes', 'no'],
   protected: ['yes', 'no'],
   platform: PLATFORM_IDS,

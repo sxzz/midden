@@ -219,18 +219,13 @@ export interface TagChange {
   /** The tag it now is: itself renamed, or the one it merged into. */
   to?: Tag
 }
-/** A folder as the admin has it: what it selects by, too. */
+/** A folder of one's own: what it selects by, too. */
 export type Folder = Ok<typeof client.folders.$post>
 /**
- * A publicly shared folder as a viewer has it (`GET /v1/folders`, whose
- * type is the fields both have): no query or filter.
+ * A folder as `GET /v1/folders` lists it: one's own, as everyone has only
+ * their own (Q132).
  */
-export type SharedFolder = Ok<typeof client.folders.$get>[number]
-/** A folder as `GET /v1/folders` lists it, for whoever asks. */
-export type LibraryFolder = Folder | SharedFolder
-/** Whether a listed folder says what it selects by (the admin's). */
-export const isSaved = (folder: LibraryFolder): folder is Folder =>
-  'filter' in folder
+export type LibraryFolder = Ok<typeof client.folders.$get>[number]
 /** Who is signed in, and what the app may offer them. */
 export type SessionInfo = Ok<typeof client.session.$get>
 /** A user in Settings' Users page (the admin's). */

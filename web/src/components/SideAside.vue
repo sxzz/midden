@@ -60,7 +60,7 @@ let reading = 0
 async function readRunning() {
   clearTimeout(timer)
   const n = ++reading
-  // Captures are the admin's: a viewer has none running to show.
+  // Captures are theirs who capture: without that, none running to show.
   if (!lists.value || !can.capture) return
   try {
     const page = await call(client.captures.$get({ query: {} }))

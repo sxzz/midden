@@ -3,15 +3,18 @@ import process from 'node:process'
 import { folders, mockDesktop, POST_ID, PROFILE_ID } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
-// Multi-user phase A in the web app: the admin's Users page and invites, what
-// a viewer is shown (nothing they cannot use, no request they would be
-// refused), their own nickname, and registering with an invite.
+// Multiple users in the web app (docs/design/multi-user.md §10.8): the
+// admin's Users page and invites, what a user other than the admin is shown
+// (capturing and their own organisation; nothing that deletes from the pool,
+// shares or administers, and no request they would be refused), the admin's
+// site-wide views, their own nickname, and registering with an invite.
 
-const VIEWER = {
-  user: { id: 'v1', name: '小明', role: 'viewer' },
+const USER = {
+  user: { id: 'u1', name: '小明', role: 'user' },
   can: {
-    capture: false,
-    organize: false,
+    capture: true,
+    organize: true,
+    tidy: true,
     share: false,
     delete: false,
     admin: false,
@@ -22,6 +25,7 @@ const ADMIN = {
   can: {
     capture: true,
     organize: true,
+    tidy: true,
     share: true,
     delete: true,
     admin: true,
@@ -29,52 +33,193 @@ const ADMIN = {
 }
 
 /**
- * What a viewer's session may ask of /v1 (the server's V1_FOR_VIEWERS, in
- * viewers.test.ts), and the mock's stand-in for media.
+ * What a user's session is refused on /v1 (outside the server's
+ * V1_FOR_MEMBERS, in members.test.ts): deleting from the pool, sharing, the
+ * admin panel, the site-wide views.
  */
-const FOR_VIEWERS = [
-  /^(GET|PATCH|DELETE) \/session$/,
-  /^GET \/collections(\/count|\/authors|\/perspectives|\/compare|\/graph)?$/,
-  /^GET \/query\/suggest$/,
-  /^GET \/(folders|library\/stats)$/,
-  /^GET \/collections\/[\w-]+(\/history(\/[\w-]+)?|\/counts|\/profile-changes|\/follows|\/follow-changes|\/graph)?$/,
-  /^GET \/entities\/[\w-]+$/,
-  /^(GET|POST|PATCH|DELETE) \/(login-methods|sessions|tokens)(\/.*)?$/,
-  /^GET \/assets\//,
+const ADMIN_ONLY = [
+  /^DELETE \/collections\/[\w-]+$/,
+  /^POST \/collections\/delete/,
+  /^POST \/media-removals/,
+  /^POST \/collections\/[\w-]+\/video-removal/,
+  /^\w+ \/shares/,
+  /^GET \/library$/,
+  /^\w+ \/(instance|storage|queue|origins|users|invites)(\/.*)?$/,
+  /[?&]scope=all/,
 ]
 
-/** The desktop library, signed in as a viewer: the shared folder alone. */
-async function asViewer(page: Page) {
+/** A record of theirs on the captures page. */
+const RECORD = {
+  id: 'r1',
+  job_id: 'j1',
+  collection_id: POST_ID,
+  saved: true,
+  url: 'https://x.com/a/status/1',
+  input: 'https://x.com/a/status/1',
+  platform: 'x',
+  kind: 'post',
+  state: 'complete',
+  media: { total: 0, ready: 0, failed: 0 },
+  created_at: '2026-11-26T01:00:00Z',
+  finished_at: '2026-11-26T01:00:05Z',
+  retryable: 0,
+  done: true,
+}
+
+/**
+ * The desktop library, signed in as `session` (a user unless said): their
+ * own folders, records and watches; the shared account and one of their
+ * own; versions captured by them, by another and by the system.
+ */
+async function signedIn(page: Page, session = USER) {
   await mockDesktop(page)
   const refused: string[] = []
   const nicknames: string[] = []
+  const asked: string[] = []
   await page.route('**/v1/**', (r) => {
     const request = r.request()
-    const path = new URL(request.url()).pathname.replace(/^\/v1/, '')
-    const call = `${request.method()} ${path}`
-    if (FOR_VIEWERS.every((allowed) => !allowed.test(call))) {
+    const url = new URL(request.url())
+    const path = url.pathname.replace(/^\/v1/, '')
+    const call = `${request.method()} ${path}${url.search}`
+    asked.push(call)
+    if (
+      session.user.role !== 'admin' &&
+      ADMIN_ONLY.some((refusedHere) => refusedHere.test(call))
+    ) {
       refused.push(call)
-      return r.fulfill({ status: 403, json: { error: '查看者不能使用' } })
+      return r.fulfill({ status: 403, json: { error: '没有权限进行此操作' } })
     }
     if (path === '/session' && request.method() === 'PATCH') {
       nicknames.push(request.postDataJSON().name)
       return r.fulfill({
-        json: { ...VIEWER, user: { ...VIEWER.user, name: nicknames.at(-1) } },
+        json: {
+          ...session,
+          user: { ...session.user, name: nicknames.at(-1) },
+        },
       })
     }
-    if (path === '/session') return r.fulfill({ json: VIEWER })
-    // Shared folders as a viewer has them: no query, no filter.
-    if (path === '/folders')
-      return r.fulfill({
-        json: [folders[0]].map(({ filter: _, ...shared }) => ({
-          ...shared,
-          counted_at: null,
-          stale: false,
-          created_at: '2026-11-01T00:00:00Z',
-          updated_at: '2026-11-01T00:00:00Z',
-        })),
-      })
+    if (path === '/session') return r.fulfill({ json: session })
     if (path === '/tokens') return r.fulfill({ json: [] })
+    if (path === '/captures') {
+      const all = url.searchParams.get('scope') === 'all'
+      return r.fulfill({
+        json: {
+          items: all
+            ? [
+                { ...RECORD, by: { id: session.user.id, name: '管理员' } },
+                {
+                  ...RECORD,
+                  id: 'r2',
+                  input: 'https://x.com/b/status/2',
+                  url: 'https://x.com/b/status/2',
+                  by: { id: 'u2', name: '小红' },
+                },
+                {
+                  ...RECORD,
+                  id: 'r3',
+                  input: 'https://x.com/c/status/3',
+                  url: 'https://x.com/c/status/3',
+                  by: { id: 'gone', name: null },
+                },
+              ]
+            : [RECORD],
+        },
+      })
+    }
+    if (path === '/watches')
+      return r.fulfill({
+        json: {
+          items:
+            url.searchParams.get('scope') === 'all'
+              ? [
+                  {
+                    id: 'w9',
+                    by: { id: 'u2', name: '小红' },
+                    target: 'folder',
+                    target_id: 'f9',
+                    every: { count: 1, unit: 'day' },
+                    time_zone: 'UTC',
+                    options: {},
+                    enabled: true,
+                    next_run_at: '2026-11-27T03:00:00Z',
+                    created_at: '2026-11-20T00:00:00Z',
+                  },
+                ]
+              : [],
+          ...(session.user.role === 'admin'
+            ? {}
+            : { limit: { max: 20, used: 3 } }),
+        },
+      })
+    if (path === '/accounts')
+      return r.fulfill({
+        json: {
+          platforms: [
+            {
+              id: 'x',
+              name: 'X',
+              public: true,
+              can_add: true,
+              selected_account_id: 'own',
+              shared_account_id: 'shared',
+            },
+          ],
+          accounts: [
+            {
+              id: 'shared',
+              name: '共享号',
+              username: 'midden_shared',
+              state: 'ready',
+              platform: 'x',
+              scope: 'shared',
+              selected: false,
+            },
+            {
+              id: 'other',
+              name: '备用号',
+              username: 'midden_spare',
+              state: 'ready',
+              platform: 'x',
+              scope: 'shared',
+              selected: false,
+            },
+            {
+              id: 'own',
+              name: '我的号',
+              username: 'xiaoming',
+              state: 'ready',
+              platform: 'x',
+              scope: 'personal',
+              selected: true,
+            },
+          ],
+        },
+      })
+    if (path.endsWith('/history'))
+      return r.fulfill({
+        json: {
+          items: [
+            {
+              capture_id: 'c3',
+              observed_at: '2026-11-25T10:00:00Z',
+              revision_id: 'r3',
+              by: { id: session.user.id, name: session.user.name },
+            },
+            {
+              capture_id: 'c2',
+              observed_at: '2026-11-10T10:00:00Z',
+              revision_id: 'r2',
+              by: { id: 'u2', name: '小红' },
+            },
+            {
+              capture_id: 'c1',
+              observed_at: '2026-10-01T10:00:00Z',
+              revision_id: 'r1',
+              by: null,
+            },
+          ],
+        },
+      })
     // The archive's counts, today's captures and updates too.
     if (path === '/library/stats')
       return r.fulfill({
@@ -92,7 +237,7 @@ async function asViewer(page: Page) {
       })
     return r.fallback()
   })
-  return { refused, nicknames }
+  return { refused, nicknames, asked }
 }
 
 /** Every button's and link's name on the page. */
@@ -104,10 +249,11 @@ const controls = (page: Page) =>
         (e.getAttribute('aria-label') || e.textContent || '').trim(),
       ),
     )
-const WRITES =
-  /更新|删除|公开分享|存为收藏夹|另存为|保存条件|管理收藏夹|我的整理|编辑标签|管理员面板|^用户$|^采集$|采集记录|采集账号|恢复/
+/** What only the admin may do: delete from the pool, share, administer. */
+const ADMIN_CONTROLS =
+  /^删除$|删除这条|删除此媒体|删除媒体|删除所有视频|删除\d+项|公开分享|管理员面板|^用户$|恢复|全站/
 
-test.describe('a viewer', () => {
+test.describe('a user', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
   for (const path of [
@@ -117,109 +263,139 @@ test.describe('a viewer', () => {
     `/collection/${POST_ID}`,
     `/collection/${PROFILE_ID}`,
     `/collection/${PROFILE_ID}/history`,
+    '/captures',
+    '/captures/watches',
     '/relations',
     '/settings',
     '/settings/account',
     '/settings/login',
     '/settings/tokens',
   ])
-    test(`sees no control they cannot use on ${path}`, async ({ page }) => {
-      const { refused } = await asViewer(page)
+    test(`sees no control only the admin may use on ${path}`, async ({
+      page,
+    }) => {
+      const { refused } = await signedIn(page)
       await page.goto(path)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()
       await page.waitForLoadState('networkidle')
       const names = await controls(page)
-      expect(names.filter((name) => WRITES.test(name))).toEqual([])
-      // Tags and notes are the admin's: none shown, none to filter by.
-      await expect(page.getByText('标签', { exact: true })).toHaveCount(0)
-      await expect(page.getByText('我的整理')).toHaveCount(0)
+      expect(names.filter((name) => ADMIN_CONTROLS.test(name))).toEqual([])
       expect(refused).toEqual([])
     })
 
-  test('has the rail, Settings and folders of a viewer', async ({ page }) => {
-    const { refused } = await asViewer(page)
+  test('has the rail with Captures, and Settings without the admin’s', async ({
+    page,
+  }) => {
+    const { refused } = await signedIn(page)
     await page.goto('/')
-    // The rail: no Captures, and the account's menu has their nickname and
-    // Sign Out.
     const nav = page.getByRole('navigation', { name: '主导航' })
-    await expect(nav.getByRole('link')).toHaveText(['探索', '关系', '设置'])
-    await expect(page.locator('.account-meta')).toHaveText(/^查看者 · /)
+    await expect(nav.getByRole('link')).toHaveText([
+      '探索',
+      '采集',
+      '关系',
+      '设置',
+    ])
+    await expect(page.locator('.account-meta')).toHaveText(/^用户 · /)
     await page.getByRole('button', { name: '账号菜单' }).click()
     await expect(page.getByRole('menuitem')).toHaveText([
       '修改昵称',
       '退出登录',
     ])
     await page.keyboard.press('Escape')
-    // Settings has four sections.
     await page.goto('/settings')
     await expect(
       page.getByRole('navigation', { name: '设置的分区' }).getByRole('link'),
     ).toHaveText([/^界面/, /^账号/, /^登录方式/, /^API令牌/, /^关于/])
-    // The folder's list starts from the folder on the server, without its
-    // filter in the address.
-    const asked: string[] = []
-    page.on('request', (request) => {
-      const url = new URL(request.url())
-      if (url.pathname === '/v1/collections') asked.push(url.search)
-    })
+    // Their own folders, with what they save.
     await page.goto(`/folder/${folders[0]!.id}`)
     await expect(page.locator('h1')).toHaveText('风景摄影')
-    await expect.poll(() => asked.length).toBeGreaterThan(0)
-    expect(new URLSearchParams(asked[0]).get('folder')).toBe(folders[0]!.id)
-    expect(new URL(page.url()).search).toBe('')
     expect(refused).toEqual([])
   })
 
-  test('sees archive stats in full, today’s captures and updates too', async ({
-    page,
-  }) => {
-    const { refused } = await asViewer(page)
+  test('filters by what they brought in: by:me, and not', async ({ page }) => {
+    const { asked } = await signedIn(page)
     await page.goto('/')
-    const stats = page.getByRole('region', { name: '全站统计' })
-    await expect(stats.locator('dt')).toHaveText([
-      '动态',
-      '账号',
-      '含图片的动态',
-      '含视频的动态',
-      '今天新增',
-      '本周新增',
-      '今天采集',
-      '今天更新',
-    ])
-    await expect(stats).toContainText('1,280')
-    await expect(stats).toContainText('已用空间')
-    // No storage-used line over the list: archive stats show it.
-    await expect(page.locator('main').getByText(/^已用/)).toHaveCount(0)
-    expect(refused).toEqual([])
+    const card = page.getByRole('region', { name: '筛选' })
+    await card.getByText('更多条件').click()
+    const added = card.getByRole('radiogroup', { name: '添加者' })
+    await added.getByText('我', { exact: true }).click()
+    await expect(page).toHaveURL(/q=by(?:%3A|:)me/)
+    await expect
+      .poll(() => asked.some((call) => /q=by(?:%3A|:)me/.test(call)))
+      .toBe(true)
+    await added.getByText('别人', { exact: true }).click()
+    await expect(page).toHaveURL(/q=-by(?:%3A|:)me/)
   })
 
-  test('is led away from Captures and Admin Panel', async ({ page }) => {
-    const { refused } = await asViewer(page)
-    await page.goto('/captures')
-    await expect(page).toHaveURL(/\/$/)
-    await expect(page.locator('h1')).toHaveText('收藏库')
-    await page.goto('/settings/admin/users')
-    await expect(page).toHaveURL(/\/settings$/)
-    expect(refused).toEqual([])
-  })
-
-  test('compares accounts from multi-select, and does nothing else there', async ({
+  test('sees their records and watches, without the site-wide switch, and their limit', async ({
     page,
   }) => {
-    await asViewer(page)
-    await page.goto(
-      '/?entity_type=x.profile,instagram.profile,telegram.profile',
-    )
-    await page.getByRole('button', { name: '多选' }).click()
-    const bar = page.getByRole('region', { name: '多选' })
-    await expect(bar.getByRole('button')).toHaveText(['取消', '全选', ''])
-    await expect(bar.getByRole('button', { name: '更新' })).toHaveCount(0)
+    const { refused, asked } = await signedIn(page)
+    await page.goto('/captures')
+    await expect(page.locator('.record .title')).toHaveText([
+      'x.com/a/status/1',
+    ])
+    await expect(
+      page.getByRole('radiogroup', { name: '采集记录的范围' }),
+    ).toHaveCount(0)
+    await page.goto('/captures/watches')
+    await expect(page.locator('.used')).toHaveText('已用 3 / 20')
+    await expect(
+      page.getByRole('radiogroup', { name: '定期更新的范围' }),
+    ).toHaveCount(0)
+    expect(asked.filter((call) => call.includes('scope=all'))).toEqual([])
+    expect(refused).toEqual([])
+  })
+
+  test('adds accounts of their own, uses the shared choice, removes only theirs', async ({
+    page,
+  }) => {
+    await signedIn(page)
+    await page.goto('/captures')
+    await page.getByRole('link', { name: '采集账号' }).click()
+    const dialog = page.getByRole('dialog', { name: '采集账号' })
+    // The shared account everyone uses, theirs to go back to; another
+    // shared one is the admin's to choose.
+    await expect(
+      dialog.getByRole('button', { name: /@midden_shared/ }),
+    ).toBeEnabled()
+    await expect(
+      dialog.getByRole('button', { name: /@midden_spare/ }),
+    ).toBeDisabled()
+    await expect(dialog.getByText('共享账号，由管理员选择')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /^删除/ })).toHaveText([
+      '删除',
+    ])
+    await expect(
+      dialog.getByRole('button', { name: '删除 @xiaoming · 我的号' }),
+    ).toBeVisible()
+    await dialog.getByRole('button', { name: '添加账号' }).click()
+    const add = page.getByRole('dialog', { name: /添加/ })
+    await expect(add.getByRole('switch', { name: '仅自己使用' })).toHaveCount(0)
+    await expect(
+      add.getByText('只用于你自己的采集。用它采集到的内容，所有用户都能看到。'),
+    ).toBeVisible()
+  })
+
+  test('sees who captured each version: 「我」, another by nickname, the system', async ({
+    page,
+  }) => {
+    await signedIn(page)
+    await page.goto(`/collection/${PROFILE_ID}/history`)
+    const by = page.locator('.timeline .by')
+    await expect(by).toHaveText('由我采集')
+    const slider = page.getByRole('slider').first()
+    await slider.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(by).toHaveText('由小红采集')
+    await page.keyboard.press('ArrowLeft')
+    await expect(by).toHaveText('由系统采集')
   })
 
   test('sets their own nickname, from the rail and from Settings', async ({
     page,
   }) => {
-    const { refused, nicknames } = await asViewer(page)
+    const { refused, nicknames } = await signedIn(page)
     await page.goto('/')
     await expect(page.locator('.account-name')).toHaveText('小明')
     await page.getByRole('button', { name: '账号菜单' }).click()
@@ -250,7 +426,7 @@ test.describe('a viewer', () => {
   })
 
   test('makes read-only tokens only', async ({ page }) => {
-    await asViewer(page)
+    await signedIn(page)
     await page.goto('/settings/tokens')
     await page.getByRole('button', { name: '创建令牌' }).click()
     const dialog = page.getByRole('dialog', { name: '创建令牌' })
@@ -259,24 +435,59 @@ test.describe('a viewer', () => {
   })
 })
 
-test('a viewer on a phone has the bar without Captures, and pages without writes', async ({
+test('a user on a phone has the bar with Captures, and pages without the admin’s controls', async ({
   page,
 }) => {
-  const { refused } = await asViewer(page)
+  const { refused } = await signedIn(page)
   for (const path of ['/', `/collection/${PROFILE_ID}`, '/settings']) {
     await page.goto(path)
     await expect(page.locator('main h1').first()).toBeVisible()
     await page.waitForLoadState('networkidle')
     const names = await controls(page)
     expect(
-      names.filter((name) => WRITES.test(name)),
+      names.filter((name) => ADMIN_CONTROLS.test(name)),
       path,
     ).toEqual([])
   }
   await expect(
     page.getByRole('navigation', { name: '主导航' }).getByRole('link'),
-  ).toHaveText(['探索', '关系', '设置'])
+  ).toHaveText(['探索', '采集', '关系', '设置'])
   expect(refused).toEqual([])
+})
+
+test.describe('the admin’s site-wide views', () => {
+  test.use({ viewport: { width: 1280, height: 900 } })
+
+  test('switch the captures page and the watches to everyone’s, naming whose', async ({
+    page,
+  }) => {
+    const { asked } = await signedIn(page, ADMIN)
+    await page.goto('/captures')
+    await expect(page.locator('.record .by')).toHaveCount(0)
+    await page
+      .getByRole('radiogroup', { name: '采集记录的范围' })
+      .getByText('全站')
+      .click()
+    await expect(page.locator('.record .by')).toHaveText([
+      '我',
+      '小红',
+      '已删除的用户',
+    ])
+    expect(asked).toContain('GET /captures?scope=all')
+    await page.goto('/captures/watches')
+    await expect(page.locator('.used')).toHaveCount(0)
+    await page
+      .getByRole('radiogroup', { name: '定期更新的范围' })
+      .getByText('全站')
+      .click()
+    const row = page.locator('.watch')
+    await expect(row.locator('.owner')).toHaveText('小红')
+    // Another's folder is unnamed and not opened.
+    await expect(row.locator('.name')).toHaveText('收藏夹')
+    await expect(row.getByRole('link', { name: '收藏夹' })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: /^编辑/ })).toBeVisible()
+    await expect(row.getByRole('button', { name: /^删除/ })).toBeVisible()
+  })
 })
 
 test.describe('the admin', () => {
@@ -306,7 +517,7 @@ test.describe('the admin', () => {
         id: 'v1',
         name: '小明',
         note: '同事' as string | null,
-        role: 'viewer',
+        role: 'user',
         created_at: '2026-11-20T00:00:00Z',
         revoked_at: null as string | null,
         passkeys: 2,
@@ -369,7 +580,7 @@ test.describe('the admin', () => {
     // From the account's menu.
     await page.goto('/settings/admin')
     await expect(
-      page.getByRole('link', { name: /^用户\s*查看者、邀请与备注/ }),
+      page.getByRole('link', { name: /^用户\s*邀请、撤销与备注/ }),
     ).toBeVisible()
     await page.getByRole('button', { name: '账号菜单' }).click()
     await expect(page.getByRole('menuitem')).toHaveText([
@@ -554,7 +765,7 @@ async function virtualAuthenticator(page: Page) {
   })
 }
 
-test('an invite registers a viewer, who lands signed in', async ({ page }) => {
+test('an invite registers a user, who lands signed in', async ({ page }) => {
   await virtualAuthenticator(page)
   let session = false
   const checked: object[] = []
@@ -565,7 +776,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
     const path = new URL(request.url()).pathname
     if (path === '/v1/session')
       return session
-        ? r.fulfill({ json: VIEWER })
+        ? r.fulfill({ json: USER })
         : r.fulfill({ status: 401, json: { error: '需要登录' } })
     if (path === '/v1/auth/invite/check') {
       checked.push(request.postDataJSON())
@@ -578,7 +789,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
         json: {
           rp: { name: 'Midden', id: 'localhost' },
           user: {
-            id: Buffer.from('viewer-handle').toString('base64url'),
+            id: Buffer.from('user-handle').toString('base64url'),
             name: body.name,
             displayName: body.name,
           },
@@ -603,7 +814,7 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
     if (path === '/v1/auth/invite') {
       joined.push(request.postDataJSON())
       session = true
-      return r.fulfill({ json: { user: VIEWER.user } })
+      return r.fulfill({ json: { user: USER.user } })
     }
     if (path === '/v1/collections') return r.fulfill({ json: { items: [] } })
     if (path === '/v1/folders') return r.fulfill({ json: [] })
@@ -633,8 +844,8 @@ test('an invite registers a viewer, who lands signed in', async ({ page }) => {
       response: expect.objectContaining({ id: expect.any(String) }),
     },
   ])
-  // Signed in as the viewer: no Captures.
-  await expect(page.getByRole('link', { name: '采集' })).toHaveCount(0)
+  // Signed in as the user: Captures is theirs too.
+  await expect(page.getByRole('link', { name: '采集' }).first()).toBeVisible()
 })
 
 test("an invite no longer good says the server's reason", async ({ page }) => {
@@ -665,7 +876,7 @@ test('a used invite opened again by the user it made goes home', async ({
   await page.route('**/v1/**', (r) => {
     const request = r.request()
     const path = new URL(request.url()).pathname
-    if (path === '/v1/session') return r.fulfill({ json: VIEWER })
+    if (path === '/v1/session') return r.fulfill({ json: USER })
     if (path === '/v1/auth/invite/check') {
       checked.push(request.postDataJSON())
       return r.fulfill({ json: { joined: true } })

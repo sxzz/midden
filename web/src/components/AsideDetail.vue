@@ -12,6 +12,7 @@ import {
   isProfileEntity,
 } from '../relations'
 import { collectionRoute, shareSlug } from '../share'
+import { initiatorName } from '../user'
 import AppLink from './ui/AppLink.vue'
 import TightText from './ui/TightText.vue'
 import TimeText from './ui/TimeText.vue'
@@ -275,6 +276,13 @@ const progressText = computed(() =>
           <dt :class="DT">{{ fact(key)?.label }}</dt>
           <dd :class="DD">
             <TimeText :at="fact(key)?.datetime" form="long" />
+          </dd>
+        </div>
+        <!-- Who brought it into the pool (Q129); a share names nobody. -->
+        <div v-if="collection?.added_by !== undefined" :class="FACT">
+          <dt :class="DT">添加者</dt>
+          <dd :class="[DD, 'added-by']">
+            {{ initiatorName(collection.added_by) }}
           </dd>
         </div>
         <div v-if="detail.savedAt" :class="FACT">

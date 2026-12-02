@@ -296,8 +296,8 @@ export function savedFilter(folder: Omit<SavedFolder, 'id'>) {
 }
 
 /**
- * Where a folder's list is. A viewer's (no query of its own to show) opens
- * bare, the server starting from the folder (`folder=<id>`).
+ * Where a folder's list is: with its filter, or bare when only its id is
+ * known (the server starting from the folder, `folder=<id>`).
  */
 export function folderLink(folder: { id: string } | SavedFolder) {
   if (!('filter' in folder)) return `/folder/${folder.id}`

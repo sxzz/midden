@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   completing,
   composeQuery,
+  controlTerms,
   exclusionTerms,
   hasDates,
   hasTerms,
@@ -33,6 +34,7 @@ const NONE: Controls = {
   visibility: '',
   sensitive: '',
   sourceState: '',
+  addedBy: '',
   from: '',
   to: '',
   within: '',
@@ -175,6 +177,7 @@ it('reads articles and polls as media chips, wanted or excluded', () => {
   expect(takeExclusions('-has:article dog')).toEqual({
     notMedia: ['article'],
     postTypes: [],
+    addedBy: '',
     q: 'dog',
   })
 })
@@ -278,7 +281,7 @@ it('reads excluded post types and platforms as the others, which write back', ()
 })
 
 it('keeps excluded media in the address’s q, which reads them back', () => {
-  const terms = exclusionTerms({ notMedia: ['video'] })
+  const terms = exclusionTerms({ notMedia: ['video'], addedBy: '' })
   expect(terms).toEqual(['-has:video'])
   // An OR of the search's own stays one term before them.
   const q = joinQuery('cat OR dog', terms)
@@ -286,6 +289,7 @@ it('keeps excluded media in the address’s q, which reads them back', () => {
   expect(takeExclusions(q)).toEqual({
     notMedia: ['video'],
     postTypes: [],
+    addedBy: '',
     q: 'cat OR dog',
   })
   expect(joinQuery(takeExclusions(q).q, terms)).toBe(q)
@@ -293,6 +297,7 @@ it('keeps excluded media in the address’s q, which reads them back', () => {
   expect(takeExclusions('a  b')).toEqual({
     notMedia: [],
     postTypes: [],
+    addedBy: '',
     q: 'a  b',
   })
   expect(takeExclusions('-has:video -has:video').notMedia).toEqual(['video'])
@@ -302,23 +307,27 @@ it('reads excluded post types in the address’s q as the types they leave', () 
   expect(takeExclusions('cat -is:original')).toEqual({
     notMedia: [],
     postTypes: ['quote', 'repost'],
+    addedBy: '',
     q: 'cat',
   })
   // Beside the types the address wants, what both allow.
   expect(takeExclusions('-is:repost', ['quote', 'repost'])).toEqual({
     notMedia: [],
     postTypes: ['quote'],
+    addedBy: '',
     q: '',
   })
   // Nothing left: the query keeps saying it, the wanted types stay.
   expect(takeExclusions('-is:quote cat', ['quote'])).toEqual({
     notMedia: [],
     postTypes: ['quote'],
+    addedBy: '',
     q: '-is:quote cat',
   })
   expect(takeExclusions('-has:video -is:quote', ['quote'])).toEqual({
     notMedia: ['video'],
     postTypes: ['quote'],
+    addedBy: '',
     q: '-is:quote',
   })
   // Platforms excluded are the controls' to read (splitQuery), not the
@@ -524,4 +533,28 @@ it("knows a list holds one platform's only by its entity types or its platform: 
   ).toBe('telegram')
   // A query the box cannot read says nothing.
   expect(list({ q: 'platform:(' })).toBeUndefined()
+})
+
+it('says who added it in q: 「我采集的」 or not, read back as the control', () => {
+  for (const [addedBy, term] of [
+    ['me', 'by:me'],
+    ['not_me', '-by:me'],
+  ] as const) {
+    const terms = exclusionTerms({ notMedia: [], addedBy })
+    expect(terms).toEqual([term])
+    const q = joinQuery('cat', terms)
+    expect(q).toBe(`cat ${term}`)
+    expect(takeExclusions(q)).toEqual({
+      notMedia: [],
+      postTypes: [],
+      addedBy,
+      q: 'cat',
+    })
+    expect(
+      controlTerms({ ...NONE, addedBy }, { tagName: () => undefined }),
+    ).toEqual([term])
+    expect(
+      splitQuery(readQuery(q).node, () => undefined).controls.addedBy,
+    ).toBe(addedBy)
+  }
 })

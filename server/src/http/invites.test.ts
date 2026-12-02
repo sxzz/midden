@@ -805,6 +805,7 @@ describe('users', () => {
       can: {
         capture: true,
         organize: true,
+        tidy: true,
         share: false,
         delete: false,
         admin: false,

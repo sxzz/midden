@@ -8,6 +8,7 @@ export type Role = SessionInfo['user']['role']
 const ALL: Abilities = {
   capture: true,
   organize: true,
+  tidy: true,
   share: true,
   delete: true,
   admin: true,
@@ -15,6 +16,7 @@ const ALL: Abilities = {
 const NONE: Abilities = {
   capture: false,
   organize: false,
+  tidy: false,
   share: false,
   delete: false,
   admin: false,
@@ -65,4 +67,21 @@ export function currentUser(): PlatformUser {
     name: user.value?.name ?? ROLES.admin,
     detail: `${ROLES[role]} · ${location.host}`,
   }
+}
+
+/** The signed-in user's id; '' before the session is read. */
+export const myId = () => user.value?.id ?? ''
+
+/**
+ * Who started a record, captured a version or owns a watch, as the server
+ * names them (`by`): a user's id and nickname now (`name` null once they
+ * are deleted), or null for maintenance.
+ */
+export type Initiator = { id: string; name: string | null } | null
+
+/** How an initiator reads: 「我」, a nickname, or what is left of them. */
+export function initiatorName(by: Initiator): string {
+  if (!by) return '系统'
+  if (by.id === myId()) return '我'
+  return by.name ?? '已删除的用户'
 }

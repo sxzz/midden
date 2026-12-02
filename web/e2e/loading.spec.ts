@@ -8,6 +8,7 @@ const queue = (waiting: number) => ({
   control: { paused: false, types: [] },
   pausable: ['thumbnail', 'upload', 'raw-upload'],
   backlog: [{ type: 'capture', waiting, running: 1, paused: 0 }],
+  initiators: [],
   rate_limits: [],
   worker: null,
   web: null,

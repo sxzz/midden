@@ -7,10 +7,11 @@ import { expect, test } from './test'
 // a link's start parameter names (`t.me/<bot>?startapp=<param>`).
 
 const VIEWER = {
-  user: { id: 'v1', name: '小明', role: 'viewer' },
+  user: { id: 'v1', name: '小明', role: 'user' },
   can: {
     capture: false,
     organize: false,
+    tidy: false,
     share: false,
     delete: false,
     admin: false,
@@ -21,6 +22,7 @@ const ADMIN = {
   can: {
     capture: true,
     organize: true,
+    tidy: true,
     share: true,
     delete: true,
     admin: true,

@@ -106,7 +106,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: '整理和状态',
     rows: [
-      // Tags and notes are the admin's: a viewer has none to name.
+      // One's own tags and notes: a share's visitor has none to name.
       ...(can.organize
         ? [
             { example: 'tag:研究', text: '标签', insert: 'tag:' },
@@ -119,6 +119,17 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
           ]
         : []),
       { example: 'folder:猫', text: '收藏夹', insert: 'folder:' },
+      // What one brought into the pool; nobody else can be named (Q131).
+      ...(can.organize
+        ? [
+            {
+              example: 'by:me',
+              text: '我采集的',
+              insert: 'by:me',
+              more: '-by:me 为不是我采集的',
+            },
+          ]
+        : []),
       {
         example: 'state:deleted',
         text: '原站状态',

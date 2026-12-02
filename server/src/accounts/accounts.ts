@@ -434,6 +434,8 @@ export function listAccounts(
       /** Signs accounts in itself instead of taking a pasted credential. */
       login: session && supports(session, 'credential.login') ? 'qr' : '',
       selected: selectedConnection(ctx.db, adapterId, userId),
+      /** Everyone's choice, the admin's to change: '' is anonymous. */
+      everyones: selectedConnection(ctx.db, adapterId, null),
     }
   })
   const selected = new Set(platforms.map((p) => p.selected).filter(Boolean))

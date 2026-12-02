@@ -163,6 +163,21 @@ describe('a user’s captures', () => {
       expect(await listed(w.user, '-by:me')).not.toContain(p6.id)
       expect(await listed(w.admin, '-by:me')).toEqual([p6.id])
     }
+    // Who brought it in, and who captured each version, by nickname now.
+    expect((await asAdmin(`/collections/${p6.id}`)).json.added_by).toEqual({
+      id: w.user,
+      name: '朋友',
+    })
+    expect(
+      (await asUser(`/collections/${p6.id}/history`)).json.items.map(
+        (p: { by: unknown }) => p.by,
+      ),
+    ).toContainEqual({ id: w.user, name: '朋友' })
+    // What the fixture saved is the admin's.
+    expect((await asAdmin(`/collections/${w.ids.p1}`)).json.added_by).toEqual({
+      id: w.admin,
+      name: '管理员',
+    })
     // The agent API reads it alike, for the token's user.
     const token = (
       await asUser('/tokens', 'POST', {

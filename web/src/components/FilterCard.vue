@@ -55,6 +55,7 @@ const {
   range,
   rangeOptions,
   sourceStateOptions,
+  addedByOptions,
   relationSummary,
   clearable,
   clear,
@@ -80,6 +81,7 @@ const moreSet = () =>
     form.visibility ||
     form.sensitive ||
     form.sourceState ||
+    form.addedBy ||
     form.relOf.length
   )
 const more = shallowRef(moreSet())
@@ -358,6 +360,15 @@ const setRange = (event: Event) =>
           v-model="form.sourceState"
           label="原站状态"
           :options="sourceStateOptions"
+        />
+      </div>
+      <!-- What one brought into the pool (Q129): only oneself. -->
+      <div v-if="!shared" :class="GROUP">
+        <span :class="LABEL" aria-hidden="true">添加者</span>
+        <SegmentedControl
+          v-model="form.addedBy"
+          label="添加者"
+          :options="addedByOptions"
         />
       </div>
       <div v-if="!shared" :class="ROW">

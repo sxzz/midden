@@ -16,7 +16,7 @@ export interface SettingsSection {
   /** What a search finds it by besides its name and line: what it holds. */
   terms?: readonly string[]
   entries?: readonly SettingsEntry[]
-  /** The admin's alone (`can.admin`): a viewer has no such section. */
+  /** The admin's alone (`can.admin`): no one else has such a section. */
   admin?: boolean
 }
 
@@ -95,7 +95,7 @@ export function findEntry(section: string, value: string) {
 }
 
 /**
- * The sections a user has: a viewer (`admin` false) has none of the
+ * The sections a user has: anyone but the admin (`admin` false) has none of the
  * admin's, and their tokens, which only read, say nothing of reading and
  * writing. Appearance holds Haptics only on a device that has it
  * (`haptics`), so only there does a search for it find Appearance.

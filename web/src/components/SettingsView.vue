@@ -47,7 +47,7 @@ function setSensitive(event: Event) {
 }
 /** Haptics in Appearance only on a device that has a motor. */
 const haptics = hapticsAvailable()
-/** This user's sections: a viewer has none of the admin's (user.ts). */
+/** This user's sections: anyone else has none of the admin's (user.ts). */
 const sections = shownSections(can.admin, haptics)
 const section = computed(() => {
   const value = String(

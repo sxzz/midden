@@ -3,17 +3,12 @@ import {
   call,
   client,
   errorText,
-  isSaved,
   type Folder,
   type LibraryFolder,
 } from '../api'
 import { retagQuery } from '../folders'
 
-/**
- * The saved folders with their counts, and changes to them. A
- * viewer has the publicly shared ones alone, without their queries
- * (`SharedFolder`), and changes none.
- */
+/** One's own saved folders with their counts, and changes to them. */
 export function useFolders() {
   const folders = shallowRef<LibraryFolder[]>([])
   /** Whether a load has finished, successfully or not. */
@@ -72,7 +67,7 @@ export function useFolders() {
    */
   function retag(from: string, to?: string) {
     folders.value = folders.value.map((folder) => {
-      if (!isSaved(folder) || folder.filter === null) return folder
+      if (folder.filter === null) return folder
       const filter = retagQuery(folder.filter, from, to)
       return filter === folder.filter ? folder : { ...folder, filter }
     })

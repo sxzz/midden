@@ -14,7 +14,6 @@ import {
   call,
   client,
   errorText,
-  isSaved,
   type Collection,
   type LibraryFolder,
   type TagChange,
@@ -213,10 +212,8 @@ const {
 const folder = computed(() =>
   folders.value.find((f) => f.id === folderId.value),
 )
-/** The open folder as the admin has it, which they may change. */
-const savedFolder = computed(() =>
-  folder.value && isSaved(folder.value) ? folder.value : undefined,
-)
+/** The open folder, one's own, which one may change. */
+const savedFolder = computed(() => folder.value)
 /** Whether the folder's ⋯ has anything for this user. */
 const folderMenuShown = computed(
   () =>
@@ -422,7 +419,7 @@ async function show(
  */
 function inFolder(query: string, saved: LibraryFolder) {
   const q = new URLSearchParams(query)
-  q.set(isSaved(saved) ? 'from_folder' : 'folder', saved.id)
+  q.set('from_folder', saved.id)
   return q.toString()
 }
 /** The kinds a folder filter's results hold. */
@@ -430,7 +427,7 @@ async function kindsFor(filter: string, saved: LibraryFolder): Promise<Kind[]> {
   // The folders were just loaded with their own counts, which are what its
   // tabs show while nothing was added to what it saved.
   // Not counted yet: both tabs, as with an unknown count.
-  if (filter === (isSaved(saved) ? savedFilter(saved) : folderFilter('')))
+  if (filter === savedFilter(saved))
     return folderKinds(saved.types ?? undefined)
   if (counted?.filter !== filter) {
     const q = new URLSearchParams(inFolder(filter, saved))
@@ -547,7 +544,7 @@ watch(
       const shownTab = query.get('tab')
       query.delete('layout')
       query.delete('tab')
-      if (!query.size && isSaved(saved)) {
+      if (!query.size) {
         const target = new URLSearchParams(folderQuery(savedFilter(saved)))
         if (layout) target.set('layout', layout)
         if (shownTab) target.set('tab', shownTab)

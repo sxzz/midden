@@ -73,8 +73,9 @@ const emit = defineEmits<{
     >
       重命名
     </button>
+    <!-- One's own folder, by a web session: no content goes with it. -->
     <button
-      v-if="can.delete"
+      v-if="can.tidy"
       type="button"
       class="action destructive"
       v-bind="item"

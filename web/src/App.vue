@@ -23,7 +23,7 @@ const route = useRoute()
 // once one of its own pages is shown.
 const shared = computed(() => !!route.meta.public)
 // A /passkey link adds a passkey first, which also signs in; an invite
-// registers a viewer, a Telegram bind link binds the Mini App's account
+// registers a user, a Telegram bind link binds the Mini App's account
 // and a /login link signs this browser in, which sign them in too.
 const setup = computed(() => !!route.meta.setup)
 const ready = shallowRef(false)

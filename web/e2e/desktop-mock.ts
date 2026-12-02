@@ -295,6 +295,7 @@ export async function mockDesktop(page: Page) {
         control: { paused: false, types: [] },
         pausable: ['upload', 'raw-upload'],
         backlog: [{ type: 'capture', waiting: 3, running: 1, paused: 0 }],
+        initiators: [],
         rate_limits: [],
         worker: null,
         web: null,
