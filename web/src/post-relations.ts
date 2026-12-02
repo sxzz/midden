@@ -1,3 +1,4 @@
+import { withoutArticleLink } from './article'
 import {
   authoredBy,
   authorIdentity,
@@ -7,7 +8,7 @@ import {
 } from './relations'
 import { richContext, richText, type RichPart } from './rich-text'
 import { collectionHref } from './share'
-import type { Asset, Collection } from './api'
+import type { Asset, Collection, Entity } from './api'
 
 // A post's quote and repost relations as cards: the post it quotes or
 // reposts (outgoing), and the posts and accounts that quote or repost it
@@ -21,7 +22,8 @@ const X_HANDLE = /^\w{1,15}$/
 
 export interface RelationCard {
   key: string
-  type: 'quoted' | 'reposted'
+  /** `embedded`: a post an X Article embeds, shown where the article does. */
+  type: 'quoted' | 'reposted' | 'embedded'
   outgoing: boolean
   assets: Asset[]
   collectionId?: string
@@ -56,18 +58,50 @@ export function relationCards(
   {
     compact = false,
     captured = false,
+    embedded,
   }: {
     /** A list row: only what the post itself quotes or reposts. */
     compact?: boolean
     /** Show authors as the capture recorded them. */
     captured?: boolean
+    /**
+     * Only the post the root's article embeds by this id (an `embedded`
+     * relation), or a link to it on X when the graph lacks it.
+     */
+    embedded?: string
   } = {},
 ): RelationCard[] {
   const graph = collection.graph
   if (!graph) return []
   const root = graph.entities.find((entity) => entity.key === graph.root)
   if (!isPostEntity(root)) return []
-  const candidates = graph.relations.flatMap((relation) => {
+  if (embedded !== undefined) {
+    const entity = graph.entities.find(
+      (item) =>
+        isPostEntity(item) &&
+        item.external_id === embedded &&
+        graph.relations.some(
+          (relation) =>
+            relation.type === 'embedded' &&
+            relation.source === graph.root &&
+            relation.target === item.key,
+        ),
+    ) ?? {
+      key: `embedded:${embedded}`,
+      type: root.type,
+      external_id: embedded,
+      data: {},
+    }
+    return buildCards(collection, [
+      {
+        type: 'embedded',
+        entity,
+        outgoing: true,
+        author: authorIdentity(authoredBy(graph, entity.key), captured),
+      },
+    ])
+  }
+  const candidates: Candidate[] = graph.relations.flatMap((relation) => {
     if (relation.type !== 'quoted' && relation.type !== 'reposted') return []
     const outgoing = relation.source === graph.root
     if (!outgoing && (compact || relation.target !== graph.root)) return []
@@ -96,9 +130,25 @@ export function relationCards(
       }),
     ),
   )
+  return buildCards(collection, candidates, captured)
+}
+
+interface Candidate {
+  type: string
+  entity: Entity
+  outgoing: boolean
+  author?: RelationAuthor
+}
+
+function buildCards(
+  collection: Collection,
+  candidates: Candidate[],
+  captured = false,
+): RelationCard[] {
   const cards = new Map<string, RelationCard>()
   for (const { type, entity, outgoing, author } of candidates) {
-    if (type !== 'quoted' && type !== 'reposted') continue
+    if (type !== 'quoted' && type !== 'reposted' && type !== 'embedded')
+      continue
     const postLink = isPostEntity(entity)
     if (
       !postLink &&
@@ -127,11 +177,17 @@ export function relationCards(
     if (!href) continue
     // A quoted or reposted post is kept by reference; its saved collection
     // says what it is, otherwise only the link remains.
+    // A post that publishes an X Article says only the article's link;
+    // its summary (「作者：[文章] 标题」) names the article instead, without
+    // the author the card already shows.
+    const summary = entity.saved_summary?.trim() || ''
+    const named = author?.name && summary.startsWith(`${author.name}：`)
     const text =
-      (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
-      entity.saved_text?.trim() ||
-      entity.saved_summary?.trim() ||
-      ''
+      withoutArticleLink(
+        (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
+          entity.saved_text?.trim() ||
+          '',
+      ) || (named ? summary.slice(author.name!.length + 1) : summary)
     const name =
       typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`

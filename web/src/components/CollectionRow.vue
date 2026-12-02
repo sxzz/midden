@@ -4,6 +4,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { menuOpener, type MenuOpener } from '../action-menu'
 import { previewURL, type Collection } from '../api'
+import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
 import { useEntryState } from '../entry-state'
 import { navigatesHere, openInNewTab } from '../navigation'
 import {
@@ -14,6 +15,7 @@ import {
 } from '../presentation'
 import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
+import ArticleCard from './ArticleCard.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaThumbs from './MediaThumbs.vue'
 import PhotoTags from './PhotoTags.vue'
@@ -91,7 +93,14 @@ const reposter = computed(() =>
 )
 // A post previews its own text and a profile its own bio, at most six lines
 // of it (.preview) until expanded in place.
-const text = computed(() => (view.value.bio ?? view.value.body).trim())
+// A post that publishes an X Article shows a card of it instead of its
+// link, and keeps whatever else it says.
+const hasArticle = computed(() => !!articleOf(props.collection))
+const text = computed(() => {
+  const own = (view.value.bio ?? view.value.body).trim()
+  return hasArticle.value ? withoutArticleLink(own) : own
+})
+const media = computed(() => mediaBesideArticle(props.collection))
 const parts = computed(() =>
   richText(text.value, richContext(props.collection), props.highlight),
 )
@@ -275,13 +284,20 @@ const storage = computed(() =>
           class="meta text-subtle mt-0.75 block truncate text-13"
           >{{ meta }}</span
         >
+        <ArticleCard
+          v-if="hasArticle"
+          :collection="collection"
+          :show-sensitive="showSensitive"
+          :highlight="highlight"
+          :lang="view.lang"
+        />
         <!-- The post's own media comes before the post it quotes, as on X. -->
         <MediaThumbs
           :size="enlargedMedia ? 'medium' : 'small'"
           :desktop-size="enlargedMedia ? 'large' : 'medium'"
           :collection-id="collection.id"
           :collection="collection"
-          :assets="collection.assets || []"
+          :assets="media"
           :show-sensitive="showSensitive"
         />
         <ExternalCard

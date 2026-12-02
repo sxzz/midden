@@ -20,11 +20,14 @@ const props = defineProps<{
   showSensitive?: boolean
   /** Show authors as the capture recorded them. */
   captured?: boolean
+  /** Only the post the article embeds by this id, where the article shows it. */
+  embedded?: string
 }>()
 const relations = computed(() => {
   const cards = relationCards(props.collection, {
     compact: props.compact,
     captured: props.captured,
+    embedded: props.embedded,
   }).filter((card) => card.outgoing !== !!props.incoming)
   // Quotes first, then reposts, each in the order found.
   return props.incoming
@@ -39,7 +42,7 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
 // The classes of the card's parts, which differ for a list row (compact)
 // and for the list of what quotes the post (incoming).
 const rootClass = computed(() =>
-  props.incoming
+  props.incoming || props.embedded !== undefined
     ? 'gap-0 mt-0'
     : props.compact
       ? 'gap-2.5 mt-2'

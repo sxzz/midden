@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import { previewURL, type Asset, type Collection } from '../api'
+import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
 import {
   isRemoved,
   isRestoring,
@@ -13,6 +14,7 @@ import {
 import { richContext, richText } from '../rich-text'
 import { collectionHref } from '../share'
 import { longTime } from '../time'
+import ArticleBody from './ArticleBody.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaGallery from './MediaGallery.vue'
 import MediaViewer from './MediaViewer.vue'
@@ -59,9 +61,17 @@ const view = computed(() =>
 const notice = computed(() =>
   props.history ? '' : sourceStateNotice(props.collection),
 )
-const bodyParts = computed(() =>
-  richText(view.value.body, richContext(props.collection)),
+// An article is read in place of the post's body, which mostly is only
+// the article's link; what else the post says stays above it.
+const hasArticle = computed(() => !!articleOf(props.collection))
+const body = computed(() =>
+  hasArticle.value ? withoutArticleLink(view.value.body) : view.value.body,
 )
+const bodyParts = computed(() =>
+  richText(body.value, richContext(props.collection)),
+)
+// The article shows its own images; the grid keeps the rest.
+const media = computed(() => mediaBesideArticle(props.collection))
 /** "Saved at" and "last captured" belong with the other timestamps, right
     after the source's own publication date, rather than in a separate
     footnote. */
@@ -308,14 +318,21 @@ const warnings = computed(() =>
       {{ notice }}
     </p>
     <p
-      v-if="view.body"
+      v-if="body"
       class="body leading-[1.6] mx-0 mb-0 mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-16"
       :lang="view.lang"
     >
       <RichText :parts="bodyParts" />
     </p>
+    <ArticleBody
+      v-if="hasArticle"
+      :collection="collection"
+      :show-sensitive="showSensitive"
+      :captured="captured"
+      :lang="view.lang"
+    />
     <MediaGallery
-      :assets="collection.assets || []"
+      :assets="media"
       :collection="collection"
       :show-sensitive="showSensitive"
     />

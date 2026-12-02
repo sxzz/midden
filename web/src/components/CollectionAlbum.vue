@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, onDeactivated, shallowRef, watch } from 'vue'
+import { articleOf, withoutArticleLink } from '../article'
 import { isShown, mediaKind } from '../platform-media'
 import { excerpt, present } from '../presentation'
 import {
@@ -82,9 +83,14 @@ function caption(collection: Collection) {
     .join(' · ')
   const view = present(collection)
   const single = quoted.length === 1 ? quoted[0] : undefined
+  // An article's post says little more than its link: its title says more.
+  const article = articleOf(collection)
   return {
     labels,
-    text: excerpt(view.body, 80),
+    text: excerpt(
+      article ? withoutArticleLink(view.body) || article.title : view.body,
+      80,
+    ),
     lang: view.lang,
     quote: quoted.map((entry) => entry.text).join('；'),
     quoteLang: single?.lang,
