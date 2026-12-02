@@ -14,6 +14,8 @@ const props = defineProps<{
   exclude?: string[]
   /** The summary with nothing picked, "All" by default. */
   empty?: string
+  /** The options folded to two rows, kept under this name (MultiSelect). */
+  fold?: string
 }>()
 const selected = defineModel<string[]>({ required: true })
 const emit = defineEmits<{
@@ -126,6 +128,7 @@ defineExpose({ load })
     remote
     :single="single"
     :empty="empty"
+    :fold="fold"
     :options="options"
     :names="names"
     :loading="loading"

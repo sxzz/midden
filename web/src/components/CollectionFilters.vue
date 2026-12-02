@@ -20,6 +20,7 @@ import {
   type TagChange,
 } from '../api'
 import { filterSlot, placeFilterCard } from '../aside'
+import { useFold } from '../composables/useFold'
 import { useEntryState } from '../entry-state'
 import { FILTER_CARD } from '../filter-card'
 import {
@@ -52,6 +53,7 @@ import RelationFilter from './RelationFilter.vue'
 import TagEditSheet from './TagEditSheet.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import FilterChips from './ui/FilterChips.vue'
+import FoldToggle from './ui/FoldToggle.vue'
 import MultiSelect from './ui/MultiSelect.vue'
 const tags = shallowRef<Tag[]>([])
 const tagError = shallowRef('')
@@ -282,10 +284,19 @@ const range = computed({
     form.to = ''
   },
 })
-// Folded or not as the page of history left it; each list of the page
-// (posts, accounts, an account's own) has its own.
+/** Which list of the page this is (posts, accounts, an account's own), for
+    what the page of history keeps of each. */
+const listName = props.withinProfile
+  ? 'within'
+  : listsProfiles(props.query)
+    ? 'profile'
+    : 'post'
+/** The name a folding list (useFold) keeps its state under. */
+const foldName = (list: string) => `filters-${list}:${listName}`
+// Folded or not as the page of history left it; each list of the page has
+// its own.
 const open = useEntryState(
-  `filters-open:${props.withinProfile ? 'within' : listsProfiles(props.query) ? 'profile' : 'post'}`,
+  `filters-open:${listName}`,
   !!(
     form.postTypes.length ||
     form.notPostType.length ||
@@ -798,7 +809,11 @@ provide(FILTER_CARD, {
   total: computed(() => props.total ?? ''),
   // The query box's help, in the column, where the box is.
   openHelp: () => queryBox.value?.openHelp(),
+  foldName,
 })
+// Editing tags lists them all as choosing them does, folded the same way.
+const tagEdit = useTemplateRef<HTMLElement>('tagEdit')
+const tagEditFold = useFold(tagEdit, foldName('tag-edit'), () => tags.value)
 // A native picker in the panel's rows: the chevron owns a reserved gutter,
 // so no arrow ever crowds its own label.
 const OPTION =
@@ -931,33 +946,44 @@ const MODE_INPUT =
               {{ managing ? '完成' : '编辑' }}
             </button>
           </p>
-          <div
-            v-if="managing"
-            class="px-1 py-1.5 flex flex-wrap gap-2 max-h-57 overflow-auto -mx-1 -my-1.5"
-            role="group"
-            aria-label="编辑标签"
-          >
-            <button
-              v-for="tag in tags"
-              :key="tag.id"
-              type="button"
-              class="leading-[1.3] px-3.25 py-1.5 text-start rounded-full bg-fill inline-flex gap-1.5 max-w-full min-h-8.5 [overflow-wrap:anywhere] items-center text-14"
-              :aria-label="`编辑标签「${tag.name}」`"
-              @click="editing = tag"
+          <template v-if="managing">
+            <div
+              ref="tagEdit"
+              class="px-1 py-1.5 flex flex-wrap gap-2 -mx-1 -my-1.5"
+              :style="tagEditFold.style.value"
+              role="group"
+              aria-label="编辑标签"
+              @focusin="tagEditFold.reveal"
             >
-              {{ tag.name
-              }}<span
-                class="i-lucide-pencil text-subtle size-3.5"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
+              <button
+                v-for="tag in tags"
+                :key="tag.id"
+                type="button"
+                class="leading-[1.3] px-3.25 py-1.5 text-start rounded-full bg-fill inline-flex gap-1.5 max-w-full min-h-8.5 [overflow-wrap:anywhere] items-center text-14"
+                :aria-label="`编辑标签「${tag.name}」`"
+                @click="editing = tag"
+              >
+                {{ tag.name
+                }}<span
+                  class="i-lucide-pencil text-subtle size-3.5"
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+            <FoldToggle
+              v-if="tagEditFold.overflows.value"
+              :expanded="tagEditFold.expanded.value"
+              :count="tags.length"
+              @toggle="tagEditFold.toggle"
+            />
+          </template>
           <template v-else-if="tags.length">
             <FilterChips
               v-model:include="form.tag"
               v-model:exclude="form.notTag"
               label="标签筛选"
               :options="tags"
+              :fold="foldName('tags')"
             />
             <!-- How several wanted tags combine; one needs no choice. -->
             <div
@@ -999,6 +1025,7 @@ const MODE_INPUT =
           v-model:rel-of="form.relOf"
           v-model:rel="form.rel"
           v-model:rel-min="form.relMin"
+          :fold="foldName('relations')"
           @summary="(text) => (relationSummary = text)"
         />
         <template v-if="posts">

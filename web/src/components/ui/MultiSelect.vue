@@ -1,7 +1,9 @@
 <script setup vapor lang="ts">
 import { computed, shallowRef, useTemplateRef } from 'vue'
+import { useFold } from '../../composables/useFold'
 import { composing } from '../../composing'
 import ChevronIcon from './ChevronIcon.vue'
+import FoldToggle from './FoldToggle.vue'
 const props = withDefaults(
   defineProps<{
     label: string
@@ -21,6 +23,11 @@ const props = withDefaults(
     single?: boolean
     /** What the summary reads with nothing picked. */
     empty?: string
+    /**
+     * The options folded to two rows under this name of the entry's state
+     * (useFold); without it, they scroll within a box of their own.
+     */
+    fold?: string
   }>(),
   { searchable: true, empty: '全部' },
 )
@@ -71,6 +78,11 @@ function close(event: KeyboardEvent) {
     dropdown.value.querySelector('summary')?.focus()
   }
 }
+const list = useTemplateRef<HTMLElement>('list')
+const folding = useFold(list, props.fold, () => [choices.value, props.more])
+// Lists that do not fold (authors, the accounts a comparison adds) scroll
+// inside a box of their own.
+const scrolls = !props.fold
 const steps: Record<string, number> = {
   ArrowDown: 1,
   ArrowRight: 1,
@@ -139,11 +151,15 @@ function navigate(event: KeyboardEvent) {
       <!-- Tags wrap inline: the whole vocabulary is visible at a glance
            instead of one narrow scrolling column of rows. -->
       <div
+        ref="list"
         role="listbox"
         :aria-label="label"
         :aria-multiselectable="!single"
-        class="mx-[calc(-1*var(--ring-room))] pb-[var(--ring-room)] pl-[var(--ring-room)] pr-[var(--ring-room)] pt-2 flex flex-wrap gap-2 max-h-55 overflow-y-auto"
+        class="mx-[calc(-1*var(--ring-room))] pb-[var(--ring-room)] pl-[var(--ring-room)] pr-[var(--ring-room)] pt-2 flex flex-wrap gap-2"
+        :class="{ 'max-h-55 overflow-y-auto': scrolls }"
+        :style="folding.style.value"
         @keydown="navigate"
+        @focusin="folding.reveal"
       >
         <button
           v-for="option in choices"
@@ -176,6 +192,12 @@ function navigate(event: KeyboardEvent) {
           加载更多
         </button>
       </div>
+      <FoldToggle
+        v-if="folding.overflows.value"
+        :expanded="folding.expanded.value"
+        :count="choices.length"
+        @toggle="folding.toggle"
+      />
       <div
         v-if="loading && !choices.length"
         class="skeleton pb-0.5 pt-2 flex flex-wrap gap-2"

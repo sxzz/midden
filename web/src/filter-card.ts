@@ -67,6 +67,8 @@ export interface FilterCardContext {
   total: ComputedRef<string>
   /** Open the query box's syntax help. */
   openHelp: () => void
+  /** The name a folding list of the card keeps its state under (useFold). */
+  foldName: (list: 'tags' | 'relations') => string
 }
 
 export const FILTER_CARD: InjectionKey<FilterCardContext> = Symbol('filters')

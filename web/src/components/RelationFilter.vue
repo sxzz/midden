@@ -13,6 +13,10 @@ import PerspectivePicker from './PerspectivePicker.vue'
 import type { Perspective } from '../api'
 // The relations section of the filters: whose follows, which of them, and with
 // several accounts, how many of them an account must relate to.
+defineProps<{
+  /** The accounts folded to two rows, kept under this name (useFold). */
+  fold?: string
+}>()
 const relOf = defineModel<string[]>('relOf', { required: true })
 const rel = defineModel<Rel | ''>('rel', { required: true })
 /** The threshold; 0 for the default. */
@@ -66,6 +70,7 @@ watch(
     <PerspectivePicker
       v-model="selected"
       label="关系"
+      :fold="fold"
       @known="(value) => (known = value)"
     />
     <div v-if="relOf.length" class="px-inset pb-3">

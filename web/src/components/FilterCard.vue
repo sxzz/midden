@@ -52,6 +52,7 @@ const {
   clear,
   total,
   openHelp,
+  foldName,
 } = inject(FILTER_CARD)!
 const all = (options: Record<string, string>) => [
   { value: '', label: '全部' },
@@ -214,6 +215,7 @@ const setRange = (event: Event) =>
           v-model:exclude="form.notTag"
           label="标签筛选"
           :options="tags"
+          :fold="foldName('tags')"
         />
         <SegmentedControl
           v-if="form.tag.length > 1"
@@ -343,6 +345,7 @@ const setRange = (event: Event) =>
           v-model:rel-of="form.relOf"
           v-model:rel="form.rel"
           v-model:rel-min="form.relMin"
+          :fold="foldName('relations')"
           @summary="setSummary"
         />
       </div>

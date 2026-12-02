@@ -1,13 +1,20 @@
 <script setup vapor lang="ts">
-import { watch } from 'vue'
+import { useTemplateRef, watch } from 'vue'
+import { useFold } from '../../composables/useFold'
+import FoldToggle from './FoldToggle.vue'
 /**
  * Choices a list filters by (tags, media, post types) as pills with three
  * states: wanted, excluded, neither.
  */
-defineProps<{
+const props = defineProps<{
   /** Names the group for assistive tech; the heading stays outside. */
   label: string
   options: { id: string; name: string }[]
+  /**
+   * Folded to two rows under this name of the entry's state (useFold);
+   * without it, all of them always.
+   */
+  fold?: string
 }>()
 /** Choices it should have. */
 const include = defineModel<string[]>('include', { required: true })
@@ -64,13 +71,18 @@ const STATES = {
   '': OFF,
 }
 const stateNames = { include: '包含', exclude: '排除', '': '不限' }
+const list = useTemplateRef<HTMLElement>('list')
+const folding = useFold(list, props.fold, () => props.options)
 </script>
 
 <template>
   <div
-    class="px-1 py-1.5 flex flex-wrap gap-2 max-h-57 overflow-auto -mx-1 -my-1.5"
+    ref="list"
+    class="px-1 py-1.5 flex flex-wrap gap-2 -mx-1 -my-1.5"
+    :style="folding.style.value"
     role="group"
     :aria-label="label"
+    @focusin="folding.reveal"
   >
     <button
       type="button"
@@ -91,4 +103,10 @@ const stateNames = { include: '包含', exclude: '排除', '': '不限' }
       {{ option.name }}
     </button>
   </div>
+  <FoldToggle
+    v-if="folding.overflows.value"
+    :expanded="folding.expanded.value"
+    :count="options.length"
+    @toggle="folding.toggle"
+  />
 </template>
