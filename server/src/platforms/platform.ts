@@ -156,6 +156,13 @@ export interface Relations {
  */
 export const rateLimitedKey = 'rate-limited'
 
+/**
+ * Trailer on a media failure that says the account is busy with other
+ * downloads of ours (Telegram reads a few large files at a time): the
+ * download waits its turn rather than count the failure as an attempt.
+ */
+export const busyKey = 'busy'
+
 /** Errors platform code raises on purpose, with a status the core classifies. */
 export interface ProviderFailure extends Error {
   code: status

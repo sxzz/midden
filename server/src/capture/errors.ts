@@ -52,6 +52,15 @@ export function passingFailure(error: unknown): boolean {
   )
 }
 
+/**
+ * A media download that failed in a way trying again may fix, saying how
+ * (a timeout, a server down, the platform's own reason) in words fit to
+ * show: its message is stored on the asset.
+ */
+export class MediaError extends Error {
+  override name = 'MediaError'
+}
+
 /** The message stored on failed captures and assets and shown to users. */
 export function safeError(error: unknown): string {
   if (
@@ -66,6 +75,7 @@ export function safeError(error: unknown): string {
     return '账号不可用，请在采集账号中选择可用账号或重新授权。'
   if (isAppError(error, 'unsupported')) return '平台不支持此操作'
   if (error instanceof PermanentError) return error.message
+  if (error instanceof MediaError) return error.message
   if (isProviderFailure(error)) return error.message
   return '服务内部错误'
 }

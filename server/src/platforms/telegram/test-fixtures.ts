@@ -270,6 +270,8 @@ export class FakeTelegram implements TelegramConnector {
   readonly read: string[] = []
   /** The `offsetId` of each history request, in order. */
   readonly offsets: number[] = []
+  /** Files whose second half waits for this, by their key in `files`. */
+  readonly holds = new Map<string, Promise<void>>()
   /** Custom emoji documents by id; their files are `emoji/<id>[/<thumb>]`. */
   readonly emoji = new Map<string, TL>()
   login_: LoginScript = {}
@@ -499,6 +501,7 @@ export class FakeTelegram implements TelegramConnector {
     const bytes = this.files.get(key)
     if (!bytes) throw gone('Telegram 上已没有这个文件')
     const read = this.read
+    const hold = this.holds.get(key)
     return {
       // What Telegram states of the file, whatever the fixture's bytes.
       size: stated ?? bytes.length,
@@ -508,6 +511,7 @@ export class FakeTelegram implements TelegramConnector {
         await Promise.resolve()
         read.push(key)
         yield bytes.subarray(0, Math.ceil(bytes.length / 2))
+        await hold
         yield bytes.subarray(Math.ceil(bytes.length / 2))
       })(),
     }

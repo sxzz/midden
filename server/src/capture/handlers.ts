@@ -3,7 +3,7 @@ import { collections } from '#db/schema.ts'
 import { isAppError } from '#errors.ts'
 import { failVideoRemoval, runVideoRemoval } from '#library/video-removal.ts'
 import { failRawUpload, RAW_ATTEMPTS, runRawUpload } from '#raw/upload.ts'
-import { failDownload, runDownload } from './download.ts'
+import { DOWNLOAD_TIMEOUT, failDownload, runDownload } from './download.ts'
 import { errorCode, safeError } from './errors.ts'
 import { runCapture } from './fetch.ts'
 import { runFinalize } from './finalize.ts'
@@ -74,6 +74,7 @@ export function captureHandlers(
     },
     download: {
       queue: 'download',
+      timeoutMs: DOWNLOAD_TIMEOUT,
       run: (job) => runDownload(context(), job),
       fail: (job, error) => failDownload(context(), job.ref, safeError(error)),
     },

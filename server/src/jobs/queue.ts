@@ -63,6 +63,8 @@ export interface JobHandler {
   /** Lower runs first within the queue. */
   priority?: number
   maxAttempts?: number
+  /** How long one attempt may run; the queue's `timeoutMs` otherwise. */
+  timeoutMs?: number
   run: (job: Job) => Promise<void>
   /** Record a final failure: permanent, or out of attempts. */
   fail?: (job: Job, error: unknown) => Promise<void> | void
@@ -525,7 +527,7 @@ export class JobQueue {
         .set({
           state: 'running',
           attempt: sql`${jobs.attempt} + 1`,
-          leaseUntil: new Date(now + this.#timeoutMs + LEASE_GRACE),
+          leaseUntil: new Date(now + this.#leaseMs(queue)),
         })
         .where(
           and(
@@ -569,11 +571,23 @@ export class JobQueue {
     }
   }
 
+  /**
+   * How long a claimed job of the queue may run before it is taken for
+   * lost: the longest any of its handlers allows, and a grace.
+   */
+  #leaseMs(queue: string): number {
+    let longest = this.#timeoutMs
+    for (const handler of Object.values(this.#handlers))
+      if (handler.queue === queue && handler.timeoutMs)
+        longest = Math.max(longest, handler.timeoutMs)
+    return longest + LEASE_GRACE
+  }
+
   #execute(row: Row): Promise<'done' | 'snoozed' | 'failed'> {
     const handler = this.#handlers[row.type]
     const signal = AbortSignal.any([
       this.#stop.signal,
-      AbortSignal.timeout(this.#timeoutMs),
+      AbortSignal.timeout(handler?.timeoutMs ?? this.#timeoutMs),
     ])
     const job: Job = {
       id: row.id,

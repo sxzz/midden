@@ -67,8 +67,17 @@ function translate(error: unknown): Error {
       message: rpc.errorMessage,
       ...(typeof rpc.seconds === 'number' ? { seconds: rpc.seconds } : {}),
     })
-  if (error instanceof Error && error.name === 'AbortError')
+  // The library ends a download it was told to stop with its own error.
+  if (
+    error instanceof Error &&
+    (error.name === 'AbortError' || error.name === 'MediaAbortError')
+  )
     return new ProviderError(status.CANCELLED, 'Telegram 请求被中断')
+  if (error instanceof Error && error.name === 'CdnHashMismatchError')
+    return new ProviderError(
+      status.UNAVAILABLE,
+      'Telegram CDN 给出的文件未通过校验',
+    )
   return new ProviderError(status.UNAVAILABLE, 'Telegram 连接失败')
 }
 

@@ -4,10 +4,10 @@ import { eq } from 'drizzle-orm'
 import { TooLargeError } from '#blob/staging.ts'
 import { connections } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
-import { PermanentError, RetryError } from '#jobs/queue.ts'
-import { isProviderFailure } from '#platforms/platform.ts'
+import { PermanentError, RetryError, SnoozeError } from '#jobs/queue.ts'
+import { busyKey, isProviderFailure } from '#platforms/platform.ts'
 import { status } from '#platforms/rpc.ts'
-import { retryAfter } from './errors.ts'
+import { MediaError, retryAfter } from './errors.ts'
 import { selectedConnection } from './records.ts'
 import { OversizeError } from './size-limit.ts'
 import type { Incoming } from '#blob/store.ts'
@@ -19,6 +19,78 @@ import type { CaptureContext } from './context.ts'
 // the bucket with R2, through a staging file into the directory without.
 
 const SECONDS = /^\d+$/
+
+/**
+ * A download that receives nothing for this long is given up: a large file
+ * takes as long as it needs while its bytes keep coming (the job's own
+ * time limit bounds it), and one that stalls is not waited on for minutes.
+ */
+export const STALL_MS = 2 * 60_000
+
+/** How long a download waits for an account busy with other downloads. */
+const BUSY_WAIT_MS = 30_000
+
+/**
+ * A watch on a download's progress: its `signal` aborts once `ms` pass
+ * without `touch`, which each received chunk calls.
+ */
+function stallGuard(signal: AbortSignal, ms: number) {
+  const stall = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const touch = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => stall.abort(), ms)
+  }
+  touch()
+  return {
+    signal: AbortSignal.any([signal, stall.signal]),
+    touch,
+    /** What a failure after an abort was: a stall or the time limit. */
+    explain(error: unknown): unknown {
+      if (stall.signal.aborted)
+        return new MediaError(
+          `媒体下载中断：${ms >= 60_000 ? `${Math.round(ms / 60_000)}分钟` : `${Math.round(ms / 1000)}秒`}没有收到数据`,
+          { cause: error },
+        )
+      if (signal.aborted && signal.reason?.name === 'TimeoutError')
+        return new MediaError('媒体下载超时', { cause: error })
+      return error
+    },
+    done: () => clearTimeout(timer),
+  }
+}
+
+/**
+ * The chunks of a body, each one telling the guard the download moves.
+ * Each wait ends with the guard's signal too: a source that hangs without
+ * heeding it would otherwise hold the download, and its job, for good.
+ */
+async function* watched(
+  body: AsyncIterable<Uint8Array>,
+  guard: { signal: AbortSignal; touch: () => void },
+): AsyncGenerator<Uint8Array> {
+  const { signal } = guard
+  const iterator = body[Symbol.asyncIterator]()
+  let stop: (() => void) | undefined
+  const stopped = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason)
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+  })
+  stopped.catch(() => {})
+  try {
+    for (;;) {
+      const next = await Promise.race([iterator.next(), stopped])
+      if (next.done) return
+      guard.touch()
+      yield next.value
+    }
+  } finally {
+    signal.removeEventListener('abort', stop!)
+    // Not awaited: a source that hangs may never answer.
+    iterator.return?.()?.catch(() => {})
+  }
+}
 
 function retryAfterMs(header: string | null): number {
   if (!header) return 0
@@ -98,52 +170,69 @@ function mediaAccount(ctx: CaptureContext, source: MediaSource) {
  * Fetch a media file from wherever it is: over HTTP from its address, or
  * from the platform itself where the file has no address to download
  * (`Platform.media`: Telegram's, read through a capture account). The
- * same errors either way, and the same `maxBytes`.
+ * same errors either way, and the same `maxBytes`; either is given up
+ * once it receives nothing for `stallMs`.
  */
 export async function fetchSource(
   ctx: CaptureContext,
   source: MediaSource,
   signal: AbortSignal,
   maxBytes = 0,
+  stallMs = STALL_MS,
 ): Promise<Fetched> {
   const media = ctx.platforms
     .all()
     .find((p) => p.description.adapterId === source.adapterId)?.media
   if (!media?.handles(source.url))
     return {
-      incoming: await fetchMedia(ctx, mediaURL(source.url), signal, maxBytes),
+      incoming: await fetchMedia(
+        ctx,
+        mediaURL(source.url),
+        signal,
+        maxBytes,
+        stallMs,
+      ),
     }
-  let opened
+  const guard = stallGuard(signal, stallMs)
   try {
-    opened = await media.open(
-      { url: source.url, ...mediaAccount(ctx, source) },
-      signal,
-    )
-  } catch (error) {
-    throw platformMediaError(error)
-  }
-  if (maxBytes > 0 && opened.size !== undefined && opened.size > maxBytes)
-    throw new OversizeError(opened.size)
-  try {
-    const incoming = await ctx.blobs.receive(opened.body, {
-      signal,
-      ...(maxBytes > 0 ? { maxBytes } : {}),
-    })
-    return { incoming, ...(opened.mime ? { stated: opened.mime } : {}) }
-  } catch (error) {
-    if (error instanceof TooLargeError) throw new OversizeError()
-    throw platformMediaError(error)
+    let opened
+    try {
+      opened = await media.open(
+        { url: source.url, ...mediaAccount(ctx, source) },
+        guard.signal,
+      )
+    } catch (error) {
+      throw platformMediaError(guard.explain(error))
+    }
+    if (maxBytes > 0 && opened.size !== undefined && opened.size > maxBytes)
+      throw new OversizeError(opened.size)
+    try {
+      const incoming = await ctx.blobs.receive(watched(opened.body, guard), {
+        signal: guard.signal,
+        ...(maxBytes > 0 ? { maxBytes } : {}),
+      })
+      return { incoming, ...(opened.mime ? { stated: opened.mime } : {}) }
+    } catch (error) {
+      if (error instanceof TooLargeError) throw new OversizeError()
+      throw platformMediaError(guard.explain(error))
+    }
+  } finally {
+    guard.done()
   }
 }
 
 /**
  * What a platform's failure to hand out a file means for the download: a
  * file that is gone, or an account that may not read it, will not change by
- * asking again; a rate limit says when to; anything else is tried again.
+ * asking again; a rate limit says when to; an account busy with other
+ * downloads is waited for; anything else is tried again, saying why.
  */
 function platformMediaError(error: unknown): Error {
+  if (error instanceof MediaError) return error
   if (!isProviderFailure(error))
-    return new Error('媒体下载被中断', { cause: error })
+    return new MediaError('媒体下载被中断', { cause: error })
+  if (error.metadata.get(busyKey)[0] === '1')
+    return new SnoozeError(BUSY_WAIT_MS)
   const seconds = retryAfter(error)
   if (seconds)
     return new RetryError(error.message, seconds * 1000, { cause: error })
@@ -154,7 +243,7 @@ function platformMediaError(error: unknown): Error {
     error.code === status.FAILED_PRECONDITION
   )
     return new RefusedError(error.message)
-  return new Error(error.message, { cause: error })
+  return new MediaError(error.message, { cause: error })
 }
 
 /**
@@ -170,20 +259,40 @@ export async function fetchMedia(
   url: URL,
   signal: AbortSignal,
   maxBytes = 0,
+  stallMs = STALL_MS,
 ): Promise<Incoming> {
+  const guard = stallGuard(signal, stallMs)
+  try {
+    return await fetchWatched(ctx, url, guard, maxBytes)
+  } finally {
+    guard.done()
+  }
+}
+
+async function fetchWatched(
+  ctx: CaptureContext,
+  url: URL,
+  guard: ReturnType<typeof stallGuard>,
+  maxBytes: number,
+): Promise<Incoming> {
+  const { signal } = guard
   let response: Response
   try {
     response = await (ctx.fetch ?? fetch)(url, { signal })
   } catch (error) {
-    throw new Error(`媒体请求失败：${(error as Error).message}`, {
+    const explained = guard.explain(error)
+    if (explained !== error) throw explained
+    throw new MediaError(`媒体请求失败：${(error as Error).message}`, {
       cause: error,
     })
   }
   if (response.status === 429 || response.status >= 500) {
     await response.body?.cancel()
     const after = retryAfterMs(response.headers.get('retry-after'))
-    if (after > 0) throw new RetryError('媒体服务器暂时不可用', after)
-    throw new Error('媒体服务器暂时不可用')
+    const code = `HTTP ${response.status}`
+    if (after > 0)
+      throw new RetryError(`媒体服务器暂时不可用（${code}）`, after)
+    throw new MediaError(`媒体服务器暂时不可用（${code}）`)
   }
   if (response.status !== 200 || !response.body) {
     await response.body?.cancel()
@@ -202,12 +311,14 @@ export async function fetchMedia(
     throw new OversizeError(stated)
   }
   try {
-    return await ctx.blobs.receive(Readable.fromWeb(response.body), {
-      signal,
-      ...(maxBytes > 0 ? { maxBytes } : {}),
-    })
+    return await ctx.blobs.receive(
+      watched(Readable.fromWeb(response.body), guard),
+      { signal, ...(maxBytes > 0 ? { maxBytes } : {}) },
+    )
   } catch (error) {
     if (error instanceof TooLargeError) throw new OversizeError()
-    throw new Error('媒体下载被中断', { cause: error })
+    const explained = guard.explain(error)
+    if (explained !== error) throw explained
+    throw new MediaError('媒体下载被中断', { cause: error })
   }
 }

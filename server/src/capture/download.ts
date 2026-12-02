@@ -39,7 +39,12 @@ import { enqueueUpload } from './upload.ts'
 import type { Transaction } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 
-const REQUEST_TIMEOUT = 5 * 60_000
+/**
+ * How long one attempt at a download may take. A download is given up as
+ * soon as it stalls (`STALL_MS`), so this only bounds a slow one that keeps
+ * going: a gigabyte from Telegram takes minutes.
+ */
+export const DOWNLOAD_TIMEOUT = 30 * 60_000
 const CACHE_WAIT = 2000
 const assetLocks = new KeyedLock()
 const cacheLocks = new KeyedLock()
@@ -169,10 +174,7 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
   })
   if (!row) return
   const { asset, limit } = row
-  const signal = AbortSignal.any([
-    job.signal,
-    AbortSignal.timeout(REQUEST_TIMEOUT),
-  ])
+  const { signal } = job
   const from = sourceOf(row.capture)
   let fetched: Fetched & { url: string }
   try {

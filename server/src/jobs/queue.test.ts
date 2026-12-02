@@ -157,6 +157,41 @@ describe('JobQueue', () => {
     expect(runs).toBe(1)
   })
 
+  test("a handler's own time limit bounds its jobs and their lease", async () => {
+    const aborted: Record<string, boolean> = {}
+    const leases: Record<string, number> = {}
+    const now = Date.now()
+    const { db, queue } = setup(
+      Object.fromEntries(
+        (['short', 'long'] as const).map((type) => [
+          type,
+          {
+            queue: type,
+            ...(type === 'long' ? { timeoutMs: 60 * 60_000 } : {}),
+            run: async (job: Job) => {
+              leases[type] = db
+                .select({ lease: jobs.leaseUntil })
+                .from(jobs)
+                .where(eq(jobs.id, job.id))
+                .get()!
+                .lease!.getTime()
+              await new Promise((resolve) => setTimeout(resolve, 100))
+              aborted[type] = job.signal.aborted
+            },
+          },
+        ]),
+      ),
+      { now: () => now, timeoutMs: 50, concurrency: { short: 1, long: 1 } },
+    )
+    queue.enqueue(db, 'short', 'a')
+    queue.enqueue(db, 'long', 'b')
+    queue.start()
+    await expect.poll(() => Object.keys(aborted).length).toBe(2)
+    expect(aborted).toEqual({ short: true, long: false })
+    expect(leases.short! - now).toBe(50 + 60_000)
+    expect(leases.long! - now).toBe(60 * 60_000 + 60_000)
+  })
+
   test('a job enqueued in a rolled-back transaction never runs', async () => {
     const seen: string[] = []
     const { db, queue } = setup({

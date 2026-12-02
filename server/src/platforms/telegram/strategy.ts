@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { pastCutoff, recordPinnedPosts } from '../listing.ts'
 import {
+  busyKey,
   isProviderFailure,
   rateLimitedKey,
   type MediaRequest,
@@ -61,6 +62,15 @@ const INFO_TTL = 10 * 60_000
 const MAX_PREFETCH = 60 << 10
 const MAX_SOURCES = 12
 const MAX_SOURCE_BYTES = 4 << 20
+/**
+ * A file this large is one Telegram's client downloads in its "large"
+ * queue, two at a time per account and data centre by Telegram's app
+ * config; the others wait inside the library while their download's time
+ * runs out. So an account reads at most `LARGE_AT_ONCE` of them, and the
+ * next waits its turn as a job (`busyKey`) instead.
+ */
+const LARGE_FILE = 20 << 20
+const LARGE_AT_ONCE = 2
 
 const source = (
   method: string,
@@ -220,6 +230,8 @@ export class CaptureStrategy {
     string,
     { channel: Channel; raw: TL; full: TL; at: number }
   >()
+  /** Large files being read, by account. */
+  readonly #large = new Map<string, number>()
 
   constructor(connector: TelegramConnector, peers: PeerStore) {
     this.#connector = connector
@@ -304,7 +316,11 @@ export class CaptureStrategy {
         }
       else throw new ProviderError(status.INVALID_ARGUMENT, '媒体地址无效')
       try {
-        return await api.open(target, signal)
+        const opened = await api.open(target, signal)
+        return {
+          ...opened,
+          body: this.#turn(req.connectionId, opened.size, opened.body),
+        }
       } catch (error) {
         // A hash kept from before may have gone stale: learn it again.
         if (!retry || !this.#stale(error)) throw error
@@ -313,6 +329,39 @@ export class CaptureStrategy {
       }
     }
     return read(true)
+  }
+
+  /**
+   * A file's bytes, a large one only while the account reads fewer than
+   * `LARGE_AT_ONCE` others. Counted from its first read to its end: a body
+   * never read takes no turn.
+   */
+  async *#turn(
+    connectionId: string,
+    size: number | undefined,
+    body: AsyncIterable<Uint8Array>,
+  ): AsyncGenerator<Uint8Array> {
+    if (size === undefined || size <= LARGE_FILE) {
+      yield* body
+      return
+    }
+    const reading = this.#large.get(connectionId) ?? 0
+    if (reading >= LARGE_AT_ONCE) {
+      const error = new ProviderError(
+        status.UNAVAILABLE,
+        '采集账号正在下载其他大文件',
+      )
+      error.metadata.set(busyKey, '1')
+      throw error
+    }
+    this.#large.set(connectionId, reading + 1)
+    try {
+      yield* body
+    } finally {
+      const left = (this.#large.get(connectionId) ?? 1) - 1
+      if (left > 0) this.#large.set(connectionId, left)
+      else this.#large.delete(connectionId)
+    }
   }
 
   async fetch(
