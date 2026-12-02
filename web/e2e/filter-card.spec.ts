@@ -157,7 +157,7 @@ test.describe('at 1280px', () => {
     await expect(kindTab(page, '帖子')).toHaveAttribute('aria-current', 'page')
     await kindTab(page, '账号').click()
     await expect(page).toHaveURL(
-      /\/\?entity_type=x\.profile,instagram\.profile$/,
+      /\/\?entity_type=x\.profile,instagram\.profile,telegram\.profile$/,
     )
     await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
     // An account has no post type to filter by; one card at a time.
