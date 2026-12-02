@@ -37,7 +37,7 @@ export interface RemovalRow {
   capture_id: string
   collection_id: string
   media_key: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'file'
   state: string
   blob_id: string | null
 }

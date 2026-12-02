@@ -754,7 +754,9 @@ export const assets = sqliteTable(
     // The media itself, whatever rendition was picked (see
     // `capture/media-key.ts`): what a removal mark names.
     mediaKey: text().notNull().default(''),
-    kind: text({ enum: ['image', 'video'] }).notNull(),
+    // `file`: a document that is neither (Telegram's), kept and offered
+    // for download as it is.
+    kind: text({ enum: ['image', 'video', 'file'] }).notNull(),
     // `removed`: the owner removed the media; no blob, never fetched.
     state: text({ enum: ['pending', 'ready', 'failed', 'removed'] })
       .notNull()
@@ -775,6 +777,9 @@ export const assets = sqliteTable(
     // capture. NULL when the capture did not get them (the platform lists
     // none, or the media predates the column); `[]` when it listed none.
     variants: text({ mode: 'json' }).$type<VideoVariant[]>(),
+    // The file's own name on the platform (`Resource.fileName`), which a
+    // download of it is called; null for media named by nothing.
+    fileName: text(),
   },
   (t) => [
     uniqueIndex('assets_position').on(t.captureId, t.position),
@@ -802,7 +807,7 @@ export const removedMedia = sqliteTable(
   'removed_media',
   {
     mediaKey: text().primaryKey(),
-    kind: text({ enum: ['image', 'video'] }).notNull(),
+    kind: text({ enum: ['image', 'video', 'file'] }).notNull(),
     thumbnailKey: text(),
     thumbnailMime: text(),
     // The thumbnail's pixel size, as in `blobThumbnails`.

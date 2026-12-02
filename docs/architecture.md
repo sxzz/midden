@@ -507,6 +507,18 @@ API 返回的媒体带有限时签名链接（`/media/<哈希>?e=…&t=…&s=…
 
 关系图谱用 WebGL 绘制头像，sigma 以 `crossOrigin="anonymous"` 加载图片；R2 的公开域名对所有响应（包括缓存命中）都返回 `Access-Control-Allow-Origin: *`，所以同一页中普通 `<img>` 与 CORS 方式加载同一地址不会因浏览器缓存冲突（Chromium 中已验证两种先后顺序），不需要给其他图片加 `crossorigin`。`/media/` 路由同样对所有响应（包括重定向）返回 `Access-Control-Allow-Origin: *`，因为 API 与网页不在同一来源；签名链接本身就是凭据，任何来源都能读它指向的内容。网页的 CSP（`scripts/prepare-web-assets.ts`）在 `img-src` 与 `media-src` 中允许构建时 `MIDDEN_MEDIA_URL` 给出的媒体域名和 API 的来源，`connect-src` 允许 API 的来源。
 
+## 平台自己给出的媒体
+
+媒体通常有一个 http 地址，下载任务直接取它。有的平台的文件没有这样的地址，只能由平台自己读出（Telegram 的文件要用采集账号经 MTProto 读）：平台以 `Platform.media`（`platforms/platform.ts`）声明。
+
+- `media.handles(url)` 说明资产的地址（`assets.source_url` 或 `thumbnail_url`）是不是这样的媒体；是的话下载任务不发 HTTP 请求，而是调用 `media.open({ url, connectionId, credential })`，得到平台说明的大小、类型和一个只在被读取时才开始下载的字节流，像 HTTP 的响应体一样直接写入媒体存储（`capture/media-fetch.ts` 的 `fetchSource`，原文件和缩略图、因文件大小上限只下载缩略图时都经过它）。地址仍是合法的 https 地址，只起命名的作用。
+- 用哪个账号：这次抓取所用的账号仍可用时用它，否则用这个平台当前选中的账号；都没有时下载失败为「账号不可用」。
+- 大小：平台在读取前就说明大小，超过文件大小上限时一个字节都不读（见「采集选项」）。
+- 失败：平台回答 `NOT_FOUND`、`PERMISSION_DENIED` 等不会因重试而变的失败时媒体直接失败，原因是平台的话；带 `retry-after` 的（限流）到时间再试；其他的按任务的重试。
+- 类型：文件的类型先看文件头（与 HTTP 下载相同）；认不出时用平台说明的类型（`storedMediaType`），但浏览器会当作页面执行或渲染的类型（HTML、XML、SVG、脚本、`text/plain` 以外的文本）一律存为 `application/octet-stream`，只能下载，因为媒体存储的地址是公开的。
+- 文件（`assets.kind = 'file'`）：既不是图片也不是视频的文档（PDF、压缩包、音频等）。只有声明了 `media.file` 的来源才保留它们，其他平台给出这样的资源时照旧不保存并给出警告。文件按原样保存，网页显示为文件行，可以下载；不计入「有图片」「有视频」的筛选，Bot 作为文件发送。Agent API 的 `media` 计数在有文件时多一项 `files`。
+- 文件名：平台给出的文件名（`Resource.fileName`）存在 `assets.file_name`（迁移 `asset_file_names`，可空的一列），接口的 `file_name` 和下载链接用它（去掉路径分隔符、引号和控制字符）；没有文件名的媒体照旧用资产 id 加扩展名。
+
 ## 平台媒体
 
 X 的帖子图片和视频，网页默认显示本服务保存的一份；X 的 CDN 只在三种情况下用到：本服务没有文件（下载中、下载失败、已移除），本服务的文件加载失败，以及视频选了更小的画质（只有 X 有这些版本）。下载还没完成时也能看。Instagram 的地址会过期，不这样做。

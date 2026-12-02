@@ -162,7 +162,11 @@ function mediaItem(origin: string, a: AssetView): MediaItem {
 function mediaCounts(assets: AssetView[]) {
   const images = assets.filter((a) => a.kind === 'image').length
   const videos = assets.filter((a) => a.kind === 'video').length
-  return images || videos ? { media: { images, videos } } : {}
+  // Documents that are neither (Telegram's), only where there are any.
+  const files = assets.filter((a) => a.kind === 'file').length
+  return images || videos || files
+    ? { media: { images, videos, ...(files ? { files } : {}) } }
+    : {}
 }
 
 /** The platform's address of a post known only by reference. */

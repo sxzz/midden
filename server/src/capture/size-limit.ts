@@ -58,7 +58,7 @@ export interface KeptThumbnail {
  */
 export function markOversize(
   tx: Transaction,
-  media: { mediaKey: string; kind: 'image' | 'video' },
+  media: { mediaKey: string; kind: 'image' | 'video' | 'file' },
   size: number | undefined,
   thumbnail: KeptThumbnail | undefined,
 ): void {

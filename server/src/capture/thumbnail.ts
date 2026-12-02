@@ -4,12 +4,13 @@ import {
   assets,
   blobs,
   blobThumbnails,
+  captures,
   mediaGarbage,
   removedMedia,
 } from '#db/schema.ts'
 import { PermanentError } from '#jobs/queue.ts'
 import { imageSize } from './image-size.ts'
-import { fetchMedia, mediaURL } from './media-fetch.ts'
+import { fetchSource, type MediaSource } from './media-fetch.ts'
 import { thumbnailDue } from './media-reuse.ts'
 import { acceptsMediaType, sniffMediaType } from './media-type.ts'
 import type { Incoming } from '#blob/store.ts'
@@ -59,12 +60,12 @@ interface Fetched {
  */
 async function fetchThumbnail(
   ctx: CaptureContext,
-  address: string,
+  source: MediaSource,
   signal: AbortSignal,
 ): Promise<Fetched> {
-  const incoming = await fetchMedia(
+  const { incoming } = await fetchSource(
     ctx,
-    mediaURL(address),
+    source,
     AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]),
   )
   try {
@@ -105,12 +106,12 @@ async function storeFile(
  */
 export async function keepLooseThumbnail(
   ctx: CaptureContext,
-  address: string,
+  source: MediaSource,
   signal: AbortSignal,
 ): Promise<KeptThumbnail | undefined> {
   let fetched: Fetched
   try {
-    fetched = await fetchThumbnail(ctx, address, signal)
+    fetched = await fetchThumbnail(ctx, source, signal)
   } catch (error) {
     if (!(error instanceof PermanentError)) throw error
     ctx.logger.warn({ err: error }, 'thumbnail download failed')
@@ -146,16 +147,27 @@ export async function downloadThumbnail(
   assetId: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const asset = ctx.db.select().from(assets).where(eq(assets.id, assetId)).get()
+  const row = ctx.db
+    .select({ asset: assets, capture: captures })
+    .from(assets)
+    .innerJoin(captures, eq(captures.id, assets.captureId))
+    .where(eq(assets.id, assetId))
+    .get()
+  const asset = row?.asset
   if (asset?.state !== 'ready' || !asset.blobId) return
   const blobId = asset.blobId
+  const source = {
+    url: asset.thumbnailUrl ?? '',
+    adapterId: row!.capture.adapterId,
+    connectionId: row!.capture.connectionId,
+  }
   await blobLocks.run(blobId, async () => {
     if (!thumbnailDue(ctx.db, asset)) return
     const blob = ctx.db.select().from(blobs).where(eq(blobs.id, blobId)).get()
     if (!blob) return
     let fetched: Fetched
     try {
-      fetched = await fetchThumbnail(ctx, asset.thumbnailUrl!, signal)
+      fetched = await fetchThumbnail(ctx, source, signal)
     } catch (error) {
       if (!(error instanceof PermanentError)) throw error
       ctx.logger.warn(
@@ -255,19 +267,24 @@ async function refetch(
   const original = blob.mime.startsWith('image/')
     ? { key: blob.hash, contentType: blob.mime }
     : undefined
-  const address = ctx.db
-    .select({ url: assets.thumbnailUrl })
+  const listed = ctx.db
+    .select({
+      url: assets.thumbnailUrl,
+      adapterId: captures.adapterId,
+      connectionId: captures.connectionId,
+    })
     .from(assets)
+    .innerJoin(captures, eq(captures.id, assets.captureId))
     .where(and(eq(assets.blobId, blob.id), isNotNull(assets.thumbnailUrl)))
     // The latest listing's address is the likeliest to work still.
     .orderBy(sql`${assets}.rowid DESC`)
-    .get()?.url
-  if (!address) return original
+    .get()
+  if (!listed?.url) return original
   let fetched: Fetched
   try {
     fetched = await fetchThumbnail(
       ctx,
-      address,
+      { ...listed, url: listed.url },
       AbortSignal.timeout(REQUEST_TIMEOUT),
     )
   } catch (error) {

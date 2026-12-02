@@ -1,6 +1,14 @@
+import { Buffer } from 'node:buffer'
 import { Readable } from 'node:stream'
+import { eq } from 'drizzle-orm'
 import { TooLargeError } from '#blob/staging.ts'
+import { connections } from '#db/schema.ts'
+import { AppError } from '#errors.ts'
 import { PermanentError, RetryError } from '#jobs/queue.ts'
+import { isProviderFailure } from '#platforms/platform.ts'
+import { status } from '#platforms/rpc.ts'
+import { retryAfter } from './errors.ts'
+import { selectedConnection } from './records.ts'
 import { OversizeError } from './size-limit.ts'
 import type { Incoming } from '#blob/store.ts'
 import type { CaptureContext } from './context.ts'
@@ -42,6 +50,111 @@ export function mediaURL(value: string): URL {
   )
     throw new PermanentError('媒体地址无效')
   return url
+}
+
+/** Where a media file comes from: its address, and whose capture named it. */
+export interface MediaSource {
+  url: string
+  /** The platform of the capture that listed it. */
+  adapterId: string
+  /** The account that capture went through, if any. */
+  connectionId: string | null
+}
+
+/** A media file taken in, and the media type its source stated, if any. */
+export interface Fetched {
+  incoming: Incoming
+  stated?: string
+}
+
+/**
+ * The account a platform's own media is read through: the one its capture
+ * used while that is still good, else the one chosen for the platform now.
+ */
+function mediaAccount(ctx: CaptureContext, source: MediaSource) {
+  const ready = (id: string | null) => {
+    const connection = id
+      ? ctx.db.select().from(connections).where(eq(connections.id, id)).get()
+      : undefined
+    return connection?.state === 'ready' &&
+      connection.credentialRef &&
+      connection.adapterId === source.adapterId
+      ? connection
+      : undefined
+  }
+  const connection =
+    ready(source.connectionId) ??
+    ready(selectedConnection(ctx.db, source.adapterId))
+  if (!connection?.credentialRef) throw new AppError('connection')
+  return {
+    connectionId: connection.id,
+    credential: {
+      data: Buffer.from(ctx.openCredential(connection.credentialRef)),
+    },
+  }
+}
+
+/**
+ * Fetch a media file from wherever it is: over HTTP from its address, or
+ * from the platform itself where the file has no address to download
+ * (`Platform.media`: Telegram's, read through a capture account). The
+ * same errors either way, and the same `maxBytes`.
+ */
+export async function fetchSource(
+  ctx: CaptureContext,
+  source: MediaSource,
+  signal: AbortSignal,
+  maxBytes = 0,
+): Promise<Fetched> {
+  const media = ctx.platforms
+    .all()
+    .find((p) => p.description.adapterId === source.adapterId)?.media
+  if (!media?.handles(source.url))
+    return {
+      incoming: await fetchMedia(ctx, mediaURL(source.url), signal, maxBytes),
+    }
+  let opened
+  try {
+    opened = await media.open(
+      { url: source.url, ...mediaAccount(ctx, source) },
+      signal,
+    )
+  } catch (error) {
+    throw platformMediaError(error)
+  }
+  if (maxBytes > 0 && opened.size !== undefined && opened.size > maxBytes)
+    throw new OversizeError(opened.size)
+  try {
+    const incoming = await ctx.blobs.receive(opened.body, {
+      signal,
+      ...(maxBytes > 0 ? { maxBytes } : {}),
+    })
+    return { incoming, ...(opened.mime ? { stated: opened.mime } : {}) }
+  } catch (error) {
+    if (error instanceof TooLargeError) throw new OversizeError()
+    throw platformMediaError(error)
+  }
+}
+
+/**
+ * What a platform's failure to hand out a file means for the download: a
+ * file that is gone, or an account that may not read it, will not change by
+ * asking again; a rate limit says when to; anything else is tried again.
+ */
+function platformMediaError(error: unknown): Error {
+  if (!isProviderFailure(error))
+    return new Error('媒体下载被中断', { cause: error })
+  const seconds = retryAfter(error)
+  if (seconds)
+    return new RetryError(error.message, seconds * 1000, { cause: error })
+  if (
+    error.code === status.NOT_FOUND ||
+    error.code === status.PERMISSION_DENIED ||
+    error.code === status.INVALID_ARGUMENT ||
+    error.code === status.FAILED_PRECONDITION
+  )
+    return new RefusedError(error.message)
+  return new Error(error.message, { cause: error })
 }
 
 /**

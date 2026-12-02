@@ -10,10 +10,19 @@ import {
 } from '#db/schema.ts'
 import { PermanentError, SnoozeError, type Job } from '#jobs/queue.ts'
 import { finalizeSettled, validateExecution } from './lifecycle.ts'
-import { fetchMedia, mediaURL, RefusedError } from './media-fetch.ts'
+import {
+  fetchSource,
+  RefusedError,
+  type Fetched,
+  type MediaSource,
+} from './media-fetch.ts'
 import { isRemoved } from './media-key.ts'
 import { cachedBlob, reuseKey } from './media-reuse.ts'
-import { acceptsMediaType, sniffMediaType } from './media-type.ts'
+import {
+  acceptsMediaType,
+  sniffMediaType,
+  storedMediaType,
+} from './media-type.ts'
 import { failRestored, isRestoreOf, settleRestored } from './restored-media.ts'
 import {
   fileLimit,
@@ -27,7 +36,6 @@ import {
   keepLooseThumbnail,
 } from './thumbnail.ts'
 import { enqueueUpload } from './upload.ts'
-import type { Incoming } from '#blob/store.ts'
 import type { Transaction } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -165,7 +173,8 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
     job.signal,
     AbortSignal.timeout(REQUEST_TIMEOUT),
   ])
-  let fetched: { incoming: Incoming; url: string }
+  const from = sourceOf(row.capture)
+  let fetched: Fetched & { url: string }
   try {
     fetched = await fetchRendition(
       ctx,
@@ -173,19 +182,23 @@ async function download(ctx: CaptureContext, job: Job): Promise<void> {
         asset.sourceUrl,
         ...fallbacks(ctx, row.capture.adapterId, asset.sourceUrl),
       ],
+      from,
       signal,
       asset.id,
       limit,
     )
   } catch (error) {
     if (!(error instanceof OversizeError)) throw error
-    await leaveOut(ctx, job, asset, error.size, limit)
+    await leaveOut(ctx, job, asset, from, error.size, limit)
     return
   }
   const { incoming, url } = fetched
   try {
     if (incoming.size === 0) throw new PermanentError('媒体文件为空')
-    const mime = sniffMediaType(incoming.head)
+    // What the bytes say; a platform that hands the file out itself may
+    // state a type they do not show (a video in a container we do not
+    // sniff, any document).
+    const mime = storedMediaType(sniffMediaType(incoming.head), fetched.stated)
     if (!acceptsMediaType(asset.kind, mime))
       throw new PermanentError('不支持的媒体格式')
     const { hash } = incoming
@@ -269,13 +282,18 @@ async function leaveOut(
   ctx: CaptureContext,
   job: Job,
   asset: Asset,
+  from: Omit<MediaSource, 'url'>,
   size: number | undefined,
   limit: number,
 ): Promise<void> {
   let thumbnail: KeptThumbnail | undefined
   if (asset.thumbnailUrl)
     try {
-      thumbnail = await keepLooseThumbnail(ctx, asset.thumbnailUrl, job.signal)
+      thumbnail = await keepLooseThumbnail(
+        ctx,
+        { ...from, url: asset.thumbnailUrl },
+        job.signal,
+      )
     } catch (error) {
       if (job.attempt < job.maxAttempts) throw error
       ctx.logger.warn(
@@ -315,6 +333,15 @@ async function leaveOut(
   )
 }
 
+/** Whose capture an asset is of, for where its files come from. */
+const sourceOf = (capture: {
+  adapterId: string
+  connectionId: string | null
+}): Omit<MediaSource, 'url'> => ({
+  adapterId: capture.adapterId,
+  connectionId: capture.connectionId,
+})
+
 /** The platform's other addresses of a media file (`mediaFallbacks`). */
 function fallbacks(ctx: CaptureContext, adapterId: string, url: string) {
   const platform = ctx.platforms
@@ -331,14 +358,15 @@ function fallbacks(ctx: CaptureContext, adapterId: string, url: string) {
 async function fetchRendition(
   ctx: CaptureContext,
   urls: string[],
+  from: Omit<MediaSource, 'url'>,
   signal: AbortSignal,
   assetId: string,
   maxBytes: number,
-): Promise<{ incoming: Incoming; url: string }> {
+): Promise<Fetched & { url: string }> {
   for (const [index, url] of urls.entries()) {
     try {
       return {
-        incoming: await fetchMedia(ctx, mediaURL(url), signal, maxBytes),
+        ...(await fetchSource(ctx, { ...from, url }, signal, maxBytes)),
         url,
       }
     } catch (error) {

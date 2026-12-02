@@ -29,6 +29,8 @@ const EXTENSIONS: Record<string, string> = {
 }
 
 function representation(asset: AssetView): Representation {
+  // A file that is neither image nor video goes as it is.
+  if (asset.kind === 'file') return 'document'
   if (asset.mime === 'video/mp4') return 'video'
   // As a photo, Telegram would keep only a GIF's first frame.
   if (asset.mime === 'video/webm' || asset.mime === 'image/gif')

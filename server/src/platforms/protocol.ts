@@ -97,6 +97,11 @@ export interface Resource {
    * as links (`assets.variants`); only `url` is downloaded.
    */
   variants?: VideoVariant[]
+  /**
+   * The file's own name, where the platform has one (a document): what a
+   * download of it is called. Absent for media named by nothing.
+   */
+  fileName?: string
 }
 
 /** One rendition of a video on the platform's CDN. */
@@ -424,6 +429,7 @@ export const Resource = {
     if (object.width) message.width = object.width
     if (object.height) message.height = object.height
     if (object.thumbnailUrl) message.thumbnailUrl = object.thumbnailUrl
+    if (object.fileName) message.fileName = object.fileName
     if (object.variants)
       message.variants = object.variants.map((v) => ({
         url: v?.url ?? '',

@@ -69,5 +69,25 @@ const ACCEPTED: Record<string, readonly string[]> = {
 }
 
 export function acceptsMediaType(kind: string, mime: string): boolean {
+  // A file is kept whatever it is.
+  if (kind === 'file') return true
   return ACCEPTED[kind]?.includes(mime) ?? false
+}
+
+const MEDIA_TYPE = /^[\w.+-]{1,64}\/[\w.+-]{1,64}$/
+// Types a browser would run or render as a page when it opens the file
+// from the media store's own address.
+const ACTIVE = /html|xml|svg|script|^text\/(?!plain$)/i
+
+/**
+ * The media type a stored file is served as: what its first bytes say, or
+ * else what the platform stated, when that is a plain type; never one a
+ * browser would render as a page (those are kept as bytes to download).
+ */
+export function storedMediaType(sniffed: string, stated?: string): string {
+  if (sniffed !== 'application/octet-stream') return sniffed
+  const type = stated?.trim().toLowerCase() ?? ''
+  return MEDIA_TYPE.test(type) && !ACTIVE.test(type)
+    ? type
+    : 'application/octet-stream'
 }

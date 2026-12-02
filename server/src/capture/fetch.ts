@@ -354,7 +354,11 @@ export function stage(
       Buffer.byteLength(resource.purpose) > 128
     )
       throw new PermanentError('媒体信息超出上限')
-    let keep = resource.kind === 'image' || resource.kind === 'video'
+    let keep =
+      resource.kind === 'image' ||
+      resource.kind === 'video' ||
+      // A document that is neither, where the platform keeps such.
+      (resource.kind === 'file' && supports(policy, 'media.file'))
     if (resource.purpose) keep &&= ++purposed <= MAX_PURPOSED_MEDIA
     else keep &&= ++media <= MAX_MEDIA
     if (!keep) {
@@ -543,7 +547,7 @@ function commit(
           captureId,
           position,
           sourceUrl: resource.url,
-          kind: resource.kind as 'image' | 'video',
+          kind: resource.kind as 'image' | 'video' | 'file',
           cacheKey: cache,
           mediaKey: key,
           ...(removed ? { state: 'removed' as const } : {}),
@@ -554,6 +558,7 @@ function commit(
           ...mediaSize(resource),
           thumbnailUrl: resource.thumbnailUrl || null,
           variants: resource.variants ?? null,
+          fileName: resource.fileName?.slice(0, 255) || null,
         })
         .run()
       // Media stored before its thumbnail could be had gets it now.

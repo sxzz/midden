@@ -31,10 +31,43 @@ export interface Platform {
    */
   mediaFallbacks?: (url: string) => string[]
   /**
+   * Media the platform hands out itself, where a file has no HTTP address
+   * to download (Telegram's, read through an account).
+   */
+  media?: PlatformMedia
+  /**
    * Profiles kept by their stable id only: a link naming one by its handle
    * (`ResolveResponse.handle`) is identified before anything is saved.
    */
   identity?: Identity
+}
+
+/** One of a platform's own media files, to open. */
+export interface MediaRequest {
+  /** An asset's `source_url` or `thumbnail_url`, which names the file. */
+  url: string
+  /** The account to read it through (`connections.id`) and its secret. */
+  connectionId: string
+  credential: Credential
+}
+
+/** A media file opened for download; nothing is read until `body` is. */
+export interface OpenedMedia {
+  /** Bytes, where the platform states it before sending any. */
+  size?: number
+  /** The media type the platform states, where the bytes may not tell. */
+  mime?: string
+  body: AsyncIterable<Uint8Array>
+}
+
+export interface PlatformMedia {
+  /** Whether an asset's address names media only the platform hands out. */
+  handles: (url: string) => boolean
+  /**
+   * Open the file. A failure that passes (a rate limit, with
+   * `retry-after`) is tried again; `NOT_FOUND` says the file is gone.
+   */
+  open: (req: MediaRequest, signal: AbortSignal) => Promise<OpenedMedia>
 }
 
 export interface Identity {

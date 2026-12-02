@@ -58,8 +58,16 @@ export interface AssetView {
   thumbnail_url?: string
   /** The original as an attachment named `file_name`. */
   download_url?: string
+  /**
+   * What a download of it is called: the file's own name on the platform
+   * where it has one (a document, also while not stored here), or else
+   * one made of its id and type once it is stored.
+   */
   file_name?: string
-  /** `image` or `video`, kept when the media is removed. */
+  /**
+   * `image`, `video` or `file` (a document that is neither, offered for
+   * download as it is), kept when the media is removed.
+   */
   kind: string
   /**
    * Removed (`state` is `removed`) and no longer marked so: the
@@ -124,6 +132,22 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+}
+
+/**
+ * A platform's file name as a download may be called: no path, no control
+ * characters, nothing a header would have to quote.
+ */
+function downloadName(name: string): string {
+  let out = ''
+  for (const char of name) {
+    const code = char.codePointAt(0)!
+    out +=
+      code < 0x20 || code === 0x7f || String.raw`"\/`.includes(char)
+        ? '_'
+        : char
+  }
+  return out.trim().slice(0, 200)
 }
 
 export interface EntityVersionView {
@@ -265,6 +289,8 @@ interface AssetRow {
   marked: number
   kind: string
   source_url: string
+  /** The file's own name on the platform (`assets.file_name`). */
+  file_name: string | null
   /** The platform's smaller rendition (`assets.thumbnail_url`). */
   platform_thumb: string | null
   /** JSON, or NULL while not known. */
@@ -275,7 +301,7 @@ interface AssetRow {
 function assetRows(r: Reader, where: SQL): AssetRow[] {
   return r.db.all<AssetRow>(sql`
     SELECT a.capture_id, a.id, a.purpose, a.position, a.alt_text, a.sensitive,
-      a.state, a.error, a.kind, a.source_url,
+      a.state, a.error, a.kind, a.source_url, a.file_name,
       a.thumbnail_url AS platform_thumb, a.variants, b.hash, b.mime, b.size,
       b.remote_at IS NOT NULL AS remote,
       coalesce(t.key, rm.thumbnail_key) AS thumb_key,
@@ -393,7 +419,8 @@ function assetView(r: Reader, row: AssetRow): AssetView {
   const remote = ready || removed ? undefined : remoteURL(row)
   const platform = platformMedia(row)
   const thumbnail = !!row.thumb_key && !!row.thumb_mime
-  const fileName = `${row.id}.${EXTENSIONS[row.mime ?? ''] ?? 'bin'}`
+  const named = row.file_name ? downloadName(row.file_name) : ''
+  const fileName = named || `${row.id}.${EXTENSIONS[row.mime ?? ''] ?? 'bin'}`
   return {
     id: row.id,
     ...(row.purpose ? { purpose: row.purpose } : {}),
@@ -438,7 +465,9 @@ function assetView(r: Reader, row: AssetRow): AssetView {
           }),
           file_name: fileName,
         }
-      : {}),
+      : named
+        ? { file_name: named }
+        : {}),
     ...((ready || removed || restoring) && thumbnail
       ? {
           thumbnail_url: r.blobs.url(row.thumb_key!, {

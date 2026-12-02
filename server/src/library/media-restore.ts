@@ -19,7 +19,7 @@ type Mark = typeof removedMedia.$inferSelect
 
 interface Named {
   media_key: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'file'
   state: string
 }
 
