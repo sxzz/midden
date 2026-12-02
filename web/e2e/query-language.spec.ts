@@ -194,7 +194,7 @@ test('posts or accounts typed in the query are the library’s tab, never its qu
   await expect(box(page)).toHaveValue('cat')
   await expect
     .poll(() => seen.lists.at(-1)?.get('entity_type'))
-    .toBe('x.profile,instagram.profile')
+    .toBe('x.profile,instagram.profile,telegram.profile')
   expect(seen.lists.at(-1)?.get('q')).toBe('cat')
   // Both tabs show one set of filters: the posts tab has the query too.
   await kindTab('帖子').click()

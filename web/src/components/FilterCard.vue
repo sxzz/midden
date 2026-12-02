@@ -67,7 +67,7 @@ const all = (options: Record<string, string>) => [
 ]
 const visibilities = all({ public: '公开', private: '私密' })
 const sensitivities = all({ contains: '包含', not_contains: '不含' })
-const platforms = all({ x: 'X', instagram: 'Instagram' })
+const platforms = all({ x: 'X', instagram: 'Instagram', telegram: 'Telegram' })
 const sourceStates = computed(() => all(sourceStateNames.value))
 /** More Filters opens by itself when one of its filters is set. */
 const moreSet = () =>

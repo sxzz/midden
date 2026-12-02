@@ -2,14 +2,22 @@ import { profileVerification } from '@midden/server/verification'
 import { previewURL, type Asset, type Collection, type Entity } from './api'
 import { collectionHref } from './share'
 type Graph = NonNullable<Collection['graph']>
+type ProfileType = 'x.profile' | 'instagram.profile' | 'telegram.profile'
+type PostType = 'x.post' | 'instagram.post' | 'telegram.post'
+const PROFILE_TYPES = new Set([
+  'x.profile',
+  'instagram.profile',
+  'telegram.profile',
+])
+const POST_TYPES = new Set(['x.post', 'instagram.post', 'telegram.post'])
 export const isProfileEntity = (
   entity?: Entity,
-): entity is Entity & { type: 'x.profile' | 'instagram.profile' } =>
-  entity?.type === 'x.profile' || entity?.type === 'instagram.profile'
+): entity is Entity & { type: ProfileType } =>
+  !!entity && PROFILE_TYPES.has(entity.type)
 export const isPostEntity = (
   entity?: Entity,
-): entity is Entity & { type: 'x.post' | 'instagram.post' } =>
-  entity?.type === 'x.post' || entity?.type === 'instagram.post'
+): entity is Entity & { type: PostType } =>
+  !!entity && POST_TYPES.has(entity.type)
 /** Who a related post is attributed to, as far as the saved data can tell. */
 export interface RelationAuthor {
   name?: string

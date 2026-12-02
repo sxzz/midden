@@ -30,6 +30,8 @@ import {
   KINDS,
   localDay,
   onTab,
+  PLATFORMS,
+  PROFILE_TYPES,
   type Kind,
 } from '../folders'
 import { hasSidebar } from '../layout'
@@ -166,7 +168,7 @@ function read(query: string) {
     kind: only(types.map(kindOf)),
     /** The kind a folder holding both shows; it rides along. */
     tab: params.get('tab') || '',
-    platform: platform === 'x' || platform === 'instagram' ? platform : '',
+    platform: platform && PLATFORMS.includes(platform) ? platform : '',
     media: (params.get('media_type') || '').split(',').filter(Boolean),
     notMedia: own.notMedia,
     visibility: params.get('visibility') || '',
@@ -221,7 +223,7 @@ function entityTypes(f: Form) {
   if (props.folder && !f.platform) return ''
   if (!props.folder && f.kind !== 'profile' && !f.platform) return ''
   const kinds = props.folder ? KINDS : f.kind ? [f.kind] : ['post']
-  const platforms = f.platform ? [f.platform] : ['x', 'instagram']
+  const platforms = f.platform ? [f.platform] : PLATFORMS
   return kinds
     .flatMap((kind) => platforms.map((name) => `${name}.${kind}`))
     .join(',')
@@ -338,9 +340,14 @@ const savedSummary = computed(
           ? `${form.to}前`
           : ''),
 )
+const PLATFORM_NAMES: Record<string, string> = {
+  x: 'X',
+  instagram: 'Instagram',
+  telegram: 'Telegram',
+}
 const active = computed(() =>
   [
-    form.platform ? (form.platform === 'instagram' ? 'Instagram' : 'X') : '',
+    form.platform ? (PLATFORM_NAMES[form.platform] ?? form.platform) : '',
     tagSummary.value,
     relationSummary.value,
     choiceSummary(form.media, form.notMedia, mediaNames),
@@ -419,7 +426,7 @@ const conditions = computed(() => {
   if (form.platform)
     add(
       'platform',
-      form.platform === 'instagram' ? 'Instagram' : 'X',
+      PLATFORM_NAMES[form.platform] ?? form.platform,
       () => (form.platform = ''),
     )
   // A tag no longer listed has no name to show, as in the summary.
@@ -686,7 +693,7 @@ function clear() {
   if (tab) q.set('tab', tab)
   // A home tab keeps its kind; a folder's is its tab.
   if (!props.folder && listsProfiles(`entity_type=${entity}`))
-    q.set('entity_type', 'x.profile,instagram.profile')
+    q.set('entity_type', PROFILE_TYPES)
   Object.assign(form, read(q.toString()))
   customRange.value = !form.within && !!(form.from || form.to)
   settled = build()
@@ -1118,7 +1125,8 @@ const MODE_INPUT =
             >
               <option value="">全部</option>
               <option value="x">X</option>
-              <option value="instagram">Instagram</option></select
+              <option value="instagram">Instagram</option>
+              <option value="telegram">Telegram</option></select
             ><ChevronIcon :class="CHEVRON"
           /></span>
         </label>

@@ -15,10 +15,12 @@ import {
 } from '../presentation'
 import { partsFrom, richContext, richText } from '../rich-text'
 import { collectionRoute } from '../share'
+import { galleryAssets } from '../telegram'
 import ArticleCard from './ArticleCard.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaThumbs from './MediaThumbs.vue'
 import PhotoTags from './PhotoTags.vue'
+import PostAttachments from './PostAttachments.vue'
 import PostPoll from './PostPoll.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
@@ -298,7 +300,7 @@ const storage = computed(() =>
           :desktop-size="enlargedMedia ? 'large' : 'medium'"
           :collection-id="collection.id"
           :collection="collection"
-          :assets="media"
+          :assets="galleryAssets(media)"
           :show-sensitive="showSensitive"
         />
         <ExternalCard
@@ -306,6 +308,7 @@ const storage = computed(() =>
           compact
           :show-sensitive="showSensitive"
         />
+        <PostAttachments :collection="collection" compact />
         <PhotoTags :collection="collection" />
         <PostPoll :collection="collection" compact />
         <PostRelations

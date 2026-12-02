@@ -1,0 +1,161 @@
+import type { Asset, Collection, Entity } from './api'
+
+// What a Telegram post has that the shared post card does not show by
+// itself: where it was forwarded from, what it replies to, its link
+// preview, its reactions, and the files attached to it.
+
+const text = (value: unknown) =>
+  typeof value === 'string' && value ? value : undefined
+const record = (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+const WEB = /^https?:\/\//i
+const https = (value: unknown) => {
+  const url = text(value)
+  return url && WEB.test(url) && URL.canParse(url) ? url : undefined
+}
+
+/** The Telegram post a collection is of, if it is one. */
+export function telegramPost(collection: Collection): Entity | undefined {
+  const root = collection.graph?.entities.find(
+    (entity) => entity.key === collection.graph?.root,
+  )
+  return root?.type === 'telegram.post' ? root : undefined
+}
+
+export interface PostOrigin {
+  /** Who it was forwarded from, as far as the post says. */
+  forwarded?: { name: string; href?: string }
+  /** The post it replies to. */
+  reply?: { href: string; quote?: string }
+}
+
+/** Where a post came from: forwarded, or in reply to another. */
+export function postOrigin(post: Entity): PostOrigin {
+  const origin: PostOrigin = {}
+  const from = record(post.data.forwarded_from)
+  if (from) {
+    const username = text(from.username)
+    const name = text(from.name) ?? (username ? `@${username}` : undefined)
+    const href =
+      https(from.url) ?? (username ? `https://t.me/${username}` : undefined)
+    if (name) origin.forwarded = { name, ...(href ? { href } : {}) }
+  }
+  const reply = record(post.data.reply_to)
+  const href = https(reply?.url)
+  if (href)
+    origin.reply = {
+      href,
+      ...(text(reply?.quote) ? { quote: text(reply?.quote) } : {}),
+    }
+  return origin
+}
+
+export interface LinkPreview {
+  url: string
+  site?: string
+  title?: string
+  description?: string
+}
+
+export function linkPreview(post: Entity): LinkPreview | undefined {
+  const preview = record(post.data.link_preview)
+  const url = https(preview?.url)
+  if (!url || !preview) return
+  return {
+    url,
+    site: text(preview.site_name),
+    title: text(preview.title),
+    description: text(preview.description),
+  }
+}
+
+export interface Reaction {
+  /** The emoji, or a star for a paid one; a custom emoji shows as a dot. */
+  label: string
+  count: number
+}
+
+export function reactions(post: Entity): Reaction[] {
+  const list = post.data.reactions
+  if (!Array.isArray(list)) return []
+  return list.flatMap((item) => {
+    const reaction = record(item)
+    const count = reaction?.count
+    if (typeof count !== 'number' || count <= 0) return []
+    const label = text(reaction?.emoji) ?? (reaction?.paid ? '⭐' : '•')
+    return [{ label, count }]
+  })
+}
+
+/** A document that is neither image nor video: listed, not shown. */
+export const isFile = (asset: Asset) => asset.kind === 'file'
+
+/** The assets a gallery shows: every one that is not a file. */
+export const galleryAssets = (assets: readonly Asset[] = []) =>
+  assets.filter((asset) => !isFile(asset))
+
+/** What the post says of one of its files. */
+export interface FileInfo {
+  type?: string
+  name?: string
+  mime?: string
+  size?: number
+  duration?: number
+  title?: string
+  performer?: string
+}
+
+/**
+ * The files of a collection with what its post says of each: the post's
+ * `media` lists its content media in the order of its assets.
+ */
+export function postFiles(
+  collection: Collection,
+): { asset: Asset; info: FileInfo }[] {
+  const assets = collection.assets ?? []
+  const media = telegramPost(collection)?.data.media
+  const infos = Array.isArray(media) ? media : []
+  return assets.flatMap((asset, index) => {
+    if (!isFile(asset)) return []
+    const info = record(infos[index]) ?? {}
+    return [
+      {
+        asset,
+        info: {
+          type: text(info.type),
+          name: asset.file_name ?? text(info.file_name),
+          mime: asset.mime ?? text(info.mime),
+          size:
+            asset.size ||
+            asset.source_size ||
+            (typeof info.size === 'number' ? info.size : undefined),
+          duration:
+            typeof info.duration === 'number' ? info.duration : undefined,
+          title: text(info.title),
+          performer: text(info.performer),
+        },
+      },
+    ]
+  })
+}
+
+/** A length of sound or film as a clock reads it: 1:05, 1:02:03. */
+export function clock(seconds: number) {
+  const total = Math.max(0, Math.round(seconds))
+  const s = String(total % 60).padStart(2, '0')
+  const minutes = Math.floor(total / 60)
+  return minutes < 60
+    ? `${minutes}:${s}`
+    : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${s}`
+}
+
+/** What kind of file it is, in a word. */
+export function fileKind(info: FileInfo) {
+  if (info.type === 'voice') return '语音'
+  if (info.type === 'audio') return '音频'
+  if (info.type === 'video' || info.type === 'round') return '视频'
+  if (info.type === 'sticker') return '贴纸'
+  return '文件'
+}

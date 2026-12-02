@@ -1,7 +1,7 @@
 import { onUnmounted, shallowRef } from 'vue'
 import { errorText, type Collection } from '../api'
 import { useEntrySnapshot } from '../entry-state'
-import { localZone } from '../folders'
+import { localZone, POST_TYPES } from '../folders'
 import { listSort } from '../presentation'
 import { hasDates } from '../query'
 import { readCount, readList } from '../reads'
@@ -10,7 +10,7 @@ import type { Contradiction } from '@midden/shared'
 /** The list's API query for a route query. */
 function request(params: string) {
   const q = new URLSearchParams(params)
-  if (!q.has('entity_type')) q.set('entity_type', 'x.post,instagram.post')
+  if (!q.has('entity_type')) q.set('entity_type', POST_TYPES)
   q.delete('layout')
   q.delete('tab')
   q.set('sort', listSort(q))

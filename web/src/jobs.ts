@@ -63,6 +63,7 @@ const PLATFORMS: Record<string, string> = {
   fxtwitter: 'FxTwitter公共接口',
   x: 'X',
   instagram: 'Instagram',
+  telegram: 'Telegram',
 }
 
 /** Display label for a rate-limited scope (e.g. FxTwitter public API, X @foo · UserTweets, Instagram @foo). */

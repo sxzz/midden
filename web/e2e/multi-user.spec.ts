@@ -112,7 +112,7 @@ test.describe('a viewer', () => {
 
   for (const path of [
     '/',
-    '/?entity_type=x.profile,instagram.profile',
+    '/?entity_type=x.profile,instagram.profile,telegram.profile',
     `/folder/${folders[0]!.id}`,
     `/collection/${POST_ID}`,
     `/collection/${PROFILE_ID}`,
@@ -207,7 +207,9 @@ test.describe('a viewer', () => {
     page,
   }) => {
     await asViewer(page)
-    await page.goto('/?entity_type=x.profile,instagram.profile')
+    await page.goto(
+      '/?entity_type=x.profile,instagram.profile,telegram.profile',
+    )
     await page.getByRole('button', { name: '多选' }).click()
     const bar = page.getByRole('region', { name: '多选' })
     await expect(bar.getByRole('button')).toHaveText(['取消', '全选', ''])

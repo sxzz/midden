@@ -52,7 +52,7 @@ async function choose(el: HTMLElement, label: string, value: string) {
   picker.dispatchEvent(new Event('change', { bubbles: true }))
   await nextTick()
 }
-const ACCOUNTS = 'entity_type=x.profile%2Cinstagram.profile'
+const ACCOUNTS = 'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile'
 /** Type a query into the owner's box and press Enter. */
 async function searchFor(el: HTMLElement, q: string) {
   const input = el.querySelector<HTMLInputElement>(

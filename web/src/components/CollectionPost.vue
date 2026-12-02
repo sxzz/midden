@@ -13,12 +13,15 @@ import {
 } from '../presentation'
 import { richContext, richText } from '../rich-text'
 import { collectionHref } from '../share'
+import { galleryAssets } from '../telegram'
 import { longTime } from '../time'
 import ArticleBody from './ArticleBody.vue'
 import ExternalCard from './ExternalCard.vue'
 import MediaGallery from './MediaGallery.vue'
 import MediaViewer from './MediaViewer.vue'
 import PhotoTags from './PhotoTags.vue'
+import PostAttachments from './PostAttachments.vue'
+import PostOrigin from './PostOrigin.vue'
 import PostPoll from './PostPoll.vue'
 import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
@@ -318,6 +321,7 @@ const warnings = computed(() =>
     >
       {{ notice }}
     </p>
+    <PostOrigin :collection="collection" />
     <p
       v-if="body"
       class="body leading-[1.6] mx-0 mb-0 mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-16"
@@ -333,11 +337,12 @@ const warnings = computed(() =>
       :lang="view.lang"
     />
     <MediaGallery
-      :assets="media"
+      :assets="galleryAssets(media)"
       :collection="collection"
       :show-sensitive="showSensitive"
     />
     <ExternalCard :collection="collection" :show-sensitive="showSensitive" />
+    <PostAttachments :collection="collection" />
     <PhotoTags :collection="collection" />
     <PostPoll :collection="collection" />
     <PostRelations

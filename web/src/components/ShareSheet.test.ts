@@ -91,7 +91,7 @@ beforeEach(() => {
         {
           id: FOLDER,
           name: '精选',
-          filter: 'entity_type=x.post%2Cinstagram.post&q=a',
+          filter: 'entity_type=x.post%2Cinstagram.post%2Ctelegram.post&q=a',
           count: 1,
           created_at: '2026-11-01T00:00:00.000Z',
           updated_at: '2026-11-01T00:00:00.000Z',
@@ -195,7 +195,7 @@ it('shares a collection, copies its link and stops it, saying how it is public',
 
 it('shares a folder from its menu, showing the link it already has', async () => {
   const el = await mount(
-    `/folder/${FOLDER}?entity_type=x.post%2Cinstagram.post&q=a`,
+    `/folder/${FOLDER}?entity_type=x.post%2Cinstagram.post%2Ctelegram.post&q=a`,
   )
   await vi.waitFor(() =>
     expect(el.querySelector('h1')?.textContent).toBe('精选'),
@@ -216,7 +216,7 @@ it('shares a folder from its menu, showing the link it already has', async () =>
 
 it('sets a custom link, checking it as typed, and goes back to random', async () => {
   const el = await mount(
-    `/folder/${FOLDER}?entity_type=x.post%2Cinstagram.post&q=a`,
+    `/folder/${FOLDER}?entity_type=x.post%2Cinstagram.post%2Ctelegram.post&q=a`,
   )
   await vi.waitFor(() =>
     expect(el.querySelector('h1')?.textContent).toBe('精选'),

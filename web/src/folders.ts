@@ -17,16 +17,21 @@ export type Kind = 'post' | 'profile'
 
 export const KINDS: Kind[] = ['post', 'profile']
 
-const PLATFORMS = ['x', 'instagram']
+/** The platforms whose posts and accounts the lists show. */
+export const PLATFORMS = ['x', 'instagram', 'telegram']
 
 const KIND_TYPES: Record<Kind, string[]> = {
   post: PLATFORMS.map((p) => `${p}.post`),
   profile: PLATFORMS.map((p) => `${p}.profile`),
 }
 
+/** Every platform's posts, and every platform's accounts, as a list asks for them. */
+export const POST_TYPES = KIND_TYPES.post.join(',')
+export const PROFILE_TYPES = KIND_TYPES.profile.join(',')
+
 const TAB_TYPES: Record<ListTab, string> = {
-  'x.post': KIND_TYPES.post.join(','),
-  'x.profile': KIND_TYPES.profile.join(','),
+  'x.post': POST_TYPES,
+  'x.profile': PROFILE_TYPES,
 }
 
 export const kindOf = (type: string): Kind =>

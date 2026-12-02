@@ -26,6 +26,13 @@ export function profileURL(account: {
   username?: string
   external_id?: string
 }): string | undefined {
+  if (account.type.startsWith('telegram.'))
+    // A channel: by its username, or for a private one by its id.
+    return account.username
+      ? `https://t.me/${encodeURIComponent(account.username)}`
+      : NUMERIC_ID.test(account.external_id || '')
+        ? `https://t.me/c/${account.external_id}`
+        : undefined
   if (account.username)
     return account.type.startsWith('instagram.')
       ? `https://www.instagram.com/${encodeURIComponent(account.username)}/`
@@ -161,6 +168,14 @@ const typeCounts: Record<string, Fields> = {
   ],
   'x.profile': accountCounts,
   'instagram.profile': accountCounts.slice(0, 3),
+  // A channel post is seen, forwarded and commented on; its reactions are
+  // shown as themselves (`TelegramPost`), each emoji with its count.
+  'telegram.post': [
+    ['views', '浏览'],
+    ['forwards', '转发'],
+    ['replies', '评论'],
+  ],
+  'telegram.profile': [['followers', '订阅者']],
 }
 export interface CountField {
   key: string
@@ -252,6 +267,8 @@ const registry: Record<string, Presenter> = {
   'x.profile': social,
   'instagram.post': social,
   'instagram.profile': social,
+  'telegram.post': social,
+  'telegram.profile': social,
 }
 export function present(a: Collection, options?: PresentOptions) {
   const root = a.graph?.entities.find((e) => e.key === a.graph?.root)

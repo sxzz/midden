@@ -80,7 +80,11 @@ export function waitLabel(waiting: string | undefined): string {
 
 // --- Collections -----------------------------------------------------------
 
-const PROFILE_TYPES = new Set(['x.profile', 'instagram.profile'])
+const PROFILE_TYPES = new Set([
+  'x.profile',
+  'instagram.profile',
+  'telegram.profile',
+])
 const INSTAGRAM_HANDLE = /^\w(?:[\w.]{0,28}\w)?$/
 const X_HANDLE = /^\w{1,15}$/
 const NUMERIC = /^\d+$/

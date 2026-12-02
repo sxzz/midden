@@ -1,0 +1,38 @@
+<script setup vapor lang="ts">
+import { computed } from 'vue'
+import { postOrigin, telegramPost } from '../telegram'
+import type { Collection } from '../api'
+// Above a Telegram post's text: who it was forwarded from, and the post it
+// replies to. Nothing for any other post.
+const props = defineProps<{ collection: Collection }>()
+const origin = computed(() => {
+  const post = telegramPost(props.collection)
+  return post ? postOrigin(post) : {}
+})
+const LINE = 'origin m-0 mt-2.5 truncate text-13 text-subtle'
+const LINK = 'text-link no-underline hover:underline'
+</script>
+
+<template>
+  <p v-if="origin.forwarded" :class="LINE">
+    转发自
+    <a
+      v-if="origin.forwarded.href"
+      :class="LINK"
+      :href="origin.forwarded.href"
+      target="_blank"
+      rel="noopener noreferrer"
+      >{{ origin.forwarded.name }}</a><span v-else>{{
+      origin.forwarded.name
+    }}</span>
+  </p>
+  <p v-if="origin.reply" :class="LINE">
+    <a
+      :class="LINK"
+      :href="origin.reply.href"
+      target="_blank"
+      rel="noopener noreferrer"
+      >回复的帖子</a
+    ><template v-if="origin.reply.quote">：{{ origin.reply.quote }}</template>
+  </p>
+</template>

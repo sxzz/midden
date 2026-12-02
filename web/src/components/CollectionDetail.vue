@@ -682,11 +682,9 @@ const CARD_BUTTON =
       :id="id"
       :revision-id="latestRevision"
       :platform="
-        collection?.graph?.entities.find(
-          (entity) => entity.key === collection?.graph?.root,
-        )?.type === 'instagram.profile'
-          ? 'instagram'
-          : 'x'
+        collection?.graph?.entities
+          .find((entity) => entity.key === collection?.graph?.root)
+          ?.type.split('.')[0] || 'x'
       "
       :members-version="membersVersion"
       :show-sensitive="showSensitive"

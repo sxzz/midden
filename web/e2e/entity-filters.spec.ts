@@ -50,7 +50,7 @@ test('platform filter merges Instagram and X and preserves legacy X links', asyn
   await page.goto('/')
   await expect
     .poll(() => query.get('entity_type'))
-    .toBe('x.post,instagram.post')
+    .toBe('x.post,instagram.post,telegram.post')
   await page.getByRole('button', { name: /^筛选/ }).click()
   await page.getByLabel('平台', { exact: true }).selectOption('instagram')
   await expect.poll(() => query.get('entity_type')).toBe('instagram.post')
@@ -61,11 +61,11 @@ test('platform filter merges Instagram and X and preserves legacy X links', asyn
   await page.getByLabel('平台', { exact: true }).selectOption('')
   await expect
     .poll(() => query.get('entity_type'))
-    .toBe('x.post,instagram.post')
+    .toBe('x.post,instagram.post,telegram.post')
   await kindTab(page, '账号').click()
   await expect
     .poll(() => query.get('entity_type'))
-    .toBe('x.profile,instagram.profile')
+    .toBe('x.profile,instagram.profile,telegram.profile')
   await page.getByRole('button', { name: /^筛选/ }).click()
   await page.getByLabel('平台', { exact: true }).selectOption('instagram')
   await expect.poll(() => query.get('entity_type')).toBe('instagram.profile')
@@ -98,7 +98,7 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   await expect(
     page.locator('.head').filter({ hasText: '测试账号' }),
   ).toBeVisible()
-  expect(type()).toBe('x.post,instagram.post')
+  expect(type()).toBe('x.post,instagram.post,telegram.post')
   const posts = kindTab(page, '帖子')
   const accounts = kindTab(page, '账号')
   await expect(posts).toHaveAttribute('aria-current', 'page')
@@ -107,7 +107,7 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('public')
   await accounts.click()
   await expect(accounts).toHaveAttribute('aria-current', 'page')
-  await expect.poll(type).toBe('x.profile,instagram.profile')
+  await expect.poll(type).toBe('x.profile,instagram.profile,telegram.profile')
   // The posts tab's filter comes along: both tabs show one set of filters.
   expect(queries.at(-1)?.get('visibility')).toBe('public')
   await expect(page).toHaveURL(/visibility=public/)
@@ -121,11 +121,11 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   await expect(page.getByLabel('敏感内容', { exact: true })).toHaveCount(0)
   await page.getByLabel('可见性').selectOption('private')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('private')
-  expect(type()).toBe('x.profile,instagram.profile')
+  expect(type()).toBe('x.profile,instagram.profile,telegram.profile')
   await posts.click()
   await expect(page.getByLabel('可见性')).toHaveValue('private')
   // Its list was left with other filters, so it reads again.
-  await expect.poll(type).toBe('x.post,instagram.post')
+  await expect.poll(type).toBe('x.post,instagram.post,telegram.post')
   expect(queries.at(-1)?.get('visibility')).toBe('private')
   const requests = queries.length
   await accounts.click()
@@ -134,12 +134,12 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   expect(queries.length).toBe(requests)
   await page.reload()
   await expect(accounts).toHaveAttribute('aria-current', 'page')
-  await expect.poll(type).toBe('x.profile,instagram.profile')
+  await expect.poll(type).toBe('x.profile,instagram.profile,telegram.profile')
   expect(queries.at(-1)?.get('visibility')).toBe('private')
   // Clearing drops the filters, not the tab.
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBeNull()
-  expect(type()).toBe('x.profile,instagram.profile')
+  expect(type()).toBe('x.profile,instagram.profile,telegram.profile')
   await expect(accounts).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('button', { name: '清除' })).toHaveCount(0)
   // Accounts also order by their counts, most first unless asked; posts

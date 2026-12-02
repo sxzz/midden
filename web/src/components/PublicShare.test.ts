@@ -169,14 +169,16 @@ it('opens a shared folder without login, with a tab per kind it holds', async ()
   )
   // The tab is in the address, so it can be linked.
   expect(router.currentRoute.value.query.entity_type).toBe(
-    'x.profile,instagram.profile',
+    'x.profile,instagram.profile,telegram.profile',
   )
   const query = new URLSearchParams(
     paths()
       .findLast((path) => path.startsWith(`/public/${SLUG}/collections?`))!
       .split('?', 2)[1],
   )
-  expect(query.get('entity_type')).toBe('x.profile,instagram.profile')
+  expect(query.get('entity_type')).toBe(
+    'x.profile,instagram.profile,telegram.profile',
+  )
   // Accounts have no post time and their save time is the owner's: the
   // ones updated last come first; their public counts order them too.
   expect(query.get('sort')).toBe('updated')

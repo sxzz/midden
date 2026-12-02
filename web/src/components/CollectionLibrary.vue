@@ -44,6 +44,7 @@ import {
   KINDS,
   listTab,
   onTab,
+  PROFILE_TYPES,
   savedFilter,
   tabKind,
   type Kind,
@@ -121,7 +122,7 @@ const createList = (path: string) => ({
 })
 const lists: Record<Tab, ReturnType<typeof createList>> = {
   'x.post': createList('/'),
-  'x.profile': createList('/?entity_type=x.profile,instagram.profile'),
+  'x.profile': createList(`/?entity_type=${PROFILE_TYPES}`),
 }
 /** The open folder's list; one at a time, so opening another reloads it. */
 const folderList = createList('')

@@ -13,7 +13,26 @@ import type { Collection, Entity } from './api'
  * FxTwitter already put in the post's text in place of the t.co link.
  */
 
-export type Platform = 'x' | 'instagram'
+export type Platform = 'x' | 'instagram' | 'telegram'
+
+/** How a stretch of text is set: Telegram's formatting entities. */
+export type TextStyle =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'spoiler'
+  | 'code'
+  | 'pre'
+  | 'blockquote'
+
+/** One formatted stretch of a text, as the post's data keeps it. */
+export interface TextEntity {
+  type: string
+  offset: number
+  length: number
+  url?: string
+}
 
 export interface RichContext {
   /** Whose rules mentions and hashtags follow; neither is linked without one. */
@@ -22,6 +41,11 @@ export interface RichContext {
   profiles?: ReadonlyMap<string, string>
   /** The platform's own text for a link it expanded, by the expanded address. */
   displays?: ReadonlyMap<string, string>
+  /**
+   * The text's own formatting and titled links (Telegram), with offsets
+   * into it in UTF-16 units: applied only to the very text they describe.
+   */
+  entities?: { text: string; list: readonly TextEntity[] }
 }
 
 export interface RichPart {
@@ -29,6 +53,8 @@ export interface RichPart {
   /** Where the part leads; plain text has none. */
   href?: string
   kind?: 'url' | 'mention' | 'hashtag'
+  /** How the part is set, where the text's own formatting says. */
+  styles?: TextStyle[]
   /** Another site's address, opened in a new tab. */
   external?: boolean
   mark?: boolean
@@ -74,6 +100,8 @@ const CLOSERS: Record<string, string> = { ')': '(', ']': '[' }
 // The rules X and Instagram give a handle; an e-mail address is not one.
 const X_MENTION = /(?<![\w@＠./!#$%&*])[@＠](\w{1,15})\b/g
 const INSTAGRAM_MENTION = /(?<![\w@./])@(\w(?:[\w.]{0,28}\w)?)(?!\w|\.\w)/g
+// A Telegram username: a letter, then at least three more characters.
+const TELEGRAM_MENTION = /(?<![\w@./])@([a-z]\w{3,31})\b/gi
 // After a letter, a digit or `&` a # is not a hashtag (`C#`, `&#39;`).
 const HASHTAG = /(?<![\p{L}\p{M}\p{N}_&])[#＃]([\p{L}\p{M}\p{N}_・]+)/gu
 const HAS_LETTER = /[\p{L}\p{M}]/u
@@ -158,6 +186,8 @@ function findLinks(text: string, context: RichContext): Found[] {
 function hashtagHref(tag: string, platform: Platform) {
   // A share has no search of its own; the platform's page stands in.
   if (!shareSlug.value) return appHref(`/?q=${encodeURIComponent(`#${tag}`)}`)
+  // Telegram has no page for a hashtag.
+  if (platform === 'telegram') return
   return platform === 'instagram'
     ? `https://www.instagram.com/explore/tags/${encodeURIComponent(tag)}/`
     : `https://x.com/hashtag/${encodeURIComponent(tag)}`
@@ -167,7 +197,12 @@ function findTags(text: string, context: RichContext): Found[] {
   const platform = context.platform
   if (!platform) return []
   const found: Found[] = []
-  const mentions = platform === 'instagram' ? INSTAGRAM_MENTION : X_MENTION
+  const mentions =
+    platform === 'instagram'
+      ? INSTAGRAM_MENTION
+      : platform === 'telegram'
+        ? TELEGRAM_MENTION
+        : X_MENTION
   for (const match of text.matchAll(mentions)) {
     const handle = match[1]!
     const id = context.profiles?.get(handle.toLowerCase())
@@ -185,10 +220,12 @@ function findTags(text: string, context: RichContext): Found[] {
   }
   for (const match of text.matchAll(HASHTAG)) {
     if (!HAS_LETTER.test(match[1]!)) continue
+    const href = hashtagHref(match[1]!, platform)
+    if (!href) continue
     found.push({
       start: match.index,
       end: match.index + match[0].length,
-      href: hashtagHref(match[1]!, platform),
+      href,
       text: match[0],
       kind: 'hashtag',
     })
@@ -227,6 +264,87 @@ export function markMask(text: string, terms: string[]): boolean[] {
   return mask
 }
 
+const STYLES: Record<string, TextStyle> = {
+  bold: 'bold',
+  italic: 'italic',
+  underline: 'underline',
+  strike: 'strike',
+  spoiler: 'spoiler',
+  code: 'code',
+  pre: 'pre',
+  blockquote: 'blockquote',
+}
+const STYLE_ORDER = Object.values(STYLES)
+/** Every combination of styles, by the bits of its number. */
+const STYLE_SETS: TextStyle[][] = Array.from(
+  { length: 1 << STYLE_ORDER.length },
+  (_, bits) => STYLE_ORDER.filter((_style, index) => bits & (1 << index)),
+)
+
+const inText = (text: string, entity: TextEntity) =>
+  Number.isInteger(entity.offset) &&
+  Number.isInteger(entity.length) &&
+  entity.offset >= 0 &&
+  entity.length > 0 &&
+  entity.offset + entity.length <= text.length
+
+/** Which styles each UTF-16 unit of the text has, as bits; none: undefined. */
+function styleMask(text: string, entities?: readonly TextEntity[]) {
+  if (!entities?.length) return
+  const mask = new Uint16Array(text.length)
+  let any = false
+  for (const entity of entities) {
+    const style = STYLES[entity.type]
+    if (!style || !inText(text, entity)) continue
+    any = true
+    const bit = 1 << STYLE_ORDER.indexOf(style)
+    for (let i = entity.offset; i < entity.offset + entity.length; i++)
+      mask[i]! |= bit
+  }
+  return any ? mask : undefined
+}
+
+/** Links the text names by a title of its own (Telegram's `text_link`). */
+function titledLinks(text: string, entities?: readonly TextEntity[]): Found[] {
+  const found: Found[] = []
+  for (const entity of entities ?? []) {
+    if (entity.type !== 'text_link' || !inText(text, entity)) continue
+    const href = entity.url ?? ''
+    if (!SCHEME.test(href) || !URL.canParse(href)) continue
+    found.push({
+      start: entity.offset,
+      end: entity.offset + entity.length,
+      href,
+      text: text.slice(entity.offset, entity.offset + entity.length),
+      kind: 'url',
+    })
+  }
+  return found
+}
+
+/** A post's own entities, for the text they were written for. */
+function textEntities(entity?: Entity): RichContext['entities'] {
+  const { text, entities } = entity?.data ?? {}
+  if (typeof text !== 'string' || !Array.isArray(entities)) return
+  const list: TextEntity[] = []
+  for (const item of entities) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const { type, offset, length, url } = item
+    if (
+      typeof type === 'string' &&
+      typeof offset === 'number' &&
+      typeof length === 'number'
+    )
+      list.push({
+        type,
+        offset,
+        length,
+        ...(typeof url === 'string' ? { url } : {}),
+      })
+  }
+  return { text, list }
+}
+
 /** The text with its links found and the terms of a search marked. */
 export function richText(
   text: string,
@@ -234,24 +352,35 @@ export function richText(
   terms: string[] = [],
 ): RichPart[] {
   if (context.platform === 'x') text = text.replace(TRAILING_TCO, '')
-  const links = findLinks(text, context)
-  const inLink = (item: Found) =>
-    links.some((link) => item.start < link.end && link.start < item.end)
+  // The text's own formatting, when it is the text it was written for.
+  const own =
+    context.entities?.text === text ? context.entities.list : undefined
+  const titled = titledLinks(text, own)
+  const taken = (item: Found, others: Found[]) =>
+    others.some((other) => item.start < other.end && other.start < item.end)
+  const links = [
+    ...titled,
+    ...findLinks(text, context).filter((item) => !taken(item, titled)),
+  ]
   const found = [
     ...links,
-    ...findTags(text, context).filter((item) => !inLink(item)),
+    ...findTags(text, context).filter((item) => !taken(item, links)),
   ].toSorted((a, b) => a.start - b.start)
   const mask = markMask(text, terms)
+  const styles = styleMask(text, own)
+  const styled = (at: number) =>
+    styles?.[at] ? { styles: STYLE_SETS[styles[at]!]! } : {}
   const parts: RichPart[] = []
   const plain = (start: number, end: number) => {
     for (let i = start; i < end;) {
       let j = i + 1
-      while (j < end && mask[j] === mask[i]) j++
+      while (j < end && mask[j] === mask[i] && styles?.[j] === styles?.[i]) j++
       parts.push({
         text: text.slice(i, j),
         start: i,
         end: j,
         ...(mask[i] && { mark: true }),
+        ...styled(i),
       })
       i = j
     }
@@ -268,6 +397,8 @@ export function richText(
       end: item.end,
       ...(appPath(item.href) === undefined && { external: true }),
       ...(mask.slice(item.start, item.end).includes(true) && { mark: true }),
+      // A link is set as its first character is.
+      ...styled(item.start),
     })
     offset = item.end
   }
@@ -366,8 +497,11 @@ export function richContext(
       ? 'instagram'
       : type.startsWith('x.')
         ? 'x'
-        : undefined,
+        : type.startsWith('telegram.')
+          ? 'telegram'
+          : undefined,
     profiles,
+    entities: textEntities(subject),
     displays: isProfileEntity(subject) ? bioDisplays(subject) : undefined,
   }
 }

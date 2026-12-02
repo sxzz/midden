@@ -56,7 +56,7 @@ test('filter changes apply immediately without collapsing controls', async ({
     .click()
   await expect
     .poll(() => queries.at(-1)?.get('entity_type'))
-    .toBe('x.profile,instagram.profile')
+    .toBe('x.profile,instagram.profile,telegram.profile')
   expect(queries.at(-1)?.getAll('author')).toEqual([
     'x/x.profile/1',
     'x/x.profile/2',

@@ -464,7 +464,7 @@ export function splitQuery(
     if (
       atom?.key === 'platform' &&
       !c.platform &&
-      ['x', 'instagram'].includes(v)
+      ['x', 'instagram', 'telegram'].includes(v)
     ) {
       c.platform = v
       continue
@@ -664,7 +664,7 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   state: ['deleted', 'suspended'],
   sensitive: ['yes', 'no'],
   protected: ['yes', 'no'],
-  platform: ['x', 'instagram'],
+  platform: ['x', 'instagram', 'telegram'],
   lang: ['ja', 'zh', 'zh-Hans', 'zh-Hant', 'ko', 'en', 'es', 'fr', 'de', 'pt'],
   rel: [
     'following:',
