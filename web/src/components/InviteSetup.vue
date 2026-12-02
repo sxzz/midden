@@ -7,6 +7,7 @@ import {
   defaultPasskeyName,
   joinWithInvite,
   passkeyError,
+  passkeysUnavailable,
 } from '../passkey'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
@@ -26,6 +27,8 @@ const name = shallowRef(
 )
 const passkeyName = shallowRef(defaultPasskeyName())
 const busy = shallowRef(true)
+// In Telegram the account joins, so only the browser needs a passkey.
+const unavailable = initData ? '' : passkeysUnavailable()
 const error = shallowRef('')
 /** The invite is no longer good: nothing to fill in. */
 const gone = shallowRef(false)
@@ -42,7 +45,7 @@ onMounted(async () => {
 })
 async function join() {
   const chosen = name.value.trim()
-  if (busy.value || !chosen) return
+  if (busy.value || !chosen || unavailable) return
   busy.value = true
   error.value = ''
   try {
@@ -80,7 +83,10 @@ async function join() {
       <span class="i-lucide-house size-5.5" aria-hidden="true" />
     </AppLink>
     <h1 class="login-title">加入Midden</h1>
-    <ListSection v-if="!gone">
+    <ListSection
+      v-if="!gone"
+      :footnote="unavailable ? `${unavailable}。` : undefined"
+    >
       <label class="px-4 pt-3 block" :class="{ 'pb-3': initData }">
         <span class="text-subtle mb-1.5 block text-13">昵称</span>
         <input
@@ -102,7 +108,7 @@ async function join() {
       <button
         type="submit"
         class="login-action font-semibold block shadow-[inset_0_1px_0_var(--separator)]"
-        :disabled="busy || !name.trim()"
+        :disabled="busy || !name.trim() || !!unavailable"
       >
         {{ initData ? '加入' : '创建通行密钥' }}
       </button>

@@ -1,6 +1,11 @@
 <script setup vapor lang="ts">
 import { shallowRef } from 'vue'
-import { createPasskey, defaultPasskeyName, passkeyError } from '../passkey'
+import {
+  createPasskey,
+  defaultPasskeyName,
+  passkeyError,
+  passkeysUnavailable,
+} from '../passkey'
 import ListSection from './ui/ListSection.vue'
 // The /passkey link's token, from the address's fragment.
 const props = defineProps<{ token: string }>()
@@ -8,8 +13,9 @@ const emit = defineEmits<{ done: [] }>()
 const name = shallowRef(defaultPasskeyName())
 const busy = shallowRef(false)
 const error = shallowRef('')
+const unavailable = passkeysUnavailable()
 async function create() {
-  if (busy.value) return
+  if (busy.value || unavailable) return
   busy.value = true
   error.value = ''
   try {
@@ -30,7 +36,10 @@ async function create() {
     @submit.prevent="create"
   >
     <h1 class="login-title">添加通行密钥</h1>
-    <ListSection title="名称">
+    <ListSection
+      title="名称"
+      :footnote="unavailable ? `${unavailable}。` : undefined"
+    >
       <label class="px-4 py-3 block">
         <span class="sr-only">名称</span>
         <input
@@ -43,7 +52,7 @@ async function create() {
       <button
         type="submit"
         class="login-action font-semibold block shadow-[inset_0_1px_0_var(--separator)]"
-        :disabled="busy"
+        :disabled="busy || !!unavailable"
       >
         创建通行密钥
       </button>

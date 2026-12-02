@@ -111,6 +111,14 @@ describe('login page', () => {
     await vi.waitFor(() => expect(el.querySelector('[role=alert]')).toBeNull())
   })
 
+  it('disables the button where passkeys do not work, and says why', async () => {
+    mockApi(() => undefined)
+    browser.supported = false
+    const el = mount(PasskeyLogin)
+    expect(button(el, '使用通行密钥登录').disabled).toBe(true)
+    expect(el.textContent).toContain('此浏览器不支持通行密钥。')
+  })
+
   const telegram = (el: HTMLElement) =>
     [...el.querySelectorAll('a')].find(
       (a) => a.textContent?.trim() === '使用Telegram登录',
@@ -182,6 +190,14 @@ describe('login link page', () => {
     button(el, '在这个浏览器中登录').click()
     await vi.waitFor(() => expect(done).toHaveBeenCalled())
     expect(bodies(api, '/auth/telegram/link')).toEqual([{ token: TOKEN }])
+  })
+
+  it('disables creating one where passkeys do not work, and says why', async () => {
+    mockApi(() => undefined)
+    browser.supported = false
+    const el = mount(PasskeySetup, { token: 'T'.repeat(43) })
+    expect(button(el, '创建通行密钥').disabled).toBe(true)
+    expect(el.textContent).toContain('此浏览器不支持通行密钥。')
   })
 
   it('says when the link is no longer good', async () => {
@@ -360,12 +376,12 @@ describe('passkey management', () => {
     ])
   })
 
-  it('has no add button where passkeys do not work', async () => {
+  it('disables the add button where passkeys do not work, and says why', async () => {
     browser.supported = false
     const el = mount(LoginMethods)
     await vi.waitFor(() => expect(el.textContent).toContain('iPhone'))
-    expect(() => button(el, '添加通行密钥')).toThrow()
-    expect(el.textContent).toContain('这个浏览器不能添加通行密钥。')
+    expect(button(el, '添加通行密钥').disabled).toBe(true)
+    expect(el.textContent).toContain('此浏览器不支持通行密钥。')
   })
 
   it('renames', async () => {

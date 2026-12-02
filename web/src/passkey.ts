@@ -8,7 +8,18 @@ import {
 } from '@simplewebauthn/browser'
 import { APIError, call, client, type Passkey } from './api'
 
-export const passkeysSupported = () => browserSupportsWebAuthn()
+/**
+ * Why passkeys can't be used in this browser, or '' when they can: the
+ * passkey buttons are disabled with it rather than failing when pressed.
+ * WebAuthn only exists in a secure context, so this covers plain http too,
+ * and some in-app browsers leave it out. Nothing narrower is checked:
+ * `PublicKeyCredential.getClientCapabilities()` reports a platform
+ * authenticator and phones (hybrid) but never security keys, so a browser
+ * reporting neither (Chrome on Linux without Bluetooth) can still sign in
+ * with a key.
+ */
+export const passkeysUnavailable = () =>
+  browserSupportsWebAuthn() ? '' : '此浏览器不支持通行密钥'
 
 // The server sends the library's own options as JSON; the client's inferred
 // JSON type only mangles extension inputs, which it never sets.

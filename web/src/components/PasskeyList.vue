@@ -6,7 +6,7 @@ import {
   createPasskey,
   defaultPasskeyName,
   passkeyError,
-  passkeysSupported,
+  passkeysUnavailable,
 } from '../passkey'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
@@ -30,11 +30,11 @@ const busy = shallowRef(false)
 const renaming = shallowRef<Passkey>()
 const renameError = shallowRef('')
 const removing = shallowRef<Passkey>()
-const supported = passkeysSupported()
+const unavailable = passkeysUnavailable()
 const passkeys = client['login-methods'].passkeys
 
 async function add() {
-  if (busy.value) return
+  if (busy.value || unavailable) return
   busy.value = true
   try {
     const passkey = await createPasskey(defaultPasskeyName())
@@ -69,8 +69,7 @@ const footnote = computed(
   () =>
     [
       props.items.length && !props.removable && '唯一的登录方式，不能删除。',
-      // Plain http, or a browser without WebAuthn.
-      !supported && '这个浏览器不能添加通行密钥。',
+      unavailable && `${unavailable}。`,
     ]
       .filter(Boolean)
       .join('') || undefined,
@@ -150,9 +149,8 @@ async function remove() {
       </button>
     </div>
     <ListButton
-      v-if="supported"
       label="添加通行密钥"
-      :disabled="busy"
+      :disabled="busy || !!unavailable"
       @select="add"
     />
   </ListSection>

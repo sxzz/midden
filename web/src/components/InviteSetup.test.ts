@@ -83,3 +83,29 @@ it('shows anyone else that the link is gone, with Home still there', async () =>
   expect(done).not.toHaveBeenCalled()
   expect(home(el)?.getAttribute('href')).toBe('/')
 })
+
+it('disables creating the passkey where passkeys do not work, and says why', async () => {
+  // jsdom has no WebAuthn.
+  mockApi(() => ({ joined: false }))
+  const { el } = mount()
+  const submit = () =>
+    el.querySelector<HTMLButtonElement>('button[type=submit]')
+  await vi.waitFor(() => expect(submit()).not.toBeNull())
+  el.querySelector('input')!.value = '小明'
+  el.querySelector('input')!.dispatchEvent(new Event('input'))
+  await vi.waitFor(() => expect(submit()!.disabled).toBe(true))
+  expect(el.textContent).toContain('此浏览器不支持通行密钥。')
+})
+
+it('lets the nickname and passkey through where WebAuthn is there', async () => {
+  vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
+  mockApi(() => ({ joined: false }))
+  const { el } = mount()
+  const submit = () =>
+    el.querySelector<HTMLButtonElement>('button[type=submit]')
+  await vi.waitFor(() => expect(submit()).not.toBeNull())
+  el.querySelector('input')!.value = '小明'
+  el.querySelector('input')!.dispatchEvent(new Event('input'))
+  await vi.waitFor(() => expect(submit()!.disabled).toBe(false))
+  expect(el.textContent).not.toContain('此浏览器不支持通行密钥')
+})

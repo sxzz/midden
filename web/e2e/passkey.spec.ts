@@ -204,6 +204,37 @@ test('without a bot the login page has no Telegram option', async ({
   await expect(page.getByText('Telegram')).toHaveCount(0)
 })
 
+test('where the browser has no passkeys the buttons are disabled and say why', async ({
+  page,
+}) => {
+  // As an in-app browser that leaves WebAuthn out.
+  await page.addInitScript(() => {
+    delete (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential
+  })
+  await page.route('https://telegram.org/**', (r) => r.fulfill({ body: '' }))
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/v1/auth/telegram')
+      return r.fulfill({ json: { bot: 'MiddenBot' } })
+    return r.fulfill({ status: 401, json: { error: '需要登录' } })
+  })
+  await page.goto(APP)
+  await expect(
+    page.getByRole('button', { name: '使用通行密钥登录' }),
+  ).toBeDisabled()
+  await expect(page.getByText('此浏览器不支持通行密钥。')).toBeVisible()
+  // Telegram still signs in.
+  await expect(
+    page.getByRole('link', { name: '使用Telegram登录' }),
+  ).toBeVisible()
+
+  await page.goto(`${APP}passkey#${TOKEN}`)
+  await expect(
+    page.getByRole('button', { name: '创建通行密钥' }),
+  ).toBeDisabled()
+  await expect(page.getByText('此浏览器不支持通行密钥。')).toBeVisible()
+})
+
 test('a link that no longer works says so', async ({ page }) => {
   await page.route('**/v1/**', (r) =>
     r.fulfill({

@@ -1,11 +1,17 @@
 <script setup vapor lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import { call, client } from '../api'
-import { passkeyError, signInWithPasskey } from '../passkey'
+import {
+  passkeyError,
+  passkeysUnavailable,
+  signInWithPasskey,
+} from '../passkey'
 import ListSection from './ui/ListSection.vue'
 const emit = defineEmits<{ done: [] }>()
 const busy = shallowRef(false)
 const error = shallowRef('')
+// Where passkeys can't work the button says so rather than failing.
+const unavailable = passkeysUnavailable()
 // Telegram signs a browser in by a link its bot gives (/login). The server
 // names its bot to anyone (`GET /v1/auth/telegram`): the link opens it with
 // Start, which sends `/start login`. Without a bot, or while that is not
@@ -17,6 +23,17 @@ const telegramLink = computed(
 )
 /** The link was followed: what to do there shows under the buttons. */
 const asked = shallowRef(false)
+const footnote = computed(
+  () =>
+    [
+      unavailable && `${unavailable}。`,
+      asked.value &&
+        telegramLink.value &&
+        '在Telegram中点「开始」，再打开Bot回复的链接。',
+    ]
+      .filter(Boolean)
+      .join('') || undefined,
+)
 onMounted(async () => {
   try {
     bot.value = (await call(client.auth.telegram.$get())).bot ?? undefined
@@ -42,17 +59,11 @@ async function signIn() {
 <template>
   <section class="max-w-105 w-full" aria-label="登录">
     <h1 class="login-title">Midden</h1>
-    <ListSection
-      :footnote="
-        asked && telegramLink
-          ? '在Telegram中点「开始」，再打开Bot回复的链接。'
-          : undefined
-      "
-    >
+    <ListSection :footnote="footnote">
       <button
         type="button"
         class="login-action font-semibold hairline-between block"
-        :disabled="busy"
+        :disabled="busy || !!unavailable"
         @click="signIn"
       >
         使用通行密钥登录
