@@ -194,7 +194,7 @@ test('updates a profile with its lists and lists its follow changes', async ({
   expect(
     Object.fromEntries(new URLSearchParams(href!.split('?', 2)[1])),
   ).toEqual({
-    entity_type: 'x.profile,instagram.profile',
+    entity_type: 'x.profile,instagram.profile,telegram.profile',
     rel_of: 'x/x.profile/100',
     rel: 'mutual',
   })
