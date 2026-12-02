@@ -11,6 +11,9 @@ import { richContext, richText, type RichPart } from './rich-text'
 import { collectionHref } from './share'
 import type { Asset, Collection, Entity } from './api'
 
+// The markers a summary ends with, one per media item.
+const MEDIA_MARKERS = /(?:\[图片\]|\[视频\])+$/u
+
 // A post's quote and repost relations as cards: the post it quotes or
 // reposts (outgoing), and the posts and accounts that quote or repost it
 // (incoming). PostRelations draws them; the post's page heads the incoming
@@ -190,7 +193,12 @@ function buildCards(
         (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
           entity.saved_text?.trim() ||
           '',
-      ) || (named ? summary.slice(author.name!.length + 1) : summary)
+      ) ||
+      // The summary ends with a marker per media item (「[图片]」) for
+      // text-only places; the card shows the media themselves.
+      (named ? summary.slice(author.name!.length + 1) : summary)
+        .replace(MEDIA_MARKERS, '')
+        .trim()
     const name =
       typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
@@ -215,24 +223,24 @@ function buildCards(
       }
       continue
     }
+    const assets = postLink ? entity.assets || [] : []
+    // A post of media alone shows them, with no stand-in for its text.
+    const body = text || (assets.length ? '' : placeholder)
     cards.set(key, {
       type,
       outgoing,
-      assets: postLink ? entity.assets || [] : [],
+      assets,
       collectionId: entity.saved_collection_id,
       author: attribution ?? prior?.author,
       account: fillAccount(account, prior?.account),
       published: published || prior?.published || '',
       key,
       text: postLink
-        ? text || placeholder
+        ? body
         : name || (handle ? `@${handle}` : `账号${externalId}`),
       // A placeholder (e.g. post ID fallback) is plain text.
       parts: postLink
-        ? richText(
-            text || placeholder,
-            text ? richContext(collection, entity) : {},
-          )
+        ? richText(body, text ? richContext(collection, entity) : {})
         : [],
       lang: postLink && text ? entity.saved_lang : undefined,
       href,

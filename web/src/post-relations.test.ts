@@ -190,3 +190,30 @@ it('shows the post a Telegram post replies to, saved or by its link', () => {
     },
   ])
 })
+
+it('shows a media-only quoted post without the summary’s media markers', () => {
+  const quoted = entity({
+    key: 'q',
+    type: 'x.post',
+    external_id: '6',
+    saved_collection_id: 'saved-q',
+    saved_text: '',
+    saved_summary: '作者：[图片][视频]',
+    assets: [{ id: 'm1' } as never],
+  })
+  const [card] = relationCards(
+    withIncoming(
+      [],
+      [
+        { source: 'post', target: 'q', type: 'quoted' },
+        { source: 'q', target: 'a', type: 'authored_by' },
+      ],
+      [
+        root,
+        quoted,
+        entity({ key: 'a', type: 'x.profile', data: { name: '作者' } }),
+      ],
+    ),
+  )
+  expect(card?.text).toBe('')
+})
