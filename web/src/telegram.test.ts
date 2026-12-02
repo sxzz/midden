@@ -5,6 +5,7 @@ import { qrPath } from './qr'
 import { richContext, richText } from './rich-text'
 import {
   clock,
+  customEmoji,
   galleryAssets,
   hasReplyCard,
   linkPreview,
@@ -261,4 +262,70 @@ it('draws a QR code as one path in a square', () => {
   expect(size).toBeGreaterThan(21)
   expect(d).toMatch(/^(?:M\d+ \d+h\d+v1h-\d+z)+$/)
   expect(qrPath('tg://login?token=another').d).not.toBe(d)
+})
+
+it('shows a saved custom emoji as itself, any other as the emoji it stands for', () => {
+  const item = post({
+    text: '🌊 high 🔥 ⭐',
+    entities: [
+      { type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '51' },
+      { type: 'custom_emoji', offset: 8, length: 2, custom_emoji_id: '52' },
+      // Not saved (yet): no asset.
+      { type: 'custom_emoji', offset: 11, length: 1, custom_emoji_id: '53' },
+    ],
+    custom_emoji: ['51', '52', '53'],
+  })
+  const root = telegramPost(item)!
+  root.assets = [
+    asset({
+      id: 'e2',
+      purpose: 'emoji',
+      position: 2,
+      kind: 'video',
+      alt_text: '🔥',
+      url: '/media/e2.webm',
+    }),
+    asset({
+      id: 'e1',
+      purpose: 'emoji',
+      position: 1,
+      alt_text: '🌊',
+      url: '/media/e1.webp',
+    }),
+    asset({ id: 'e3', purpose: 'emoji', position: 3, state: 'queued' }),
+  ]
+  expect([...customEmoji(root)]).toEqual([
+    ['51', { url: '/media/e1.webp', video: false, alt: '🌊' }],
+    ['52', { url: '/media/e2.webm', video: true, alt: '🔥' }],
+  ])
+  const parts = richText('🌊 high 🔥 ⭐', richContext(item))
+  expect(parts.map((part) => [part.text, part.emoji?.url])).toEqual([
+    ['🌊', '/media/e1.webp'],
+    [' high ', undefined],
+    ['🔥', '/media/e2.webm'],
+    [' ⭐', undefined],
+  ])
+})
+
+it('an animated custom emoji is its Lottie file, with its still', () => {
+  const item = post({ custom_emoji: ['54'] })
+  const root = telegramPost(item)!
+  root.assets = [
+    asset({
+      id: 'e4',
+      purpose: 'emoji',
+      position: 1,
+      kind: 'file',
+      alt_text: '⭐',
+      url: '/media/e4.tgs',
+      thumbnail_url: '/media/e4-thumb.webp',
+    }),
+  ]
+  expect(customEmoji(root).get('54')).toEqual({
+    url: '/media/e4.tgs',
+    video: false,
+    lottie: true,
+    poster: '/media/e4-thumb.webp',
+    alt: '⭐',
+  })
 })

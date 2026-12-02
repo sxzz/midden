@@ -32,6 +32,9 @@ export const entityTypes = Object.entries({
       forwards: nonnegative,
       replies: nonnegative,
       reactions: { type: 'array' },
+      // The custom emoji its text and reactions use, by document id, in the
+      // order of the post's `emoji` resources.
+      custom_emoji: { type: 'array', items: { type: 'string' } },
       // What each content media item is, in the order of the post's
       // content resources.
       media: { type: 'array' },
@@ -106,6 +109,22 @@ export function mediaURL(
   url.searchParams.set('file', file)
   if (thumb) url.searchParams.set('thumb', thumb)
   if (channel.username) url.searchParams.set('via', channel.username)
+  return url.href
+}
+
+/**
+ * A custom emoji's address. Any account reads it by its document id; the
+ * post that used it says which channel it belongs with.
+ */
+export function emojiURL(
+  channel: Channel,
+  message: number,
+  emoji: string,
+  thumb?: string,
+): string {
+  const url = new URL(postLink(channel.id, message))
+  url.searchParams.set('emoji', emoji)
+  if (thumb) url.searchParams.set('thumb', thumb)
   return url.href
 }
 
@@ -674,6 +693,122 @@ function reactions(message: TL) {
   return out
 }
 
+/**
+ * The custom emoji a post's messages use, by document id, each once in the
+ * order they come: in the text, then in the reactions.
+ */
+export function customEmojiIds(messages: readonly TL[]): string[] {
+  const ids = new Set<string>()
+  const sorted = messages.toSorted((a, b) => a.id - b.id)
+  for (const message of sorted)
+    for (const entity of Array.isArray(message.entities)
+      ? message.entities
+      : [])
+      if (
+        entity?.className === 'MessageEntityCustomEmoji' &&
+        string(entity.documentId)
+      )
+        ids.add(entity.documentId)
+  for (const result of sorted[0]?.reactions?.results ?? []) {
+    const reaction = result?.reaction
+    if (
+      reaction?.className === 'ReactionCustomEmoji' &&
+      string(reaction.documentId)
+    )
+      ids.add(reaction.documentId)
+  }
+  return [...ids]
+}
+
+/**
+ * A custom emoji's document cut down to what its media needs, for a
+ * listed post's prefetch: no file reference or thumbnail bytes.
+ */
+export function emojiForPrefetch(document: TL): TL {
+  return {
+    className: document.className,
+    id: document.id,
+    mimeType: document.mimeType,
+    size: document.size,
+    thumbs: (Array.isArray(document.thumbs) ? document.thumbs : [])
+      .filter((t: TL) => t?.className === 'PhotoSize')
+      .map(({ className, type, w, h, size }: TL) => ({
+        className,
+        type,
+        w,
+        h,
+        size,
+      })),
+    attributes: (Array.isArray(document.attributes)
+      ? document.attributes
+      : []
+    ).flatMap((a: TL): TL[] =>
+      a?.className === 'DocumentAttributeCustomEmoji'
+        ? [{ className: a.className, alt: a.alt }]
+        : a?.className === 'DocumentAttributeImageSize' ||
+            a?.className === 'DocumentAttributeVideo'
+          ? [{ className: a.className, w: a.w, h: a.h }]
+          : [],
+    ),
+  }
+}
+
+/**
+ * A custom emoji as a resource of its post: a WebP is the image, a WebM
+ * the video (its thumbnail the poster), an animated one (Lottie, `.tgs`)
+ * the file the web plays, its thumbnail the still shown before and
+ * instead of it.
+ */
+function emojiResource(
+  channel: Channel,
+  message: number,
+  document: TL,
+): Resource | undefined {
+  const id = string(document?.id)
+  if (document?.className !== 'Document' || !id) return
+  const mime = string(document.mimeType) ?? ''
+  const thumb = sizes(document.thumbs).at(-1)
+  const alt =
+    string(
+      (Array.isArray(document.attributes) ? document.attributes : []).find(
+        (a: TL) => a?.className === 'DocumentAttributeCustomEmoji',
+      )?.alt,
+    ) ?? ''
+  const base = {
+    purpose: 'emoji',
+    altText: alt,
+    width: thumb?.w ?? 0,
+    height: thumb?.h ?? 0,
+  }
+  if (mime === 'image/webp')
+    return Resource.fromPartial({
+      ...base,
+      url: emojiURL(channel, message, id),
+      kind: 'image',
+      immutableKey: `telegram:document:${id}`,
+    })
+  if (mime === 'video/webm')
+    return Resource.fromPartial({
+      ...base,
+      url: emojiURL(channel, message, id),
+      kind: 'video',
+      immutableKey: `telegram:document:${id}`,
+      ...(thumb
+        ? { thumbnailUrl: emojiURL(channel, message, id, thumb.type) }
+        : {}),
+    })
+  if (mime === 'application/x-tgsticker')
+    return Resource.fromPartial({
+      ...base,
+      url: emojiURL(channel, message, id),
+      kind: 'file',
+      immutableKey: `telegram:document:${id}`,
+      ...(thumb
+        ? { thumbnailUrl: emojiURL(channel, message, id, thumb.type) }
+        : {}),
+    })
+}
+
 /** A message that is a post: not empty (deleted), not a service notice. */
 export const isPost = (message: TL | undefined): message is TL =>
   message?.className === 'Message' && Number.isInteger(message.id)
@@ -717,6 +852,8 @@ export function postResult(
   album: readonly TL[],
   peers: Peers,
   requested: string,
+  /** The documents of the custom emoji it uses, as far as they were read. */
+  emoji: readonly TL[] = [],
 ): FetchResponse {
   const messages = album.toSorted((a, b) => a.id - b.id)
   const first = messages[0]
@@ -805,6 +942,20 @@ export function postResult(
     if (poll.final !== undefined) data.poll_final = poll.final
   }
   if (string(first.postAuthor)) data.author_signature = first.postAuthor
+  const documents = new Map(emoji.map((document) => [document?.id, document]))
+  const shown: string[] = []
+  for (const emojiId of customEmojiIds(messages)) {
+    const resource = emojiResource(
+      channel,
+      first.id,
+      documents.get(emojiId) ?? {},
+    )
+    if (!resource) continue
+    root.resourceIndices.push(result.resources.length)
+    result.resources.push(resource)
+    shown.push(emojiId)
+  }
+  if (shown.length) data.custom_emoji = shown
   root.dataJson = Buffer.from(JSON.stringify(data))
   result.text = body
 

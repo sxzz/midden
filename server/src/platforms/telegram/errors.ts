@@ -81,7 +81,15 @@ export function rpcError(error: {
     return gone('原帖已删除')
   if (/^(?:FILE_REFERENCE_|FILE_ID_INVALID|LOCATION_INVALID)/.test(name))
     return new ProviderError(status.UNAVAILABLE, 'Telegram 文件暂时无法读取')
-  if (name === 'TIMEOUT' || /^(?:RPC_CALL_FAIL|RPC_MCGET_FAIL)/.test(name))
+  // A data centre that did not answer in time: `TIMEOUT`, or `Timeout`
+  // (code 503) for a file.
+  if (/^timeout$/i.test(name) || /^(?:RPC_CALL_FAIL|RPC_MCGET_FAIL)/.test(name))
     return new ProviderError(status.UNAVAILABLE, 'Telegram 暂时不可用')
-  return new ProviderError(status.UNAVAILABLE, 'Telegram 请求失败')
+  // Telegram's own name for it says what went wrong, and nothing private.
+  return new ProviderError(
+    status.UNAVAILABLE,
+    /^[A-Z][A-Z0-9_]{0,63}$/.test(name)
+      ? `Telegram 请求失败（${name}）`
+      : 'Telegram 请求失败',
+  )
 }

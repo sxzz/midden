@@ -4,11 +4,13 @@ import { isProviderFailure, rateLimitedKey } from '../platform.ts'
 import { FetchRequest, type FetchResponse } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { encodeCredential } from './credential.ts'
+import { rpcError } from './errors.ts'
 import { memoryPeers } from './peers.ts'
 import { resolveTarget } from './resolve.ts'
 import {
   CREDENTIAL,
   documentMedia,
+  emojiDocument,
   FakeTelegram,
   messageFixture,
   photoMedia,
@@ -844,6 +846,103 @@ describe('a post', () => {
     expect(broken.warnings).toEqual(['投票数据无效。'])
   })
 
+  test('custom emoji are kept as media of the post: still, video, or a Lottie file with its still', async () => {
+    const { telegram, fetch } = setup()
+    telegram.emoji.set(
+      '5100000000000000001',
+      emojiDocument('5100000000000000001'),
+    )
+    telegram.emoji.set(
+      '5100000000000000002',
+      emojiDocument('5100000000000000002', 'video', '🔥'),
+    )
+    telegram.emoji.set(
+      '5100000000000000003',
+      emojiDocument('5100000000000000003', 'animated', '⭐'),
+    )
+    const custom = (offset: number, id: string) => ({
+      className: 'MessageEntityCustomEmoji',
+      offset,
+      length: 2,
+      documentId: id,
+    })
+    telegram.add({}, [
+      messageFixture(CHANNEL, 50, {
+        message: '🌊 🔥 ⭐ 🌊 ❓',
+        entities: [
+          custom(0, '5100000000000000001'),
+          custom(3, '5100000000000000002'),
+          custom(6, '5100000000000000003'),
+          // The same one again, and one Telegram no longer has.
+          custom(9, '5100000000000000001'),
+          custom(12, '5100000000000000009'),
+        ],
+      }),
+    ])
+    const result = await fetch('https://t.me/harbor_notes/50')
+    expect(data(result).custom_emoji).toEqual([
+      '5100000000000000001',
+      '5100000000000000002',
+      '5100000000000000003',
+    ])
+    const post = result.graph!.entities.find((e) => e.key === 'post')!
+    const emoji = post.resourceIndices.map((i) => result.resources[i]!)
+    const url = (id: string, thumb = '') =>
+      `https://t.me/c/${CHANNEL}/50?emoji=${id}${thumb && `&thumb=${thumb}`}`
+    expect(emoji).toMatchObject([
+      {
+        purpose: 'emoji',
+        kind: 'image',
+        altText: '🌊',
+        url: url('5100000000000000001'),
+        immutableKey: 'telegram:document:5100000000000000001',
+      },
+      {
+        purpose: 'emoji',
+        kind: 'video',
+        altText: '🔥',
+        url: url('5100000000000000002'),
+        thumbnailUrl: url('5100000000000000002', 'm'),
+      },
+      {
+        purpose: 'emoji',
+        kind: 'file',
+        altText: '⭐',
+        url: url('5100000000000000003'),
+        thumbnailUrl: url('5100000000000000003', 'm'),
+        immutableKey: 'telegram:document:5100000000000000003',
+      },
+    ])
+    // One request for the post's emoji, kept as a raw response.
+    expect(telegram.count('messages.getCustomEmojiDocuments')).toBe(1)
+    expect(result.sourceResponses.map((r) => r.sourceUrl)).toContain(
+      'mtproto://telegram/messages.getCustomEmojiDocuments?document_id=5100000000000000001%2C5100000000000000002%2C5100000000000000003%2C5100000000000000009',
+    )
+    expect(result.incomplete).toBe(false)
+  })
+
+  test('custom emoji that cannot be read leave the post as it is', async () => {
+    const { telegram, fetch } = setup()
+    telegram.fail('messages.getCustomEmojiDocuments', 'FLOOD_WAIT_30')
+    telegram.add({}, [
+      messageFixture(CHANNEL, 51, {
+        message: '🌊',
+        entities: [
+          {
+            className: 'MessageEntityCustomEmoji',
+            offset: 0,
+            length: 2,
+            documentId: '5100000000000000001',
+          },
+        ],
+      }),
+    ])
+    const result = await fetch('https://t.me/harbor_notes/51')
+    expect(data(result).text).toBe('🌊')
+    expect(data(result)).not.toHaveProperty('custom_emoji')
+    expect(result.incomplete).toBe(false)
+  })
+
   test('a deleted post says so; a service notice is no post', async () => {
     const { telegram, fetch } = setup()
     telegram.add({}, [
@@ -899,6 +998,23 @@ describe('a post', () => {
       'https://t.me/c/1500000004/41',
     )
   })
+})
+
+test('an RPC error is said by its name; a data centre timing out passes', () => {
+  for (const name of ['TIMEOUT', 'Timeout']) {
+    const error = rpcError({ message: name })
+    expect([error.code, error.message]).toEqual([
+      status.UNAVAILABLE,
+      'Telegram 暂时不可用',
+    ])
+  }
+  expect(rpcError({ message: 'MEDIA_EMPTY' }).message).toBe(
+    'Telegram 请求失败（MEDIA_EMPTY）',
+  )
+  // Not a name: nothing of it is repeated.
+  expect(rpcError({ message: 'connection reset by peer' }).message).toBe(
+    'Telegram 请求失败',
+  )
 })
 
 describe('accounts and requests', () => {

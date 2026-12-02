@@ -37,6 +37,15 @@ export type MediaTarget =
       /** The full size rather than the small one. */
       big: boolean
     }
+  | {
+      /**
+       * A custom emoji's document id: any account may read it, whatever
+       * channel used it.
+       */
+      emoji: string
+      /** A thumbnail's type rather than the file itself. */
+      thumb?: string
+    }
 
 /** A file opened for download; nothing is read until `body` is. */
 export interface OpenedMedia {
@@ -70,7 +79,15 @@ export interface TelegramApi {
     channel: ChannelRef,
     page: { offsetId: number; limit: number },
   ) => Promise<TL>
-  /** Open a file. The message is read again for a valid file reference. */
+  /**
+   * `messages.getCustomEmojiDocuments`: the `Document`s of custom emoji,
+   * by id (at most 200).
+   */
+  customEmoji: (ids: string[]) => Promise<TL[]>
+  /**
+   * Open a file. The message (or the emoji's document) is read again for a
+   * valid file reference.
+   */
   open: (target: MediaTarget, signal: AbortSignal) => Promise<OpenedMedia>
 }
 

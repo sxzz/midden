@@ -123,6 +123,38 @@ const sized = (sizes: Api.TypePhotoSize[] | undefined): Sized[] =>
 const bytesOf = (size: Sized) =>
   size instanceof Api.PhotoSize ? size.size : Math.max(...size.sizes)
 
+/** Where a custom emoji's file (or its thumbnail) is, from its document. */
+function locateEmoji(
+  document: Api.TypeDocument | undefined,
+  thumb: string | undefined,
+): { location: Api.TypeInputFileLocation; dc: number } & Omit<
+  OpenedMedia,
+  'body'
+> {
+  if (document instanceof Api.Document) {
+    const size = thumb
+      ? sized(document.thumbs).find((s) => s.type === thumb)
+      : undefined
+    if (!thumb || size)
+      return {
+        location: new Api.InputDocumentFileLocation({
+          id: document.id,
+          accessHash: document.accessHash,
+          fileReference: document.fileReference,
+          thumbSize: size?.type ?? '',
+        }),
+        dc: document.dcId,
+        ...(size
+          ? { size: bytesOf(size) }
+          : {
+              size: Number(document.size.toString()),
+              mime: document.mimeType,
+            }),
+      }
+  }
+  throw new ProviderError(status.NOT_FOUND, 'Telegram 上已没有这个自定义表情')
+}
+
 /** Where a message's file is, read from the message as it is now. */
 function locate(
   message: Api.TypeMessage | undefined,
@@ -405,7 +437,33 @@ export class MtprotoConnector implements TelegramConnector {
             ),
           ),
         ),
+      customEmoji: (ids) =>
+        run('messages.getCustomEmojiDocuments', async () =>
+          (
+            await client.invoke(
+              new Api.messages.GetCustomEmojiDocuments({
+                documentId: ids.map(big),
+              }),
+            )
+          ).map(toJson),
+        ),
       open: async (target, signal) => {
+        if ('emoji' in target) {
+          // Read again: a file reference is only good for a while.
+          const found = await run(
+            'messages.getCustomEmojiDocuments',
+            async () => {
+              const [document] = await client.invoke(
+                new Api.messages.GetCustomEmojiDocuments({
+                  documentId: [big(target.emoji)],
+                }),
+              )
+              return locateEmoji(document, target.thumb)
+            },
+          )
+          const { location, dc, ...info } = found
+          return { ...info, body: stream(location, dc, signal) }
+        }
         if ('photo' in target)
           return {
             mime: 'image/jpeg',

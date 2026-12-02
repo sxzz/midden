@@ -18,7 +18,9 @@ import { status } from '../rpc.ts'
 import { recovered } from '../upstream.ts'
 import { decodeCredential, type SessionCredential } from './credential.ts'
 import {
+  customEmojiIds,
   editedAt,
+  emojiForPrefetch,
   isPost,
   mediaTypes,
   postResult,
@@ -163,7 +165,12 @@ interface Prefetch {
   messages: TL[]
   chats: TL[]
   users: TL[]
+  /** The documents of its custom emoji (`emojiForPrefetch`). */
+  emoji?: TL[]
 }
+
+/** Custom emoji documents one request may ask for. */
+const EMOJI_BATCH = 200
 
 /** The peers a post's forward headers name, cut down to their names. */
 function namedPeers(messages: readonly TL[], page: TL) {
@@ -234,7 +241,9 @@ export class CaptureStrategy {
       const { hostname, searchParams } = new URL(url)
       return (
         hosts.includes(hostname) &&
-        (searchParams.has('file') || searchParams.has('photo'))
+        (searchParams.has('file') ||
+          searchParams.has('photo') ||
+          searchParams.has('emoji'))
       )
     } catch {
       return false
@@ -254,6 +263,18 @@ export class CaptureStrategy {
       decodeCredential(req.credential),
       signal,
     )
+    // A custom emoji is any account's to read, whatever the channel.
+    const emoji = url.searchParams.get('emoji')
+    if (emoji && /^\d+$/.test(emoji))
+      return api.open(
+        {
+          emoji,
+          ...(url.searchParams.get('thumb')
+            ? { thumb: url.searchParams.get('thumb')! }
+            : {}),
+        },
+        signal,
+      )
     const read = async (retry: boolean): Promise<OpenedMedia> => {
       const channel = await this.#resolve(api, req.connectionId, {
         id: (link.channel as { id: string }).id,
@@ -325,6 +346,37 @@ export class CaptureStrategy {
       return index < MAX_SOURCES && bytes <= MAX_SOURCE_BYTES
     })
     return result
+  }
+
+  /**
+   * The documents of custom emoji, by id. A failure leaves them out: the
+   * posts show the emoji they stand for, and a later capture reads them.
+   */
+  async #emoji(
+    api: TelegramApi,
+    ids: readonly string[],
+    sources: SourceResponse[],
+  ): Promise<TL[]> {
+    const documents: TL[] = []
+    for (let i = 0; i < ids.length; i += EMOJI_BATCH) {
+      const batch = ids.slice(i, i + EMOJI_BATCH)
+      try {
+        const answer = await api.customEmoji(batch)
+        sources.push(
+          source(
+            'messages.getCustomEmojiDocuments',
+            { document_id: batch.join(',') },
+            answer,
+          ),
+        )
+        documents.push(...answer)
+      } catch (error) {
+        if (!isProviderFailure(error)) throw error
+        recovered(error)
+        break
+      }
+    }
+    return documents
   }
 
   /** A failure that says a kept access hash no longer works. */
@@ -579,13 +631,31 @@ export class CaptureStrategy {
         }
         const posts = groupPosts(messages)
         offset = Math.min(...messages.map((m) => m.id))
+        // The page's custom emoji in one request, handed to each post.
+        const emoji = new Map(
+          (
+            await this.#emoji(
+              api,
+              [...new Set(posts.flatMap((post) => customEmojiIds(post)))],
+              sources,
+            )
+          ).map((document) => [document.id as string, document]),
+        )
         const listed: RelatedTarget[] = []
         for (const post of posts) {
           const first = post.toSorted((a, b) => a.id - b.id)[0]!
           const publishedAt = timestamp(first.date)
           const entry = { listedAt: publishedAt, pinned: false }
           listed.push(RelatedTarget.fromPartial(entry))
-          const prefetch = this.#prefetch(info, post, named)
+          const prefetch = this.#prefetch(
+            info,
+            post,
+            named,
+            customEmojiIds(post).flatMap((id) => {
+              const document = emoji.get(id)
+              return document ? [emojiForPrefetch(document)] : []
+            }),
+          )
           result.relatedTargets.push(
             RelatedTarget.fromPartial({
               url: postLink(channel.id, first.id),
@@ -634,6 +704,7 @@ export class CaptureStrategy {
     info: { raw: TL; full: TL },
     post: readonly TL[],
     page: TL,
+    emoji: TL[],
   ): Buffer | undefined {
     const { about, participantsCount, pinnedMsgId } = info.full
     const value: Prefetch = {
@@ -647,6 +718,7 @@ export class CaptureStrategy {
       },
       messages: [...post],
       ...namedPeers(post, page),
+      ...(emoji.length ? { emoji } : {}),
     }
     const bytes = Buffer.from(JSON.stringify(value))
     return bytes.length <= MAX_PREFETCH ? bytes : undefined
@@ -688,6 +760,7 @@ export class CaptureStrategy {
       typeof found.groupedId === 'string'
         ? messages.filter((m) => isPost(m) && m.groupedId === found.groupedId)
         : [found]
+    const emoji = await this.#emoji(api, customEmojiIds(album), sources)
     return postResult(
       channel,
       readFull(info.full),
@@ -697,6 +770,7 @@ export class CaptureStrategy {
         users: Array.isArray(page.users) ? page.users : [],
       },
       req.externalId,
+      emoji,
     )
   }
 
@@ -743,6 +817,7 @@ export class CaptureStrategy {
         users: Array.isArray(value.users) ? value.users : [],
       },
       req.externalId,
+      Array.isArray(value.emoji) ? value.emoji : [],
     )
   }
 }

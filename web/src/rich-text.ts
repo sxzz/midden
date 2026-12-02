@@ -9,6 +9,7 @@ import {
 import { foldChar } from './presentation'
 import { isProfileEntity } from './relations'
 import { collectionHref, shareSlug } from './share'
+import { customEmoji, type CustomEmoji } from './telegram'
 import type { Collection, Entity } from './api'
 
 /**
@@ -39,6 +40,8 @@ export interface TextEntity {
   offset: number
   length: number
   url?: string
+  /** A Telegram custom emoji's document. */
+  custom_emoji_id?: string
 }
 
 export interface RichContext {
@@ -53,6 +56,8 @@ export interface RichContext {
    * into it in UTF-16 units: applied only to the very text they describe.
    */
   entities?: { text: string; list: readonly TextEntity[] }
+  /** Telegram custom emoji that are saved, by document id. */
+  emoji?: ReadonlyMap<string, CustomEmoji>
 }
 
 export interface RichPart {
@@ -64,6 +69,8 @@ export interface RichPart {
   styles?: TextStyle[]
   /** Another site's address, opened in a new tab. */
   external?: boolean
+  /** A custom emoji shown as itself, its text the emoji it stands for. */
+  emoji?: CustomEmoji
   mark?: boolean
   /** Where the part's source starts and ends in the text. */
   start: number
@@ -129,6 +136,8 @@ interface Found {
   href: string
   text: string
   kind: NonNullable<RichPart['kind']>
+  /** A custom emoji rather than a link. */
+  emoji?: CustomEmoji
 }
 
 /** X's own text for a link, unless it cuts into the host. */
@@ -296,6 +305,30 @@ function titledLinks(text: string, entities?: readonly TextEntity[]): Found[] {
   return found
 }
 
+/** The text's custom emoji that are saved (Telegram's `custom_emoji`). */
+function customEmojiParts(
+  text: string,
+  entities?: readonly TextEntity[],
+  saved?: ReadonlyMap<string, CustomEmoji>,
+): Found[] {
+  if (!saved?.size) return []
+  return (entities ?? []).flatMap((entity) => {
+    const emoji = saved.get(entity.custom_emoji_id ?? '')
+    if (entity.type !== 'custom_emoji' || !emoji || !inText(text, entity))
+      return []
+    return [
+      {
+        start: entity.offset,
+        end: entity.offset + entity.length,
+        href: '',
+        text: text.slice(entity.offset, entity.offset + entity.length),
+        kind: 'url' as const,
+        emoji,
+      },
+    ]
+  })
+}
+
 /** A post's own entities, for the text they were written for. */
 function textEntities(entity?: Entity): RichContext['entities'] {
   const { text, entities } = entity?.data ?? {}
@@ -303,7 +336,7 @@ function textEntities(entity?: Entity): RichContext['entities'] {
   const list: TextEntity[] = []
   for (const item of entities) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-    const { type, offset, length, url } = item
+    const { type, offset, length, url, custom_emoji_id: emoji } = item
     if (
       typeof type === 'string' &&
       typeof offset === 'number' &&
@@ -314,6 +347,7 @@ function textEntities(entity?: Entity): RichContext['entities'] {
         offset,
         length,
         ...(typeof url === 'string' ? { url } : {}),
+        ...(typeof emoji === 'string' ? { custom_emoji_id: emoji } : {}),
       })
   }
   return { text, list }
@@ -337,9 +371,16 @@ export function richText(
     ...titled,
     ...findLinks(text, context).filter((item) => !taken(item, titled)),
   ]
-  const found = [
+  const linked = [
     ...links,
     ...findTags(text, context).filter((item) => !taken(item, links)),
+  ]
+  // A custom emoji inside a link stays the link's text.
+  const found = [
+    ...linked,
+    ...customEmojiParts(text, own, context.emoji).filter(
+      (item) => !taken(item, linked),
+    ),
   ].toSorted((a, b) => a.start - b.start)
   const mask = markMask(text, terms)
   const styles = styleMask(text, own)
@@ -364,6 +405,17 @@ export function richText(
   for (const item of found) {
     if (item.start < offset) continue
     plain(offset, item.start)
+    if (item.emoji) {
+      parts.push({
+        text: item.text,
+        start: item.start,
+        end: item.end,
+        emoji: item.emoji,
+        ...styled(item.start),
+      })
+      offset = item.end
+      continue
+    }
     parts.push({
       text: item.text,
       href: item.href,
@@ -390,7 +442,7 @@ export function partsFrom(parts: RichPart[], offset: number): RichPart[] {
   if (!from) return parts
   const kept = parts.filter((part) => part.end > from)
   const first = kept[0]
-  if (first && !first.href && first.start < from)
+  if (first && !first.href && !first.emoji && first.start < from)
     kept[0] = {
       ...first,
       text: first.text.slice(from - first.start),
@@ -471,6 +523,7 @@ export function richContext(
     platform: isPlatformId(platform) ? platform : undefined,
     profiles,
     entities: textEntities(subject),
+    emoji: customEmoji(subject),
     displays: isProfileEntity(subject) ? bioDisplays(subject) : undefined,
   }
 }

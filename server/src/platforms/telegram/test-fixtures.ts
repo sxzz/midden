@@ -189,6 +189,51 @@ export function documentMedia(
   }
 }
 
+/**
+ * A custom emoji's document: a static WebP by default, a WebM video, or an
+ * animated (Lottie) one with a WebP thumbnail.
+ */
+export function emojiDocument(
+  id: string,
+  kind: 'static' | 'video' | 'animated' = 'static',
+  alt = '🌊',
+): TL {
+  const mime = {
+    static: 'image/webp',
+    video: 'video/webm',
+    animated: 'application/x-tgsticker',
+  }[kind]
+  return {
+    className: 'Document',
+    id,
+    accessHash: `44${id}`,
+    fileReference: Buffer.from(`ref-${id}`).toString('base64'),
+    date: 1_760_000_000,
+    mimeType: mime,
+    size: '4096',
+    dcId: 4,
+    thumbs: [
+      { className: 'PhotoPathSize', type: 'j', bytes: 'AAA=' },
+      { className: 'PhotoSize', type: 'm', w: 100, h: 100, size: 2048 },
+    ],
+    attributes: [
+      { className: 'DocumentAttributeImageSize', w: 100, h: 100 },
+      ...(kind === 'video'
+        ? [{ className: 'DocumentAttributeVideo', duration: 3, w: 100, h: 100 }]
+        : []),
+      {
+        className: 'DocumentAttributeCustomEmoji',
+        alt,
+        stickerset: {
+          className: 'InputStickerSetID',
+          id: '1',
+          accessHash: '2',
+        },
+      },
+    ],
+  }
+}
+
 interface FakeChannel {
   channel: TL
   full: TL
@@ -225,6 +270,8 @@ export class FakeTelegram implements TelegramConnector {
   readonly read: string[] = []
   /** The `offsetId` of each history request, in order. */
   readonly offsets: number[] = []
+  /** Custom emoji documents by id; their files are `emoji/<id>[/<thumb>]`. */
+  readonly emoji = new Map<string, TL>()
   login_: LoginScript = {}
   /** Logins started and how many tokens each showed. */
   logins = 0
@@ -381,6 +428,13 @@ export class FakeTelegram implements TelegramConnector {
               .slice(0, limit),
           )
         }),
+      customEmoji: (ids) =>
+        this.#run(session, 'messages.getCustomEmojiDocuments', () =>
+          ids.flatMap((id) => {
+            const document = this.emoji.get(id)
+            return document ? [document] : []
+          }),
+        ),
       open: (target) =>
         this.#run(session, 'upload.getFile', () => this.#open(target)),
     }
@@ -402,10 +456,22 @@ export class FakeTelegram implements TelegramConnector {
   }
 
   #open(target: MediaTarget): OpenedMedia {
-    const entry = this.#channel(target.channel)
     let key: string
     let mime = 'image/jpeg'
     let stated: number | undefined
+    if ('emoji' in target) {
+      const document = this.emoji.get(target.emoji)
+      if (!document) throw gone('Telegram 上已没有这个自定义表情')
+      if (!target.thumb) {
+        mime = document.mimeType
+        stated = Number(document.size)
+      }
+      key = ['emoji', target.emoji, target.thumb]
+        .filter((part) => part !== undefined)
+        .join('/')
+      return this.#body(key, mime, stated)
+    }
+    const entry = this.#channel(target.channel)
     if ('photo' in target)
       key = `${entry.channel.id}/photo${target.big ? '' : '/small'}`
     else {
@@ -421,6 +487,10 @@ export class FakeTelegram implements TelegramConnector {
         .filter((part) => part !== undefined)
         .join('/')
     }
+    return this.#body(key, mime, stated)
+  }
+
+  #body(key: string, mime: string, stated: number | undefined): OpenedMedia {
     const bytes = this.files.get(key)
     if (!bytes) throw gone('Telegram 上已没有这个文件')
     const read = this.read

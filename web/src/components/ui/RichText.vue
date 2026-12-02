@@ -1,11 +1,12 @@
 <script setup vapor lang="ts">
+import CustomEmoji from './CustomEmoji.vue'
 import TightText from './TightText.vue'
 import type { RichPart, TextStyle } from '../../rich-text'
 // Text with its links (richText): an address, a mention or a hashtag is a
 // link, another site's in a new tab; the app's own go through the router
 // (followInternalLink). Mentions and hashtags stay tight, as TightText keeps
 // the rest. Where the text has formatting of its own (a Telegram post's),
-// each part is set as it says.
+// each part is set as it says; a custom emoji shows as its own image.
 defineProps<{ parts: RichPart[] }>()
 const MONO =
   'rounded-sm bg-fill px-1 text-[0.92em] [font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace]'
@@ -46,7 +47,10 @@ const hides = (part: RichPart) => part.styles?.includes('spoiler')
       :rel="part.external ? 'noopener noreferrer' : undefined"
       ><mark v-if="part.mark">{{ part.text }}</mark
       ><template v-else>{{ part.text }}</template></a
-    ><mark v-else-if="part.mark" :class="styleOf(part)"
+    ><CustomEmoji
+      v-else-if="part.emoji"
+      :emoji="part.emoji"
+      :alt="part.text" /><mark v-else-if="part.mark" :class="styleOf(part)"
       ><TightText :text="part.text" /></mark
     ><span
       v-else-if="part.styles"

@@ -359,7 +359,11 @@ export function stage(
       resource.kind === 'video' ||
       // A document that is neither, where the platform keeps such.
       (resource.kind === 'file' && supports(policy, 'media.file'))
-    if (resource.purpose) keep &&= ++purposed <= MAX_PURPOSED_MEDIA
+    // A post's custom emoji (Telegram) are as many as its text uses, each
+    // small and downloaded once however many posts use it: no limit.
+    if (resource.purpose === 'emoji') {
+      // Kept as it is.
+    } else if (resource.purpose) keep &&= ++purposed <= MAX_PURPOSED_MEDIA
     else keep &&= ++media <= MAX_MEDIA
     if (!keep) {
       payload.incomplete = true

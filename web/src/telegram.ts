@@ -174,3 +174,42 @@ export function fileKind(info: FileInfo) {
   if (info.type === 'sticker') return '贴纸'
   return '文件'
 }
+
+/** A custom emoji as the text shows it: its saved image, video or Lottie. */
+export interface CustomEmoji {
+  url: string
+  video: boolean
+  /** An animated (Lottie, `.tgs`) one: `url` is the gzipped animation. */
+  lottie?: true
+  /** Its still, shown before an animation plays and instead of it. */
+  poster?: string
+  /** The emoji it stands for, said and shown while it loads. */
+  alt: string
+}
+
+/**
+ * The custom emoji of a post that are saved, by document id: the post's
+ * `custom_emoji` names its `emoji` assets in order.
+ */
+export function customEmoji(entity?: Entity): Map<string, CustomEmoji> {
+  const out = new Map<string, CustomEmoji>()
+  const ids = entity?.data.custom_emoji
+  if (!Array.isArray(ids)) return out
+  const assets = (entity?.assets ?? [])
+    .filter((asset) => asset.purpose === 'emoji')
+    .toSorted((a, b) => a.position - b.position)
+  ids.forEach((id, index) => {
+    const asset = assets[index]
+    if (typeof id !== 'string' || asset?.state !== 'ready' || !asset.url) return
+    out.set(id, {
+      url: asset.url,
+      video: asset.kind === 'video',
+      ...(asset.kind === 'file' ? { lottie: true as const } : {}),
+      ...(asset.kind === 'file' && asset.thumbnail_url
+        ? { poster: asset.thumbnail_url }
+        : {}),
+      alt: asset.alt_text ?? '',
+    })
+  })
+  return out
+}

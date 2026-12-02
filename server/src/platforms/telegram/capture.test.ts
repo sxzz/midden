@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { gzipSync } from 'node:zlib'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
@@ -28,6 +29,7 @@ import { encodeCredential } from './credential.ts'
 import {
   CREDENTIAL,
   documentMedia,
+  emojiDocument,
   FakeTelegram,
   messageFixture,
   photoMedia,
@@ -410,6 +412,122 @@ describe('capturing a channel', () => {
     expect(
       ctx.db.select().from(captures).where(eq(captures.id, job.id)).get(),
     ).toMatchObject({ state: 'queued' })
+  })
+
+  test('a post keeps every custom emoji it uses, beyond the limit of other media', async () => {
+    const { ctx, telegram } = setup()
+    const WEBP = Buffer.concat([
+      Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1'),
+      Buffer.alloc(32, 1),
+    ])
+    // Twenty distinct emoji, the last an animated (Lottie) one.
+    const ids = Array.from(
+      { length: 20 },
+      (_, i) => `51000000000000001${String(i).padStart(2, '0')}`,
+    )
+    for (const [i, id] of ids.entries()) {
+      telegram.emoji.set(
+        id,
+        emojiDocument(id, i === 19 ? 'animated' : 'static'),
+      )
+      telegram.files.set(
+        `emoji/${id}`,
+        i === 19 ? gzipSync(JSON.stringify({ v: '5.5.2', layers: [] })) : WEBP,
+      )
+    }
+    telegram.files.set(`emoji/${ids[19]}/m`, WEBP)
+    telegram.add({}, [
+      messageFixture(CHANNEL, 1, {
+        message: '🌊'.repeat(20),
+        entities: ids.map((id, i) => ({
+          className: 'MessageEntityCustomEmoji',
+          offset: i * 2,
+          length: 2,
+          documentId: id,
+        })),
+      }),
+    ])
+    captureURL(ctx, 'https://t.me/harbor_notes/1')
+    await vi.waitFor(
+      async () => {
+        await ctx.queue.drain()
+        const view = getCollection(ctx, collection(ctx, `${CHANNEL}:1`).id)
+        const root = view.graph!.entities.find((e) => e.key === 'post')!
+        const emoji = root.assets!.filter((a) => a.purpose === 'emoji')
+        expect(emoji).toHaveLength(20)
+        expect(emoji.every((a) => a.state === 'ready')).toBe(true)
+        // The Lottie file to play, with its still.
+        expect(emoji.at(-1)).toMatchObject({ kind: 'file', thumbnail: true })
+        expect(root.data.custom_emoji).toEqual(ids)
+        expect(view.warnings).toEqual([])
+      },
+      { timeout: 5000, interval: 100 },
+    )
+  })
+
+  test('custom emoji of a page are read once and saved as the posts’ images', async () => {
+    const { ctx, telegram } = setup()
+    const WEBP = Buffer.concat([
+      Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1'),
+      Buffer.alloc(32, 1),
+    ])
+    for (const id of ['5100000000000000001', '5100000000000000002']) {
+      telegram.emoji.set(id, emojiDocument(id))
+      telegram.files.set(`emoji/${id}`, WEBP)
+    }
+    const custom = (id: string) => ({
+      className: 'MessageEntityCustomEmoji',
+      offset: 0,
+      length: 2,
+      documentId: id,
+    })
+    telegram.add({}, [
+      messageFixture(CHANNEL, 1, {
+        message: '🌊',
+        entities: [custom('5100000000000000001')],
+      }),
+      messageFixture(CHANNEL, 2, {
+        message: '🌊',
+        entities: [custom('5100000000000000002')],
+        reactions: {
+          className: 'MessageReactions',
+          results: [
+            {
+              className: 'ReactionCount',
+              reaction: {
+                className: 'ReactionCustomEmoji',
+                documentId: '5100000000000000001',
+              },
+              count: 3,
+            },
+          ],
+        },
+      }),
+    ])
+    captureURL(ctx, 'https://t.me/harbor_notes')
+    await vi.waitFor(
+      async () => {
+        await ctx.queue.drain()
+        const view = getCollection(ctx, collection(ctx, `${CHANNEL}:2`).id)
+        const root = view.graph!.entities.find((e) => e.key === 'post')!
+        expect(root.assets?.map((a) => [a.purpose, a.state, a.mime])).toEqual([
+          ['emoji', 'ready', 'image/webp'],
+          ['emoji', 'ready', 'image/webp'],
+        ])
+        expect(root.data.custom_emoji).toEqual([
+          '5100000000000000002',
+          '5100000000000000001',
+        ])
+      },
+      { timeout: 5000, interval: 100 },
+    )
+    // One request for the page; the listed posts asked nothing more, and
+    // each emoji file was read once, the same one shared.
+    expect(telegram.count('messages.getCustomEmojiDocuments')).toBe(1)
+    expect(telegram.count('channels.getMessages')).toBe(0)
+    expect(
+      telegram.read.filter((key) => key === 'emoji/5100000000000000001'),
+    ).toHaveLength(1)
   })
 
   test('a renamed channel stays one collection; its old name, taken by another, is that other', async () => {
