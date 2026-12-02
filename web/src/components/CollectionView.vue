@@ -22,6 +22,7 @@ import {
   searches,
   searchTerms,
 } from '../presentation'
+import { listPlatform } from '../query'
 import { accountKey } from '../relation-filter'
 import { isProfileEntity } from '../relations'
 import { shareSlug } from '../share'
@@ -238,6 +239,11 @@ const mediaTypes = computed(
 )
 const sort = computed(() => listSort(props.query))
 const highlight = computed(() => searchTerms(props.query))
+// One account's list, or one filtered to a single platform, leaves out
+// each row's platform: every row has the same.
+const onePlatform = computed(
+  () => !!props.withinProfile || !!listPlatform(props.query),
+)
 const groups = computed(() =>
   groupCollections(
     props.items,
@@ -382,6 +388,7 @@ const toolbar = computed(
         :show-sensitive="showSensitive"
         :reposted-by="repostedBy"
         :highlight="highlight"
+        :hide-platform="onePlatform"
         :selected="selecting ? selected.includes(a.id) : undefined"
         @toggle="toggle"
         @menu="openRowMenu"

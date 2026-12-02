@@ -1,6 +1,11 @@
 import { profileVerification } from '@midden/server/verification'
 import { previewURL, type Asset, type Collection, type Entity } from './api'
-import { isEntityType, type PostType, type ProfileType } from './platforms'
+import {
+  isEntityType,
+  platformIdOf,
+  type PostType,
+  type ProfileType,
+} from './platforms'
 import { collectionHref } from './share'
 type Graph = NonNullable<Collection['graph']>
 export const isProfileEntity = (
@@ -15,6 +20,8 @@ export const isPostEntity = (
 export interface RelationAuthor {
   name?: string
   handle?: string
+  /** The platform the account is on (`x`), for its logo. */
+  platform?: string
   /** The avatar saved here, or else the platform's (see `avatarOf`). */
   avatar?: string
   /** Only profiles saved in the library become internal links. */
@@ -150,6 +157,7 @@ export function authorIdentity(
   return {
     name,
     handle,
+    platform: platformIdOf(entity.type),
     avatar: avatar && previewURL(avatar),
     href: entity.saved_collection_id
       ? collectionHref(entity.saved_collection_id)

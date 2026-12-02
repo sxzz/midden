@@ -27,6 +27,8 @@ export type FollowChangeType =
 
 export interface FollowAccount {
   entity_id: string
+  /** Its entity type (`x.profile`), which names its platform. */
+  type?: string
   external_id: string
   name?: string
   username?: string
@@ -214,6 +216,7 @@ export function listFollowChanges(
     other: string
     at: number
     since: number | null
+    entity_type: string
     external_id: string
     data: string | null
     collection_id: string | null
@@ -240,7 +243,8 @@ export function listFollowChanges(
       ORDER BY at DESC, type, other
       LIMIT ${limit + 1}
     )
-    SELECT ev.type, ev.other, ev.at, ev.since, e.external_id,
+    SELECT ev.type, ev.other, ev.at, ev.since, e.kind AS entity_type,
+      e.external_id,
       coalesce(own.data, (SELECT v.data FROM entity_versions v
         WHERE v.entity_id = e.id ORDER BY v.created_at DESC, v.id DESC
         LIMIT 1)) AS data,
@@ -280,6 +284,7 @@ export function listFollowChanges(
         ...(since === undefined ? {} : { since: iso(since) }),
         account: {
           entity_id: row.other,
+          type: row.entity_type,
           external_id: row.external_id,
           ...(typeof data.name === 'string' && data.name
             ? { name: data.name }

@@ -26,6 +26,7 @@ import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
+import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 import VerifiedBadge from './ui/VerifiedBadge.vue'
@@ -40,6 +41,11 @@ const props = defineProps<{
   selected?: boolean
   /** Search terms to mark in the preview. */
   highlight?: string[]
+  /**
+   * The list holds one platform's only, so the author's platform says
+   * nothing and is left out (query.ts, `listPlatform`).
+   */
+  hidePlatform?: boolean
 }>()
 const emit = defineEmits<{
   toggle: [id: string]
@@ -248,14 +254,21 @@ const storage = computed(() =>
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock ml-0.5 self-center text-15"
+            class="lock ml-0.5 self-center text-15" /><PlatformIcon
+            v-if="!view.handle && !hidePlatform"
+            :type="view.platform"
+            class="text-subtle ml-1 flex-none self-center text-13"
         /></span>
         <!-- The handle gives up room first: the name identifies the
              account, and the time and the size are short. -->
         <span
           class="byline text-subtle leading-[1.35] flex min-w-0 whitespace-nowrap overflow-hidden text-13 [&>*+*]:before:(mx-1.25 content-['·'])"
-          ><span v-if="view.handle" class="handle min-w-0 truncate"
-            >@{{ view.handle }}</span
+          ><span v-if="view.handle" class="handle flex min-w-0 items-center"
+            ><span class="min-w-0 truncate">@{{ view.handle }}</span
+            ><PlatformIcon
+              v-if="!hidePlatform"
+              :type="view.platform"
+              class="ml-[0.25em] flex-none" /></span
           ><span class="when flex-shrink-0"><TimeText :at="when" /></span
           ><span v-if="storage" class="storage flex-shrink-0">{{
             storage

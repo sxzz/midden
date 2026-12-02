@@ -4,6 +4,8 @@
 // the app reads platforms from here instead of naming them; a new platform
 // is one more record (and its own components, for what only it has).
 // The server's side is `server/src/platforms/`.
+// @unocss-include: the icons' classes are written here, so UnoCSS reads
+// this file as it reads the components.
 
 /** What one list shows, and what an entity type is: a post or an account. */
 export type Kind = 'post' | 'profile'
@@ -43,6 +45,13 @@ export interface PlatformInfo {
   id: string
   /** Its name in the app. */
   name: string
+  /**
+   * Its logo, a one-colour presetIcons class (Remix Icon), drawn beside
+   * an author's handle (`PlatformIcon`).
+   */
+  icon: string
+  /** What one of its accounts is called: `X账号`, `Telegram频道`. */
+  accountLabel: string
   /** Whether its accounts' follow lists are captured (relation filters). */
   relations: boolean
   /** The account's own page, where the platform has one for it. */
@@ -99,6 +108,8 @@ const X_HANDLE = /^\w{1,15}$/
 const x = {
   id: 'x',
   name: 'X',
+  icon: 'i-ri-twitter-line',
+  accountLabel: 'X账号',
   relations: true,
   // Letters, digits and underscores, at most 15.
   handleURL: (handle) =>
@@ -155,6 +166,8 @@ const INSTAGRAM_HANDLE = /^\w[\w.]{0,29}$/
 const instagram = {
   id: 'instagram',
   name: 'Instagram',
+  icon: 'i-ri-instagram-line',
+  accountLabel: 'Instagram账号',
   relations: true,
   // Letters, digits, underscores and dots, at most 30, no dot at either
   // end nor two together.
@@ -198,6 +211,9 @@ const TELEGRAM_POST = /^(\d+):(\d+)$/
 const telegram = {
   id: 'telegram',
   name: 'Telegram',
+  icon: 'i-ri-telegram-2-line',
+  // The accounts kept here are channels.
+  accountLabel: 'Telegram频道',
   // A letter, then letters, digits and underscores: 4 to 32 in all, as
   // the server reads a t.me link.
   handleURL: (handle) =>

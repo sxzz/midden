@@ -155,6 +155,12 @@ it('heads a quoted post kept by reference with its saved author', () => {
   expect(author.getAttribute('href')).toBe('/collection/saved-author')
   expect(author.textContent).toContain('原帖作者')
   expect(author.textContent).toContain('@quoted_account')
+  // The handle ends with its platform's logo, named for a screen reader.
+  expect(
+    author
+      .querySelector('.author-handle > [role="img"]:last-child')
+      ?.getAttribute('aria-label'),
+  ).toBe('X')
 })
 it('links an unsaved repost to its X status without using untrusted payload URLs', () => {
   const el = mount({
@@ -416,6 +422,11 @@ it('shows a repost account card with its own saved avatar, never a sensitive one
     '合成账号 shown',
   )
   expect(account?.querySelector('.author-handle')?.textContent).toBe('@shown')
+  expect(
+    account
+      ?.querySelector('.author-handle [role="img"]')
+      ?.getAttribute('title'),
+  ).toBe('X')
   // Without a shown avatar the row simply starts with the name.
   expect(hidden?.querySelector('img')).toBeNull()
   expect(hidden?.querySelector('.account')?.textContent).toContain(

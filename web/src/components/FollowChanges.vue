@@ -14,6 +14,7 @@ import { collectionRoute } from '../share'
 import AppLink from './ui/AppLink.vue'
 import LoadError from './ui/LoadError.vue'
 import LoadingImage from './ui/LoadingImage.vue'
+import PlatformIcon from './ui/PlatformIcon.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
 const ROW =
@@ -130,16 +131,25 @@ useRetry(() => !!error.value && !loading.value, load)
                       />
                     </span>
                     <span class="flex flex-col min-w-0">
-                      <span
-                        class="name truncate text-15"
-                        :lang="account.name ? account.lang : undefined"
-                        >{{ accountName(account) }}</span
-                      >
+                      <span class="flex min-w-0 items-center"
+                        ><span
+                          class="name truncate text-15"
+                          :lang="account.name ? account.lang : undefined"
+                          >{{ accountName(account) }}</span
+                        ><PlatformIcon
+                          v-if="!(account.name && account.username)"
+                          :type="account.type"
+                          class="text-subtle ml-1 flex-none text-13"
+                      /></span>
                       <span
                         v-if="account.name && account.username"
-                        class="text-subtle truncate text-13"
-                        >@{{ account.username }}</span
-                      >
+                        class="text-subtle flex min-w-0 items-center text-13"
+                        ><span class="min-w-0 truncate"
+                          >@{{ account.username }}</span
+                        ><PlatformIcon
+                          :type="account.type"
+                          class="ml-[0.25em] flex-none"
+                      /></span>
                     </span>
                   </AppLink>
                   <span v-else :class="ROW">
@@ -158,16 +168,25 @@ useRetry(() => !!error.value && !loading.value, load)
                       />
                     </span>
                     <span class="flex flex-col min-w-0">
-                      <span
-                        class="name truncate text-15"
-                        :lang="account.name ? account.lang : undefined"
-                        >{{ accountName(account) }}</span
-                      >
+                      <span class="flex min-w-0 items-center"
+                        ><span
+                          class="name truncate text-15"
+                          :lang="account.name ? account.lang : undefined"
+                          >{{ accountName(account) }}</span
+                        ><PlatformIcon
+                          v-if="!(account.name && account.username)"
+                          :type="account.type"
+                          class="text-subtle ml-1 flex-none text-13"
+                      /></span>
                       <span
                         v-if="account.name && account.username"
-                        class="text-subtle truncate text-13"
-                        >@{{ account.username }}</span
-                      >
+                        class="text-subtle flex min-w-0 items-center text-13"
+                        ><span class="min-w-0 truncate"
+                          >@{{ account.username }}</span
+                        ><PlatformIcon
+                          :type="account.type"
+                          class="ml-[0.25em] flex-none"
+                      /></span>
                     </span>
                   </span>
                 </li>

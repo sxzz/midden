@@ -694,6 +694,8 @@ describe('fetching relations', () => {
       expect(change.since! <= change.observed_at).toBe(true)
       expect(change.account).toMatchObject({
         name: `Name ${change.account.external_id}`,
+        // Its entity type names its platform, for the account's logo.
+        type: 'fake.profile',
         // Known only from the lists, its avatar downloaded all the same.
         avatar: { url: expect.any(String) },
       })

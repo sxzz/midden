@@ -37,6 +37,7 @@ const changes: Changes = {
       since: yesterday.toISOString(),
       account: {
         entity_id: 'e1',
+        type: 'x.profile',
         external_id: '1',
         name: '小林',
         username: 'kobayashi',
@@ -53,7 +54,12 @@ const changes: Changes = {
       type: 'unfollowed_by',
       observed_at: today.toISOString(),
       since: yesterday.toISOString(),
-      account: { entity_id: 'e2', external_id: '2', username: 'gone' },
+      account: {
+        entity_id: 'e2',
+        type: 'x.profile',
+        external_id: '2',
+        username: 'gone',
+      },
     },
     {
       type: 'unfollow',
@@ -104,6 +110,17 @@ it('lists follow changes under their day, newest first, saying when they happene
   expect([...latest!.querySelectorAll('.account-row')].map(text)).toEqual([
     '小林@kobayashi',
     '@gone',
+  ])
+  // Each names its platform after its handle, or after a name that is one.
+  expect(
+    [...latest!.querySelectorAll('.account-row [role="img"]')].map((icon) => [
+      icon.getAttribute('aria-label'),
+      icon.previousElementSibling?.textContent ?? '',
+      text(icon.parentElement),
+    ]),
+  ).toEqual([
+    ['X', '@kobayashi', '@kobayashi'],
+    ['X', '@gone', '@gone'],
   ])
   expect(latest!.querySelector('img')?.getAttribute('src')).toBe(
     '/media/a1-small',

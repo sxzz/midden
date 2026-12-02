@@ -135,18 +135,27 @@ const corner = (el: HTMLElement) =>
     (b) => b.getAttribute('aria-label') || b.textContent?.trim(),
   )
 
-it("puts update, open original and overflow in the card's corner; update opens the sheet", async () => {
-  const { el, sent } = await mount()
-  await vi.waitFor(() =>
-    expect(corner(el)).toEqual(['更新', '打开原文', '更多操作']),
+/** The profile's line under its name, linking to it on its platform. */
+const accountLine = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLAnchorElement>('.post header a')].find((a) =>
+    a.textContent?.includes('X账号'),
   )
-  // The list keeps scheduled updates and the pages; open original is once, on the card,
-  // and public share and the deletions are in its overflow menu.
+
+it("puts update and overflow in a profile card's corner, its own line links to it on X; update opens the sheet", async () => {
+  const { el, sent } = await mount()
+  await vi.waitFor(() => expect(corner(el)).toEqual(['更新', '更多操作']))
+  // The profile's line under its name opens it on X instead of the corner.
+  const line = accountLine(el)!
+  expect(line.textContent).toBe('X账号 · @synthetic↗')
+  expect(line.getAttribute('href')).toBe('https://x.com/synthetic')
+  expect(line.getAttribute('target')).toBe('_blank')
+  // The list keeps scheduled updates and the pages; public share and the
+  // deletions are in the card's overflow menu.
   expect(groups(el)).toContainEqual(['定期更新'])
   const rows = groups(el).flat()
   for (const other of ['更新', '打开原文', '公开分享', '删除这条收藏'])
     expect(rows).not.toContain(other)
-  expect(el.querySelectorAll('[aria-label="打开原文"]')).toHaveLength(1)
+  expect(el.querySelector('[aria-label="打开原文"]')).toBeNull()
   const menu = [...el.querySelectorAll('button')].map((b) =>
     b.textContent?.trim(),
   )
@@ -174,7 +183,7 @@ it("puts update, open original and overflow in the card's corner; update opens t
   button(sheet, '开始更新').click()
   // While it runs, the button is a link to its progress.
   await vi.waitFor(() =>
-    expect(corner(el)).toEqual(['更新中，查看进度', '打开原文', '更多操作']),
+    expect(corner(el)).toEqual(['更新中，查看进度', '更多操作']),
   )
   expect(
     el.querySelector('.card-actions a.card-pill')?.getAttribute('href'),
@@ -335,12 +344,13 @@ it('a post has no scheduled updates', async () => {
   expect(el.textContent).not.toContain('定期更新')
 })
 
-it('shows no update behind a public link, only open original and copy link on the card', async () => {
+it('shows no update behind a public link, only the link to X and copy link on the card', async () => {
   shareSlug.value = 's'
   const { el } = await mount()
   expect(el.querySelector('.update')).toBeNull()
   expect(el.textContent).not.toContain('查看进度')
-  expect(corner(el)).toEqual(['打开原文', '更多操作'])
+  expect(corner(el)).toEqual(['更多操作'])
+  expect(accountLine(el)?.getAttribute('href')).toBe('https://x.com/synthetic')
   // When it was last captured stays, among the card's details.
   expect(el.querySelector('.section-footnote')).toBeNull()
   expect(el.querySelector('.post .details')?.textContent).toMatch(

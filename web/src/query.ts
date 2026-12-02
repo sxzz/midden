@@ -16,7 +16,7 @@ import {
   type QueryKind,
   type QueryNode,
 } from '@midden/server/query'
-import { isPlatformId, PLATFORM_IDS } from './platforms'
+import { isPlatformId, PLATFORM_IDS, platformIdOf } from './platforms'
 import { queryErrorText } from './query-errors'
 
 export {
@@ -59,6 +59,30 @@ const conjuncts = (node: QueryNode | undefined): QueryNode[] =>
 
 const leavesOf = (node: QueryNode): Leaf[] =>
   leaves(node).map(({ leaf }) => leaf)
+
+/**
+ * The one platform a list holds, when its filter says so: its entity types
+ * are one platform's, or its query requires `platform:` (a term every
+ * result must meet), alone or together with the types. Otherwise (no
+ * filter, several platforms, `platform:x OR platform:telegram`) none, and
+ * its rows show each author's platform.
+ */
+export function listPlatform(
+  query: string | URLSearchParams,
+): string | undefined {
+  const q = new URLSearchParams(query)
+  const typed = (q.get('entity_type') || '').split(',').filter(Boolean)
+  let platforms = typed.length
+    ? new Set(typed.map(platformIdOf))
+    : new Set<string>(PLATFORM_IDS)
+  for (const n of conjuncts(readQuery(q.get('q') || '').node)) {
+    if (n.type !== 'atom' || n.key !== 'platform') continue
+    platforms = new Set(
+      isPlatformId(n.value) && platforms.has(n.value) ? [n.value] : [],
+    )
+  }
+  return platforms.size === 1 ? [...platforms][0] : undefined
+}
 
 /** Keys whose days are counted in a time zone. */
 const DATED = new Set([

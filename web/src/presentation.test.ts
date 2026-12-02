@@ -332,6 +332,39 @@ const xProfile = (description?: string): Collection => ({
     ],
   },
 })
+it('names the platform of an author or account, and links a profile to it there', () => {
+  // A post's author: its platform, and no link of the account's own.
+  expect(present(xPost({}, {}))).toMatchObject({
+    platform: 'x',
+    platformURL: undefined,
+  })
+  // A profile links to its page on the platform, by its handle.
+  expect(present(xProfile())).toMatchObject({
+    platform: 'x',
+    platformURL: 'https://x.com/handle',
+  })
+  // A private Telegram channel, without a handle: by its id.
+  const channel = collection({
+    url: 'https://t.me/c/1000000001',
+    graph: {
+      root: 'c',
+      relations: [],
+      entities: [
+        entity({
+          key: 'c',
+          type: 'telegram.profile',
+          external_id: '1000000001',
+          data: { name: '合成频道' },
+        }),
+      ],
+    },
+  })
+  expect(present(channel)).toMatchObject({
+    platform: 'telegram',
+    handle: undefined,
+    platformURL: 'https://t.me/c/1000000001',
+  })
+})
 it('shows the saved bio without the synthetic handle prefix', () => {
   expect(present(xProfile('Actual bio with @handle')).body).toBe(
     'Actual bio with @handle',

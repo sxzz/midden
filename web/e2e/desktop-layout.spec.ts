@@ -578,16 +578,18 @@ const corner = (page: Page) =>
     )
 
 for (const width of [390, 800])
-  test(`at ${width}px the card has update, open original and overflow, with public share in its menu`, async ({
+  test(`at ${width}px the card has update and overflow, with public share in its menu`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockDesktop(page)
     await page.goto(`/collection/${PROFILE_ID}`)
-    await expect
-      .poll(() => corner(page))
-      .toEqual(['更新', '打开原文', '更多操作'])
-    await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(1)
+    await expect.poll(() => corner(page)).toEqual(['更新', '更多操作'])
+    // The account's line under its name opens it on X instead.
+    await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(0)
+    await expect(
+      page.getByRole('link', { name: 'X账号 · @mountain_log' }),
+    ).toHaveCount(1)
     await page
       .locator('.card-actions')
       .getByRole('button', { name: '更多操作' })
@@ -597,18 +599,21 @@ for (const width of [390, 800])
     ).toBeVisible()
   })
 
-test('at 1280px the card has open original and overflow, and the sidebar has update', async ({
+test('at 1280px the card has overflow, and the sidebar has update', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await mockDesktop(page)
   await page.goto(`/collection/${PROFILE_ID}`)
-  await expect.poll(() => corner(page)).toEqual(['打开原文', '更多操作'])
+  await expect.poll(() => corner(page)).toEqual(['更多操作'])
   await expect(
     sidebar(page)
       .getByRole('region', { name: '采集信息' })
       .getByRole('button', { name: '更新', exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: 'X账号 · @mountain_log' }),
+  ).toHaveCount(1)
   await expect(page.getByText('打开原文 ↗')).toHaveCount(0)
 })

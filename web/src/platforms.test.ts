@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import {
   DEFAULT_PLATFORM,
@@ -142,4 +143,28 @@ it('a bare handle is an account link where the platform allows it', () => {
   // A letter first, four characters at least.
   expect(url('telegram', '1harbor')).toBeUndefined()
   expect(url('telegram', 'abc')).toBeUndefined()
+})
+
+it("draws each platform with its Remix Icon logo and names its accounts' kind", () => {
+  expect(
+    Object.fromEntries(
+      PLATFORM_IDS.map((id) => [
+        id,
+        [platform(id)!.icon, platform(id)!.accountLabel],
+      ]),
+    ),
+  ).toEqual({
+    x: ['i-ri-twitter-line', 'X账号'],
+    instagram: ['i-ri-instagram-line', 'Instagram账号'],
+    telegram: ['i-ri-telegram-2-line', 'Telegram频道'],
+  })
+  // Each is an icon the collection has, so UnoCSS draws it.
+  const { icons } = JSON.parse(
+    readFileSync(
+      new URL(import.meta.resolve('@iconify-json/ri/icons.json')),
+      'utf8',
+    ),
+  ) as { icons: Record<string, unknown> }
+  for (const id of PLATFORM_IDS)
+    expect(icons).toHaveProperty(platform(id)!.icon.replace('i-ri-', ''))
 })

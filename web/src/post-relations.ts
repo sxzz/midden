@@ -50,6 +50,7 @@ function fillAccount(first?: RelationAuthor, second?: RelationAuthor) {
   return {
     name: first.name ?? second.name,
     handle: first.handle ?? second.handle,
+    platform: first.platform ?? second.platform,
     avatar: first.avatar ?? second.avatar,
     href: first.href ?? second.href,
     protected: first.protected || second.protected,

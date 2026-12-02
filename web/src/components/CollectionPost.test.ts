@@ -197,6 +197,75 @@ describe('Vapor collection rendering', () => {
     expect(el.querySelector('.record')?.textContent).toContain('1.0 KB')
     expect(el.querySelector('.author')?.textContent).not.toContain('占用')
   })
+  it("marks the author's handle with its platform, or the name where no handle shows", () => {
+    const author = (type: string, data: Entity['data']) =>
+      collection({
+        ...fixture,
+        assets: [],
+        graph: {
+          root: 'post',
+          relations: [
+            { source: 'post', target: 'author', type: 'authored_by' },
+          ],
+          entities: [
+            entity({ key: 'post', type: type.replace('profile', 'post') }),
+            entity({ key: 'author', type, data }),
+          ],
+        },
+      })
+    const platformOf = (el: Element | null | undefined) =>
+      el?.querySelector('[role="img"]')?.getAttribute('aria-label')
+    for (const component of [CollectionPost, CollectionRow]) {
+      // The logo follows the handle, named for a screen reader.
+      let el = mount(
+        component,
+        author('x.profile', { name: '合成作者', username: 'handle' }),
+      )
+      const handle = el.querySelector('.handle')
+      expect(handle?.textContent).toBe('@handle')
+      expect(handle?.lastElementChild?.getAttribute('aria-label')).toBe('X')
+      expect(handle?.lastElementChild?.getAttribute('title')).toBe('X')
+      unmount()
+      unmount = () => {}
+      // A channel without a handle has it after its name.
+      el = mount(component, author('telegram.profile', { name: '合成频道' }))
+      expect(el.querySelector('.handle')).toBeNull()
+      expect(
+        platformOf(el.querySelector('.name')?.closest('.author, .head')),
+      ).toBe('Telegram')
+      unmount()
+      unmount = () => {}
+    }
+  })
+  it('gives a profile a line saying what it is and where, linking to it there', () => {
+    const el = mount(
+      CollectionPost,
+      collection({
+        ...fixture,
+        assets: [],
+        graph: {
+          root: 'channel',
+          relations: [],
+          entities: [
+            entity({
+              key: 'channel',
+              type: 'telegram.profile',
+              data: { name: '合成频道', username: 'synthetic_channel' },
+            }),
+          ],
+        },
+      }),
+    )
+    const line = [...el.querySelectorAll('header a')].find((a) =>
+      a.textContent?.includes('Telegram频道'),
+    )!
+    expect(line.textContent).toBe('Telegram频道 · @synthetic_channel↗')
+    expect(line.getAttribute('href')).toBe('https://t.me/synthetic_channel')
+    // The logo is the line's own, which names the platform already.
+    expect(line.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    expect(line.querySelector('[role="img"]')).toBeNull()
+    expect(el.querySelector('.handle')).toBeNull()
+  })
   it('lists the last capture right after the save date, unless a sidebar has the facts', () => {
     const post = (props: Record<string, unknown>) => {
       const el = document.createElement('div')

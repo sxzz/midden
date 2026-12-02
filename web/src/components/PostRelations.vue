@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { relationCards } from '../post-relations'
 import MediaThumbs from './MediaThumbs.vue'
 import LockIcon from './ui/LockIcon.vue'
+import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 import type { Collection } from '../api'
@@ -141,13 +142,21 @@ const META = computed(() => [
             >{{ relation.author.name }}</span><LockIcon
             v-if="relation.author.protected"
             class="lock shrink-0 text-13 -ml-0.5"
+          /><PlatformIcon
+            v-if="!relation.author.handle"
+            :type="relation.author.platform"
+            class="shrink-0"
+            :class="META"
           />
           <span
             v-if="relation.author.handle"
             class="author-handle"
             :class="META"
-            >@{{ relation.author.handle }}</span
-          >
+            >@{{ relation.author.handle
+            }}<PlatformIcon
+              :type="relation.author.platform"
+              class="ml-[0.25em]"
+          /></span>
         </component>
         <span
           v-if="relation.published"
@@ -193,13 +202,21 @@ const META = computed(() => [
             >{{ relation.account.name }}</span><LockIcon
             v-if="relation.account.protected"
             class="lock shrink-0 text-13 -ml-0.5"
+          /><PlatformIcon
+            v-if="!relation.account.handle"
+            :type="relation.account.platform"
+            class="shrink-0"
+            :class="META"
           />
           <span
             v-if="relation.account.handle"
             class="author-handle"
             :class="META"
-            >@{{ relation.account.handle }}</span
-          >
+            >@{{ relation.account.handle
+            }}<PlatformIcon
+              :type="relation.account.platform"
+              class="ml-[0.25em]"
+          /></span>
         </span>
       </a>
       <span

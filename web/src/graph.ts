@@ -260,19 +260,25 @@ export function viewerLine(relation: ViewerRelation, name: string): string {
   return `TA关注了 ${name}`
 }
 
-/** An account's page on its platform, by the entity type in its key. */
-export function nodeURL(node: GraphNode): string | undefined {
-  let type: string
+/** An account's entity type (`x.profile`), as its key holds it. */
+export function nodeType(node: GraphNode): string | undefined {
   try {
-    type = decodeURIComponent(node.key.split('/', 3)[1] ?? '')
+    return decodeURIComponent(node.key.split('/', 3)[1] ?? '') || undefined
   } catch {
     return undefined
   }
-  return profileURL({
-    type,
-    username: node.username,
-    external_id: node.external_id,
-  })
+}
+
+/** An account's page on its platform, by the entity type in its key. */
+export function nodeURL(node: GraphNode): string | undefined {
+  const type = nodeType(node)
+  return type
+    ? profileURL({
+        type,
+        username: node.username,
+        external_id: node.external_id,
+      })
+    : undefined
 }
 
 /** The badge's words, for its label: the same, shortly. */

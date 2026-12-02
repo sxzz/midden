@@ -1,5 +1,12 @@
 import { profileVerification } from '@midden/server/verification'
-import { isEntityType, kindOf, platformOf, profileURL } from './platforms'
+import { safeURL, type Asset, type Collection, type Entity } from './api'
+import {
+  isEntityType,
+  kindOf,
+  platformIdOf,
+  platformOf,
+  profileURL,
+} from './platforms'
 import { searchesWords, wordsOf } from './query'
 import {
   avatarOf,
@@ -12,7 +19,6 @@ import {
 } from './relations'
 import { collectionHref, shareSlug } from './share'
 import { longTime, shortTime } from './time'
-import type { Asset, Collection, Entity } from './api'
 import type { Contradiction, Verification } from '@midden/shared'
 
 const LINE_BREAK = /\r?\n/
@@ -36,6 +42,10 @@ export interface Presentation {
   profileHref?: string
   name: string
   handle?: string
+  /** The platform its author or account is on (`telegram`), if any. */
+  platform?: string
+  /** A profile's own page on its platform, where it has one. */
+  platformURL?: string
   avatar?: Asset
   /** A profile's cover image; posts and Instagram profiles have none. */
   banner?: Asset
@@ -180,6 +190,15 @@ const social: Presenter = (a, root, options = {}) => {
             external_id: profile.external_id,
           }),
     handle: asText(profile?.data.username),
+    platform: root && platformIdOf(root.type),
+    // The registry's link, else the address it was captured from.
+    platformURL: isProfile
+      ? (profileURL({
+          type: root!.type,
+          username: asText(profile?.data.username),
+          external_id: root!.external_id,
+        }) ?? safeURL(a.url))
+      : undefined,
     avatar: avatarOf(profile),
     banner: isProfile ? bannerOf(profile) : undefined,
     // Counts come from the entity the collection is about, and only that one.

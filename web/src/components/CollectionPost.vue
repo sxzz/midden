@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { previewURL, type Asset, type Collection } from '../api'
 import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
+import { platform } from '../platforms'
 import {
   isRemoved,
   isRestoring,
@@ -27,6 +28,7 @@ import PostRelations from './PostRelations.vue'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
 import LockIcon from './ui/LockIcon.vue'
+import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 import VerifiedBadge from './ui/VerifiedBadge.vue'
@@ -155,7 +157,28 @@ const initialsClass = computed(() => [
 // One line, cut short beside the card's buttons; the lock stays.
 const NAME =
   'name min-w-0 flex items-center text-16 font-semibold group-active:text-link group-hover:text-link'
-const HANDLE = 'handle block truncate text-13 text-subtle'
+// The handle gives up room to its platform's logo after it, which stays.
+const HANDLE = 'handle flex min-w-0 items-center text-13 text-subtle'
+const AFTER_HANDLE = 'ml-[0.25em] flex-none'
+// Without a handle the platform follows the name, in the handle's size.
+const NAME_PLATFORM = 'ml-1 flex-none text-13 font-normal text-subtle'
+// A profile's line under its name: its platform's logo, what kind of
+// account it is and its handle, linking to it on the platform. It wraps
+// rather than cutting the handle off beside the card's buttons.
+const ACCOUNT_LINE =
+  '-mx-1 block w-fit max-w-[calc(100%+0.5rem)] rounded-sm px-1 text-13 text-link no-underline [overflow-wrap:anywhere]'
+const ACCOUNT_ICON = 'mr-1 align-[-0.125em]'
+const platformInfo = computed(() =>
+  view.value.platform ? platform(view.value.platform) : undefined,
+)
+const accountLine = computed(() =>
+  [
+    platformInfo.value?.accountLabel,
+    view.value.handle && `@${view.value.handle}`,
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
 const warnings = computed(() =>
   props.history ? [] : warningList(props.collection.warnings),
 )
@@ -281,9 +304,15 @@ const warnings = computed(() =>
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock ml-0.75 flex-none"
+            class="lock ml-0.75 flex-none" /><PlatformIcon
+            v-if="!view.handle"
+            :type="view.platform"
+            :class="NAME_PLATFORM"
         /></strong>
-        <small v-if="view.handle" :class="HANDLE">@{{ view.handle }}</small>
+        <small v-if="view.handle" :class="HANDLE"
+          ><span class="min-w-0 truncate">@{{ view.handle }}</span
+          ><PlatformIcon :type="view.platform" :class="AFTER_HANDLE"
+        /></small>
       </a>
       <div v-else class="identity flex-1 min-w-0">
         <strong :class="NAME" :lang="view.nameLang"
@@ -292,9 +321,34 @@ const warnings = computed(() =>
             v-if="view.verification"
             :kind="view.verification" /><LockIcon
             v-if="view.locked"
-            class="lock ml-0.75 flex-none"
+            class="lock ml-0.75 flex-none" /><PlatformIcon
+            v-if="!view.handle && view.bio === undefined"
+            :type="view.platform"
+            :class="NAME_PLATFORM"
         /></strong>
-        <small v-if="view.handle" :class="HANDLE">@{{ view.handle }}</small>
+        <!-- A profile says what it is and where, as a link to it there. -->
+        <template v-if="view.bio !== undefined && platformInfo">
+          <AppLink
+            v-if="view.platformURL"
+            :class="[ACCOUNT_LINE, 'pressable']"
+            :href="view.platformURL"
+            ><span
+              :class="[platformInfo.icon, ACCOUNT_ICON, 'text-subtle']"
+              aria-hidden="true"
+            />{{ accountLine
+            }}<span class="ml-1" aria-hidden="true">↗</span></AppLink
+          >
+          <span v-else :class="[ACCOUNT_LINE, 'text-subtle']"
+            ><span
+              :class="[platformInfo.icon, ACCOUNT_ICON]"
+              aria-hidden="true"
+            />{{ accountLine }}</span
+          >
+        </template>
+        <small v-else-if="view.handle" :class="HANDLE"
+          ><span class="min-w-0 truncate">@{{ view.handle }}</span
+          ><PlatformIcon :type="view.platform" :class="AFTER_HANDLE"
+        /></small>
       </div>
       <button
         v-if="view.profileChanged"

@@ -188,9 +188,8 @@ describe("a collection's page", () => {
 
   it('has the update, notes, sharing and deletions for the admin', async () => {
     const { el, asked } = await show()
-    await vi.waitFor(() =>
-      expect(corner(el)).toEqual(['更新', '打开原文', '更多操作']),
-    )
+    // A profile's own line under its name opens it on its platform.
+    await vi.waitFor(() => expect(corner(el)).toEqual(['更新', '更多操作']))
     expect(el.textContent).toContain('我的整理')
     expect(el.textContent).toContain('定期更新')
     expect(asked).toEqual(
@@ -205,7 +204,7 @@ describe("a collection's page", () => {
   it('only reads for a viewer, and asks nothing of the admin', async () => {
     setSession(VIEWER)
     const { el, asked } = await show()
-    expect(corner(el)).toEqual(['打开原文', '更多操作'])
+    expect(corner(el)).toEqual(['更多操作'])
     for (const hidden of [
       '我的整理',
       '定期更新',

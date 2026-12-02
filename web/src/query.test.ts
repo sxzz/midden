@@ -8,6 +8,7 @@ import {
   highlight,
   joinQuery,
   KEYS,
+  listPlatform,
   readQuery,
   searchesWords,
   splitQuery,
@@ -368,4 +369,25 @@ it('colours a query by its grammar, and a term still being typed by its shape', 
         .map((t) => t.text)
         .join(''),
     ).toBe(text)
+})
+
+it("knows a list holds one platform's only by its entity types or its platform: term", () => {
+  const list = (params: Record<string, string>) =>
+    listPlatform(new URLSearchParams(params).toString())
+  // No filter, or several platforms: each row shows its own.
+  expect(list({})).toBeUndefined()
+  expect(list({ entity_type: 'x.post,telegram.post' })).toBeUndefined()
+  expect(list({ q: 'platform:x OR platform:telegram' })).toBeUndefined()
+  expect(list({ q: '-platform:x' })).toBeUndefined()
+  // One platform's types, or a platform every result must be on.
+  expect(list({ entity_type: 'telegram.post' })).toBe('telegram')
+  expect(list({ entity_type: 'instagram.profile' })).toBe('instagram')
+  expect(list({ q: 'platform:x' })).toBe('x')
+  expect(list({ q: '猫 platform:telegram has:image' })).toBe('telegram')
+  // The two together narrow each other.
+  expect(
+    list({ entity_type: 'x.post,telegram.post', q: 'platform:telegram' }),
+  ).toBe('telegram')
+  // A query the box cannot read says nothing.
+  expect(list({ q: 'platform:(' })).toBeUndefined()
 })

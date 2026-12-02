@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { previewURL } from '../api'
 import {
   kindLabels,
+  nodeType,
   nodeURL,
   viewerLine,
   type GraphKind,
@@ -12,6 +13,7 @@ import { collectionRoute } from '../share'
 import { formatCount } from '../trends'
 import AppLink from './ui/AppLink.vue'
 import LoadingImage from './ui/LoadingImage.vue'
+import PlatformIcon from './ui/PlatformIcon.vue'
 import ViewerMark from './ViewerMark.vue'
 // The account tapped in the graph: who it is, its own counts, and where to
 // go from it. Only a saved profile the page may link to has pages here; any
@@ -33,6 +35,9 @@ const ACTION =
 
 const node = computed(() => props.view.node)
 const original = computed(() => nodeURL(node.value))
+const type = computed(() => nodeType(node.value))
+// The name line shows the handle itself when there is no name.
+const handleShown = computed(() => !!(node.value.name && node.value.username))
 const avatar = computed(() =>
   node.value.avatar ? previewURL(node.value.avatar) : '',
 )
@@ -80,14 +85,22 @@ const counts = computed(() => {
         >
       </span>
       <span class="mr-auto flex flex-col min-w-0">
-        <span class="name font-semibold truncate text-16" :lang="view.lang">{{
-          view.label
-        }}</span>
+        <span class="flex min-w-0 items-center"
+          ><span
+            class="name font-semibold truncate text-16"
+            :lang="view.lang"
+            >{{ view.label }}</span
+          ><PlatformIcon
+            v-if="!handleShown"
+            :type="type"
+            class="text-subtle ml-1 flex-none text-13"
+        /></span>
         <span
-          v-if="node.name && node.username"
-          class="handle text-subtle truncate text-13"
-          >@{{ node.username }}</span
-        >
+          v-if="handleShown"
+          class="handle text-subtle flex min-w-0 items-center text-13"
+          ><span class="min-w-0 truncate">@{{ node.username }}</span
+          ><PlatformIcon :type="type" class="ml-[0.25em] flex-none"
+        /></span>
         <span
           v-if="counts.length || kind"
           class="meta text-subtle mt-0.5 flex flex-wrap gap-x-2.5 gap-y-1 tabular-nums text-13"

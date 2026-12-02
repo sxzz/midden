@@ -453,7 +453,8 @@ const CARD_BUTTON =
         @restore="restore"
       >
         <!-- The card's corner at every width: update when no sidebar holds it
-             (the owner's), open original (on public pages too), then overflow. -->
+             (the owner's), open original (on public pages too; a profile's
+             own line under its name links there instead), then overflow. -->
         <template #actions>
           <template v-if="updatable && !aside">
             <AppLink
@@ -487,7 +488,7 @@ const CARD_BUTTON =
             </button>
           </template>
           <AppLink
-            v-if="link"
+            v-if="link && !isProfile"
             :class="CARD_BUTTON"
             :href="link"
             aria-label="打开原文"
