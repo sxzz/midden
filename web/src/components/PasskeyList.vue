@@ -149,7 +149,6 @@ async function remove() {
       </button>
     </div>
     <ListButton
-      variant="plain"
       label="添加通行密钥"
       :disabled="busy || !!unavailable"
       @select="add"

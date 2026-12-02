@@ -69,7 +69,6 @@ async function save(text: string) {
       /></template>
     </p>
     <ListButton
-      variant="plain"
       label="备份心跳超时"
       :trailing="`${status.stale_after_minutes}分钟`"
       chevron

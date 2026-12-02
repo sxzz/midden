@@ -105,12 +105,17 @@ test("a section's rows are in the text colour too: only what deletes is red", as
       },
     }),
   )
+  // Storage cannot be read: what failed to load offers to try again.
+  await page.route('**/v1/storage**', (route) =>
+    route.fulfill({ status: 500, json: { error: '读取失败' } }),
+  )
   const pages: [string, RegExp][] = [
     ['/settings/admin/telegram', /api_hash/],
     ['/settings/admin/backup', /备份心跳超时/],
     ['/settings/admin/jobs', /暂停全部/],
     ['/settings/admin/origins', /添加域名/],
     ['/settings/tokens', /创建令牌/],
+    ['/settings/admin/storage', /重试/],
   ]
   let checked = 0
   for (const [path, row] of pages) {
@@ -145,5 +150,5 @@ test("a section's rows are in the text colour too: only what deletes is red", as
       checked++
     }
   }
-  expect(checked).toBeGreaterThanOrEqual(7)
+  expect(checked).toBeGreaterThanOrEqual(8)
 })

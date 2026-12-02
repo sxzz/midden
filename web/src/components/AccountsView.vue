@@ -156,7 +156,6 @@ async function remove() {
         <ListButton
           v-if="p.public"
           label="公共来源"
-          variant="plain"
           :trailing="p.selected_account_id ? '' : '✓'"
           :disabled="busy"
           @select="select(p.id)"

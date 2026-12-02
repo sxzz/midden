@@ -207,7 +207,7 @@ const BADGE =
     >
       {{ error }}
     </p>
-    <ListButton v-if="error" variant="plain" label="重试" @select="load" />
+    <ListButton v-if="error" label="重试" @select="load" />
     <component
       :is="u.role === 'admin' ? 'div' : 'button'"
       v-for="u in users"
@@ -234,13 +234,7 @@ const BADGE =
         ></span
       >
     </component>
-    <ListButton
-      v-if="users"
-      variant="plain"
-      label="邀请"
-      :disabled="busy"
-      @select="invite"
-    />
+    <ListButton v-if="users" label="邀请" :disabled="busy" @select="invite" />
   </ListSection>
   <ListSection v-if="invites.length" title="邀请">
     <div

@@ -110,7 +110,7 @@ useRetry(() => !!error.value, load)
     >
       {{ error }}
     </p>
-    <ListButton v-if="error" variant="plain" label="重试" @select="load" />
+    <ListButton v-if="error" label="重试" @select="load" />
     <div
       v-for="o in items"
       :key="o.origin"
@@ -139,7 +139,6 @@ useRetry(() => !!error.value, load)
     </div>
     <ListButton
       v-if="items"
-      variant="plain"
       label="添加域名"
       :disabled="busy"
       @select="openAdd"

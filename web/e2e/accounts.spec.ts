@@ -386,6 +386,90 @@ async function openSettings(page: Page, name: string) {
   await expect(page.locator('h1')).toHaveText(name)
 }
 
+test("the panel's rows are in the text colour: only delete is red", async ({
+  page,
+}) => {
+  let fail = true
+  await page.route('**/v1/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path !== '/v1/accounts') return r.fulfill({ json: { items: [] } })
+    if (fail) return r.fulfill({ status: 500, json: { error: '读取失败' } })
+    return r.fulfill({
+      json: {
+        platforms: [
+          { id: 'x', name: 'X', public: true, can_add: true },
+          {
+            id: 'telegram',
+            name: 'Telegram',
+            public: false,
+            can_add: false,
+            login: 'qr',
+            selected_account_id: main,
+          },
+        ],
+        accounts: [
+          {
+            id: main,
+            platform: 'telegram',
+            username: 'orla_fixture',
+            name: 'Orla',
+            state: 'ready',
+            scope: 'shared',
+            selected: true,
+          },
+        ],
+      },
+    })
+  })
+  await page.goto('/')
+  await openAccounts(page)
+  const dialog = page.getByRole('dialog', { name: '采集账号' })
+  /** Each row's label and colour, with the page's text colour. */
+  const colours = () =>
+    dialog.evaluate((el) => {
+      // As channels from 0 to 1, however the browser writes the colour.
+      const channels = (of: Element) => {
+        const color = getComputedStyle(of).color
+        const values = color
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number)
+        return color.startsWith('rgb') ? values.map((v) => v / 255) : values
+      }
+      return {
+        text: channels(el),
+        rows: [...el.querySelectorAll('.row, section button')].map((row) => ({
+          label: (row.querySelector('.label') ?? row).textContent!.trim(),
+          colour: channels(row.querySelector('.label') ?? row),
+        })),
+      }
+    })
+  const plain = async (labels: string[]) => {
+    const { text, rows } = await colours()
+    for (const label of labels) {
+      const row = rows.find((r) => r.label.startsWith(label))
+      expect(row, label).toBeDefined()
+      row!.colour.forEach((v, i) => expect(v, label).toBeCloseTo(text[i]!, 2))
+    }
+    return rows
+  }
+  // What could not be read offers to try again, as a plain row.
+  await expect(dialog.getByRole('button', { name: '重试' })).toBeVisible()
+  await plain(['重试'])
+  fail = false
+  await dialog.getByRole('button', { name: '重试' }).click()
+  await expect(dialog.getByRole('button', { name: '扫码登录' })).toBeVisible()
+  const rows = await plain([
+    '公共来源',
+    '添加账号',
+    '@orla_fixture',
+    '扫码登录',
+  ])
+  // Deleting an account alone is in the destructive red.
+  const [red, green] = rows.find((r) => r.label === '删除')!.colour
+  expect(red! - green!).toBeGreaterThan(0.3)
+})
+
 /** Captures, through the bottom bar, then its Capture Accounts dialog. */
 async function openAccounts(page: Page) {
   await page

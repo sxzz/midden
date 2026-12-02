@@ -3,8 +3,10 @@ import { useSlots } from 'vue'
 import AppLink from './AppLink.vue'
 import type { RouteLocationRaw } from 'vue-router'
 // A row of a grouped list: a page of the app (`to`), another site (`href`),
-// or an action (`select`).
-const props = withDefaults(
+// or an action (`select`). Its label is in the text colour, whatever it
+// does: only a row that deletes is red (`destructive`), and only a link to
+// another site is in the link colour.
+withDefaults(
   defineProps<{
     label: string
     hint?: string
@@ -15,9 +17,9 @@ const props = withDefaults(
     href?: string
     chevron?: boolean
     disabled?: boolean
-    variant?: 'link' | 'plain' | 'destructive'
+    variant?: 'plain' | 'destructive'
   }>(),
-  { variant: 'link' },
+  { variant: 'plain' },
 )
 const emit = defineEmits<{ select: []; navigate: [] }>()
 // A hint that holds more than text (a <time>) comes as the slot.
@@ -26,11 +28,7 @@ const slots = useSlots()
 // (`.entry + :deep(.row)::before`) and for tests.
 const ROW =
   'row hairline-between flex w-full min-h-12 items-center gap-3 bg-transparent px-inset py-2.75 text-16 [--hairline-start:var(--inset)] pressable disabled:(text-subtle opacity-100)'
-/** The trailing text or chevron: the link's colour on a link row. */
-const trailingColour = (enabled = true) =>
-  props.variant === 'link' && enabled ? 'text-link' : 'text-subtle'
 const COLOUR = {
-  link: 'text-link',
   plain: 'text-text',
   destructive: 'text-destructive',
 } as const
@@ -48,20 +46,17 @@ const COLOUR = {
       }}<small v-if="hint || slots.hint" class="hint text-subtle block text-13"
         ><slot name="hint">{{ hint }}</slot></small
       ></span
-    ><span
-      v-if="trailing"
-      class="trailing flex-shrink-0 text-15"
-      :class="trailingColour()"
-      >{{ trailing }}</span
+    ><span v-if="trailing" class="trailing text-subtle flex-shrink-0 text-15">{{
+      trailing
+    }}</span
     ><span
       v-else-if="chevron"
-      class="trailing chevron leading-none opacity-55 flex-shrink-0 text-22"
-      :class="trailingColour()"
+      class="trailing chevron text-subtle leading-none opacity-55 flex-shrink-0 text-22"
       aria-hidden="true"
       >›</span
     >
   </AppLink>
-  <AppLink v-else-if="href" :class="[ROW, COLOUR.link]" :href="href">
+  <AppLink v-else-if="href" :class="[ROW, 'text-link']" :href="href">
     <span class="label flex-1 min-w-0">{{ label }}</span>
     <span class="trailing text-link flex-shrink-0 text-15" aria-hidden="true"
       >↗</span
@@ -79,15 +74,12 @@ const COLOUR = {
       }}<small v-if="hint || slots.hint" class="hint text-subtle block text-13"
         ><slot name="hint">{{ hint }}</slot></small
       ></span
-    ><span
-      v-if="trailing"
-      class="trailing flex-shrink-0 text-15"
-      :class="trailingColour(!disabled)"
-      >{{ trailing }}</span
+    ><span v-if="trailing" class="trailing text-subtle flex-shrink-0 text-15">{{
+      trailing
+    }}</span
     ><span
       v-else-if="chevron"
-      class="trailing chevron leading-none opacity-55 flex-shrink-0 text-22"
-      :class="trailingColour(!disabled)"
+      class="trailing chevron text-subtle leading-none opacity-55 flex-shrink-0 text-22"
       aria-hidden="true"
       >›</span
     >
