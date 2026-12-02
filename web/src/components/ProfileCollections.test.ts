@@ -154,11 +154,9 @@ it('restarts published-time pagination when changing order and preserves the sel
   el.querySelector<HTMLButtonElement>('[aria-label="相册"]')!.click()
   await nextTick()
   expect(queries).toHaveLength(2)
-  const orderSelect = el.querySelector<HTMLSelectElement>(
-    '[aria-label="排序方向"]',
-  )!
-  orderSelect.value = 'asc'
-  orderSelect.dispatchEvent(new Event('change', { bubbles: true }))
+  el.querySelector<HTMLButtonElement>(
+    '[aria-label="排序方向：从新到旧"]',
+  )!.click()
   await vi.waitFor(() => expect(queries).toHaveLength(3))
   expect(queries[2]?.get('order')).toBe('asc')
   expect(queries[2]?.get('sort')).toBe('published')

@@ -162,9 +162,7 @@ test('the library’s two tabs show one set of filters', async ({ page }) => {
   await page.getByRole('combobox', { name: '排序', exact: true }).selectOption({
     label: '粉丝数',
   })
-  await page
-    .getByRole('combobox', { name: '排序方向', exact: true })
-    .selectOption({ label: '从少到多' })
+  await page.getByRole('button', { name: '排序方向：从多到少' }).click()
   await expect(page).toHaveURL(/sort=followers&order=asc/)
   await kindTab(page, '动态').click()
   await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')

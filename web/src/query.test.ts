@@ -11,6 +11,7 @@ import {
   listPlatform,
   readQuery,
   searchesWords,
+  selection,
   splitQuery,
   takeExclusions,
   wordsOf,
@@ -18,7 +19,7 @@ import {
 } from './query'
 
 const NONE: Controls = {
-  platform: '',
+  platforms: [],
   tag: [],
   tagMode: '',
   notTag: [],
@@ -26,7 +27,6 @@ const NONE: Controls = {
   rel: '',
   relMin: 0,
   postTypes: [],
-  notPostType: [],
   authors: [],
   media: [],
   notMedia: [],
@@ -58,7 +58,7 @@ it('reads a query as the server does, with where it cannot', () => {
 it('shows the controls as terms after the search’s own', () => {
   const controls: Controls = {
     ...NONE,
-    platform: 'x',
+    platforms: ['x'],
     tag: TAGS.map((t) => t.id),
     authors: ['x/x.profile/2', 'x/x.profile/1'],
     media: ['image', 'text'],
@@ -90,7 +90,7 @@ it('gives each control the terms it says, and keeps the rest', () => {
     'cat #art platform:x has:video is:original tag:猫 tag:"to read" -tag:x sensitive:no state:deleted saved-since:2026-11-01 saved-until:2026-11-06 from:x/x.profile/1',
   )
   expect(all.controls).toEqual({
-    platform: 'x',
+    platforms: ['x'],
     media: ['video'],
     postTypes: ['post'],
     tag: TAGS.map((t) => t.id),
@@ -135,34 +135,72 @@ it('gives each control the terms it says, and keeps the rest', () => {
   })
 })
 
-it('reads excluded media and post types as the chips they exclude', () => {
+it('reads excluded media as the chips they exclude, and post types as the others', () => {
   expect(split('-has:video -is:original cat')).toEqual({
-    controls: { notMedia: ['video'], notPostType: ['post'] },
+    controls: { notMedia: ['video'], postTypes: ['quote', 'repost'] },
     q: 'cat',
   })
   // Text-only excluded is any media; with video wanted beside it.
   expect(split('has:video has:media -is:quote -is:repost').controls).toEqual({
     media: ['video'],
     notMedia: ['text'],
-    notPostType: ['quote', 'repost'],
+    postTypes: ['post'],
+  })
+  // Wanted and excluded together leave what both allow.
+  expect(split('(is:quote OR is:repost) -is:repost').controls).toEqual({
+    postTypes: ['quote'],
   })
   // Inside alternatives it is the query's, as other terms are.
   const text = '-has:video OR -is:original'
   expect(split(text)).toEqual({ controls: {}, q: readQuery(text).parsed })
 })
 
-it('writes excluded choices as the parser echoes them, back and forth', () => {
+it('keeps exclusions no selection can say in the query', () => {
+  // Every type excluded: no post is left, which no chip says.
+  const all = '-is:original -is:quote -is:repost'
+  expect(split(all)).toEqual({ controls: {}, q: all })
+  // A type wanted and excluded at once: the wanted one is the chips'.
+  expect(split('is:quote -is:quote')).toEqual({
+    controls: { postTypes: ['quote'] },
+    q: '-is:quote',
+  })
+  expect(split('platform:x -platform:x')).toEqual({
+    controls: { platforms: ['x'] },
+    q: '-platform:x',
+  })
+  expect(
+    split('-platform:x -platform:instagram -platform:telegram cat'),
+  ).toEqual({
+    controls: {},
+    q: 'cat -platform:x -platform:instagram -platform:telegram',
+  })
+})
+
+it('selects what wanted and excluded values of an exhaustive choice leave', () => {
+  const ALL = ['post', 'quote', 'repost']
+  expect(selection(ALL, [], [])).toEqual([])
+  expect(selection(ALL, [], ['post'])).toEqual(['quote', 'repost'])
+  // In the choice's order; all of them is none.
+  expect(selection(ALL, ['repost', 'post'], [])).toEqual(['post', 'repost'])
+  expect(selection(ALL, ['repost', 'quote', 'post'], [])).toEqual([])
+  expect(selection(ALL, ['quote'], ['repost'])).toEqual(['quote'])
+  // Nothing left: no selection says it.
+  expect(selection(ALL, ['quote'], ['quote'])).toBeUndefined()
+  expect(selection(ALL, [], ALL)).toBeUndefined()
+})
+
+it('writes choices as the parser echoes them, back and forth', () => {
   const controls: Controls = {
     ...NONE,
     media: ['image'],
     // Out of order: written in the chips' order all the same.
     notMedia: ['text', 'video'],
-    postTypes: ['quote'],
-    notPostType: ['repost', 'post'],
+    postTypes: ['repost', 'quote'],
+    platforms: ['telegram', 'x'],
   }
   const shown = composeQuery('', controls, { tagName })
   expect(shown).toBe(
-    'has:image -has:video has:media is:quote -is:original -is:repost',
+    '(platform:x OR platform:telegram) has:image -has:video has:media (is:quote OR is:repost)',
   )
   expect(readQuery(shown).parsed).toBe(shown)
   const back = split(shown)
@@ -170,29 +208,98 @@ it('writes excluded choices as the parser echoes them, back and forth', () => {
   expect({ ...NONE, ...back.controls }).toEqual({
     ...controls,
     notMedia: ['video', 'text'],
-    notPostType: ['post', 'repost'],
+    postTypes: ['quote', 'repost'],
+    platforms: ['x', 'telegram'],
   })
 })
 
-it('keeps excluded choices in the address’s q, which reads them back', () => {
-  const terms = exclusionTerms({ notMedia: ['video'], notPostType: ['post'] })
-  expect(terms).toEqual(['-has:video', '-is:original'])
+it('reads excluded post types and platforms as the others, which write back', () => {
+  // `-is:original` is quotes and reposts; written so, it reads the same.
+  const types = split('-is:original')
+  expect(types.controls).toEqual({ postTypes: ['quote', 'repost'] })
+  const typesShown = composeQuery(
+    '',
+    { ...NONE, ...types.controls },
+    { tagName },
+  )
+  expect(typesShown).toBe('(is:quote OR is:repost)')
+  expect(split(typesShown).controls).toEqual(types.controls)
+  // `-platform:x` is the other platforms.
+  const platforms = split('cat -platform:x')
+  expect(platforms).toEqual({
+    controls: { platforms: ['instagram', 'telegram'] },
+    q: 'cat',
+  })
+  const platformsShown = composeQuery(
+    platforms.q,
+    { ...NONE, ...platforms.controls },
+    { tagName },
+  )
+  expect(platformsShown).toBe('cat (platform:instagram OR platform:telegram)')
+  expect(split(platformsShown)).toEqual(platforms)
+  // A platform wanted and another excluded: the one wanted.
+  expect(
+    split('(platform:x OR platform:telegram) -platform:telegram').controls,
+  ).toEqual({ platforms: ['x'] })
+  // All of them wanted, or one excluded beside it, is no filter or the rest.
+  expect(
+    split('platform:x OR platform:instagram OR platform:telegram'),
+  ).toEqual({ controls: { platforms: [] }, q: '' })
+  expect(split('is:original OR is:quote OR is:repost').controls).toEqual({
+    postTypes: [],
+  })
+  // The same platform twice, or an OR with other terms, stays the query's.
+  for (const text of ['platform:x OR platform:x', 'platform:x OR has:image'])
+    expect(split(text).controls).toEqual({})
+})
+
+it('keeps excluded media in the address’s q, which reads them back', () => {
+  const terms = exclusionTerms({ notMedia: ['video'] })
+  expect(terms).toEqual(['-has:video'])
   // An OR of the search's own stays one term before them.
   const q = joinQuery('cat OR dog', terms)
-  expect(q).toBe('(cat OR dog) -has:video -is:original')
+  expect(q).toBe('(cat OR dog) -has:video')
   expect(takeExclusions(q)).toEqual({
     notMedia: ['video'],
-    notPostType: ['post'],
+    postTypes: [],
     q: 'cat OR dog',
   })
   expect(joinQuery(takeExclusions(q).q, terms)).toBe(q)
   // A query without them comes back as typed; repeats count once.
   expect(takeExclusions('a  b')).toEqual({
     notMedia: [],
-    notPostType: [],
+    postTypes: [],
     q: 'a  b',
   })
   expect(takeExclusions('-has:video -has:video').notMedia).toEqual(['video'])
+})
+
+it('reads excluded post types in the address’s q as the types they leave', () => {
+  expect(takeExclusions('cat -is:original')).toEqual({
+    notMedia: [],
+    postTypes: ['quote', 'repost'],
+    q: 'cat',
+  })
+  // Beside the types the address wants, what both allow.
+  expect(takeExclusions('-is:repost', ['quote', 'repost'])).toEqual({
+    notMedia: [],
+    postTypes: ['quote'],
+    q: '',
+  })
+  // Nothing left: the query keeps saying it, the wanted types stay.
+  expect(takeExclusions('-is:quote cat', ['quote'])).toEqual({
+    notMedia: [],
+    postTypes: ['quote'],
+    q: '-is:quote cat',
+  })
+  expect(takeExclusions('-has:video -is:quote', ['quote'])).toEqual({
+    notMedia: ['video'],
+    postTypes: ['quote'],
+    q: '-is:quote',
+  })
+  // Platforms excluded are the controls' to read (splitQuery), not the
+  // address's: they stay in `q`.
+  expect(takeExclusions('-platform:x').q).toBe('-platform:x')
 })
 
 it('wants several post types as one OR, any of them', () => {

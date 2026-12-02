@@ -70,7 +70,7 @@ it('basic: the controls without the query box, a chip per condition', async () =
   // A box for words instead.
   expect(words(el)).not.toBeNull()
   // The same controls as advanced.
-  expect(el.querySelector('select[aria-label="平台"]')).not.toBeNull()
+  expect(el.querySelector('[role=group][aria-label="平台"]')).not.toBeNull()
   expect(el.querySelector('.filter-summary')).toBeNull()
   await vi.waitFor(() =>
     expect(chips(el)).toEqual([
@@ -98,6 +98,40 @@ it('basic: the controls without the query box, a chip per condition', async () =
   expect(search).toHaveBeenLastCalledWith(
     `tag=${TAGS[0]!.id}&media_type=image&visibility=private`,
   )
+})
+
+it('basic: a chip per platform and post type chosen, an exclusion as the others', async () => {
+  const { el, search } = await mount(
+    new URLSearchParams({
+      entity_type: 'instagram.post,telegram.post',
+      q: '-is:original',
+    }).toString(),
+  )
+  // Not original is quotes and reposts: no query box needed to say it.
+  expect(box(el)).toBeNull()
+  expect(chips(el)).toEqual(['Instagram', 'Telegram', '引用', '转发'])
+  // Each × lifts its value; the others stay wanted.
+  el.querySelector<HTMLButtonElement>(
+    'button[aria-label="移除条件：引用"]',
+  )!.click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith(
+    `post_type=repost&entity_type=${encodeURIComponent('instagram.post,telegram.post')}`,
+  )
+  el.querySelector<HTMLButtonElement>(
+    'button[aria-label="移除条件：Telegram"]',
+  )!.click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith(
+    'post_type=repost&entity_type=instagram.post',
+  )
+  expect(chips(el)).toEqual(['Instagram', '转发'])
+  // The last one lifted is no filter.
+  el.querySelector<HTMLButtonElement>(
+    'button[aria-label="移除条件：Instagram"]',
+  )!.click()
+  await nextTick()
+  expect(search).toHaveBeenLastCalledWith('post_type=repost')
 })
 
 it('advanced: the query box and the summary, remembered on the device', async () => {

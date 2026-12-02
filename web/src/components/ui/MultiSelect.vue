@@ -130,10 +130,12 @@ function navigate(event: KeyboardEvent) {
       <ChevronIcon class="-ml-2.5" :open="open" />
     </summary>
     <div class="px-inset pb-2.5">
+      <!-- Apart from the heading row by what a section's heading leaves
+           above its chips (标签, 媒体类型). -->
       <input
         v-if="searchable"
         v-model="query"
-        class="p-2 border-0 rounded-lg bg-fill min-h-10 w-full"
+        class="mt-2 p-2 border-0 rounded-lg bg-fill min-h-10 w-full"
         type="search"
         :aria-label="`搜索${label}`"
         placeholder="搜索"

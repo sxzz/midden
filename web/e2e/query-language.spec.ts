@@ -152,7 +152,7 @@ test('a query filters the list, and the controls show what they can say', async 
   // A control's change is a term in the box.
   await page
     .getByRole('group', { name: '动态类型' })
-    .getByRole('button', { name: /^引用：/ })
+    .getByRole('button', { name: '引用', exact: true })
     .click()
   await expect(box(page)).toHaveValue('#猫 cat has:image is:quote')
   await expect.poll(() => seen.lists.at(-1)?.get('post_type')).toBe('quote')
@@ -445,19 +445,27 @@ test('behind a share the box takes the query in a share’s sight: a negation an
     page
       .getByRole('group', { name: group })
       .getByRole('button', { name: new RegExp(`^${name}：`) })
+  const type = (name: string) =>
+    page
+      .getByRole('group', { name: '动态类型' })
+      .getByRole('button', { name, exact: true })
   await expect(chip('媒体类型', '视频')).toHaveAccessibleName('视频：排除')
-  await expect(chip('动态类型', '原创')).toHaveAccessibleName('原创：包含')
-  await expect(chip('动态类型', '引用')).toHaveAccessibleName('引用：包含')
-  // A tap moves a chip on, and the box and the list follow.
-  await chip('动态类型', '引用').click()
-  await expect(box(page)).toHaveValue('cat -has:video is:original -is:quote')
-  await expect
-    .poll(() => lists.at(-1)?.get('q'))
-    .toBe('cat -has:video -is:quote')
+  await expect(type('原创')).toHaveAttribute('aria-pressed', 'true')
+  await expect(type('引用')).toHaveAttribute('aria-pressed', 'true')
+  // A tap lets a type go, and the box and the list follow.
+  await type('引用').click()
+  await expect(box(page)).toHaveValue('cat -has:video is:original')
+  await expect.poll(() => lists.at(-1)?.get('post_type')).toBe('post')
+  // An excluded type is the others, there too.
+  await box(page).fill('cat -is:repost')
+  await box(page).press('Enter')
+  await expect.poll(() => lists.at(-1)?.get('post_type')).toBe('post,quote')
+  await expect(box(page)).toHaveValue('cat (is:original OR is:quote)')
   const count = lists.length
   await page.getByRole('button', { name: '刷新' }).click()
   await expect.poll(() => lists.length).toBeGreaterThan(count)
-  expect(lists.at(-1)?.get('q')).toBe('cat -has:video -is:quote')
+  expect(lists.at(-1)?.get('q')).toBe('cat')
+  expect(lists.at(-1)?.get('post_type')).toBe('post,quote')
   expect([...lists.at(-1)!.keys()]).not.toContain('tag')
 })
 

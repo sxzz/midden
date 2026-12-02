@@ -11,7 +11,6 @@ import {
   platformName,
   platformOf,
   profileURL,
-  RELATION_PROFILE_TYPES,
 } from './platforms'
 
 it('names every platform once, with its entity types of both kinds', () => {
@@ -41,10 +40,6 @@ it('reads the platform and the kind out of an entity type', () => {
   expect(isEntityType('x.profile', 'profile')).toBe(true)
   expect(isEntityType('x.profile', 'post')).toBe(false)
   expect(isEntityType('fake.profile', 'profile')).toBe(false)
-})
-
-it('keeps follow lists for X and Instagram accounts only', () => {
-  expect(RELATION_PROFILE_TYPES).toEqual(['x.profile', 'instagram.profile'])
 })
 
 it('links an account to its page by handle, or by id where the platform can', () => {

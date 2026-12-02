@@ -372,7 +372,7 @@ it('links each follow count to the library under the relations filter', async ()
     }),
   ).toEqual(
     ['following', 'followers', 'mutual'].map((rel) => [
-      'x.profile,instagram.profile',
+      'x.profile,instagram.profile,telegram.profile',
       'x/x.profile/1',
       rel,
     ]),
@@ -381,7 +381,7 @@ it('links each follow count to the library under the relations filter', async ()
   expect(push).toHaveBeenLastCalledWith({
     name: 'collections',
     query: {
-      entity_type: 'x.profile,instagram.profile',
+      entity_type: 'x.profile,instagram.profile,telegram.profile',
       rel_of: 'x/x.profile/1',
       rel: 'mutual',
     },

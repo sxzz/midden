@@ -20,8 +20,8 @@ export interface Condition {
  */
 export interface FilterCardContext {
   form: {
+    /** Any of these; none for any type. */
     postTypes: string[]
-    notPostType: string[]
     media: string[]
     notMedia: string[]
     authors: string[]
@@ -31,7 +31,8 @@ export interface FilterCardContext {
     relOf: string[]
     rel: Rel | ''
     relMin: number
-    platform: string
+    /** Any of these; none for any platform. */
+    platforms: string[]
     visibility: string
     sensitive: string
     sourceState: string
@@ -65,9 +66,12 @@ export interface FilterCardContext {
   }
   mediaOptions: { id: string; name: string }[]
   postTypeOptions: { id: string; name: string }[]
+  /** The platforms with their logos, for the platform chips. */
+  platformOptions: { id: string; name: string; icon: string }[]
   range: WritableComputedRef<string>
   rangeOptions: ComputedRef<{ value: string; label: string }[]>
-  sourceStateNames: ComputedRef<Record<string, string>>
+  /** The source states as the control names them, `全部` first. */
+  sourceStateOptions: ComputedRef<{ value: string; label: string }[]>
   relationSummary: Ref<string>
   /** Anything to reset. */
   clearable: ComputedRef<boolean>

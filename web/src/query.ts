@@ -181,7 +181,8 @@ export function plainWords(q: string): string | undefined {
 
 /** What the filter controls hold, in the address's own terms. */
 export interface Controls {
-  platform: string
+  /** Platforms it may be on, any of them; none for any platform. */
+  platforms: string[]
   tag: string[]
   tagMode: string
   notTag: string[]
@@ -189,10 +190,8 @@ export interface Controls {
   rel: string
   /** 0 for the default. */
   relMin: number
-  /** Post types it may be, any of them. */
+  /** Post types it may be, any of them; none for any type. */
   postTypes: string[]
-  /** Post types none of which it may be. */
-  notPostType: string[]
   authors: string[]
   media: string[]
   /** Media types it may not be. */
@@ -224,16 +223,13 @@ const POST_TYPE_TERMS: Record<string, string> = {
   quote: 'is:quote',
   repost: 'is:repost',
 }
+/** The post types, in the order the chips list them. */
+export const POST_TYPES = Object.keys(POST_TYPE_TERMS)
 /** Each term's opposite: what an excluded choice writes. */
 const NOT_MEDIA_TERMS: Record<string, string> = {
   image: '-has:image',
   video: '-has:video',
   text: 'has:media',
-}
-const NOT_POST_TYPE_TERMS: Record<string, string> = {
-  post: '-is:original',
-  quote: '-is:quote',
-  repost: '-is:repost',
 }
 /** In the order the chips list them, so one set is always written one way. */
 const ordered = (values: string[], terms: Record<string, string>) =>
@@ -241,13 +237,30 @@ const ordered = (values: string[], terms: Record<string, string>) =>
     .filter((value) => values.includes(value))
     .map((value) => terms[value]!)
 
-/** The excluded choices as terms: media first, then post types. */
-export const exclusionTerms = (
-  c: Pick<Controls, 'notMedia' | 'notPostType'>,
-): string[] => [
-  ...ordered(c.notMedia, NOT_MEDIA_TERMS),
-  ...ordered(c.notPostType, NOT_POST_TYPE_TERMS),
-]
+/** The excluded media as terms. */
+export const exclusionTerms = (c: Pick<Controls, 'notMedia'>): string[] =>
+  ordered(c.notMedia, NOT_MEDIA_TERMS)
+
+/**
+ * What wanted and excluded values of a choice that covers everything
+ * (post types, platforms: each item is one of `all`, and one only) leave
+ * selected, in `all`'s order: none when that is all of them, which is no
+ * filter; undefined when it is none of them, which no selection says.
+ * Excluding a value is selecting the others, so `-is:original` is quotes
+ * and reposts.
+ */
+export function selection(
+  all: readonly string[],
+  wanted: readonly string[],
+  excluded: readonly string[],
+): string[] | undefined {
+  const left = all.filter(
+    (value) =>
+      (!wanted.length || wanted.includes(value)) && !excluded.includes(value),
+  )
+  if (!left.length) return undefined
+  return left.length === all.length ? [] : left
+}
 
 /** The post type each `is:` value says. */
 const POST_TYPE_OF: Record<string, string> = {
@@ -262,7 +275,7 @@ const POST_TYPE_OF: Record<string, string> = {
  */
 function exclusionOf(
   n: QueryNode,
-): { media: string } | { postType: string } | undefined {
+): { media: string } | { postType: string } | { platform: string } | undefined {
   if (n.type === 'atom' && n.key === 'has' && n.value === 'media')
     return { media: 'text' }
   if (n.type !== 'not' || n.item.type !== 'atom') return undefined
@@ -272,6 +285,7 @@ function exclusionOf(
   // Only its own values: not `constructor` and the like.
   const postType = key === 'is' ? POST_TYPE_OF[value] : undefined
   if (typeof postType === 'string') return { postType }
+  if (key === 'platform' && isPlatformId(value)) return { platform: value }
   return undefined
 }
 
@@ -305,32 +319,46 @@ export function joinQuery(q: string, terms: string[]): string {
 
 /**
  * The excluded media and post types a list's `q` says, and the rest of it.
- * The address has no parameters for them, so they ride in `q`; a query
- * without them comes back as it was.
+ * The address has no parameters for them, so they ride in `q`. Excluded
+ * post types come back as the types they leave beside `postTypes`, those
+ * the address wants (the chips have no excluded state); when they leave
+ * none, they stay in `q`, which says what no chip can. A query without
+ * them comes back as it was.
  */
-export function takeExclusions(text: string): {
+export function takeExclusions(
+  text: string,
+  postTypes: readonly string[] = [],
+): {
   notMedia: string[]
-  notPostType: string[]
+  postTypes: string[]
   q: string
 } {
-  const none = { notMedia: [], notPostType: [], q: text }
+  const none = { notMedia: [], postTypes: [...postTypes], q: text }
   const { node, error } = readQuery(text)
   if (error || !node) return none
   const notMedia: string[] = []
   const notPostType: string[] = []
   const rest: QueryNode[] = []
+  const typeTerms: QueryNode[] = []
   for (const n of conjuncts(node)) {
     const found = exclusionOf(n)
-    if (!found) rest.push(n)
+    if (!found || 'platform' in found) rest.push(n)
     else if ('media' in found) {
       if (!notMedia.includes(found.media)) notMedia.push(found.media)
-    } else if (!notPostType.includes(found.postType))
-      notPostType.push(found.postType)
+    } else {
+      typeTerms.push(n)
+      if (!notPostType.includes(found.postType))
+        notPostType.push(found.postType)
+    }
   }
-  if (!notMedia.length && !notPostType.length) return none
+  const types = notPostType.length
+    ? selection(POST_TYPES, postTypes, notPostType)
+    : [...postTypes]
+  if (!types) rest.push(...typeTerms)
+  if (!notMedia.length && (!notPostType.length || !types)) return none
   return {
     notMedia,
-    notPostType,
+    postTypes: types ?? [...postTypes],
     q: printQuery(
       rest.length > 1
         ? { type: 'and', items: rest, start: 0, end: 0 }
@@ -360,7 +388,8 @@ export function controlTerms(
 ): string[] {
   const tag = (id: string) => `tag:${quoteValue(tagName(id) ?? id)}`
   const terms: string[] = []
-  if (c.platform) terms.push(`platform:${c.platform}`)
+  if (c.platforms.length)
+    terms.push(anyOf(ordered(c.platforms, PLATFORM_TERMS)))
   if (c.authors.length)
     terms.push(
       anyOf(
@@ -372,7 +401,6 @@ export function controlTerms(
   terms.push(...ordered(c.notMedia, NOT_MEDIA_TERMS))
   if (c.postTypes.length)
     terms.push(anyOf(ordered(c.postTypes, POST_TYPE_TERMS)))
-  terms.push(...ordered(c.notPostType, NOT_POST_TYPE_TERMS))
   if (c.tag.length)
     if (c.tagMode === 'all') terms.push(...c.tag.map(tag))
     else terms.push(anyOf(c.tag.map(tag)))
@@ -405,6 +433,10 @@ export function composeQuery(q: string, c: Controls, names: Names): string {
   return joinQuery(q, controlTerms(c, names))
 }
 
+const PLATFORM_TERMS: Record<string, string> = Object.fromEntries(
+  PLATFORM_IDS.map((id) => [id, `platform:${id}`]),
+)
+
 const ACCOUNT_KEY = /^[^/\s:@]+\/[^/\s]+\/[^/\s]+$/
 const WITHIN = /^\d+d$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -428,6 +460,14 @@ export function splitQuery(
   const c: Partial<Controls> = {}
   const rest: QueryNode[] = []
   const tagsAnd: string[] = []
+  // Excluded post types and platforms, said by the chips as the others
+  // once every term is read, and their terms, kept if they cannot be.
+  const notPostType: string[] = []
+  const notPlatform: string[] = []
+  const excludedTerms = {
+    postType: [] as QueryNode[],
+    platform: [] as QueryNode[],
+  }
   for (const n of conjuncts(node)) {
     const atom = n.type === 'atom' ? n : undefined
     const items = n.type === 'or' ? n.items : [n]
@@ -486,8 +526,17 @@ export function splitQuery(
         continue
       }
     }
-    if (atom?.key === 'platform' && !c.platform && isPlatformId(v)) {
-      c.platform = v
+    // Platforms: one, or several as alternatives.
+    const platforms = items.map((i) => {
+      const value = atomOf(i, 'platform')?.value
+      return value && isPlatformId(value) ? value : undefined
+    })
+    if (
+      !c.platforms &&
+      platforms.every(Boolean) &&
+      new Set(platforms).size === platforms.length
+    ) {
+      c.platforms = PLATFORM_IDS.filter((id) => platforms.includes(id))
       continue
     }
     const excluded = exclusionOf(n)
@@ -496,9 +545,13 @@ export function splitQuery(
       continue
     }
     if (excluded && 'postType' in excluded) {
-      c.notPostType = [
-        ...new Set([...(c.notPostType ?? []), excluded.postType]),
-      ]
+      notPostType.push(excluded.postType)
+      excludedTerms.postType.push(n)
+      continue
+    }
+    if (excluded && 'platform' in excluded) {
+      notPlatform.push(excluded.platform)
+      excludedTerms.platform.push(n)
       continue
     }
     // Post types: one, or several as alternatives.
@@ -560,6 +613,17 @@ export function splitQuery(
       continue
     }
     rest.push(n)
+  }
+  // All of them is no filter; none of them stays the query's.
+  if (c.postTypes || notPostType.length) {
+    const types = selection(POST_TYPES, c.postTypes ?? [], notPostType)
+    if (types) c.postTypes = types
+    else rest.push(...excludedTerms.postType)
+  }
+  if (c.platforms || notPlatform.length) {
+    const left = selection(PLATFORM_IDS, c.platforms ?? [], notPlatform)
+    if (left) c.platforms = left
+    else rest.push(...excludedTerms.platform)
   }
   if (tagsAnd.length) {
     c.tag = [...new Set(tagsAnd)]

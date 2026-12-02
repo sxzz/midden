@@ -82,6 +82,95 @@ test('basic: no query box, a chip per condition; advanced is remembered', async 
   await expect(box).toHaveCount(0)
 })
 
+test('basic: platforms and post types are chips of any of them, a condition chip each', async ({
+  page,
+}) => {
+  const queries = await mock(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  const choice = (group: string, name: string) =>
+    page
+      .getByRole('group', { name: group, exact: true })
+      .getByRole('button', { name, exact: true })
+  const chips = page.locator('.condition-chips li')
+  const last = () => {
+    const q = queries.at(-1)
+    return q && [q.get('entity_type'), q.get('post_type'), q.get('q') || null]
+  }
+  await choice('平台', 'Instagram').click()
+  await choice('平台', 'Telegram').click()
+  await choice('动态类型', '引用').click()
+  await choice('动态类型', '转发').click()
+  await expect(chips).toHaveText(['Instagram', 'Telegram', '引用', '转发'])
+  await expect
+    .poll(last)
+    .toEqual(['instagram.post,telegram.post', 'quote,repost', null])
+  await page.screenshot({ path: 'test-results/filter-modes-choices.png' })
+  // All the types is none.
+  await choice('动态类型', '原创').click()
+  await expect(choice('动态类型', '全部')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(chips).toHaveText(['Instagram', 'Telegram'])
+  // Each × lifts its value, the others stay.
+  await page.getByRole('button', { name: '移除条件：Instagram' }).click()
+  await expect(chips).toHaveText(['Telegram'])
+  await expect(choice('平台', 'Instagram')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await expect.poll(last).toEqual(['telegram.post', null, null])
+
+  // Exclusions from a link are the others, still basic: no syntax left.
+  await page.goto(`/?q=${encodeURIComponent('-is:original -platform:x')}`)
+  await expect(chips).toHaveText(['Instagram', 'Telegram', '引用', '转发'])
+  await expect(page.getByRole('combobox', { name: '搜索或筛选' })).toHaveCount(
+    0,
+  )
+  await expect
+    .poll(last)
+    .toEqual(['instagram.post,telegram.post', 'quote,repost', null])
+  // Nothing left of the types is no selection: the query keeps it.
+  await page.goto(
+    `/?q=${encodeURIComponent('-is:original -is:quote -is:repost')}`,
+  )
+  await expect(page.getByRole('combobox', { name: '搜索或筛选' })).toHaveValue(
+    '-is:original -is:quote -is:repost',
+  )
+})
+
+test('the sort direction is a button; the source state segments', async ({
+  page,
+}) => {
+  const queries = await mock(page)
+  await page.goto('/')
+  const order = page.getByRole('button', { name: /^排序方向：/ })
+  await expect(order).toHaveText('从新到旧')
+  await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveCount(0)
+  await order.click()
+  await expect(order).toHaveAccessibleName('排序方向：从旧到新')
+  await expect.poll(() => queries.at(-1)?.get('order')).toBe('asc')
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  const state = page.getByRole('radiogroup', { name: '原站状态' })
+  await expect(state.locator('label')).toHaveText([
+    '全部',
+    '已删除',
+    '作者被封禁',
+  ])
+  await state.getByText('作者被封禁').click()
+  await expect.poll(() => queries.at(-1)?.get('source_state')).toBe('suspended')
+  // Alone, the condition's chip says it in full.
+  await expect(page.locator('.condition-chips li')).toHaveText([
+    '作者被封禁的动态',
+  ])
+  await state.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/filter-modes-panel.png' })
+  await page.getByRole('button', { name: '移除条件：作者被封禁的动态' }).click()
+  await expect(state.getByRole('radio', { name: '全部' })).toBeChecked()
+  await expect.poll(() => queries.at(-1)?.get('source_state')).toBeNull()
+})
+
 test('a query in the address opens advanced; a contradiction is said where the query is', async ({
   page,
 }) => {

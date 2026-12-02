@@ -7,6 +7,18 @@ const kindTab = (page: Page, name: string) =>
     .getByRole('navigation', { name: '类型' })
     .getByRole('link', { name, exact: true })
 
+/** A value of a row of segments in the filter panel, and picking it. */
+const segment = (page: Page, group: RegExp | string, value: string) =>
+  page
+    .getByRole('radiogroup', { name: group })
+    .getByRole('radio', { name: value, exact: true })
+const pick = (page: Page, group: RegExp | string, value: string) =>
+  page
+    .getByRole('radiogroup', { name: group })
+    .getByText(value, { exact: true })
+    .click()
+const VISIBILITY = /^(作者)?可见性$/
+
 const id = '11111111-1111-4111-8111-111111111111'
 const profile = {
   id,
@@ -38,7 +50,7 @@ const profile = {
   },
 }
 
-test('platform filter merges Instagram and X and preserves legacy X links', async ({
+test('platform chips filter by any of the platforms chosen and keep legacy X links', async ({
   page,
 }) => {
   let query = new URLSearchParams()
@@ -47,31 +59,45 @@ test('platform filter merges Instagram and X and preserves legacy X links', asyn
     if (url.pathname === '/v1/collections') query = url.searchParams
     return r.fulfill({ json: { items: [] } })
   })
+  const platform = (name: string) =>
+    page
+      .getByRole('group', { name: '平台', exact: true })
+      .getByRole('button', { name, exact: true })
   await page.goto('/')
   await expect
     .poll(() => query.get('entity_type'))
     .toBe('x.post,instagram.post,telegram.post')
   await page.getByRole('button', { name: /^筛选/ }).click()
-  await page.getByLabel('平台', { exact: true }).selectOption('instagram')
+  await expect(platform('全部')).toHaveAttribute('aria-pressed', 'true')
+  await platform('Instagram').click()
   await expect.poll(() => query.get('entity_type')).toBe('instagram.post')
+  await platform('Telegram').click()
+  await expect
+    .poll(() => query.get('entity_type'))
+    .toBe('instagram.post,telegram.post')
   await page.reload()
-  await expect(page.getByLabel('平台', { exact: true })).toHaveValue(
-    'instagram',
-  )
-  await page.getByLabel('平台', { exact: true }).selectOption('')
+  await expect(platform('Instagram')).toHaveAttribute('aria-pressed', 'true')
+  await expect(platform('Telegram')).toHaveAttribute('aria-pressed', 'true')
+  await expect(platform('X')).toHaveAttribute('aria-pressed', 'false')
+  // Each chip wears its platform's logo.
+  await expect(platform('Telegram').locator('[class*="i-ri-"]')).toBeVisible()
+  // All of them is no filter.
+  await platform('X').click()
   await expect
     .poll(() => query.get('entity_type'))
     .toBe('x.post,instagram.post,telegram.post')
+  await expect(platform('全部')).toHaveAttribute('aria-pressed', 'true')
+  await expect(platform('X')).toHaveAttribute('aria-pressed', 'false')
   await kindTab(page, '账号').click()
   await expect
     .poll(() => query.get('entity_type'))
     .toBe('x.profile,instagram.profile,telegram.profile')
   await page.getByRole('button', { name: /^筛选/ }).click()
-  await page.getByLabel('平台', { exact: true }).selectOption('instagram')
+  await platform('Instagram').click()
   await expect.poll(() => query.get('entity_type')).toBe('instagram.profile')
   await page.goto('/?entity_type=x.post')
   await expect.poll(() => query.get('entity_type')).toBe('x.post')
-  await expect(page.getByLabel('平台', { exact: true })).toHaveValue('x')
+  await expect(platform('X')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/?entity_type=x.profile')
   await expect.poll(() => query.get('entity_type')).toBe('x.profile')
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
@@ -103,7 +129,7 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   const accounts = kindTab(page, '账号')
   await expect(posts).toHaveAttribute('aria-current', 'page')
   await page.getByRole('button', { name: /^筛选/ }).click()
-  await page.getByLabel('可见性').selectOption('public')
+  await pick(page, VISIBILITY, '公开')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('public')
   await accounts.click()
   await expect(accounts).toHaveAttribute('aria-current', 'page')
@@ -119,17 +145,17 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   await expect(page.locator('summary[aria-label="作者"]')).toHaveCount(0)
   await expect(page.locator('[aria-label="媒体类型"]')).toHaveCount(0)
   await expect(page.getByLabel('敏感内容', { exact: true })).toHaveCount(0)
-  await page.getByLabel('可见性').selectOption('private')
+  await pick(page, VISIBILITY, '私密')
   await expect.poll(() => queries.at(-1)?.get('visibility')).toBe('private')
   expect(type()).toBe('x.profile,instagram.profile,telegram.profile')
   await posts.click()
-  await expect(page.getByLabel('可见性')).toHaveValue('private')
+  await expect(segment(page, VISIBILITY, '私密')).toBeChecked()
   // Its list was left with other filters, so it reads again.
   await expect.poll(type).toBe('x.post,instagram.post,telegram.post')
   expect(queries.at(-1)?.get('visibility')).toBe('private')
   const requests = queries.length
   await accounts.click()
-  await expect(page.getByLabel('可见性')).toHaveValue('private')
+  await expect(segment(page, VISIBILITY, '私密')).toBeChecked()
   // Its list was left with the same filters: kept, not asked for again.
   expect(queries.length).toBe(requests)
   await page.reload()
@@ -148,8 +174,8 @@ test('entity tabs share their filters and mobile statistic layout', async ({
   await sort.selectOption('followers')
   await expect.poll(() => queries.at(-1)?.get('sort')).toBe('followers')
   await expect(
-    page.getByLabel('排序方向').locator('option:checked'),
-  ).toHaveText('从多到少')
+    page.getByRole('button', { name: /^排序方向：/ }),
+  ).toHaveAccessibleName('排序方向：从多到少')
   await sort.selectOption('updated')
   await expect.poll(() => queries.at(-1)?.get('sort')).toBe('updated')
   // An order posts have too comes along to them.
@@ -225,7 +251,7 @@ test('Chinese filters support multiple media, date bounds and storage order', as
   await expect(page.getByLabel('收藏开始日期')).not.toHaveValue('')
   await page.getByLabel('收藏开始日期').fill('2026-09-01')
   await page.getByLabel('收藏结束日期').fill('2026-09-30')
-  await page.getByLabel('可见性').selectOption('private')
+  await pick(page, VISIBILITY, '私密')
   await expect.poll(() => query.get('visibility')).toBe('private')
   await expect.poll(() => query.get('media_type')).toBe('image,video')
   await expect.poll(() => query.get('saved_from')).toBeTruthy()
@@ -239,10 +265,18 @@ test('Chinese filters support multiple media, date bounds and storage order', as
   await expect(media('视频')).toHaveAccessibleName('视频：包含')
   await page.getByLabel('排序', { exact: true }).selectOption('storage')
   await expect.poll(() => query.get('sort')).toBe('storage')
-  await expect(
-    page.getByLabel('排序方向').locator('option:checked'),
-  ).toHaveText('从大到小')
-  await page.getByLabel('排序方向').selectOption('asc')
+  // Two directions: one button that says the one shown, and turns it over.
+  const order = page.getByRole('button', { name: /^排序方向：/ })
+  await expect(order).toHaveText('从大到小')
+  await expect(order).toHaveAccessibleName('排序方向：从大到小')
+  await order.click()
+  await expect.poll(() => query.get('order')).toBe('asc')
+  await expect(order).toHaveText('从小到大')
+  await expect(order.locator('.i-lucide-arrow-up-narrow-wide')).toBeVisible()
+  await order.click()
+  await expect.poll(() => query.get('order')).toBeNull()
+  await expect(order).toHaveText('从大到小')
+  await order.click()
   await expect.poll(() => query.get('order')).toBe('asc')
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect.poll(() => query.get('media_type')).toBeNull()
@@ -324,17 +358,16 @@ test('sensitive filter applies immediately and clears', async ({ page }) => {
   await page.goto('/')
   const panel = page.getByRole('button', { name: /^筛选/ })
   await panel.click()
-  const select = page.getByLabel('敏感内容', { exact: true })
-  await expect(select.locator('option')).toHaveText(['全部', '包含', '不包含'])
-  await select.selectOption('contains')
+  // Segments in a row, as the source state's.
+  const sensitive = page.getByRole('radiogroup', { name: '敏感内容' })
+  await expect(sensitive.locator('label')).toHaveText(['全部', '包含', '不含'])
+  await pick(page, '敏感内容', '包含')
   await expect.poll(() => query.get('sensitive')).toBe('contains')
   await expect(page.locator('.filter-summary')).toHaveText('包含敏感内容')
-  await select.selectOption('not_contains')
+  await pick(page, '敏感内容', '不含')
   await expect.poll(() => query.get('sensitive')).toBe('not_contains')
   await page.reload()
-  await expect(page.getByLabel('敏感内容', { exact: true })).toHaveValue(
-    'not_contains',
-  )
+  await expect(segment(page, '敏感内容', '不含')).toBeChecked()
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect.poll(() => query.get('sensitive')).toBeNull()
 })

@@ -44,7 +44,9 @@ import {
   hasTerms,
   joinQuery,
   plainWords,
+  POST_TYPES,
   readQuery,
+  selection,
   splitQuery,
   takeExclusions,
   takeKind,
@@ -63,6 +65,7 @@ import ChevronIcon from './ui/ChevronIcon.vue'
 import FilterChips from './ui/FilterChips.vue'
 import FoldToggle from './ui/FoldToggle.vue'
 import MultiSelect from './ui/MultiSelect.vue'
+import OrderToggle from './ui/OrderToggle.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 import WordSearchBox from './WordSearchBox.vue'
 const tags = shallowRef<Tag[]>([])
@@ -144,9 +147,13 @@ function relMinParam(params: URLSearchParams): number {
 function read(query: string) {
   const params = new URLSearchParams(query)
   const types = (params.get('entity_type') || '').split(',').filter(Boolean)
-  const platform = only(types.map(platformIdOf))
-  // Excluded media and post types have no parameters: `q` says them.
-  const own = takeExclusions(params.get('q') || '')
+  const platforms = types.map(platformIdOf).filter(isPlatformId)
+  // Excluded media and post types have no parameters: `q` says them, and
+  // excluded post types read as the others (`takeExclusions`).
+  const own = takeExclusions(
+    params.get('q') || '',
+    (params.get('post_type') || '').split(',').filter(Boolean),
+  )
   return {
     /** Tags wanted, any of them unless `tagMode` is `all`. */
     tag: shared ? [] : ids(params.get('tag')),
@@ -158,8 +165,8 @@ function read(query: string) {
     rel: relMode(params),
     /** 0 for the default. */
     relMin: shared ? 0 : relMinParam(params),
-    postTypes: (params.get('post_type') || '').split(',').filter(Boolean),
-    notPostType: own.notPostType,
+    /** Post types wanted, any of them; none (or all) for any type. */
+    postTypes: selection(POST_TYPES, own.postTypes, []) ?? [],
     authors: params.getAll('author'),
     layout: params.get('layout') === 'album' ? 'album' : '',
     order: params.get('order') || 'desc',
@@ -170,7 +177,8 @@ function read(query: string) {
     kind: only(types.map(kindOf)),
     /** The kind a folder holding both shows; it rides along. */
     tab: params.get('tab') || '',
-    platform: platform && isPlatformId(platform) ? platform : '',
+    /** Platforms wanted, any of them; none (or all) for any platform. */
+    platforms: selection(PLATFORM_IDS, platforms, []) ?? [],
     media: (params.get('media_type') || '').split(',').filter(Boolean),
     notMedia: own.notMedia,
     visibility: params.get('visibility') || '',
@@ -222,10 +230,11 @@ const orderNames = computed(() =>
  * kinds, so only a platform names any.
  */
 function entityTypes(f: Form) {
-  if (props.folder && !f.platform) return ''
-  if (!props.folder && f.kind !== 'profile' && !f.platform) return ''
+  const some = f.platforms.length > 0
+  if (props.folder && !some) return ''
+  if (!props.folder && f.kind !== 'profile' && !some) return ''
   const kinds: Kind[] = props.folder ? KINDS : f.kind ? [f.kind] : ['post']
-  const platforms = f.platform ? [f.platform] : PLATFORM_IDS
+  const platforms = some ? f.platforms : PLATFORM_IDS
   return kinds
     .flatMap((kind) => platforms.map((name) => entityType(name, kind)))
     .join(',')
@@ -248,12 +257,28 @@ const sensitiveNames: Record<string, string> = {
   contains: '包含敏感内容',
   not_contains: '不含敏感内容',
 }
-/** Source state as each tab names it: posts deleted, accounts suspended. */
+/**
+ * Source state as each tab names it, posts deleted, accounts suspended: in
+ * full where it stands alone (the summary, a condition's chip), and short
+ * under the control's heading 「原站状态」, which says the rest.
+ */
 const sourceStateNames = computed<Record<string, string>>(() =>
   posts.value
     ? { deleted: '原站已删除的动态', suspended: '作者被封禁的动态' }
     : { suspended: '被封禁的账号', deleted: '已不存在的账号' },
 )
+const sourceStateOptions = computed(() => [
+  { value: '', label: '全部' },
+  ...(posts.value
+    ? [
+        { value: 'deleted', label: '已删除' },
+        { value: 'suspended', label: '作者被封禁' },
+      ]
+    : [
+        { value: 'suspended', label: '被封禁' },
+        { value: 'deleted', label: '已不存在' },
+      ]),
+])
 /** Local calendar day `days` before today, as a date input writes it. */
 function daysAgo(days: number) {
   const d = new Date()
@@ -314,9 +339,8 @@ const open = useEntryState(
   `filters-open:${listName}`,
   !!(
     form.postTypes.length ||
-    form.notPostType.length ||
     form.notMedia.length ||
-    form.platform ||
+    form.platforms.length ||
     form.tag.length ||
     form.notTag.length ||
     form.relOf.length ||
@@ -344,13 +368,13 @@ const savedSummary = computed(
 )
 const active = computed(() =>
   [
-    form.platform ? platformName(form.platform) : '',
+    form.platforms.map(platformName).join('、'),
     tagSummary.value,
     relationSummary.value,
     choiceSummary(form.media, form.notMedia, mediaNames),
     // Authors are selected by identity; only their names are worth showing.
     form.authors.map((id) => authorNames.value[id] || id).join('、'),
-    choiceSummary(form.postTypes, form.notPostType, postTypeNames),
+    choiceSummary(form.postTypes, [], postTypeNames),
     visibilityNames[form.visibility],
     sensitiveNames[form.sensitive],
     sourceStateNames.value[form.sourceState],
@@ -420,8 +444,14 @@ const conditions = computed(() => {
   const add = (key: string, label: string | undefined, remove: () => void) => {
     if (label) found.push({ key, label, remove })
   }
-  if (form.platform)
-    add('platform', platformName(form.platform), () => (form.platform = ''))
+  // A value of a choice that covers everything, as the media's and the
+  // authors' are: lifting one wants the others left, the last any.
+  for (const id of form.platforms)
+    add(
+      `platform:${id}`,
+      platformName(id),
+      () => (form.platforms = without(form.platforms, id)),
+    )
   // A tag no longer listed has no name to show, as in the summary.
   for (const id of form.tag)
     add(
@@ -441,35 +471,32 @@ const conditions = computed(() => {
       form.rel = ''
       form.relMin = 0
     })
-  const choices = (
-    kind: string,
-    names: Record<string, string>,
-    wanted: 'media' | 'postTypes',
-    excluded: 'notMedia' | 'notPostType',
-  ) => {
-    for (const value of Object.keys(names)) {
-      if (form[wanted].includes(value))
-        add(
-          `${kind}:${value}`,
-          names[value],
-          () => (form[wanted] = without(form[wanted], value)),
-        )
-      if (form[excluded].includes(value))
-        add(
-          `not-${kind}:${value}`,
-          `非${names[value]}`,
-          () => (form[excluded] = without(form[excluded], value)),
-        )
-    }
+  for (const value of Object.keys(mediaNames)) {
+    if (form.media.includes(value))
+      add(
+        `media:${value}`,
+        mediaNames[value],
+        () => (form.media = without(form.media, value)),
+      )
+    if (form.notMedia.includes(value))
+      add(
+        `not-media:${value}`,
+        `非${mediaNames[value]}`,
+        () => (form.notMedia = without(form.notMedia, value)),
+      )
   }
-  choices('media', mediaNames, 'media', 'notMedia')
   for (const id of form.authors)
     add(
       `author:${id}`,
       authorNames.value[id] || id,
       () => (form.authors = without(form.authors, id)),
     )
-  choices('post-type', postTypeNames, 'postTypes', 'notPostType')
+  for (const value of form.postTypes)
+    add(
+      `post-type:${value}`,
+      postTypeNames[value],
+      () => (form.postTypes = without(form.postTypes, value)),
+    )
   add(
     'visibility',
     visibilityNames[form.visibility],
@@ -503,12 +530,7 @@ function stringify(f: Form) {
       f.rel && f.relOf.length > 1 && f.relMin ? String(f.relMin) : '',
     ],
     // In the chips' order, so one set is one address.
-    [
-      'post_type',
-      Object.keys(postTypeNames)
-        .filter((type) => f.postTypes.includes(type))
-        .join(','),
-    ],
+    ['post_type', (selection(POST_TYPES, f.postTypes, []) ?? []).join(',')],
     ['q', joinQuery(f.q, exclusionTerms(f))],
     ['layout', f.layout],
     ['tab', f.tab],
@@ -601,7 +623,7 @@ watch([tags, authorTerms], () => {
   if (boxText.value === composed) recompose()
 })
 const NO_CONTROLS = {
-  platform: '',
+  platforms: [],
   tag: [],
   tagMode: '',
   notTag: [],
@@ -609,7 +631,6 @@ const NO_CONTROLS = {
   rel: '',
   relMin: 0,
   postTypes: [],
-  notPostType: [],
   authors: [],
   media: [],
   notMedia: [],
@@ -670,6 +691,10 @@ function absorb() {
   if (!fields.every((field) => empty(form[field]))) return
   Object.assign(form, controls, { q })
   if (form.from || form.to) customRange.value = true
+  // The query box was there for terms the controls now say: with words
+  // alone left (`-platform:x` read as the other platforms), the mode
+  // chosen holds again.
+  if (forced.value) forced.value = plainWords(form.q) === undefined
   const query = build()
   settled = query
   searching.value = searches(query)
@@ -705,15 +730,14 @@ const clearable = computed(() => {
   q.delete('layout')
   q.delete('tab')
   q.delete('related_to')
-  return !!form.platform || [...q.values()].some(Boolean)
+  return !!form.platforms.length || [...q.values()].some(Boolean)
 })
 // Every discrete control applies itself; only the keyword box waits for Enter.
 watch(
   () => [
     form.kind,
-    form.platform,
+    form.platforms.join(','),
     form.postTypes.join(','),
-    form.notPostType.join(','),
     form.tag.join(','),
     form.tagMode,
     form.notTag.join(','),
@@ -856,6 +880,11 @@ const choices = (names: Record<string, string>) =>
   Object.entries(names).map(([id, name]) => ({ id, name }))
 const mediaOptions = choices(mediaNames)
 const postTypeOptions = choices(postTypeNames)
+const platformOptions = PLATFORMS.map(({ id, name, icon }) => ({
+  id,
+  name,
+  icon,
+}))
 // Tags are managed where they are picked: each chip opens its editor.
 const managing = shallowRef(false)
 const editing = shallowRef<Tag>()
@@ -950,9 +979,10 @@ provide(FILTER_CARD, {
   },
   mediaOptions,
   postTypeOptions,
+  platformOptions,
   range,
   rangeOptions,
-  sourceStateNames,
+  sourceStateOptions,
   relationSummary,
   clearable,
   clear,
@@ -987,6 +1017,22 @@ const SORT_PICKER =
 // The native picker, invisible, covers the value it shows.
 const SORT_FIELD =
   'absolute inset-0 w-full max-w-full cursor-pointer appearance-none border-0 bg-transparent pr-6.5 text-link opacity-0'
+// The rows of segments line up: each label as wide as the longest
+// (作者可见性, five characters of the row's 15px text), the segments the
+// rest of the row.
+const SEGMENTS_LABEL = 'w-18.75 flex-none'
+const SEGMENTS = 'min-w-0 flex-1'
+const VISIBILITIES = [
+  { value: '', label: '全部' },
+  { value: 'public', label: '公开' },
+  { value: 'private', label: '私密' },
+]
+// As the sidebar's card names them: 「不含」 fits a segment.
+const SENSITIVITIES = [
+  { value: '', label: '全部' },
+  { value: 'contains', label: '包含' },
+  { value: 'not_contains', label: '不含' },
+]
 const HINT = 'm-0 px-inset pb-2.5 text-12 leading-[1.5] text-subtle'
 const TAG_FILTER = 'px-inset pb-3 pt-2.5'
 const TAG_TITLE = 'mb-2 mt-0 flex items-center justify-between text-15'
@@ -1061,19 +1107,12 @@ const MODE_INPUT =
                 <option value="following">关注数</option>
               </template></select
             ><ChevronIcon :class="CHEVRON" /></span
-          ><span v-if="form.sort !== 'relevance'" :class="SORT_PICKER"
-            ><span class="sort-value" aria-hidden="true">{{
-              form.order === 'asc' ? orderNames.asc : orderNames.desc
-            }}</span
-            ><select
-              v-model="form.order"
-              :class="SORT_FIELD"
-              aria-label="排序方向"
-            >
-              <option value="desc">{{ orderNames.desc }}</option>
-              <option value="asc">{{ orderNames.asc }}</option></select
-            ><ChevronIcon :class="CHEVRON" /></span
-        ></span>
+          ><OrderToggle
+            v-if="form.sort !== 'relevance'"
+            v-model="form.order"
+            class="text-link px-1 rounded-md pressable min-h-10"
+            :names="orderNames"
+        /></span>
       </div>
       <!-- On its own line: beside the sort pickers a phone has room for a
          word or two of it. -->
@@ -1109,20 +1148,17 @@ const MODE_INPUT =
         <p v-if="modeNote" :class="HINT" class="pt-2.5" role="status">
           {{ modeNote }}
         </p>
-        <label v-if="!withinProfile" :class="OPTION_BUTTON">
-          平台<span :class="PICKER"
-            ><select
-              v-model="form.platform"
-              :class="PICKER_FIELD"
-              aria-label="平台"
-            >
-              <option value="">全部</option>
-              <option v-for="p in PLATFORMS" :key="p.id" :value="p.id">
-                {{ p.name }}
-              </option></select
-            ><ChevronIcon :class="CHEVRON"
-          /></span>
-        </label>
+        <!-- Each item is on one platform: any of those chosen, all of them
+             none. -->
+        <div v-if="!withinProfile" :class="TAG_FILTER">
+          <p :class="TAG_TITLE">平台</p>
+          <FilterChips
+            v-model:include="form.platforms"
+            label="平台"
+            exhaustive
+            :options="platformOptions"
+          />
+        </div>
         <!-- Tags are your own vocabulary, so they get the same chips as in the
            collection itself, not a picker that hides them. A tap wants a
            tag, a second excludes it, a third lets it go. -->
@@ -1244,8 +1280,7 @@ const MODE_INPUT =
               重试
             </button>
           </p>
-          <!-- Chips as the tags', so a type can be excluded too (not in a
-             share, whose search is only words). -->
+          <!-- Chips as the tags', so a type can be excluded too. -->
           <div :class="TAG_FILTER">
             <p :class="TAG_TITLE">媒体类型</p>
             <FilterChips
@@ -1255,59 +1290,48 @@ const MODE_INPUT =
               :options="mediaOptions"
             />
           </div>
+          <!-- A post is one type only, so not one is the others. -->
           <div :class="TAG_FILTER">
             <p :class="TAG_TITLE">动态类型</p>
             <FilterChips
               v-model:include="form.postTypes"
-              v-model:exclude="form.notPostType"
               label="动态类型"
+              exhaustive
               :options="postTypeOptions"
             />
           </div>
         </template>
-        <label :class="OPTION_BUTTON"
-          >{{ posts ? '作者可见性' : '可见性'
-          }}<span :class="PICKER"
-            ><select
-              v-model="form.visibility"
-              :class="PICKER_FIELD"
-              :aria-label="posts ? '作者可见性' : '可见性'"
-            >
-              <option value="">全部</option>
-              <option value="public">公开</option>
-              <option value="private">私密</option></select
-            ><ChevronIcon :class="CHEVRON" /></span
-        ></label>
-        <label v-if="posts" :class="OPTION_BUTTON"
-          >敏感内容<span :class="PICKER"
-            ><select
-              v-model="form.sensitive"
-              :class="PICKER_FIELD"
-              aria-label="敏感内容"
-            >
-              <option value="">全部</option>
-              <option value="contains">包含</option>
-              <option value="not_contains">不包含</option></select
-            ><ChevronIcon :class="CHEVRON" /></span
-        ></label>
+        <!-- These three have a few values each, all in view as segments,
+             as the sidebar's card has them. -->
+        <div :class="OPTION">
+          <span :class="SEGMENTS_LABEL">{{
+            posts ? '作者可见性' : '可见性'
+          }}</span><SegmentedControl
+            v-model="form.visibility"
+            :class="SEGMENTS"
+            :label="posts ? '作者可见性' : '可见性'"
+            :options="VISIBILITIES"
+          />
+        </div>
+        <div v-if="posts" :class="OPTION">
+          <span :class="SEGMENTS_LABEL">敏感内容</span
+          ><SegmentedControl
+            v-model="form.sensitive"
+            :class="SEGMENTS"
+            label="敏感内容"
+            :options="SENSITIVITIES"
+          />
+        </div>
         <!-- Public on the platform, so a share filters by it too. -->
-        <label :class="OPTION_BUTTON"
-          >原站状态<span :class="PICKER"
-            ><select
-              v-model="form.sourceState"
-              :class="PICKER_FIELD"
-              aria-label="原站状态"
-            >
-              <option value="">全部</option>
-              <option
-                v-for="(name, value) in sourceStateNames"
-                :key="value"
-                :value="value"
-              >
-                {{ name }}
-              </option></select
-            ><ChevronIcon :class="CHEVRON" /></span
-        ></label>
+        <div :class="OPTION">
+          <span :class="SEGMENTS_LABEL">原站状态</span
+          ><SegmentedControl
+            v-model="form.sourceState"
+            :class="SEGMENTS"
+            label="原站状态"
+            :options="sourceStateOptions"
+          />
+        </div>
         <label v-if="!shared" :class="OPTION_BUTTON"
           >收藏日期<span :class="PICKER"
             ><select

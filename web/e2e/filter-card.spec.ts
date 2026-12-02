@@ -14,6 +14,11 @@ const chip = (page: Page, group: string, name: string) =>
   card(page)
     .getByRole('group', { name: group })
     .getByRole('button', { name: new RegExp(`^${name}：`) })
+/** A chip of a choice that covers everything: chosen or not. */
+const toggle = (page: Page, group: string, name: string) =>
+  card(page)
+    .getByRole('group', { name: group, exact: true })
+    .getByRole('button', { name, exact: true })
 const kindTab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: '类型' })
@@ -52,7 +57,7 @@ test.describe('at 1280px', () => {
     }
 
     // A change applies at once, and the box says it too.
-    await chip(page, '动态类型', '引用').click()
+    await toggle(page, '动态类型', '引用').click()
     await expect(page).toHaveURL(/post_type=quote/)
     await expect(box(page)).toHaveValue('is:quote')
     await chip(page, '媒体类型', '视频').click()
@@ -64,7 +69,10 @@ test.describe('at 1280px', () => {
     await box(page).fill('is:repost')
     await box(page).press('Enter')
     await expect(page).toHaveURL(/post_type=repost/)
-    await expect(chip(page, '动态类型', '转发')).toHaveClass(/include/)
+    await expect(toggle(page, '动态类型', '转发')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
       '视频：不限',
     )
@@ -91,17 +99,21 @@ test.describe('at 1280px', () => {
     ).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('a query’s exclusions are excluded chips, and the chips write them', async ({
+  test('a query’s excluded media are excluded chips; excluded post types the others', async ({
     page,
   }) => {
     await mockDesktop(page)
     await page.goto('/')
     await expect(card(page)).toBeVisible()
     const q = () => new URL(page.url()).searchParams.get('q')
+    const types = () => new URL(page.url()).searchParams.get('post_type')
 
     await box(page).fill('-has:video -is:original')
     await box(page).press('Enter')
-    await expect.poll(q).toBe('-has:video -is:original')
+    // Not original is quotes and reposts: the chips have no excluded state.
+    await expect.poll(types).toBe('quote,repost')
+    await expect.poll(q).toBe('-has:video')
+    await expect(box(page)).toHaveValue('-has:video (is:quote OR is:repost)')
     await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
       '视频：排除',
     )
@@ -109,33 +121,34 @@ test.describe('at 1280px', () => {
       'text-decoration-line',
       'line-through',
     )
-    await expect(chip(page, '动态类型', '原创')).toHaveAccessibleName(
-      '原创：排除',
+    await expect(toggle(page, '动态类型', '原创')).toHaveAttribute(
+      'aria-pressed',
+      'false',
     )
-    // The rest are neither, and All is not lit.
-    await expect(chip(page, '动态类型', '引用')).toHaveAccessibleName(
-      '引用：不限',
+    for (const name of ['引用', '转发'])
+      await expect(toggle(page, '动态类型', name)).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+    await expect(toggle(page, '动态类型', '全部')).toHaveAttribute(
+      'aria-pressed',
+      'false',
     )
-    await expect(
-      card(page)
-        .getByRole('group', { name: '动态类型' })
-        .getByRole('button', { name: '全部', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'false')
 
     // Excluded, then neither: the term leaves the box.
     await chip(page, '媒体类型', '视频').click()
     await expect(chip(page, '媒体类型', '视频')).toHaveAccessibleName(
       '视频：不限',
     )
-    await expect(box(page)).toHaveValue('-is:original')
-    await expect.poll(q).toBe('-is:original')
+    await expect(box(page)).toHaveValue('(is:quote OR is:repost)')
+    await expect.poll(q).toBeNull()
     // Neither, wanted, excluded.
     await chip(page, '媒体类型', '图片').click()
-    await expect(box(page)).toHaveValue('has:image -is:original')
+    await expect(box(page)).toHaveValue('has:image (is:quote OR is:repost)')
     await expect(page).toHaveURL(/media_type=image/)
     await chip(page, '媒体类型', '图片').click()
-    await expect(box(page)).toHaveValue('-has:image -is:original')
-    await expect.poll(q).toBe('-has:image -is:original')
+    await expect(box(page)).toHaveValue('-has:image (is:quote OR is:repost)')
+    await expect.poll(q).toBe('-has:image')
     expect(new URL(page.url()).searchParams.get('media_type')).toBeNull()
 
     // A reload reads them back from the address.
@@ -143,10 +156,91 @@ test.describe('at 1280px', () => {
     await expect(chip(page, '媒体类型', '图片')).toHaveAccessibleName(
       '图片：排除',
     )
-    await expect(chip(page, '动态类型', '原创')).toHaveAccessibleName(
-      '原创：排除',
+    await expect(toggle(page, '动态类型', '转发')).toHaveAttribute(
+      'aria-pressed',
+      'true',
     )
-    await expect(box(page)).toHaveValue('-has:image -is:original')
+    await expect(box(page)).toHaveValue('-has:image (is:quote OR is:repost)')
+
+    // A tap lets a type go; the last one chosen back is all, no filter.
+    await toggle(page, '动态类型', '转发').click()
+    await expect.poll(types).toBe('quote')
+    await toggle(page, '动态类型', '原创').click()
+    await expect.poll(types).toBe('post,quote')
+    await toggle(page, '动态类型', '转发').click()
+    await expect.poll(types).toBeNull()
+    await expect(toggle(page, '动态类型', '全部')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(box(page)).toHaveValue('-has:image')
+  })
+
+  test('the platforms, the direction and the source state, without pickers', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    await page.goto('/')
+    await expect(card(page)).toBeVisible()
+    const param = (name: string) => () =>
+      new URL(page.url()).searchParams.get(name)
+
+    // The direction is one button, beside the order's picker.
+    const order = card(page).getByRole('button', { name: /^排序方向：/ })
+    await expect(order).toHaveText('从新到旧')
+    await expect(
+      card(page).getByRole('combobox', { name: '排序方向' }),
+    ).toHaveCount(0)
+    await order.click()
+    await expect.poll(param('order')).toBe('asc')
+    await expect(order).toHaveAccessibleName('排序方向：从旧到新')
+    await expect(box(page)).toHaveValue('')
+    await order.click()
+    await expect.poll(param('order')).toBeNull()
+
+    await card(page).getByText('更多条件').click()
+    // Platforms are chips with their logos, any of those chosen.
+    await toggle(page, '平台', 'X').click()
+    await toggle(page, '平台', 'Telegram').click()
+    await expect.poll(param('entity_type')).toBe('x.post,telegram.post')
+    await expect(box(page)).toHaveValue('(platform:x OR platform:telegram)')
+    // An excluded platform from the box is the others.
+    await box(page).fill('-platform:instagram')
+    await box(page).press('Enter')
+    await expect.poll(param('entity_type')).toBe('x.post,telegram.post')
+    await expect(box(page)).toHaveValue('(platform:x OR platform:telegram)')
+    await box(page).fill('-platform:x')
+    await box(page).press('Enter')
+    await expect.poll(param('entity_type')).toBe('instagram.post,telegram.post')
+    await expect(toggle(page, '平台', 'X')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await expect(toggle(page, '平台', 'Instagram')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    // The source state is segments, as the author's visibility, named short
+    // under its heading.
+    const state = card(page).getByRole('radiogroup', { name: '原站状态' })
+    await expect(state.locator('label')).toHaveText([
+      '全部',
+      '已删除',
+      '作者被封禁',
+    ])
+    await state.getByText('已删除').click()
+    await expect.poll(param('source_state')).toBe('deleted')
+    await expect(box(page)).toHaveValue(
+      '(platform:instagram OR platform:telegram) state:deleted',
+    )
+    await page.screenshot({ path: 'test-results/filter-card-controls.png' })
+    await state.getByText('全部').click()
+    await expect.poll(param('source_state')).toBeNull()
+    await kindTab(page, '账号').click()
+    await expect(
+      card(page).getByRole('radiogroup', { name: '原站状态' }).locator('label'),
+    ).toHaveText(['全部', '被封禁', '已不存在'])
   })
 
   test('posts and accounts are tabs, each with its address and its own card', async ({

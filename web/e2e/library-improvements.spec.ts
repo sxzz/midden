@@ -81,9 +81,9 @@ test('restores sort controls and opens author links in a new tab', async ({
   })
   await page.reload()
   await expect(sort).toHaveValue('published')
-  await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveValue(
-    'asc',
-  )
+  await expect(
+    page.getByRole('button', { name: /^排序方向：/ }),
+  ).toHaveAccessibleName('排序方向：从旧到新')
   const opened = context.waitForEvent('page')
   await page.locator('.avatar-link').click({ modifiers: ['ControlOrMeta'] })
   const tab = await opened
@@ -105,14 +105,14 @@ test('restores sort controls and opens author links in a new tab', async ({
     .getByRole('link', { name: '探索' })
   await explore.click()
   await expect(page).toHaveURL(/\/\?sort=published&order=asc$/)
-  await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveValue(
-    'asc',
-  )
+  await expect(
+    page.getByRole('button', { name: /^排序方向：/ }),
+  ).toHaveAccessibleName('排序方向：从旧到新')
   await explore.click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('combobox', { name: '排序方向' })).toHaveValue(
-    'desc',
-  )
+  await expect(
+    page.getByRole('button', { name: /^排序方向：/ }),
+  ).toHaveAccessibleName('排序方向：从新到旧')
 })
 
 test('authors load with skeletons once their list opens; post type filters update the request', async ({
@@ -148,7 +148,7 @@ test('authors load with skeletons once their list opens; post type filters updat
   expect(authorRequests).toBe(1)
   await page
     .getByRole('group', { name: '动态类型' })
-    .getByRole('button', { name: /^引用：/ })
+    .getByRole('button', { name: '引用', exact: true })
     .click()
   await expect.poll(() => query.get('post_type')).toBe('quote')
 })

@@ -312,11 +312,6 @@ const KNOWN_TYPES: Record<Kind, Set<string>> = {
 export const isEntityType = (type: string, kind: Kind) =>
   KNOWN_TYPES[kind].has(type)
 
-/** The accounts' entity types of the platforms whose follow lists are kept. */
-export const RELATION_PROFILE_TYPES = PLATFORMS.filter((p) => p.relations).map(
-  (p) => entityType(p.id, 'profile'),
-)
-
 /**
  * An account's own page on its platform, by its entity type (`x.profile`):
  * by its handle, or where the platform has one, by its id.

@@ -3,13 +3,21 @@ import { useTemplateRef, watch } from 'vue'
 import { useFold } from '../../composables/useFold'
 import FoldToggle from './FoldToggle.vue'
 /**
- * Choices a list filters by (tags, media, post types) as pills with three
- * states: wanted, excluded, neither.
+ * Choices a list filters by (tags, media) as pills with three states:
+ * wanted, excluded, neither. Choices that cover everything and exclude
+ * one another (post types, platforms) are `exhaustive`: two states, since
+ * excluding one is wanting the others, and wanting all is no filter.
  */
 const props = defineProps<{
   /** Names the group for assistive tech; the heading stays outside. */
   label: string
-  options: { id: string; name: string }[]
+  /** `icon`: a presetIcons class drawn before the name. */
+  options: { id: string; name: string; icon?: string }[]
+  /**
+   * Every item is one of the options, and one only: a pill is wanted or
+   * not, and all of them wanted is none (`全部`).
+   */
+  exhaustive?: boolean
   /**
    * Folded to two rows under this name of the entry's state (useFold);
    * without it, all of them always.
@@ -38,6 +46,18 @@ const state = (id: string) =>
 function cycle(id: string) {
   const now = pending ?? { include: include.value, exclude: exclude.value }
   const was = stateIn(now, id)
+  if (props.exhaustive) {
+    const wanted = props.options
+      .map((option) => option.id)
+      .filter((item) => (item === id ? !was : now.include.includes(item)))
+    pending = {
+      include: wanted.length === props.options.length ? [] : wanted,
+      exclude: [],
+    }
+    include.value = pending.include
+    if (exclude.value.length) exclude.value = []
+    return
+  }
   pending = {
     include:
       was === ''
@@ -97,10 +117,20 @@ const folding = useFold(list, props.fold, () => props.options)
       :key="option.id"
       type="button"
       :class="[state(option.id), CHIP, STATES[state(option.id)]]"
-      :aria-label="`${option.name}：${stateNames[state(option.id)]}`"
+      :aria-label="
+        exhaustive
+          ? undefined
+          : `${option.name}：${stateNames[state(option.id)]}`
+      "
+      :aria-pressed="exhaustive ? state(option.id) === 'include' : undefined"
       @click="cycle(option.id)"
     >
-      {{ option.name }}
+      <span
+        v-if="option.icon"
+        class="mr-1.5 size-4"
+        :class="option.icon"
+        aria-hidden="true"
+      />{{ option.name }}
     </button>
   </div>
   <FoldToggle

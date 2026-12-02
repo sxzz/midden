@@ -1,13 +1,13 @@
 <script setup vapor lang="ts">
-import { computed, inject, shallowRef } from 'vue'
+import { inject, shallowRef } from 'vue'
 import { FILTER_CARD } from '../filter-card'
 import { FILTER_MODES } from '../filter-mode'
-import { PLATFORM_NAMES } from '../platforms'
 import ConditionChips from './ConditionChips.vue'
 import RelationFilter from './RelationFilter.vue'
 import ChevronIcon from './ui/ChevronIcon.vue'
 import FilterChips from './ui/FilterChips.vue'
 import MultiSelect from './ui/MultiSelect.vue'
+import OrderToggle from './ui/OrderToggle.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 // What a group of the card is made of; each class appears whole, so UnoCSS
 // sees it.
@@ -18,6 +18,10 @@ const HINT = 'm-0 text-12 leading-[1.45] text-destructive'
 const SELECT = 'relative flex min-w-0 flex-1'
 const FIELD =
   'min-h-7.5 w-full appearance-none rounded-lg border-0 bg-fill pl-2.5 pr-6.5 text-13 text-text'
+// The sort direction's toggle, a field's size beside the order's picker,
+// shaded deeper than its fill under a pointer or a finger.
+const TOGGLE =
+  'min-h-7.5 flex-1 justify-center rounded-lg bg-fill px-2.5 text-13 text-text not-disabled:active:bg-[color-mix(in_srgb,var(--text)_8%,var(--fill))] not-disabled:hover:bg-[color-mix(in_srgb,var(--text)_8%,var(--fill))]'
 const DATE = 'grid gap-0.5 text-12 text-subtle'
 const DATE_INPUT =
   'min-h-7.5 min-w-0 rounded-lg border-0 bg-fill px-1.5 text-13 text-text'
@@ -47,9 +51,10 @@ const {
   authors,
   mediaOptions,
   postTypeOptions,
+  platformOptions,
   range,
   rangeOptions,
-  sourceStateNames,
+  sourceStateOptions,
   relationSummary,
   clearable,
   clear,
@@ -68,12 +73,10 @@ const all = (options: Record<string, string>) => [
 ]
 const visibilities = all({ public: '公开', private: '私密' })
 const sensitivities = all({ contains: '包含', not_contains: '不含' })
-const platforms = all(PLATFORM_NAMES)
-const sourceStates = computed(() => all(sourceStateNames.value))
 /** More Filters opens by itself when one of its filters is set. */
 const moreSet = () =>
   !!(
-    form.platform ||
+    form.platforms.length ||
     form.visibility ||
     form.sensitive ||
     form.sourceState ||
@@ -152,24 +155,23 @@ const setRange = (event: Event) =>
             </template></select
           ><ChevronIcon
             class="pointer-events-none right-2 top-1/2 absolute -translate-y-1/2" /></span
-        ><span v-if="form.sort !== 'relevance'" :class="SELECT"
-          ><select v-model="form.order" :class="FIELD" aria-label="排序方向">
-            <option value="desc">{{ orderNames.desc }}</option>
-            <option value="asc">{{ orderNames.asc }}</option></select
-          ><ChevronIcon
-            class="pointer-events-none right-2 top-1/2 absolute -translate-y-1/2"
-        /></span>
+        ><OrderToggle
+          v-if="form.sort !== 'relevance'"
+          v-model="form.order"
+          :class="TOGGLE"
+          :names="orderNames"
+        />
       </div>
     </div>
 
     <template v-if="posts">
       <div :class="GROUP">
         <span :class="LABEL" aria-hidden="true">动态类型</span>
-        <!-- Chips as the tags', so a type can be excluded too. -->
+        <!-- A post is one type only, so not one is the others. -->
         <FilterChips
           v-model:include="form.postTypes"
-          v-model:exclude="form.notPostType"
           label="动态类型"
+          exhaustive
           :options="postTypeOptions"
         />
       </div>
@@ -325,10 +327,11 @@ const setRange = (event: Event) =>
       </summary>
       <div v-if="!withinProfile" :class="GROUP">
         <span :class="LABEL" aria-hidden="true">平台</span>
-        <SegmentedControl
-          v-model="form.platform"
+        <FilterChips
+          v-model:include="form.platforms"
           label="平台"
-          :options="platforms"
+          exhaustive
+          :options="platformOptions"
         />
       </div>
       <div :class="GROUP">
@@ -350,23 +353,12 @@ const setRange = (event: Event) =>
         />
       </div>
       <div :class="GROUP">
-        <span :class="LABEL">原站状态</span>
-        <span :class="SELECT"
-          ><select
-            v-model="form.sourceState"
-            :class="FIELD"
-            aria-label="原站状态"
-          >
-            <option
-              v-for="option in sourceStates"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
-            </option></select
-          ><ChevronIcon
-            class="pointer-events-none right-2 top-1/2 absolute -translate-y-1/2"
-        /></span>
+        <span :class="LABEL" aria-hidden="true">原站状态</span>
+        <SegmentedControl
+          v-model="form.sourceState"
+          label="原站状态"
+          :options="sourceStateOptions"
+        />
       </div>
       <div v-if="!shared" :class="ROW">
         <RelationFilter

@@ -216,8 +216,10 @@ it('filters a shared folder newest posts first, without tags', async () => {
     ['发布时间', '更新时间'],
   )
   expect(
-    el.querySelector<HTMLSelectElement>('select[aria-label=排序方向]')!.value,
-  ).toBe('desc')
+    el
+      .querySelector('button[aria-label^=排序方向]')!
+      .getAttribute('aria-label'),
+  ).toBe('排序方向：从新到旧')
 
   // The filters are there; the owner's tags and save dates are not.
   ;[...el.querySelectorAll('button')]
@@ -232,9 +234,9 @@ it('filters a shared folder newest posts first, without tags', async () => {
 
   // A choice goes to the address and to the public list.
   const quote = () =>
-    el.querySelector<HTMLButtonElement>(
-      '[aria-label=动态类型] [aria-label^=引用]',
-    )!
+    [
+      ...el.querySelectorAll<HTMLButtonElement>('[aria-label=动态类型] button'),
+    ].find((button) => button.textContent?.trim() === '引用')!
   quote().click()
   await vi.waitFor(() =>
     expect(router.currentRoute.value.query.post_type).toBe('quote'),
@@ -242,19 +244,17 @@ it('filters a shared folder newest posts first, without tags', async () => {
   await vi.waitFor(() =>
     expect(listed().at(-1)!.get('post_type')).toBe('quote'),
   )
-  // A share's search is the query language too: a second tap excludes it,
-  // said in `q`, and the box says it.
+  expect(quote().getAttribute('aria-pressed')).toBe('true')
+  // A share's search is the query language too, and the box says it.
+  expect(
+    el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!.value,
+  ).toBe('is:quote')
+  // A second tap lets it go.
   quote().click()
   await vi.waitFor(() =>
     expect(router.currentRoute.value.query.post_type).toBeUndefined(),
   )
-  expect(quote().className).toContain('exclude')
-  await vi.waitFor(() => expect(listed().at(-1)!.get('q')).toBe('-is:quote'))
-  expect(
-    el.querySelector<HTMLInputElement>('input[aria-label="搜索或筛选"]')!.value,
-  ).toBe('-is:quote')
-  quote().click()
-  await vi.waitFor(() => expect(listed().at(-1)!.get('q')).toBeFalsy())
+  await vi.waitFor(() => expect(listed().at(-1)!.get('post_type')).toBeNull())
 
   // The author picker reads the share's own authors.
   const picker = el.querySelector<HTMLDetailsElement>('details.multi-select')!

@@ -175,9 +175,7 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   const order = page.getByRole('combobox', { name: '排序', exact: true })
   await expect(order).toHaveValue('relevance')
   expect(sorts.at(-1)).toBe('relevance')
-  await expect(
-    page.getByRole('combobox', { name: '排序方向', exact: true }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^排序方向：/ })).toHaveCount(0)
   await order.selectOption('published')
   await expect(page).toHaveURL(/sort=published/)
   await expect.poll(() => sorts.at(-1)).toBe('published')
@@ -456,9 +454,7 @@ test('sort selection resets pagination and carries into subsequent pages', async
   expect(new URLSearchParams(requests.at(-1)).has('cursor')).toBe(false)
   await page.getByText('采集排序 20', { exact: true }).scrollIntoViewIfNeeded()
   await expect(page.getByText('采集排序 末页')).toBeVisible()
-  await page
-    .getByRole('combobox', { name: '排序方向', exact: true })
-    .selectOption('asc')
+  await page.getByRole('button', { name: '排序方向：从新到旧' }).click()
   await expect(page.getByText('采集排序 1', { exact: true })).toBeVisible()
   const reset = new URLSearchParams(requests.at(-1))
   expect(reset.get('order')).toBe('asc')

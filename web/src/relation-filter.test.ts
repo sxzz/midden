@@ -17,7 +17,7 @@ it('keys an account as the server keys an author', () => {
     'x/x.profile/a%2Fb',
   )
   expect(relationQuery('x/x.profile/100', 'mutual')).toEqual({
-    entity_type: 'x.profile,instagram.profile',
+    entity_type: 'x.profile,instagram.profile,telegram.profile',
     rel_of: 'x/x.profile/100',
     rel: 'mutual',
   })
@@ -86,7 +86,7 @@ it('names several accounts and how many of them', () => {
   expect(relMinOf(null, 1)).toBe(1)
   expect(relMinOf('x', 5)).toBe(2)
   expect(relationQuery(['a', 'b'], 'following', 2)).toEqual({
-    entity_type: 'x.profile,instagram.profile',
+    entity_type: 'x.profile,instagram.profile,telegram.profile',
     rel_of: ['a', 'b'],
     rel: 'following',
   })
