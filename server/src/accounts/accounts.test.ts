@@ -2,7 +2,8 @@ import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
-import { captureURL, selectedConnection } from '#capture/records.ts'
+import { captureURL, recapture, selectedConnection } from '#capture/records.ts'
+import { startUpdate } from '#capture/update-start.ts'
 import { accountCredentials, captures, connections } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
@@ -11,6 +12,8 @@ import { addUser } from '#testing/users.ts'
 import { adminId, deleteUser } from '#users/users.ts'
 import {
   addAccount,
+  addScope,
+  checkAccount,
   listAccounts,
   revokeAccount,
   selectAccount,
@@ -169,6 +172,106 @@ describe('accounts', () => {
     ).toMatchObject({ state: 'revoked', credentialRef: null })
     expect(ctx.db.select().from(accountCredentials).all()).toEqual([])
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe('')
+  })
+
+  test('a user adds, checks and removes their own accounts; shared ones, and everyone’s choice, are the admin’s', async () => {
+    const { ctx } = setup()
+    const admin = adminId(ctx.db)
+    const friend = addUser(ctx.db)
+    const shared = await addAccount(ctx, 'fake', credential('alice'))
+    expect(addScope(ctx.db, admin, undefined)).toBe('shared')
+    expect(addScope(ctx.db, friend, undefined)).toBe('personal')
+    expect(() => addScope(ctx.db, friend, 'shared')).toThrow(
+      '只有管理员能添加共享账号',
+    )
+    const own = await addAccount(ctx, 'fake', credential('bob'), {
+      userId: friend,
+      scope: addScope(ctx.db, friend, undefined),
+    })
+    // They see the shared one by name, and use it; they cannot remove it.
+    expect(
+      listAccounts(ctx, friend).accounts.map((a) => [a.name, a.scope]),
+    ).toEqual([
+      ['采集账号', 'shared'],
+      ['采集账号', 'personal'],
+    ])
+    expect(() => revokeAccount(ctx, shared.id, friend)).toThrow(
+      '共享账号由管理员管理',
+    )
+    await expect(checkAccount(ctx, shared.id, friend)).rejects.toThrow(
+      '共享账号由管理员管理',
+    )
+    await checkAccount(ctx, own.id, friend)
+    // Going back to everyone's choice is theirs; changing it is not.
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(own.id)
+    expect(() => selectAccount(ctx, 'fake', '', friend)).toThrow(
+      '共享账号的选择由管理员决定',
+    )
+    selectAccount(ctx, 'fake', shared.id, friend)
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
+    selectAccount(ctx, 'fake', own.id, friend)
+    expect(selectedConnection(ctx.db, 'fake', admin)).toBe(shared.id)
+    // The admin changes everyone's: the friend's own still comes first.
+    selectAccount(ctx, 'fake', '', admin)
+    expect(selectedConnection(ctx.db, 'fake', admin)).toBe('')
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe(own.id)
+    expect(() => selectAccount(ctx, 'fake', shared.id, friend)).toThrow(
+      '共享账号的选择由管理员决定',
+    )
+    revokeAccount(ctx, own.id, friend)
+    expect(selectedConnection(ctx.db, 'fake', friend)).toBe('')
+  })
+
+  test('a refresh never borrows another user’s own account; protected content without one is not fetched anonymously', async () => {
+    const { ctx, requests } = setup()
+    const admin = adminId(ctx.db)
+    const friend = addUser(ctx.db)
+    await addAccount(ctx, 'fake', credential('admins-own'), {
+      userId: admin,
+      scope: 'personal',
+    })
+    const job = captureURL(ctx, 'https://fake.test/p/1', admin)
+    await ctx.queue.drain()
+    const id = job.collectionId
+    const used = () => {
+      const last = requests.at(-1)!
+      return last.credential ? Buffer.from(last.credential.data).toString() : ''
+    }
+    expect(used()).toBe('admins-own')
+    // Refreshed by the friend: anonymously, as they have no account.
+    recapture(ctx, id, { userId: friend })
+    await ctx.queue.drain()
+    expect(used()).toBe('')
+    // With an account of their own, through it.
+    await addAccount(ctx, 'fake', credential('friends-own'), {
+      userId: friend,
+      scope: 'personal',
+    })
+    recapture(ctx, id, { userId: friend })
+    await ctx.queue.drain()
+    expect(used()).toBe('friends-own')
+    // The admin's own refresh still goes through the admin's.
+    recapture(ctx, id, { userId: admin })
+    await ctx.queue.drain()
+    expect(used()).toBe('admins-own')
+    // Its account protected, and the friend without an account: not
+    // fetched; an update of theirs skips it.
+    revokeAccount(ctx, selectedConnection(ctx.db, 'fake', friend), friend)
+    ctx.db.$client
+      .prepare(
+        'UPDATE catalog SET subject_protected = 1 WHERE collection_id = ?',
+      )
+      .run(id)
+    const before = requests.length
+    expect(() => recapture(ctx, id, { userId: friend })).toThrow(
+      '此平台需要账号',
+    )
+    startUpdate(ctx, { target: 'many', ids: [id] }, { userId: friend })
+    await ctx.queue.drain()
+    expect(requests.length).toBe(before)
+    expect(
+      ctx.db.$client.prepare('SELECT reason FROM update_skips').all(),
+    ).toEqual([{ reason: 'account' }])
   })
 
   test('the vault refuses tampered or moved ciphertext', () => {

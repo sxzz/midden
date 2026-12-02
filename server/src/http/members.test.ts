@@ -66,6 +66,17 @@ const V1_FOR_MEMBERS = [
   'GET /jobs/:id',
   'GET /collections/:id/update',
   'GET /collections/:id/availability',
+  // Capture accounts: the shared ones to use, their own to add, check,
+  // remove and choose (shared ones are the admin's: 403).
+  'GET /accounts',
+  'POST /accounts',
+  'PUT /accounts/selection',
+  'POST /accounts/:id/check',
+  'DELETE /accounts/:id',
+  'POST /account-logins',
+  'GET /account-logins/:id',
+  'POST /account-logins/:id/password',
+  'DELETE /account-logins/:id',
   // Relations, a collection and its history.
   'GET /collections/compare',
   'GET /collections/graph',

@@ -6,6 +6,7 @@ import {
   accountCredentials,
   accountSelections,
   connections,
+  users,
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { isProviderFailure, type Platform } from '#platforms/platform.ts'
@@ -13,7 +14,7 @@ import { defaultProvider, supports } from '#platforms/registry.ts'
 import { status } from '#platforms/rpc.ts'
 import { adminId } from '#users/users.ts'
 import type { CaptureContext } from '#capture/context.ts'
-import type { Transaction } from '#db/client.ts'
+import type { Executor, Transaction } from '#db/client.ts'
 import type {
   CheckConnectionResponse,
   Credential,
@@ -213,6 +214,47 @@ function select(
     .run()
 }
 
+/**
+ * The account, when this user may manage it (check, remove): their own;
+ * a shared one only for the admin, who adds them. Another user's is none.
+ */
+function manageable(
+  tx: Transaction | AccountsContext['db'],
+  id: string,
+  userId: string,
+) {
+  const connection = visible(tx, id, userId)
+  if (!connection) throw new AppError('not_found')
+  if (connection.userId === null && !isAdmin(tx, userId))
+    throw new AppError('forbidden', '共享账号由管理员管理')
+  return connection
+}
+
+function isAdmin(db: Executor, userId: string): boolean {
+  return (
+    db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get()?.role === 'admin'
+  )
+}
+
+/**
+ * The scope a user adds an account in: the admin's default is shared,
+ * anyone else's personal; only the admin adds shared ones (Q119).
+ */
+export function addScope(
+  db: Executor,
+  userId: string,
+  asked: AccountScope | undefined,
+): AccountScope {
+  if (isAdmin(db, userId)) return asked ?? 'shared'
+  if (asked === 'shared')
+    throw new AppError('forbidden', '只有管理员能添加共享账号')
+  return 'personal'
+}
+
 /** The account, when this user may see and use it. */
 function visible(
   tx: Transaction | AccountsContext['db'],
@@ -236,8 +278,7 @@ export function revokeAccount(
   userId: string = adminId(ctx.db),
 ): void {
   ctx.db.transaction((tx) => {
-    const connection = visible(tx, id, userId)
-    if (!connection) throw new AppError('not_found')
+    const connection = manageable(tx, id, userId)
     if (connection.state === 'revoked') return
     tx.update(connections)
       .set({
@@ -261,8 +302,7 @@ export async function checkAccount(
   id: string,
   userId: string = adminId(ctx.db),
 ): Promise<void> {
-  const connection = visible(ctx.db, id, userId)
-  if (!connection) throw new AppError('not_found')
+  const connection = manageable(ctx.db, id, userId)
   if (connection.state !== 'ready' || !connection.credentialRef)
     throw new AppError('connection')
   const platform = ctx.platforms.byId(connection.adapterId)
@@ -307,9 +347,11 @@ export async function checkAccount(
 
 /**
  * Choose the account a user's captures of a platform go through; '' means
- * anonymous. A shared account is everyone's choice, and the user's own
- * choice is dropped so that it shows; one of their own accounts is theirs
- * alone and leaves everyone's as it is.
+ * anonymous. One of their own accounts is theirs alone and leaves
+ * everyone's as it is. A shared account, or anonymous, is everyone's
+ * choice, the admin's to make: the user's own choice is dropped so that it
+ * shows. Anyone else may go back to it (choosing what everyone's is) but
+ * not change it.
  */
 export function selectAccount(
   ctx: CaptureContext,
@@ -328,12 +370,28 @@ export function selectAccount(
         ),
       )
       .run()
+  /** Everyone's choice: the admin's to change, anyone's to go back to. */
+  const everyones = (tx: Transaction, id: string | null) => {
+    if (!isAdmin(tx, userId)) {
+      const now = tx
+        .select({ id: accountSelections.connectionId })
+        .from(accountSelections)
+        .where(
+          and(
+            eq(accountSelections.adapterId, adapterId),
+            eq(accountSelections.userId, ''),
+          ),
+        )
+        .get()?.id
+      if ((now ?? null) !== id)
+        throw new AppError('forbidden', '共享账号的选择由管理员决定')
+    }
+    forget(tx)
+    select(tx, adapterId, id, '')
+  }
   if (!connectionId) {
     defaultProvider(platform, 'none')
-    ctx.db.transaction((tx) => {
-      forget(tx)
-      select(tx, adapterId, null, '')
-    })
+    ctx.db.transaction((tx) => everyones(tx, null))
     return
   }
   ctx.db.transaction((tx) => {
@@ -342,10 +400,7 @@ export function selectAccount(
       throw new AppError('not_found')
     if (connection.state !== 'ready') throw new AppError('connection')
     if (connection.userId) select(tx, adapterId, connectionId, userId)
-    else {
-      forget(tx)
-      select(tx, adapterId, connectionId, '')
-    }
+    else everyones(tx, connectionId)
   })
 }
 

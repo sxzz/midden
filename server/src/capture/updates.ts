@@ -71,7 +71,7 @@ import {
   readsAgain,
 } from './retry-units.ts'
 import { knownGoneSQL, type SourceState } from './source-state.ts'
-import { submit, type Job } from './submit.ts'
+import { sourceFor, submit, type Job } from './submit.ts'
 import { hasOlder, itemKinds, olderPage, savedIds } from './update-start.ts'
 import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
@@ -132,8 +132,8 @@ function submitItem(
       if (!page?.nextPageCursor) return { skipped: 'no_more_pages' }
       return submit(ctx, {
         url: item.url,
-        providerId: page.providerId,
-        connectionId: page.connectionId ?? undefined,
+        // Through its last page's account, unless that is another user's.
+        ...sourceFor(ctx.db, page, update.userId, collectionId),
         pageCursor: page.nextPageCursor,
         ...budget(ctx, update.options),
         options: update.options,

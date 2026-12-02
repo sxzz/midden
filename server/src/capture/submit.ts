@@ -3,6 +3,7 @@ import { newId } from '#db/id.ts'
 import {
   captureRunning,
   captures,
+  catalog,
   collections,
   connections,
   library,
@@ -29,6 +30,7 @@ import {
   storedOptions,
   type StoredOptions,
 } from './options.ts'
+import { selectedConnection } from './records.ts'
 import { requestRelations } from './relations.ts'
 import { stagePrefetch } from './staging.ts'
 import type { Executor, Transaction } from '#db/client.ts'
@@ -111,6 +113,46 @@ export function requester(
   return input.userId
 }
 
+/**
+ * The account a refresh of saved content goes through for whoever asks
+ * (docs/design/multi-user.md §10.5): the source that saved it when it is
+ * anonymous, a shared account or one of the asker's own; never another
+ * user's personal account, whose place the asker's own selection takes.
+ * Content of a protected account that the asker has no account for is not
+ * fetched anonymously (it would read as deleted): it needs an account.
+ */
+export function sourceFor(
+  db: Executor,
+  saved: { providerId: string; connectionId: string | null; adapterId: string },
+  userId: string | null,
+  collectionId: string,
+): { providerId: string | undefined; connectionId: string | undefined } {
+  const kept = {
+    providerId: saved.providerId,
+    connectionId: saved.connectionId ?? undefined,
+  }
+  if (!saved.connectionId) return kept
+  const owner = db
+    .select({ userId: connections.userId })
+    .from(connections)
+    .where(eq(connections.id, saved.connectionId))
+    .get()
+  if (!owner || owner.userId === null || owner.userId === userId) return kept
+  const own = selectedConnection(db, saved.adapterId, userId)
+  if (!own && protectedSubject(db, collectionId))
+    throw new AppError('account_required')
+  return { providerId: undefined, connectionId: own || undefined }
+}
+
+/** Whether a saved collection's account is protected, as last seen. */
+function protectedSubject(db: Executor, collectionId: string): boolean {
+  return !!db
+    .select({ protected: catalog.subjectProtected })
+    .from(catalog)
+    .where(eq(catalog.collectionId, collectionId))
+    .get()?.protected
+}
+
 export interface Job {
   id: string
   collectionId: string
@@ -163,6 +205,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
         url: collections.url,
         providerId: library.providerId,
         connectionId: library.connectionId,
+        adapterId: library.adapterId,
       })
       .from(library)
       .innerJoin(collections, eq(collections.id, library.collectionId))
@@ -170,8 +213,10 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       .get()
     if (!saved) throw new AppError('not_found')
     input.url = saved.url
-    input.providerId = saved.providerId
-    input.connectionId = saved.connectionId ?? undefined
+    Object.assign(
+      input,
+      sourceFor(db, saved, requester(db, input), input.refreshId),
+    )
   }
   if (!input.url) throw new AppError('invalid_target')
   const resolved = ctx.platforms.resolve(input.url)

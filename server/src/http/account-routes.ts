@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import * as v from 'valibot'
 import {
   addAccount,
+  addScope,
   checkAccount,
   listAccounts,
   revokeAccount,
@@ -79,12 +80,15 @@ export function accountRoutes(
   return (
     new Hono<Env>()
       // The platforms are this process's; the rest is two small reads.
-      .get('/accounts', inline, (c) =>
+      // The shared accounts and one's own (Q143).
+      .get('/accounts', inline, members, (c) =>
         c.json(accounts(c.get('principal').userId)),
       )
 
+      // Anyone adds personal accounts; shared ones are the admin's (Q119).
       .post(
         '/accounts',
+        members,
         json(
           v.strictObject({
             platform: v.string(),
@@ -96,11 +100,12 @@ export function accountRoutes(
         async (c) => {
           const input = c.req.valid('json')
           const { userId } = c.get('principal')
+          const scope = addScope(ctx.db, userId, input.scope)
           const { id } = await addAccount(
             ctx,
             input.platform,
             { credential: Buffer.from(input.credential), name: input.name },
-            { userId, scope: input.scope },
+            { userId, scope },
           )
           // The web app names the account it just added from this response.
           const account = listAccounts(ctx, userId).accounts.find(
@@ -115,6 +120,7 @@ export function accountRoutes(
       // this process's own state: its reads stay here too.
       .post(
         '/account-logins',
+        members,
         json(
           v.strictObject({
             platform: v.literal('telegram'),
@@ -124,18 +130,23 @@ export function accountRoutes(
         ),
         (c) => {
           const { name, scope } = c.req.valid('json')
+          const { userId } = c.get('principal')
           return c.json(
-            login().start(c.get('principal').userId, { name, scope }),
+            login().start(userId, {
+              name,
+              scope: addScope(ctx.db, userId, scope),
+            }),
           )
         },
       )
-      .get('/account-logins/:id', inline, (c) =>
+      .get('/account-logins/:id', inline, members, (c) =>
         c.json(login().view(c.req.param('id'), c.get('principal').userId)),
       )
       // The account's two-step verification password, which goes to the
       // check with Telegram and nowhere else.
       .post(
         '/account-logins/:id/password',
+        members,
         json(
           v.strictObject({
             password: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
@@ -150,13 +161,14 @@ export function accountRoutes(
             ),
           ),
       )
-      .delete('/account-logins/:id', (c) => {
+      .delete('/account-logins/:id', members, (c) => {
         login().cancel(c.req.param('id'), c.get('principal').userId)
         return c.body(null, 204)
       })
 
       .put(
         '/accounts/selection',
+        members,
         json(v.strictObject({ platform: v.string(), account_id: v.string() })),
         (c) => {
           const input = c.req.valid('json')
@@ -166,12 +178,13 @@ export function accountRoutes(
         },
       )
 
-      .post('/accounts/:id/check', async (c) => {
+      // One's own; shared ones the admin's alone.
+      .post('/accounts/:id/check', members, async (c) => {
         await checkAccount(ctx, c.req.param('id'), c.get('principal').userId)
         return c.body(null, 204)
       })
 
-      .delete('/accounts/:id', (c) => {
+      .delete('/accounts/:id', members, (c) => {
         revokeAccount(ctx, c.req.param('id'), c.get('principal').userId)
         return c.body(null, 204)
       })

@@ -195,6 +195,8 @@ function routes(w: World) {
     '/library/stats?tz=Asia%2FTokyo',
     '/folders',
     '/tags',
+    '/accounts',
+    '/captures',
     '/session',
     '/tokens',
     '/sessions',
@@ -641,9 +643,8 @@ describe('what another user reads of the admin’s', () => {
     for (const route of [
       ...routes(w).v1.filter((r) => !/^\/(?:session|tokens|sessions)$/.test(r)),
       // Refused there as here.
-      '/captures',
+      '/captures?scope=all',
       '/shares',
-      '/accounts',
     ]) {
       const a = await there(route)
       const b = await w.web(route)
