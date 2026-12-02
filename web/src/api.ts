@@ -210,6 +210,7 @@ export type VideoRemoval = NonNullable<
 export type Accounts = Ok<typeof client.accounts.$get>
 export type Account = Accounts['accounts'][number]
 export type AccountPlatform = Accounts['platforms'][number]
+export type AccountLogin = Ok<(typeof client)['account-logins']['$post']>
 export type Tag = Ok<typeof client.tags.$get>[number]
 /** What became of an edited tag, for lists and filters that name it. */
 export interface TagChange {

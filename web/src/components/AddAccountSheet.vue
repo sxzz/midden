@@ -10,24 +10,30 @@ const props = defineProps<{
   error?: string
 }>()
 const LABEL = 'block mb-2 text-13 font-semibold text-subtle'
+const SWITCH =
+  'relative h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill m-0 [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
 const emit = defineEmits<{
-  submit: [credential: string, name: string]
+  /** `personal`: for the captures of whoever adds it alone. */
+  submit: [credential: string, name: string, personal: boolean]
   cancel: []
 }>()
 const credential = shallowRef('')
 const label = shallowRef('')
+const personal = shallowRef(false)
 watch(
   () => props.open,
   (open) => {
     if (open) {
       credential.value = ''
       label.value = ''
+      personal.value = false
     }
   },
 )
 function submit() {
   const value = credential.value.trim()
-  if (value && !props.busy) emit('submit', value, label.value.trim())
+  if (value && !props.busy)
+    emit('submit', value, label.value.trim(), personal.value)
 }
 </script>
 
@@ -64,6 +70,19 @@ function submit() {
         maxlength="100"
         autocomplete="off"
         placeholder="用于区分多个账号"
+      />
+    </label>
+    <label class="px-4 pt-3 flex gap-3 min-h-12 items-center justify-between">
+      <span class="text-15"
+        >仅自己使用<small class="text-subtle block text-13"
+          >关闭时所有用户的采集都可以用它</small
+        ></span
+      ><input
+        v-model="personal"
+        :class="SWITCH"
+        type="checkbox"
+        role="switch"
+        aria-label="仅自己使用"
       />
     </label>
     <p

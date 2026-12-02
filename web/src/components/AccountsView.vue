@@ -11,6 +11,7 @@ import {
 import { toast, toastFailure } from '../composables/useToast'
 import AddAccountSheet from './AddAccountSheet.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
+import TelegramLoginSheet from './TelegramLoginSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
@@ -26,7 +27,11 @@ const busy = shallowRef(false)
 const adding = shallowRef<AccountPlatform>()
 const addError = shallowRef('')
 const removing = shallowRef<Account>()
-const addable = computed(() => data.value?.platforms.some((p) => p.can_add))
+const addable = computed(() =>
+  data.value?.platforms.some((p) => p.can_add || p.login),
+)
+/** Telegram signs its accounts in itself, by QR code. */
+const signingIn = shallowRef(false)
 
 async function load() {
   loading.value = true
@@ -74,14 +79,21 @@ async function select(platform: string, account = '') {
     busy.value = false
   }
 }
-async function add(credential: string, name: string) {
+async function add(credential: string, name: string, personal: boolean) {
   const platform = adding.value?.id
   if (!platform || busy.value) return
   busy.value = true
   addError.value = ''
   try {
     const account = await call(
-      client.accounts.$post({ json: { platform, credential, name } }),
+      client.accounts.$post({
+        json: {
+          platform,
+          credential,
+          name,
+          scope: personal ? 'personal' : 'shared',
+        },
+      }),
     )
     adding.value = undefined
     toast(`已添加并选择 ${label(account)}。`)
@@ -91,6 +103,12 @@ async function add(credential: string, name: string) {
   } finally {
     busy.value = false
   }
+}
+async function signedIn(id: string) {
+  signingIn.value = false
+  await load()
+  const account = data.value?.accounts.find((a) => a.id === id)
+  toast(account ? `已添加并选择 ${label(account)}。` : '已添加账号。')
 }
 async function remove() {
   const account = removing.value
@@ -126,7 +144,7 @@ async function remove() {
   <template v-else-if="data">
     <template v-for="p in data.platforms" :key="p.id">
       <ListSection
-        v-if="p.public || p.can_add || accountsOf(p.id).length"
+        v-if="p.public || p.can_add || p.login || accountsOf(p.id).length"
         :title="`${p.name} 采集来源`"
       >
         <p
@@ -161,6 +179,10 @@ async function remove() {
                 v-if="a.state !== 'ready'"
                 class="text-destructive block text-13"
                 >需重新授权</small
+              ><small
+                v-else-if="a.scope === 'personal'"
+                class="scope text-subtle block text-13"
+                >仅自己使用</small
               ></span
             ><span
               v-if="a.selected"
@@ -185,6 +207,12 @@ async function remove() {
           :disabled="busy"
           @select="openAdd(p)"
         />
+        <ListButton
+          v-if="p.login === 'qr'"
+          label="扫码登录"
+          :disabled="busy"
+          @select="signingIn = true"
+        />
       </ListSection>
     </template>
     <p
@@ -206,6 +234,11 @@ async function remove() {
     :busy="busy"
     @confirm="remove"
     @cancel="removing = undefined"
+  />
+  <TelegramLoginSheet
+    :open="signingIn"
+    @done="signedIn"
+    @cancel="signingIn = false"
   />
   <AddAccountSheet
     :open="!!adding"

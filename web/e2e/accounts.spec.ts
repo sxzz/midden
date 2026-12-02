@@ -46,6 +46,7 @@ test('Instagram and X choose their accounts independently', async ({
         platform: 'instagram',
         credential: 'fixture-cookie',
         name: '',
+        scope: 'shared',
       })
       const account = {
         id: instagram,
@@ -251,6 +252,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
     platform: 'x',
     credential: 'opaque-cookie',
     name: '主号',
+    scope: 'shared',
   })
   const account = page.getByRole('button', {
     name: '@synthetic · 主号',
