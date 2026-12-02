@@ -79,9 +79,5 @@ export const channelButtons = (channel: ForwardedChannel): Keyboard => [
       text: '采集整个频道',
       callback_data: `/channel_save ${channelArg(channel)}`,
     },
-    {
-      text: '每天更新这个频道',
-      callback_data: `/channel_watch ${channelArg(channel)}`,
-    },
   ],
 ]

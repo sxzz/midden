@@ -37,7 +37,7 @@ const FIELDS = /\s+/
  * the rest are links.
  */
 const STOP = '/collection_stop'
-const ACTIONS = new Set([STOP, '/channel_save', '/channel_watch'])
+const ACTIONS = new Set([STOP, '/channel_save'])
 
 /**
  * The kind of chat an update comes from when the bot may answer it: a

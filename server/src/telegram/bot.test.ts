@@ -9,10 +9,8 @@ import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
 import {
   captures,
   collections,
-  library,
   loginTokens,
   passkeyTokens,
-  watches,
 } from '#db/schema.ts'
 import { encodeCredential } from '#platforms/telegram/credential.ts'
 import {
@@ -429,10 +427,6 @@ describe('the bot', () => {
               text: '采集整个频道',
               callback_data: '/channel_save 1500000001 harbor_notes',
             },
-            {
-              text: '每天更新这个频道',
-              callback_data: '/channel_watch 1500000001 harbor_notes',
-            },
           ],
         ],
       },
@@ -466,48 +460,10 @@ describe('the bot', () => {
       ctx!.db.select({ url: collections.url }).from(collections).all(),
     ).toContainEqual({ url: 'https://t.me/c/1500000002/42' })
 
-    // Every day: not saved yet, so the channel is captured first.
-    press(OWNER, privateChat(OWNER), '/channel_watch 1500000001 harbor_notes')
-    await until('sendMessage', 6)
-    expect(sent()[5]!.text).toBe(
-      '频道还没有保存：已开始采集，完成后再点「每天更新这个频道」。',
-    )
-    const profile = ctx!.db
-      .select()
-      .from(collections)
-      .where(eq(collections.url, 'https://t.me/harbor_notes'))
-      .get()!
-    expect(profile.kind).toBe('profile')
-    // Once saved (as its capture would leave it), the button sets the watch.
-    ctx!.db
-      .update(collections)
-      .set({ externalId: '1500000001' })
-      .where(eq(collections.id, profile.id))
-      .run()
-    ctx!.db
-      .insert(library)
-      .values({
-        collectionId: profile.id,
-        providerId: TELEGRAM_PROVIDER,
-        adapterId: 'telegram',
-      })
-      .onConflictDoNothing()
-      .run()
-    press(OWNER, privateChat(OWNER), '/channel_watch 1500000001 harbor_notes')
-    await until('sendMessage', 7)
-    expect(sent()[6]!.text).toBe('已设为每天更新这个频道，可在网页中修改。')
-    expect(ctx!.db.select().from(watches).all()).toMatchObject([
-      {
-        collectionId: profile.id,
-        everyCount: 1,
-        everyUnit: 'day',
-        options: { posts: 'until_existing' },
-      },
-    ])
     // Nobody but the admin presses it.
     press(VIEWER, privateChat(VIEWER), '/channel_save 1500000001 harbor_notes')
-    await until('answerCallbackQuery', 3)
-    expect(sent()).toHaveLength(7)
+    await until('answerCallbackQuery', 1)
+    expect(sent()).toHaveLength(5)
   })
 
   test('binding and unbinding an account sets and clears its commands', async () => {

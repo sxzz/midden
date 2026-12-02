@@ -83,7 +83,6 @@ test('the channel buttons carry the channel, within the 64 bytes Telegram allows
     .map((button) => ('callback_data' in button ? button.callback_data : ''))
   expect(data).toEqual([
     '/channel_save 1500000001 a_name_of_thirty_two_characters_',
-    '/channel_watch 1500000001 a_name_of_thirty_two_characters_',
   ])
   for (const item of data)
     expect(Buffer.byteLength(item)).toBeLessThanOrEqual(64)
