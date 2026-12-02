@@ -22,13 +22,22 @@ const props = defineProps<{
   captured?: boolean
   /** Only the post the article embeds by this id, where the article shows it. */
   embedded?: string
+  /**
+   * Only the post a Telegram post replies to, above its text; the other
+   * cards leave it out.
+   */
+  replied?: boolean
 }>()
 const relations = computed(() => {
   const cards = relationCards(props.collection, {
     compact: props.compact,
     captured: props.captured,
     embedded: props.embedded,
-  }).filter((card) => card.outgoing !== !!props.incoming)
+  }).filter(
+    (card) =>
+      card.outgoing !== !!props.incoming &&
+      (card.type === 'replied') === !!props.replied,
+  )
   // Quotes first, then reposts, each in the order found.
   return props.incoming
     ? [
@@ -44,9 +53,14 @@ const uid = `relation-${Math.random().toString(36).slice(2, 8)}`
 const rootClass = computed(() =>
   props.incoming || props.embedded !== undefined
     ? 'gap-0 mt-0'
-    : props.compact
-      ? 'gap-2.5 mt-2'
-      : 'gap-2.5 mt-3.5',
+    : props.replied
+      ? // Above the text: a row's comes first in its content.
+        props.compact
+        ? 'gap-2.5 mb-2'
+        : 'gap-2.5 mt-3'
+      : props.compact
+        ? 'gap-2.5 mt-2'
+        : 'gap-2.5 mt-3.5',
 )
 // A bordered card separates the referenced post from the surrounding text; as
 // incoming it is a row of the section under the post, parted by the inset
@@ -86,7 +100,7 @@ const META = computed(() => [
     v-if="relations.length"
     class="relations grid"
     :class="[rootClass, { compact, incoming }]"
-    :aria-label="incoming ? undefined : '帖子关联'"
+    :aria-label="incoming ? undefined : replied ? '回复的帖子' : '帖子关联'"
   >
     <div
       v-for="relation in relations"

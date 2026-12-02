@@ -263,6 +263,12 @@ const storage = computed(() =>
       <span
         class="content col-[-3/-1] row-start-2 min-w-0 self-start not-empty:mt-1"
       >
+        <PostRelations
+          :collection="collection"
+          :show-sensitive="showSensitive"
+          compact
+          replied
+        />
         <!-- Six lines hold a full-length tweet on a phone (about 280 Latin
              or 120 Chinese characters) and keep a long post from filling
              the screen. -->

@@ -148,3 +148,45 @@ it('names a quoted post that publishes an article by its summary', () => {
   )[0]
   expect(authored?.text).toBe('[文章] 山中笔记')
 })
+
+it('shows the post a Telegram post replies to, saved or by its link', () => {
+  const telegramRoot = entity({
+    key: 'post',
+    type: 'telegram.post',
+    external_id: '1500000001:7',
+  })
+  const replied = (saved: boolean) =>
+    entity({
+      key: 'replied',
+      type: 'telegram.post',
+      external_id: '1500000001:5',
+      context_only: true,
+      data: { text: '' },
+      ...(saved
+        ? { saved_collection_id: 'saved-5', saved_text: 'When is high tide?' }
+        : {}),
+    })
+  const graph = (saved: boolean) =>
+    withIncoming(
+      [],
+      [{ source: 'post', target: 'replied', type: 'replied' }],
+      [telegramRoot, replied(saved)],
+    )
+  expect(relationCards(graph(true))).toMatchObject([
+    {
+      type: 'replied',
+      outgoing: true,
+      text: 'When is high tide?',
+      href: expect.stringContaining('saved-5'),
+      external: false,
+    },
+  ])
+  // Not saved (yet): its number in the channel, linking to Telegram.
+  expect(relationCards(graph(false))).toMatchObject([
+    {
+      text: '帖子 #5',
+      href: 'https://t.me/c/1500000001/5',
+      external: true,
+    },
+  ])
+})

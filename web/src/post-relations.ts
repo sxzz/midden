@@ -13,17 +13,23 @@ import type { Asset, Collection, Entity } from './api'
 // A post's quote and repost relations as cards: the post it quotes or
 // reposts (outgoing), and the posts and accounts that quote or repost it
 // (incoming). PostRelations draws them; the post's page heads the incoming
-// ones with their counts (`incomingTitle`).
+// ones with their counts (`incomingTitle`). A Telegram post's reply is one
+// too: the post it replies to, drawn above its text.
 
 const INSTAGRAM_SHORTCODE = /^[\w-]{1,20}$/
 const INSTAGRAM_HANDLE = /^\w[\w.]{0,29}$/
 const NUMERIC_ID = /^\d+$/
 const X_HANDLE = /^\w{1,15}$/
+/** A Telegram post's id: its channel's and the message's. */
+const TELEGRAM_POST = /^(\d+):(\d+)$/
 
 export interface RelationCard {
   key: string
-  /** `embedded`: a post an X Article embeds, shown where the article does. */
-  type: 'quoted' | 'reposted' | 'embedded'
+  /**
+   * `embedded`: a post an X Article embeds, shown where the article does.
+   * `replied`: the post a Telegram post replies to, shown above its text.
+   */
+  type: 'quoted' | 'reposted' | 'embedded' | 'replied'
   outgoing: boolean
   assets: Asset[]
   collectionId?: string
@@ -102,8 +108,15 @@ export function relationCards(
     ])
   }
   const candidates: Candidate[] = graph.relations.flatMap((relation) => {
-    if (relation.type !== 'quoted' && relation.type !== 'reposted') return []
+    if (
+      relation.type !== 'quoted' &&
+      relation.type !== 'reposted' &&
+      relation.type !== 'replied'
+    )
+      return []
     const outgoing = relation.source === graph.root
+    // Only the post's own reply: what replies to it is not listed.
+    if (relation.type === 'replied' && !outgoing) return []
     if (!outgoing && (compact || relation.target !== graph.root)) return []
     const entity = graph.entities.find(
       (item) => item.key === (outgoing ? relation.target : relation.source),
@@ -147,7 +160,12 @@ function buildCards(
 ): RelationCard[] {
   const cards = new Map<string, RelationCard>()
   for (const { type, entity, outgoing, author } of candidates) {
-    if (type !== 'quoted' && type !== 'reposted' && type !== 'embedded')
+    if (
+      type !== 'quoted' &&
+      type !== 'reposted' &&
+      type !== 'embedded' &&
+      type !== 'replied'
+    )
       continue
     const postLink = isPostEntity(entity)
     if (
@@ -158,19 +176,23 @@ function buildCards(
     const externalId = entity.external_id || ''
     const handle =
       typeof entity.data.username === 'string' ? entity.data.username : ''
-    const externalURL = entity.type.startsWith('instagram.')
-      ? postLink &&
-        typeof entity.data.shortcode === 'string' &&
-        INSTAGRAM_SHORTCODE.test(entity.data.shortcode)
-        ? `https://www.instagram.com/p/${entity.data.shortcode}/`
-        : !postLink && INSTAGRAM_HANDLE.test(handle)
-          ? `https://www.instagram.com/${handle}/`
-          : ''
-      : NUMERIC_ID.test(externalId)
-        ? `https://x.com/${postLink ? 'x/status' : 'i/user'}/${externalId}`
-        : !postLink && X_HANDLE.test(handle)
-          ? `https://x.com/${handle}`
-          : ''
+    const telegramPost =
+      entity.type === 'telegram.post' ? TELEGRAM_POST.exec(externalId) : null
+    const externalURL = telegramPost
+      ? `https://t.me/c/${telegramPost[1]}/${telegramPost[2]}`
+      : entity.type.startsWith('instagram.')
+        ? postLink &&
+          typeof entity.data.shortcode === 'string' &&
+          INSTAGRAM_SHORTCODE.test(entity.data.shortcode)
+          ? `https://www.instagram.com/p/${entity.data.shortcode}/`
+          : !postLink && INSTAGRAM_HANDLE.test(handle)
+            ? `https://www.instagram.com/${handle}/`
+            : ''
+        : NUMERIC_ID.test(externalId)
+          ? `https://x.com/${postLink ? 'x/status' : 'i/user'}/${externalId}`
+          : !postLink && X_HANDLE.test(handle)
+            ? `https://x.com/${handle}`
+            : ''
     const href = entity.saved_collection_id
       ? collectionHref(entity.saved_collection_id)
       : externalURL
@@ -191,6 +213,10 @@ function buildCards(
     const name =
       typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
+    // A Telegram post not saved yet is named by its number in the channel.
+    const placeholder = telegramPost
+      ? `帖子 #${telegramPost[2]}`
+      : `帖子${externalId}`
     // A profile card is its own account, so it never repeats an attribution.
     const attribution = postLink ? author : undefined
     const published =
@@ -219,12 +245,12 @@ function buildCards(
       published: published || prior?.published || '',
       key,
       text: postLink
-        ? text || `帖子${externalId}`
+        ? text || placeholder
         : name || (handle ? `@${handle}` : `账号${externalId}`),
       // A placeholder (e.g. post ID fallback) is plain text.
       parts: postLink
         ? richText(
-            text || `帖子${externalId}`,
+            text || placeholder,
             text ? richContext(collection, entity) : {},
           )
         : [],

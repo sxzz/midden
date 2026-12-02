@@ -5,6 +5,7 @@ import { richContext, richText } from './rich-text'
 import {
   clock,
   galleryAssets,
+  hasReplyCard,
   linkPreview,
   postFiles,
   postOrigin,
@@ -146,6 +147,22 @@ it('says where a post came from', () => {
     ),
   ).toEqual({ forwarded: { name: 'Someone' } })
   expect(postOrigin(telegramPost(post({}))!)).toEqual({})
+  // With the reply shown as a card, only the text it quotes stays.
+  expect(postOrigin(forwarded, true)).toEqual({
+    forwarded: { name: 'Tide Office', href: 'https://t.me/tide_office/88' },
+    quote: 'When?',
+  })
+})
+
+it('knows whether a reply has a card of its own', () => {
+  const item = post({})
+  expect(hasReplyCard(item)).toBe(false)
+  item.graph!.relations.push({
+    source: 'post',
+    target: 'replied',
+    type: 'replied',
+  })
+  expect(hasReplyCard(item)).toBe(true)
 })
 
 it('reads the link preview and the reactions', () => {

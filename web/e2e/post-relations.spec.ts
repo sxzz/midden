@@ -3,7 +3,8 @@ import { expect, test, type Page } from './test'
 
 // A post's quote relations as X shows them: the post it quotes embedded
 // under its body, and the posts and accounts quoting or reposting it in a
-// section of their own, headed by their counts alone.
+// section of their own, headed by their counts alone. A Telegram post's
+// reply is a card too, above its text.
 
 const sidebar = (page: Page) =>
   page.getByRole('complementary', { name: '侧栏' })
@@ -51,6 +52,71 @@ async function mockQuoted(page: Page) {
   )
 }
 
+const CHANNEL = '1500000001'
+const REPLY_ID = '00000000-0000-4000-8000-00000000a207'
+/** A Telegram post replying to one of its channel's that is saved. */
+async function mockReply(page: Page) {
+  await mockDesktop(page)
+  const channel = {
+    key: 'author',
+    type: 'telegram.profile',
+    external_id: CHANNEL,
+    context_only: true,
+    data: {
+      username: 'harbor_notes',
+      name: 'Harbor Notes',
+      metadata: { protected: false },
+    },
+  }
+  await page.route(`**/v1/collections/${REPLY_ID}`, (r) =>
+    r.fulfill({
+      json: {
+        ...posts[0]!,
+        id: REPLY_ID,
+        platform: 'telegram',
+        kind: 'post',
+        external_id: `${CHANNEL}:7`,
+        url: 'https://t.me/harbor_notes/7',
+        text: '六点涨潮。',
+        author_name: 'Harbor Notes',
+        assets: [],
+        graph: {
+          root: 'post',
+          entities: [
+            {
+              key: 'post',
+              type: 'telegram.post',
+              external_id: `${CHANNEL}:7`,
+              data: {
+                text: '六点涨潮。',
+                reply_to: {
+                  post_id: `${CHANNEL}:5`,
+                  url: 'https://t.me/harbor_notes/5',
+                },
+              },
+            },
+            channel,
+            {
+              key: 'replied',
+              type: 'telegram.post',
+              external_id: `${CHANNEL}:5`,
+              context_only: true,
+              saved_collection_id: QUOTED_ID,
+              saved_text: '今天几点涨潮？',
+              data: { text: '' },
+            },
+          ],
+          relations: [
+            { source: 'post', target: 'author', type: 'authored_by' },
+            { source: 'post', target: 'replied', type: 'replied' },
+            { source: 'replied', target: 'author', type: 'authored_by' },
+          ],
+        },
+      },
+    }),
+  )
+}
+
 for (const width of [390, 1280]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } })
@@ -75,6 +141,26 @@ for (const width of [390, 1280]) {
       expect(box.y).toBeGreaterThan(body.y + body.height - 1)
       expect(box.x).toBeGreaterThanOrEqual(outer.x)
       expect(box.x + box.width).toBeLessThanOrEqual(outer.x + outer.width)
+    })
+
+    test('a Telegram reply shows the post it replies to above its text, opening it here', async ({
+      page,
+    }) => {
+      await mockReply(page)
+      await page.goto(`/collection/${REPLY_ID}`)
+      const card = page.locator('article.post')
+      const replied = card.locator('.relations[aria-label="回复的帖子"]')
+      await expect(replied).toContainText('今天几点涨潮？')
+      await expect(replied).toContainText('Harbor Notes')
+      await expect(replied.locator('.relation')).toHaveAttribute(
+        'href',
+        `/collection/${QUOTED_ID}`,
+      )
+      // The card stands for the old line, and comes before the text.
+      await expect(card.locator('.origin')).toHaveCount(0)
+      const body = (await card.locator('.body').boundingBox())!
+      const box = (await replied.locator('.quote').boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(body.y + 1)
     })
 
     test('those quoting or reposting a post are a section headed by their counts', async ({

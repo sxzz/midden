@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
 import { databasePeers } from '#accounts/telegram-peers.ts'
 import { captureHandlers } from '#capture/handlers.ts'
@@ -409,6 +409,38 @@ describe('capturing a channel', () => {
     expect(
       ctx.db.select().from(captures).where(eq(captures.id, job.id)).get(),
     ).toMatchObject({ state: 'queued' })
+  })
+
+  test('a reply captures the post it replies to, which its card then opens', async () => {
+    const { ctx, telegram } = setup()
+    telegram.add({}, [
+      messageFixture(CHANNEL, 5, { message: 'When is high tide?' }),
+      messageFixture(CHANNEL, 7, {
+        message: 'At six.',
+        replyTo: { className: 'MessageReplyHeader', replyToMsgId: 5 },
+      }),
+    ])
+    captureURL(ctx, 'https://t.me/harbor_notes/7')
+    // The account is lent to one request at a time: the post replied to
+    // waits (a snooze of a second) while the channel's photo downloads.
+    await vi.waitFor(
+      async () => {
+        await ctx.queue.drain()
+        expect(collection(ctx, `${CHANNEL}:5`).url).toBe(
+          'https://t.me/harbor_notes/5',
+        )
+      },
+      { timeout: 5000, interval: 100 },
+    )
+    const asked = collection(ctx, `${CHANNEL}:5`)
+    const reply = getCollection(ctx, collection(ctx, `${CHANNEL}:7`).id)
+    expect(
+      reply.graph!.entities.find((e) => e.external_id === `${CHANNEL}:5`),
+    ).toMatchObject({
+      type: 'telegram.post',
+      saved_collection_id: asked.id,
+      saved_text: 'When is high tide?',
+    })
   })
 
   test('an update reads until the posts saved before; older pages read on', async () => {

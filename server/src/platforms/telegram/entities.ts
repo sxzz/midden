@@ -576,16 +576,59 @@ function replyTo(header: TL | undefined, channel: Channel) {
   const message = count(header.replyToMsgId)
   if (!message) return
   const other = peerId(header.replyToPeerId)
-  const id = other ?? channel.id
+  const id = other && other !== channel.id ? other : channel.id
   const quote = string(header.quoteText)
   return {
-    post_id: postId(id, message),
-    url:
-      !other && channel.username
-        ? `https://t.me/${channel.username}/${message}`
-        : postLink(id, message),
-    ...(quote ? { quote } : {}),
+    id: postId(id, message),
+    url: postLink(id, message),
+    /** The channel's own post, whose author is the post's. */
+    own: id === channel.id,
+    data: {
+      post_id: postId(id, message),
+      url:
+        id === channel.id && channel.username
+          ? `https://t.me/${channel.username}/${message}`
+          : postLink(id, message),
+      ...(quote ? { quote } : {}),
+    },
   }
+}
+
+/**
+ * The post replied to, kept by reference as X keeps a quoted post: its
+ * content is its own capture's, submitted as related. A post of the same
+ * channel is the same author's.
+ */
+function referReply(
+  result: FetchResponse,
+  reply: NonNullable<ReturnType<typeof replyTo>>,
+  author: string,
+) {
+  const graph = result.graph!
+  graph.entities.push(
+    Entity.fromPartial({
+      key: 'replied',
+      type: 'telegram.post',
+      externalId: reply.id,
+      contextOnly: true,
+      dataJson: Buffer.from(JSON.stringify({ text: '' })),
+    }),
+  )
+  graph.relations.push({ source: 'post', target: 'replied', type: 'replied' })
+  if (reply.own)
+    graph.relations.push({
+      source: 'replied',
+      target: author,
+      type: 'authored_by',
+    })
+  result.relatedTargets.push(
+    RelatedTarget.fromPartial({
+      url: reply.url,
+      // Each read is a call Telegram limits per account; a post replied to
+      // seldom changes.
+      refreshAfterSeconds: 3600,
+    }),
+  )
 }
 
 function reactions(message: TL) {
@@ -725,7 +768,7 @@ export function postResult(
   const forwarded = forwardedFrom(first.fwdFrom, peers)
   if (forwarded) data.forwarded_from = forwarded
   const reply = replyTo(first.replyTo, channel)
-  if (reply) data.reply_to = reply
+  if (reply) data.reply_to = reply.data
   if (preview) data.link_preview = preview
   if (string(first.postAuthor)) data.author_signature = first.postAuthor
   root.dataJson = Buffer.from(JSON.stringify(data))
@@ -743,6 +786,7 @@ export function postResult(
       refreshAfterSeconds: 3600,
     }),
   )
+  if (reply && reply.id !== id) referReply(result, reply, author.key)
   result.summary = [channel.title, body].filter(Boolean).join('：')
   result.canonicalTarget = ResolveResponse.fromPartial({
     url: channel.username

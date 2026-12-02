@@ -27,12 +27,28 @@ export function telegramPost(collection: Collection): Entity | undefined {
 export interface PostOrigin {
   /** Who it was forwarded from, as far as the post says. */
   forwarded?: { name: string; href?: string }
-  /** The post it replies to. */
+  /**
+   * The post it replies to, when no card shows it (a capture from before
+   * replies were kept by reference): its link and the text it quotes.
+   */
   reply?: { href: string; quote?: string }
+  /** The text it quotes of the post it replies to, shown in a card. */
+  quote?: string
 }
 
-/** Where a post came from: forwarded, or in reply to another. */
-export function postOrigin(post: Entity): PostOrigin {
+/** Whether the collection's post shows the post it replies to as a card. */
+export function hasReplyCard(collection: Collection): boolean {
+  const graph = collection.graph
+  return !!graph?.relations.some(
+    (relation) => relation.source === graph.root && relation.type === 'replied',
+  )
+}
+
+/**
+ * Where a post came from: forwarded, or in reply to another, which `card`
+ * says is shown as a card of its own.
+ */
+export function postOrigin(post: Entity, card = false): PostOrigin {
   const origin: PostOrigin = {}
   const from = record(post.data.forwarded_from)
   if (from) {
@@ -44,11 +60,10 @@ export function postOrigin(post: Entity): PostOrigin {
   }
   const reply = record(post.data.reply_to)
   const href = https(reply?.url)
-  if (href)
-    origin.reply = {
-      href,
-      ...(text(reply?.quote) ? { quote: text(reply?.quote) } : {}),
-    }
+  const quote = text(reply?.quote)
+  if (card) {
+    if (quote) origin.quote = quote
+  } else if (href) origin.reply = { href, ...(quote ? { quote } : {}) }
   return origin
 }
 

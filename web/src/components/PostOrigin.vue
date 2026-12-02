@@ -1,13 +1,14 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { postOrigin, telegramPost } from '../telegram'
+import { hasReplyCard, postOrigin, telegramPost } from '../telegram'
 import type { Collection } from '../api'
 // Above a Telegram post's text: who it was forwarded from, and the post it
-// replies to. Nothing for any other post.
+// replies to when no card (PostRelations) shows it, or the text it quotes
+// of that post when one does. Nothing for any other post.
 const props = defineProps<{ collection: Collection }>()
 const origin = computed(() => {
   const post = telegramPost(props.collection)
-  return post ? postOrigin(post) : {}
+  return post ? postOrigin(post, hasReplyCard(props.collection)) : {}
 })
 const LINE = 'origin m-0 mt-2.5 truncate text-13 text-subtle'
 const LINK = 'text-link no-underline hover:underline'
@@ -35,4 +36,5 @@ const LINK = 'text-link no-underline hover:underline'
       >回复的帖子</a
     ><template v-if="origin.reply.quote">：{{ origin.reply.quote }}</template>
   </p>
+  <p v-if="origin.quote" :class="LINE">引用：{{ origin.quote }}</p>
 </template>

@@ -478,11 +478,26 @@ describe('a post', () => {
       },
       author_signature: 'Orla',
     })
+    // The post it replies to is kept by reference, by the channel's id, and
+    // captured on its own; it is the channel's, so the channel wrote it.
+    expect(
+      result.graph!.entities.find((e) => e.key === 'replied'),
+    ).toMatchObject({
+      type: 'telegram.post',
+      externalId: `${CHANNEL}:5`,
+      contextOnly: true,
+    })
+    expect(data(result, 'replied')).toEqual({ text: '' })
     expect(result.graph!.relations).toEqual([
       { source: 'post', target: 'author', type: 'authored_by' },
+      { source: 'post', target: 'replied', type: 'replied' },
+      { source: 'replied', target: 'author', type: 'authored_by' },
     ])
-    expect(result.relatedTargets.map((t) => t.url)).toEqual([
-      `https://t.me/c/${CHANNEL}`,
+    expect(
+      result.relatedTargets.map((t) => [t.url, t.refreshAfterSeconds]),
+    ).toEqual([
+      [`https://t.me/c/${CHANNEL}`, 3600],
+      [`https://t.me/c/${CHANNEL}/5`, 3600],
     ])
     expect(result.summary).toBe(
       'Harbor Notes：High tide at 6 #tides see t.me/x',
@@ -697,6 +712,31 @@ describe('a post', () => {
       url: 'https://t.me/c/1500000002/3',
     })
     expect(data(result, 'author').metadata.protected).toBe(true)
+  })
+
+  test("a reply to another channel's post names that post, without its author", async () => {
+    const { telegram, fetch } = setup()
+    telegram.add({}, [
+      messageFixture(CHANNEL, 9, {
+        replyTo: {
+          className: 'MessageReplyHeader',
+          replyToMsgId: 41,
+          replyToPeerId: { className: 'PeerChannel', channelId: '1500000004' },
+        },
+      }),
+    ])
+    const result = await fetch('https://t.me/harbor_notes/9')
+    expect(data(result).reply_to).toEqual({
+      post_id: '1500000004:41',
+      url: 'https://t.me/c/1500000004/41',
+    })
+    expect(result.graph!.relations).toEqual([
+      { source: 'post', target: 'author', type: 'authored_by' },
+      { source: 'post', target: 'replied', type: 'replied' },
+    ])
+    expect(result.relatedTargets.map((t) => t.url)).toContain(
+      'https://t.me/c/1500000004/41',
+    )
   })
 })
 

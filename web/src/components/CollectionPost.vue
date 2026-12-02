@@ -322,6 +322,12 @@ const warnings = computed(() =>
       {{ notice }}
     </p>
     <PostOrigin :collection="collection" />
+    <PostRelations
+      :collection="collection"
+      :captured="captured"
+      :show-sensitive="showSensitive"
+      replied
+    />
     <p
       v-if="body"
       class="body leading-[1.6] mx-0 mb-0 mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-16"
