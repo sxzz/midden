@@ -76,7 +76,7 @@ const users = computed(() => {
       role="img"
       aria-label="照片圈人"
     />
-    <span class="min-w-0 [overflow-wrap:anywhere]"
+    <span class="users min-w-0 [overflow-wrap:anywhere]"
       ><template v-for="(user, index) in users" :key="user.username"
         ><template v-if="index">、</template
         ><AppLink

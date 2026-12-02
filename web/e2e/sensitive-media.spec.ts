@@ -1,5 +1,5 @@
 import { showSensitive } from './sensitive'
-import { expect, test } from './test'
+import { expect, ICON, test } from './test'
 
 const id = '22222222-2222-4222-8222-222222222222'
 const image = (n: number, sensitive: boolean) => ({
@@ -149,7 +149,7 @@ test('sensitive video thumbnails blur until revealed', async ({ page }) => {
   await expect(videos).toHaveCount(3)
   for (const video of await videos.all())
     await expect(video).toHaveCSS('filter', 'blur(8px)')
-  await expect(groupVeil(page).locator('svg')).toBeVisible()
+  await expect(groupVeil(page).locator(ICON)).toBeVisible()
   await expect(groupVeil(page)).toHaveText('')
   await groupVeil(page).click()
   for (const video of await videos.all())

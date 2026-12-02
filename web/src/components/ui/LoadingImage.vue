@@ -43,7 +43,7 @@ useRetry(
   <!-- The same fill whether or not it shimmers: `!` over `.skeleton`'s own
        background, which the scoped rule used to outrank. -->
   <span
-    class="rounded-[inherit] min-h-20 block relative overflow-hidden !bg-fill"
+    class="image-shell rounded-[inherit] min-h-20 block relative overflow-hidden !bg-fill"
     :class="{ skeleton: state === 'loading' }"
     :aria-busy="state === 'loading'"
   >

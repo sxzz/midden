@@ -718,7 +718,7 @@ useRetry(() => !!error.value || stalled, load)
       >
         <template v-for="p in record.profiles" :key="p.collection_id">
           <div
-            :class="`${LINE} opens cursor-pointer`"
+            :class="`${LINE} profile opens cursor-pointer`"
             @pointerdown="press"
             @click="open"
             @auxclick="open"

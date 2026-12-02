@@ -1004,7 +1004,7 @@ const BAR_BUTTON =
 
     <div
       ref="topBar"
-      class="pb-3 pl-[calc(var(--app-inset-left)+0.875rem)] pr-[calc(var(--app-inset-right)+0.875rem)] pt-[calc(var(--app-inset-top)+0.75rem)] gap-3 grid grid-cols-[1fr_auto_1fr] pointer-events-none items-center inset-x-0 top-0 absolute"
+      class="chrome chrome-top pb-3 pl-[calc(var(--app-inset-left)+0.875rem)] pr-[calc(var(--app-inset-right)+0.875rem)] pt-[calc(var(--app-inset-top)+0.75rem)] gap-3 grid grid-cols-[1fr_auto_1fr] pointer-events-none items-center inset-x-0 top-0 absolute"
     >
       <button
         type="button"
@@ -1116,12 +1116,12 @@ const BAR_BUTTON =
          thumbnails when there are several items, else just the safe area. -->
     <div
       ref="bottomBar"
-      class="pb-[calc(var(--app-inset-bottom)+0.5rem)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] pt-2.5 bg-black/55 pointer-events-none inset-x-0 bottom-0 absolute"
+      class="chrome chrome-bottom pb-[calc(var(--app-inset-bottom)+0.5rem)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] pt-2.5 bg-black/55 pointer-events-none inset-x-0 bottom-0 absolute"
     >
       <div
         v-if="list.length > 1"
         ref="strip"
-        class="px-[calc(50%-1.125rem)] py-1 overscroll-x-contain flex gap-1 cursor-grab pointer-events-auto select-none [scrollbar-width:none] overflow-x-auto snap-x snap-mandatory touch-pan-x [&::-webkit-scrollbar]:hidden"
+        class="strip px-[calc(50%-1.125rem)] py-1 overscroll-x-contain flex gap-1 cursor-grab pointer-events-auto select-none [scrollbar-width:none] overflow-x-auto snap-x snap-mandatory touch-pan-x [&::-webkit-scrollbar]:hidden"
         role="group"
         aria-label="媒体缩略图"
         @scroll.passive="stripScrolled"
@@ -1141,7 +1141,7 @@ const BAR_BUTTON =
           class="thumb rounded-md bg-[#1c1c1e] flex-none h-12 w-9 [transition:opacity_200ms_ease] relative overflow-hidden snap-center focus-visible:outline-white after:(rounded-[inherit] pointer-events-none content-empty inset-0 absolute) disabled:cursor-default motion-reduce:transition-none"
           :class="[
             slot === index
-              ? 'opacity-100 after:shadow-[inset_0_0_0_2px_#fff,inset_0_0_0_3px_rgba(0,0,0,0.45)]'
+              ? 'on opacity-100 after:shadow-[inset_0_0_0_2px_#fff,inset_0_0_0_3px_rgba(0,0,0,0.45)]'
               : 'opacity-55 after:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]',
             { removed: isRemoved(item) },
           ]"

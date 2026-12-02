@@ -122,17 +122,7 @@ function onStarted(record: string) {
         :aria-expanded="menu"
         @click="openMenu"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <circle cx="5.5" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="18.5" cy="12" r="1.6" />
-        </svg>
+        <span class="i-lucide-ellipsis size-5.5" aria-hidden="true" />
       </button>
     </template>
   </div>

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from './test'
+import { expect, ICON, test, type Locator, type Page } from './test'
 
 // A list row: its head (name @handle · time · size), its overflow menu with what the
 // post's page offers, mentions as links, several images filling their
@@ -198,7 +198,7 @@ test('shows the tagged account under the photos in the list and on the post', as
   await expect(onPost).toHaveCount(1)
   await expect(onPost).toHaveText('@tag_fixture、@tag_other')
   // Icon, avatar and names share one line, the avatar no taller than it.
-  const icon = (await onPost.locator('svg').boundingBox())!
+  const icon = (await onPost.locator(ICON).boundingBox())!
   const name = (await onPost.getByRole('link').last().boundingBox())!
   const avatar = (await onPost.locator('img').boundingBox())!
   const middle = (box: { y: number; height: number }) => box.y + box.height / 2

@@ -45,3 +45,6 @@ export const test = base.extend<{ pageErrors: Error[] }>({
     { auto: true },
   ],
 })
+
+/** An icon, as presetIcons draws it (`i-lucide-*`, `i-midden-*`): a masked span. */
+export const ICON = '[class^="i-"], [class*=" i-"]'

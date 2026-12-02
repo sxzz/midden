@@ -3,7 +3,7 @@
 // Our files and both CDNs are mocked here.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Page } from './test'
+import { expect, ICON, test, type Page } from './test'
 import type { Route } from '@playwright/test'
 
 const id = '11111111-1111-4111-8111-111111111111'
@@ -197,7 +197,7 @@ test('a video plays our file; a smaller size comes from X, in place, with no ref
   const quality = page.getByRole('button', { name: '画质' })
   await expect(quality).toHaveAttribute('title', '画质 · 本站资源')
   await expect(quality).toHaveText('')
-  await expect(quality.locator('svg')).toBeVisible()
+  await expect(quality.locator(ICON)).toBeVisible()
   const half = await halfway(page)
   expect(half).toBeGreaterThan(0)
   await quality.click()
@@ -622,7 +622,18 @@ test('a removed video whose largest size X no longer serves plays the next, its 
  */
 const contrast = (locator: import('@playwright/test').Locator) =>
   locator.evaluate((element) => {
-    const rgb = (value: string) => value.match(/[\d.]+/g)!.map(Number)
+    // Any CSS colour (rgb(), color(srgb …), oklab() as UnoCSS's color-mix()
+    // computes) as 0–255 channels and a 0–1 alpha, by painting it.
+    const paint = document.createElement('canvas').getContext('2d', {
+      willReadFrequently: true,
+    })!
+    const rgb = (value: string) => {
+      paint.clearRect(0, 0, 1, 1)
+      paint.fillStyle = value
+      paint.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data
+      return [r!, g!, b!, a! / 255]
+    }
     const channel = (c: number) => {
       const v = c / 255
       return v <= 0.039_28 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4

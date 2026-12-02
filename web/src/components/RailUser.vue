@@ -64,7 +64,7 @@ onUnmounted(() => {
       @click="menu = !menu"
     >
       <span
-        class="font-semibold rounded-full bg-fill flex-none grid size-10 place-items-center text-17"
+        class="avatar font-semibold rounded-full bg-fill flex-none grid size-10 place-items-center text-17"
         aria-hidden="true"
         >{{ initial }}</span
       >

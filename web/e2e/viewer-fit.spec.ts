@@ -341,7 +341,11 @@ test('the shown thumbnail is ringed inside its tile, the size of the others', as
       own: getComputedStyle(el).boxShadow,
     }
   })
-  expect(ring.shadow).toMatch(/^rgb\(255, 255, 255\) 0px 0px 0px 2px inset/)
+  // Shadow utilities lead with empty layers of their own: the ring is the
+  // first that shows.
+  expect(ring.shadow).toMatch(
+    /^(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, )*rgb\(255, 255, 255\) 0px 0px 0px 2px inset/,
+  )
   expect(ring.radius).toBe('6px')
   expect(ring.own).toBe('none')
 })

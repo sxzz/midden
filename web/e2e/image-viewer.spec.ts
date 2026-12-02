@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test'
+import { expect, ICON, test, type Page } from './test'
 import { swipeImage } from './touch'
 import { thumb } from './viewer'
 
@@ -94,7 +94,7 @@ test.describe('from a post', () => {
       dialog.getByRole('link', { name: '查看帖子', exact: true }),
     ).toBeVisible()
     await expect(
-      dialog.getByRole('button', { name: '关闭图片' }).locator('svg'),
+      dialog.getByRole('button', { name: '关闭图片' }).locator(ICON),
     ).toBeVisible()
     const img = dialog.getByAltText('风景 1')
     await expect(img).toHaveCSS('opacity', '1')

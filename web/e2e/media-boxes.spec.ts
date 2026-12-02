@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { expect, test, type Page } from './test'
+import { expect, ICON, test, type Page } from './test'
 
 const id = '33333333-3333-4333-8333-333333333333'
 
@@ -387,7 +387,7 @@ for (const [vw, vh] of screens)
       const cover = await box(veil)
       expect(cover.width).toBeCloseTo(blurred.width, 0)
       expect(cover.height).toBeCloseTo(blurred.height, 0)
-      const eye = await box(veil.locator('svg'))
+      const eye = await box(veil.locator(ICON))
       expect(eye.x + eye.width / 2).toBeCloseTo(
         blurred.x + blurred.width / 2,
         0,
@@ -420,7 +420,7 @@ test('a sensitive portrait video in the detail page is boxed alike, blurred or n
   const cover = await box(veil)
   expect(cover.width).toBeCloseTo(blurred.width, 0)
   expect(cover.height).toBeCloseTo(blurred.height, 0)
-  const eye = await box(veil.locator('svg'))
+  const eye = await box(veil.locator(ICON))
   expect(eye.x + eye.width / 2).toBeCloseTo(blurred.x + blurred.width / 2, 0)
   expect(eye.y + eye.height / 2).toBeCloseTo(blurred.y + blurred.height / 2, 0)
   await veil.click()

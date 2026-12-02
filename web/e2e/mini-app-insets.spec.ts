@@ -295,7 +295,8 @@ test.describe('fullscreen turned sideways', () => {
     const railBox = await box(rail)
     expect(railBox.x).toBeGreaterThanOrEqual(LANDSCAPE.safe.left)
     expect(railBox.y).toBeGreaterThanOrEqual(top(LANDSCAPE))
-    const heading = await box(page.locator('h1'))
+    // The library has no visible title: its header is the row of tabs.
+    const heading = await box(page.getByRole('navigation', { name: '类型' }))
     expect(heading.y).toBeGreaterThanOrEqual(top(LANDSCAPE))
     expect(heading.x + heading.width).toBeLessThanOrEqual(
       844 - LANDSCAPE.safe.right,

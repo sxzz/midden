@@ -302,10 +302,10 @@ const ENTRY_ICONS = {
          sticky headings, which would otherwise cover its top. -->
     <section
       v-if="section && (split || level !== 'list')"
+      class="pane"
       :class="
-        split
-          ? 'relative min-w-0 pb-[calc(2rem+var(--app-inset-bottom))] before:(content-empty absolute inset-y-0 left-0 z-10 w-px bg-separator)'
-          : ''
+        split &&
+        'relative min-w-0 pb-[calc(2rem+var(--app-inset-bottom))] before:(content-empty absolute inset-y-0 left-0 z-10 w-px bg-separator)'
       "
       :aria-label="entry?.label ?? section.label"
     >
