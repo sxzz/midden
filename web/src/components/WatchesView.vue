@@ -119,7 +119,7 @@ useRetry(() => !!error.value, load)
       class="watch pl-inset hairline-between flex gap-2 min-h-14 [--hairline-start:var(--inset)] items-center"
     >
       <div class="py-2.5 flex-1 min-w-0 [overflow-wrap:anywhere] text-16">
-        <AppLink class="text-text" :to="targetRoute(w)">{{
+        <AppLink class="name text-text" :to="targetRoute(w)">{{
           watchTitle(w)
         }}</AppLink>
         <small :class="`${HINT} text-subtle`">{{ watchSummary(w) }}</small>
@@ -142,7 +142,7 @@ useRetry(() => !!error.value, load)
       </div>
       <div class="flex flex-shrink-0 items-center">
         <input
-          :class="SWITCH"
+          :class="['switch', SWITCH]"
           type="checkbox"
           role="switch"
           :aria-label="`开启 ${watchTitle(w)} 的定期更新`"

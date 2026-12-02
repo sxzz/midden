@@ -39,7 +39,7 @@ function submit() {
          clips the sides too, so it keeps 1px of room beyond the boxes for
          their edge (--card-edge, a ring outside them). -->
     <div
-      class="-mx-px px-px pb-[max(2rem,var(--app-inset-bottom))] max-h-[calc(100dvh-var(--app-inset-top))] [scrollbar-width:none] overflow-x-hidden overflow-y-auto"
+      class="px-px pb-[max(2rem,var(--app-inset-bottom))] max-h-[calc(100dvh-var(--app-inset-top))] [scrollbar-width:none] overflow-x-hidden overflow-y-auto -mx-px"
     >
       <div
         v-if="search && query"

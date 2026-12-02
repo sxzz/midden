@@ -104,7 +104,7 @@ const placeholders = 12
           ><span class="font-semibold mr-1">引用的帖子</span
           ><span
             v-if="tile.caption.quoteAuthor"
-            class="font-semibold"
+            class="quote-author font-semibold"
             :lang="tile.caption.quoteAuthorLang"
             >{{ tile.caption.quoteAuthor }}：</span
           ><span :lang="tile.caption.quoteLang">{{

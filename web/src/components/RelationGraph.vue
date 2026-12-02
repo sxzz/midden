@@ -297,12 +297,17 @@ const FRAME = 'bg-card shadow-[0_0_0_1px_var(--card-edge)]'
             </div>
             <AppLink
               v-if="others.length"
-              :class="[PILL, GO]"
+              :class="['compare-go', PILL, GO]"
               :to="compareRoute"
             >
               对比{{ others.length + 1 }}个账号
             </AppLink>
-            <button v-else type="button" :class="[PILL, GO]" disabled>
+            <button
+              v-else
+              type="button"
+              :class="['compare-go', PILL, GO]"
+              disabled
+            >
               对比1个账号
             </button>
             <button
@@ -360,7 +365,7 @@ const FRAME = 'bg-card shadow-[0_0_0_1px_var(--card-edge)]'
               <button
                 type="button"
                 class="person px-1 py-2 text-center rounded-xl pressable flex flex-col gap-1 w-full items-center"
-                :class="{ 'bg-fill': view.key === selected }"
+                :class="{ 'on bg-fill': view.key === selected }"
                 @click="choose(view.key, $event)"
                 @auxclick="choose(view.key, $event)"
               >

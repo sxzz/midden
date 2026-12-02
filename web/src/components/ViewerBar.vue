@@ -51,7 +51,7 @@ const lists = computed(() =>
           >{{ marked }}</span
         >
       </button>
-      <p class="text-subtle leading-[1.5] mx-1 my-0 basis-full text-12">
+      <p class="lists text-subtle leading-[1.5] mx-1 my-0 basis-full text-12">
         {{ lists }}
       </p>
     </template>
