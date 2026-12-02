@@ -223,6 +223,8 @@ export class FakeTelegram implements TelegramConnector {
   readonly revoked = new Set<string>()
   /** Files whose bytes were read, by their key in `files`. */
   readonly read: string[] = []
+  /** The `offsetId` of each history request, in order. */
+  readonly offsets: number[] = []
   login_: LoginScript = {}
   /** Logins started and how many tokens each showed. */
   logins = 0
@@ -369,6 +371,7 @@ export class FakeTelegram implements TelegramConnector {
         }),
       history: (ref, { offsetId, limit }) =>
         this.#run(session, 'messages.getHistory', () => {
+          this.offsets.push(offsetId)
           const entry = this.#channel(ref)
           return page(
             entry,

@@ -2,11 +2,12 @@
 // and the update's row. A folder's members take one read of the library, so
 // the web process plans an update on a read thread (`planUpdate`) and only
 // writes it here, checking that the plan still holds (`startUpdate`).
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import {
   captureMetrics,
   captures,
+  captureTargets,
   collections,
   entities,
   entityVersions,
@@ -179,8 +180,22 @@ export function itemKinds(db: Executor, ids: string[]) {
   )
 }
 
-/** The newest finished page of a profile, whose next cursor reads on. */
-export function lastPage(db: Executor, collectionId: string) {
+/**
+ * The finished page of a profile that older posts read on from: the one
+ * that listed the oldest post (when it appeared on the timeline, else when
+ * it was published; pinned posts aside), the newest such page on a tie.
+ * Not simply the newest page: an update that stopped at the posts saved
+ * before ends far above where an earlier run of older pages got to, and
+ * reading on from it would list those again. Pages that dated nothing
+ * come last, so a platform that gives no dates reads on from its newest.
+ */
+export function olderPage(db: Executor, collectionId: string) {
+  const oldest = sql<string | null>`(
+    SELECT min(coalesce(nullif(t.value ->> 'listedAt', ''),
+      nullif(t.value ->> 'publishedAt', '')))
+    FROM ${captureTargets} ct, json_each(ct.targets) t
+    WHERE ct.capture_id = ${captures.id}
+      AND coalesce(t.value ->> 'pinned', 0) = 0)`
   return db
     .select()
     .from(captures)
@@ -191,14 +206,19 @@ export function lastPage(db: Executor, collectionId: string) {
         inArray(captures.state, ['complete', 'partial']),
       ),
     )
-    .orderBy(desc(captures.createdAt), desc(captures.id))
+    .orderBy(
+      sql`${oldest} IS NULL`,
+      asc(oldest),
+      desc(captures.createdAt),
+      desc(captures.id),
+    )
     .limit(1)
     .get()
 }
 
-/** Whether a profile has older posts to read after its last page. */
+/** Whether a profile has older posts to read after the pages read. */
 export function hasOlder(db: Executor, collectionId: string): boolean {
-  return !!lastPage(db, collectionId)?.nextPageCursor
+  return !!olderPage(db, collectionId)?.nextPageCursor
 }
 
 /**

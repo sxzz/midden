@@ -552,6 +552,58 @@ describe('capturing a channel', () => {
     expect(telegram.count('channels.getMessages')).toBe(0)
   }, 30_000)
 
+  test('older posts read on from the oldest read, not from the newest update', async () => {
+    const { ctx, telegram } = setup()
+    const entry = telegram.add(
+      {},
+      Array.from({ length: 400 }, (_, i) => messageFixture(CHANNEL, i + 1)),
+    )
+    const posts = () =>
+      ctx.db
+        .select({ id: collections.externalId })
+        .from(collections)
+        .where(eq(collections.kind, 'post'))
+        .all()
+        .map((row) => Number(row.id.split(':', 2)[1]))
+        .toSorted((a, b) => a - b)
+    const older = async () => {
+      startUpdate(
+        ctx,
+        { target: 'collection', id: collectionId },
+        { options: resolveOptions({ count: 100 }), older: true },
+      )
+      await ctx.queue.drain()
+    }
+    const { collectionId } = captureURL(
+      ctx,
+      'https://t.me/harbor_notes',
+      undefined,
+      resolveOptions({ count: 100 }),
+    )
+    await ctx.queue.drain()
+    await older()
+    expect(posts()[0]).toBe(201)
+
+    // Three new posts; an update reads down to the saved ones and a page
+    // more, which ends above where the older posts got to (at 204).
+    for (const id of [401, 402, 403])
+      entry.messages.set(id, messageFixture(CHANNEL, id))
+    startUpdate(
+      ctx,
+      { target: 'collection', id: collectionId },
+      { options: resolveOptions({ posts: 'until_existing' }) },
+    )
+    await ctx.queue.drain()
+    expect(posts()[0]).toBe(201)
+
+    telegram.offsets.length = 0
+    await older()
+    // From 201 on, reading none of 203–201 again.
+    expect(telegram.offsets[0]).toBe(201)
+    expect(posts()).toHaveLength(303)
+    expect(posts()[0]).toBe(101)
+  }, 30_000)
+
   test('without an account it says what to set up', () => {
     const { ctx } = setup({ account: false, setup: '先配置 Telegram 应用' })
     expect(() => captureURL(ctx, 'https://t.me/harbor_notes')).toThrow(

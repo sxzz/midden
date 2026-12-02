@@ -72,7 +72,7 @@ import {
 } from './retry-units.ts'
 import { knownGoneSQL, type SourceState } from './source-state.ts'
 import { submit, type Job } from './submit.ts'
-import { hasOlder, itemKinds, lastPage, savedIds } from './update-start.ts'
+import { hasOlder, itemKinds, olderPage, savedIds } from './update-start.ts'
 import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
 import type { Payload } from './payload.ts'
@@ -128,7 +128,7 @@ function submitItem(
   const key = `update:${update.id}:${position}`
   try {
     if (item.kind === 'profile' && update.older) {
-      const page = lastPage(ctx.db, collectionId)
+      const page = olderPage(ctx.db, collectionId)
       if (!page?.nextPageCursor) return { skipped: 'no_more_pages' }
       return submit(ctx, {
         url: item.url,
