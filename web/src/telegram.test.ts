@@ -4,6 +4,7 @@ import { present } from './presentation'
 import { qrPath } from './qr'
 import { richContext, richText } from './rich-text'
 import {
+  asEmoji,
   clock,
   customEmoji,
   galleryAssets,
@@ -13,6 +14,7 @@ import {
   postOrigin,
   reactions,
   telegramPost,
+  topReactions,
 } from './telegram'
 import { asset, collection, entity } from './testing/api'
 
@@ -311,6 +313,45 @@ it('shows a saved custom emoji as itself, any other as the emoji it stands for',
   ])
 })
 
+it('orders reactions by count, a saved custom one as its image; a row shows three', () => {
+  const item = post({
+    custom_emoji: ['51'],
+    reactions: [
+      { emoji: '🌊', count: 2 },
+      { custom_emoji_id: '51', count: 9 },
+      { emoji: '🔥', count: 5 },
+      { custom_emoji_id: '52', count: 4 },
+      { paid: true, count: 1 },
+    ],
+  })
+  const root = telegramPost(item)!
+  root.assets = [
+    asset({
+      id: 'e1',
+      purpose: 'emoji',
+      position: 1,
+      alt_text: '🐳',
+      url: '/media/e1.webp',
+    }),
+  ]
+  const list = reactions(root)
+  expect(list).toEqual([
+    {
+      label: '🐳',
+      count: 9,
+      emoji: { url: '/media/e1.webp', video: false, alt: '🐳' },
+    },
+    { label: '🔥', count: 5 },
+    { label: '•', count: 4 },
+    { label: '🌊', count: 2 },
+    { label: '⭐', count: 1 },
+  ])
+  const top = topReactions(list)
+  expect(top.shown.map((r) => r.count)).toEqual([9, 5, 4])
+  expect(top.more).toBe(2)
+  expect(topReactions(list.slice(0, 2)).more).toBe(0)
+})
+
 it('an animated custom emoji is its Lottie file, with its still', () => {
   const item = post({ custom_emoji: ['54'] })
   const root = telegramPost(item)!
@@ -332,4 +373,16 @@ it('an animated custom emoji is its Lottie file, with its still', () => {
     poster: '/media/e4-thumb.webp',
     alt: '⭐',
   })
+})
+
+it('draws a reaction as an emoji, asking for it where the font would draw text', () => {
+  expect(asEmoji('❤')).toBe('❤\u{FE0F}')
+  expect(asEmoji('☺')).toBe('☺\u{FE0F}')
+  // Already asked for, drawn as emoji anyway, or not to be: unchanged.
+  for (const kept of ['❤️', '😨', '👍🏽', '❤️‍🔥', '©', '®', '™', '1', '#', '•'])
+    expect(asEmoji(kept)).toBe(kept)
+  const item = post({ reactions: [{ emoji: '❤', count: 1 }] })
+  expect(reactions(telegramPost(item)!)).toEqual([
+    { label: '❤\u{FE0F}', count: 1 },
+  ])
 })

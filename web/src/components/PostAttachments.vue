@@ -18,15 +18,20 @@ import {
   postFiles,
   reactions,
   telegramPost,
+  topReactions,
   type FileInfo,
 } from '../telegram'
 import { can } from '../user'
+import CustomEmoji from './ui/CustomEmoji.vue'
 // Below a post's media: the files attached to it (documents that are
 // neither image nor video, each to download or, for sound, to play), and
 // for a Telegram post its link preview and its reactions.
 const props = defineProps<{
   collection: Collection
-  /** A list row: files as one line each, nothing else. */
+  /**
+   * A list row: files as one line each, and the reactions most given on
+   * one short line; no preview.
+   */
   compact?: boolean
 }>()
 const post = computed(() => telegramPost(props.collection))
@@ -34,9 +39,11 @@ const files = computed(() => postFiles(props.collection))
 const preview = computed(() =>
   props.compact || !post.value ? undefined : linkPreview(post.value),
 )
-const reacted = computed(() =>
-  props.compact || !post.value ? [] : reactions(post.value),
-)
+const reacted = computed(() => (post.value ? reactions(post.value) : []))
+const top = computed(() => topReactions(reacted.value))
+// A reaction's emoji, at the size and height the text's emoji take
+// (RichText): centred on the count's digits.
+const EMOJI = 'text-[1.2em] leading-[0] align-[-0.05em]'
 const busy = shallowRef(false)
 const canRestore = computed(() => !shareSlug.value && can.delete)
 
@@ -174,7 +181,24 @@ const ACTION =
     }}</span>
   </a>
   <ul
-    v-if="reacted.length"
+    v-if="compact && reacted.length"
+    class="reactions text-subtle m-0 mt-1.5 p-0 list-none flex flex-wrap gap-x-2.5 gap-y-1 tabular-nums text-13"
+    aria-label="回应"
+  >
+    <li v-for="(reaction, index) in top.shown" :key="index">
+      <CustomEmoji
+        v-if="reaction.emoji"
+        :emoji="reaction.emoji"
+        :alt="reaction.label"
+      /><span v-else :class="EMOJI">{{ reaction.label }}</span>
+      {{ reaction.count }}
+    </li>
+    <li v-if="top.more" :aria-label="`另有${top.more}种回应`">
+      +{{ top.more }}
+    </li>
+  </ul>
+  <ul
+    v-else-if="reacted.length"
     class="reactions m-0 mt-3 p-0 list-none flex flex-wrap gap-1.5"
     aria-label="回应"
   >
@@ -183,7 +207,12 @@ const ACTION =
       :key="index"
       class="px-2.5 py-0.75 rounded-full bg-fill tabular-nums text-13"
     >
-      {{ reaction.label }} {{ reaction.count }}
+      <CustomEmoji
+        v-if="reaction.emoji"
+        :emoji="reaction.emoji"
+        :alt="reaction.label"
+      /><span v-else :class="EMOJI">{{ reaction.label }}</span>
+      {{ reaction.count }}
     </li>
   </ul>
 </template>

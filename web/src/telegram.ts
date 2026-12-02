@@ -87,21 +87,53 @@ export function linkPreview(post: Entity): LinkPreview | undefined {
 }
 
 export interface Reaction {
-  /** The emoji, or a star for a paid one; a custom emoji shows as a dot. */
+  /**
+   * The emoji, or a star for a paid one; a custom emoji its saved image
+   * (`emoji`), or a dot while it is not saved.
+   */
   label: string
   count: number
+  emoji?: CustomEmoji
 }
 
+/**
+ * A pictograph drawn as text by default, with nothing after it that asks
+ * for either style or tones or joins it: ❤, ☺, ✔ (not ©, ® or ™, which stay
+ * text).
+ */
+const TEXT_PICTOGRAPH =
+  /(?![©®™])(?=\P{Emoji_Presentation})(\p{Extended_Pictographic})(?![\u{FE0E}\u{FE0F}\u{200D}\p{Emoji_Modifier}])/gu
+
+/**
+ * A reaction's emoji as Telegram draws it, always as an emoji: Telegram
+ * sends some without the variation selector (❤), which fonts draw as
+ * text, so it is asked for (❤️).
+ */
+export const asEmoji = (text: string) =>
+  text.replaceAll(TEXT_PICTOGRAPH, '$1\u{FE0F}')
+
+/** A post's reactions, the most given first. */
 export function reactions(post: Entity): Reaction[] {
   const list = post.data.reactions
   if (!Array.isArray(list)) return []
-  return list.flatMap((item) => {
-    const reaction = record(item)
-    const count = reaction?.count
-    if (typeof count !== 'number' || count <= 0) return []
-    const label = text(reaction?.emoji) ?? (reaction?.paid ? '⭐' : '•')
-    return [{ label, count }]
-  })
+  const saved = customEmoji(post)
+  return list
+    .flatMap((item) => {
+      const reaction = record(item)
+      const count = reaction?.count
+      if (typeof count !== 'number' || count <= 0) return []
+      const emoji = saved.get(text(reaction?.custom_emoji_id) ?? '')
+      const label = asEmoji(
+        text(reaction?.emoji) ?? (reaction?.paid ? '⭐' : emoji?.alt || '•'),
+      )
+      return [{ label, count, ...(emoji ? { emoji } : {}) }]
+    })
+    .toSorted((a, b) => b.count - a.count)
+}
+
+/** A list row's few reactions: the most given, and how many kinds more. */
+export function topReactions(list: readonly Reaction[], most = 3) {
+  return { shown: list.slice(0, most), more: Math.max(0, list.length - most) }
 }
 
 /** A document that is neither image nor video: listed, not shown. */
