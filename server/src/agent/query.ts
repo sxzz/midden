@@ -7,6 +7,7 @@ import { eq, sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '#capture/json.ts'
 import { tags } from '#db/schema.ts'
 import { visibleFolder } from '#library/folders.ts'
+import { FOLLOW_SETS } from '#library/follows.ts'
 import {
   authorKey,
   defaultRelMin,
@@ -396,7 +397,7 @@ export function filterOf(
   const sourceState = single(params, 'source_state')
   if (sourceState) oneOf('source_state', sourceState, ['deleted', 'suspended'])
   const rel = single(params, 'rel')
-  if (rel) oneOf('rel', rel, ['following', 'followers', 'mutual'])
+  if (rel) oneOf('rel', rel, FOLLOW_SETS)
   const relOf = values(params, 'rel_of')
   if (Boolean(rel) !== relOf.length > 0)
     throw invalid('rel_of and rel come together: whose follows, and which way.')

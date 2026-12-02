@@ -168,6 +168,14 @@ for (const name of VIEWS)
         expect(of('following', POSTS)).toEqual(['a1', 'b1'])
         expect(of('followers', POSTS)).toEqual(['a1', 'c1'])
         expect(of('mutual', POSTS)).toEqual(['a1'])
+        // One way only: Pat follows Bob, who does not follow back; Carol
+        // follows Pat, who does not follow back. Alice is mutual.
+        expect(of('following-only', PROFILES)).toEqual(['bob'])
+        expect(of('followers-only', PROFILES)).toEqual(['carol'])
+        expect(of('following-only', POSTS)).toEqual(['b1'])
+        expect(of('followers-only', POSTS)).toEqual(['c1'])
+        // An ended follow back is none: Dan's both ways ended.
+        expect(list({ relOf: [key('dan')], rel: 'following-only' })).toEqual([])
         // Dan's follows ended both ways; the reverse perspective works too.
         expect(list({ relOf: [key('dan')], rel: 'mutual' })).toEqual([])
         expect(list({ relOf: [key('alice')], rel: 'mutual' })).toEqual([
@@ -207,6 +215,8 @@ for (const name of VIEWS)
         const pat = `rel_of=${encodeURIComponent(key('pat'))}`
         expect(count(`${pat}&rel=following`)).toBe(4)
         expect(count(`${pat}&rel=mutual`)).toBe(2)
+        expect(count(`${pat}&rel=following-only`)).toBe(2)
+        expect(count(`${pat}&rel=followers-only`)).toBe(2)
         expect(
           count(`rel_of=${encodeURIComponent(key('carol'))}&rel=following`),
         ).toBe(2)
@@ -498,6 +508,23 @@ for (const name of VIEWS)
         // Mutual is each perspective's own: Pat and Alice are each other's.
         expect(of(['pat', 'alice'], 'mutual', '1')).toEqual(['alice', 'pat'])
         expect(of(['pat', 'alice'], 'mutual')).toEqual([])
+        // One way is each perspective's own too. Pat and Alice follow each
+        // other, so neither is one way for the other; both follow Bob, whose
+        // follow of Alice ended.
+        expect(of(['pat', 'alice'], 'following-only')).toEqual(['bob'])
+        expect(of(['pat', 'alice'], 'following-only', '1')).toEqual(['bob'])
+        // Carol follows Pat, Alice, Bob and Eve, none of whom follows back.
+        expect(of(three, 'following-only')).toEqual(['bob'])
+        expect(of(three, 'following-only', '1')).toEqual([
+          'alice',
+          'bob',
+          'eve',
+          'pat',
+        ])
+        // Carol follows Pat and Alice, neither following back.
+        expect(of(['pat', 'alice'], 'followers-only')).toEqual(['carol'])
+        expect(of(['pat', 'carol'], 'followers-only', '1')).toEqual(['carol'])
+        expect(of(three, 'followers-only', '3')).toEqual([])
         // An unknown perspective counts as one with no follows.
         expect(of(['pat', 'nobody'], 'following')).toEqual([])
         expect(of(['pat', 'nobody'], 'following', '1')).toEqual([
@@ -512,6 +539,27 @@ for (const name of VIEWS)
             relMin: '3',
           }),
         ).toEqual(['b1', 'bob'])
+      })
+
+      test('one way reads the follow indexes, as production plans it', async () => {
+        const { c } = await several()
+        plannerStats(c.db)
+        for (const [rel, range] of [
+          ['following-only', 'follow_edges_follower'],
+          ['followers-only', 'follow_edges_followee'],
+        ])
+          for (const relOf of [[key('pat')], [key('pat'), key('alice')]]) {
+            const plans = plansOf(c.db, 'follow_edges', () =>
+              listCollections(c, { relOf, rel, entityType: PROFILES }),
+            ).join('\n')
+            // The perspectives' range, then one seek per account for the
+            // way back; never a scan of the follows.
+            expect(plans).toContain(`SEARCH f USING COVERING INDEX ${range}`)
+            expect(plans).toMatch(
+              /SEARCH b USING (COVERING )?INDEX follow_edges_\w+ \(\w+_id=\? AND [^)]*_id=\?\)/,
+            )
+            expect(plans).not.toMatch(/SCAN (f|b)\b/)
+          }
       })
 
       test('normalizes, counts apart and rejects what makes no sense', async () => {

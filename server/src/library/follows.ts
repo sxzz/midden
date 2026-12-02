@@ -58,19 +58,31 @@ export interface FollowChanges {
 
 export const FOLLOW_CHANGES_LIMIT = 1000
 
-/** Which of an account's current follows the relations filter takes. */
-export const FOLLOW_SETS = ['following', 'followers', 'mutual']
+/**
+ * Which of an account's current follows the relations filter takes: whom
+ * it follows, who follows it, both ways, or one way only (`-only`: it
+ * follows them and they do not follow back, or the reverse).
+ */
+export const FOLLOW_SETS = [
+  'following',
+  'followers',
+  'mutual',
+  'following-only',
+  'followers-only',
+] as const
 
-export type FollowSet = 'following' | 'followers' | 'mutual'
+export type FollowSet = (typeof FOLLOW_SETS)[number]
 
 /**
- * The entity ids of the accounts `of` follows, that follow it, or both, by
- * follows not ended. Each reads one index range from the account's entity:
- * `follow_edges_follower` or `follow_edges_followee`, and the open pair
- * index for the way back.
+ * The entity ids of the accounts `of` follows, that follow it, both or one
+ * way only, by follows not ended. Each reads one index range from the
+ * account's entity: `follow_edges_follower` or `follow_edges_followee`, and
+ * the open pair index for the way back, which mutual wants to exist and a
+ * one-way set wants not to.
  *
  * With several perspectives, the accounts so related to at least `min` of
  * them: one range per perspective, grouped by the other end and counted.
+ * The way back is each perspective's own, as the edge it belongs to.
  */
 export function followSetSQL(
   of: readonly Identity[],
@@ -92,15 +104,19 @@ export function followSetSQL(
       : sql` GROUP BY f.${sql.raw(side)}
       HAVING count(DISTINCT f.${sql.raw(side === 'follower_id' ? 'followee_id' : 'follower_id')}) >= ${min}`
   const match = one ? sql`=` : sql`IN`
-  if (set === 'followers')
-    return sql`(SELECT f.follower_id FROM follow_edges f
-      WHERE f.followee_id ${match} ${accounts} AND f.ended_at IS NULL${counted('follower_id')})`
-  const back =
-    set === 'mutual'
-      ? sql` AND EXISTS (SELECT 1 FROM follow_edges b
+  // The same edge the other way, whichever end the perspective is.
+  const reverse = sql`(SELECT 1 FROM follow_edges b
           WHERE b.follower_id = f.followee_id AND b.followee_id = f.follower_id
             AND b.ended_at IS NULL)`
-      : sql``
+  const back =
+    set === 'mutual'
+      ? sql` AND EXISTS ${reverse}`
+      : set.endsWith('-only')
+        ? sql` AND NOT EXISTS ${reverse}`
+        : sql``
+  if (set === 'followers' || set === 'followers-only')
+    return sql`(SELECT f.follower_id FROM follow_edges f
+      WHERE f.followee_id ${match} ${accounts} AND f.ended_at IS NULL${back}${counted('follower_id')})`
   return sql`(SELECT f.followee_id FROM follow_edges f
     WHERE f.follower_id ${match} ${accounts} AND f.ended_at IS NULL${back}${counted('followee_id')})`
 }

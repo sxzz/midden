@@ -10,7 +10,7 @@ const TAKES: Partial<Record<string, string>> = {
   mentions: '@用户名或x:@用户名',
   quotes: '帖子id或@用户名',
   reposts: '帖子id或@用户名',
-  rel: 'following:、followers:或mutual:加账号，如rel:following:@alice',
+  rel: 'following:、followers:、mutual:、following-only:或followers-only:加账号，如rel:following:@alice',
   related: '收藏的帖子或账号的id',
   domain: '域名，如x.com',
   lang: '语言代码，如ja、zh、en',

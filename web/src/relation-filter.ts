@@ -5,12 +5,16 @@
 import { shortTime } from './time'
 import type { Perspective } from './api'
 
-export type Rel = 'following' | 'followers' | 'mutual'
+export type Rel =
+  'following' | 'followers' | 'mutual' | 'following-only' | 'followers-only'
 
 export const RELS: { value: Rel; label: string }[] = [
   { value: 'following', label: '他关注的' },
   { value: 'followers', label: '关注他的' },
   { value: 'mutual', label: '互关' },
+  // One way: he follows and they do not follow back, or the reverse.
+  { value: 'following-only', label: '单向关注' },
+  { value: 'followers-only', label: '单向粉丝' },
 ]
 
 /** The parameters of the filter; a share's list drops them. */
@@ -64,7 +68,7 @@ export function perspectiveName(
 }
 
 /**
- * Localized summary of the relation filter: following/followers/mutual for
+ * Localized summary of the relation filter: following/followers/mutual/one way for
  * one account, or matching at least N of several selected accounts.
  */
 export function relationChip(
@@ -77,11 +81,15 @@ export function relationChip(
     const name = list[0]!
     if (rel === 'following') return `${name} 关注的`
     if (rel === 'followers') return `关注 ${name} 的`
+    if (rel === 'following-only') return `${name} 单向关注的`
+    if (rel === 'followers-only') return `单向关注 ${name} 的`
     return `${name} 互关`
   }
   const who = `${list.join('、')} 中至少${min}人`
   if (rel === 'following') return `${who}关注的`
   if (rel === 'followers') return `关注 ${who}的`
+  if (rel === 'following-only') return `${who}单向关注的`
+  if (rel === 'followers-only') return `单向关注 ${who}的`
   return `与 ${who}互关`
 }
 
@@ -90,9 +98,14 @@ const day = (value: string, now: Date) => shortTime(value, { now })
 
 const LIST_NAMES = { following: '关注名单', followers: '粉丝名单' } as const
 
-/** The lists a mode reads: whom they follow, who follows them, or both. */
+/**
+ * The lists a mode reads: whom they follow, who follows them, or both (a
+ * follow back, there or not, is in the other list).
+ */
 const listsOf = (rel: Rel) =>
-  rel === 'mutual' ? (['following', 'followers'] as const) : ([rel] as const)
+  rel === 'following' || rel === 'followers'
+    ? ([rel] as const)
+    : (['following', 'followers'] as const)
 
 /**
  * How far the lists behind a mode were read (complete, partial, or unfetched

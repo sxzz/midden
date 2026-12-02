@@ -758,6 +758,16 @@ describe('plans', () => {
     ['cat OR dog', /VIRTUAL TABLE INDEX/],
     ['tag:red OR (tag:blue cat)', /SEARCH ct USING .*collection_tags/],
     ['rel:mutual:@alice OR #cats', /follow_edges_follower/],
+    // One way only: the perspective's range, then one seek per account for
+    // the way back, never a scan of the follows.
+    [
+      'rel:following-only:@alice OR #cats',
+      /SEARCH f USING COVERING INDEX follow_edges_follower \(follower_id=\? AND ended_at=\?\)[\s\S]*SEARCH b USING (COVERING )?INDEX follow_edges_\w+ \(\w+_id=\? AND [^)]*_id=\?\)/,
+    ],
+    [
+      'rel:followers-only:@alice OR #cats',
+      /SEARCH f USING COVERING INDEX follow_edges_followee \(followee_id=\? AND ended_at=\?\)[\s\S]*SEARCH b USING (COVERING )?INDEX follow_edges_\w+ \(\w+_id=\? AND [^)]*_id=\?\)/,
+    ],
     ['state:deleted OR #cats', /collections_source_state/],
     ['quotes:@alice', /revision_entities_version \(entity_version_id=\?\)/],
     ['reposts:@carol', /entity_relations|revision_entities_version/],

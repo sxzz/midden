@@ -68,9 +68,21 @@ test('the relations filter picks an account, then whose follows to list', async 
     '他关注的',
     '关注他的',
     '互关',
+    '单向关注',
+    '单向粉丝',
   ])
   // Unread lists are only inferred from others' lists, and it says so.
   await expect(page.locator('.relation .note')).toHaveText('关注名单未抓取')
+
+  // One way: whether they follow back is in the other list.
+  await mode.getByText('单向粉丝').click()
+  await expect.poll(query).toEqual([FRIEND, 'followers-only'])
+  await expect(page.locator('.filter-summary')).toHaveText(
+    '单向关注 @friend 的',
+  )
+  await expect(page.locator('.relation .note')).toHaveText(
+    '关注名单未抓取 · 粉丝名单未抓取',
+  )
 
   await mode.getByText('互关').click()
   await expect.poll(query).toEqual([FRIEND, 'mutual'])

@@ -145,6 +145,8 @@ const VALUE_TEXT: Record<string, string> = {
   'following:': '关注的',
   'followers:': '粉丝',
   'mutual:': '互关',
+  'following-only:': '单向关注',
+  'followers-only:': '单向粉丝',
 }
 
 interface Option {

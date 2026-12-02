@@ -120,6 +120,13 @@ it('gives each control the terms it says, and keeps the rest', () => {
     relOf: ['x/x.profile/1', 'x/x.profile/2'],
     relMin: 1,
   })
+  expect(
+    split('rel:followers-only:x/x.profile/2,x/x.profile/1').controls,
+  ).toEqual({
+    rel: 'followers-only',
+    relOf: ['x/x.profile/1', 'x/x.profile/2'],
+    relMin: 0,
+  })
   // Wanted and excluded at once: the exclusion stays a term.
   expect(split('tag:猫 -tag:猫')).toEqual({
     controls: { tag: [TAGS[0]!.id], tagMode: '', notTag: [] },
@@ -282,7 +289,12 @@ it('completes keys, values and what the library holds', () => {
     'zh-Hant',
   ])
   expect(readQuery('lang:zh-Hant').error).toBeUndefined()
-  expect(at('rel:fo')).toMatchObject({ source: { kind: 'values' } })
+  expect(at('rel:fo')).toMatchObject({
+    source: {
+      kind: 'values',
+      values: expect.arrayContaining(['following-only:', 'followers-only:']),
+    },
+  })
   expect(at('rel:following:@a,@b')).toMatchObject({
     lead: 'rel:following:@a,',
     prefix: '@b',

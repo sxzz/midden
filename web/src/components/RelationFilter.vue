@@ -69,15 +69,17 @@ watch(
       @known="(value) => (known = value)"
     />
     <div v-if="relOf.length" class="px-inset pb-3">
+      <!-- Five ways in two rows: either way and both, then one way only. -->
       <div
-        class="p-0.5 rounded-2.25 bg-fill flex gap-0.5"
+        class="p-0.5 rounded-2.25 bg-fill gap-0.5 grid grid-cols-6"
         role="radiogroup"
         aria-label="关系方向"
       >
         <label
-          v-for="option in RELS"
+          v-for="(option, i) in RELS"
           :key="option.value"
-          class="flex-1 cursor-pointer relative"
+          :class="i < 3 ? 'col-span-2' : 'col-span-3'"
+          class="cursor-pointer relative"
           ><input
             v-model="rel"
             type="radio"

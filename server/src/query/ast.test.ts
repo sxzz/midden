@@ -189,6 +189,10 @@ describe('reading', () => {
     expect(read('rel:following:x:@b,@A')).toBe('rel:following:@a,x:@b')
     expect(read('rel:following:2:@b,@a')).toBe('rel:following:@a,@b')
     expect(read('rel:mutual:1:@b,@a,@c')).toBe('rel:mutual:1:@a,@b,@c')
+    expect(read('rel:following-only:2:@b,@a')).toBe('rel:following-only:@a,@b')
+    expect(read('rel:followers-only:1:@b,@a')).toBe(
+      'rel:followers-only:1:@a,@b',
+    )
     // A quote in quotes is written twice.
     expect(read('"say ""hi"""')).toBe('phrase say "hi"')
     expect(read('tag:"a ""b"""')).toBe('tag:a "b"')
@@ -313,6 +317,7 @@ const LEAVES = [
   'within:7d',
   'saved:2026-11-01',
   'rel:mutual:@alice',
+  'rel:following-only:@alice',
   'type:post',
   'sensitive:no',
   'state:deleted',

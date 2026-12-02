@@ -72,7 +72,7 @@ export interface CollectionFilter {
    * in `rel` of them, and posts by them. Given with `rel` or not at all.
    */
   relOf?: string[]
-  /** `following`, `followers` or `mutual`, as each of `relOf` sees them. */
+  /** One of `FOLLOW_SETS`, as each of `relOf` sees it. */
   rel?: string
   /**
    * How many of `relOf` an account must be in `rel` of, from 1 to all of
@@ -250,7 +250,7 @@ function check(input: CollectionFilter): Checked {
     // Only when it says something, so every other filter keeps its key.
     ...(input.notes && input.q ? { notes: true as const } : {}),
   }
-  const oneOf = (value: string, allowed: string[]) =>
+  const oneOf = (value: string, allowed: readonly string[]) =>
     !value || allowed.includes(value)
   if (
     values(filter.postType).some(

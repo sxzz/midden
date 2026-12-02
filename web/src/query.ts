@@ -344,7 +344,8 @@ export function composeQuery(q: string, c: Controls, names: Names): string {
 const ACCOUNT_KEY = /^[^/\s:@]+\/[^/\s]+\/[^/\s]+$/
 const WITHIN = /^\d+d$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const REL = /^(following|followers|mutual):(?:(\d+):)?(.+)$/
+const REL =
+  /^(following|followers|mutual|following-only|followers-only):(?:(\d+):)?(.+)$/
 
 const atomOf = (n: QueryNode, key: string) =>
   n.type === 'atom' && n.key === key ? n : undefined
@@ -626,7 +627,13 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   protected: ['yes', 'no'],
   platform: ['x', 'instagram'],
   lang: ['ja', 'zh', 'zh-Hans', 'zh-Hant', 'ko', 'en', 'es', 'fr', 'de', 'pt'],
-  rel: ['following:', 'followers:', 'mutual:'],
+  rel: [
+    'following:',
+    'followers:',
+    'mutual:',
+    'following-only:',
+    'followers-only:',
+  ],
 }
 
 /** Keys whose value is an account. */

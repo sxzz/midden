@@ -54,7 +54,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
         example: 'rel:following:@alice',
         text: '关注关系',
         insert: 'rel:',
-        more: 'following 关注的、followers 粉丝、mutual 互关',
+        more: 'following 关注的、followers 粉丝、mutual 互关、following-only 单向关注、followers-only 单向粉丝',
       },
     ],
   },

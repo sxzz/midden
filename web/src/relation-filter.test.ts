@@ -31,6 +31,8 @@ it('names the filter by handle, else name, else id', () => {
   expect(relationChip('following', '@foo')).toBe('@foo 关注的')
   expect(relationChip('followers', '@foo')).toBe('关注 @foo 的')
   expect(relationChip('mutual', '@foo')).toBe('@foo 互关')
+  expect(relationChip('following-only', '@foo')).toBe('@foo 单向关注的')
+  expect(relationChip('followers-only', '@foo')).toBe('单向关注 @foo 的')
 })
 
 it('notes how far the lists behind a mode were read', () => {
@@ -44,6 +46,11 @@ it('notes how far the lists behind a mode were read', () => {
   expect(fetchNote(lists, 'mutual', now)).toBe(
     '关注名单11-20 12:00完整抓取 · 粉丝名单未抓取',
   )
+  // One way needs the other list too, for whether they follow back.
+  for (const rel of ['following-only', 'followers-only'] as const)
+    expect(fetchNote(lists, rel, now)).toBe(
+      '关注名单11-20 12:00完整抓取 · 粉丝名单未抓取',
+    )
   expect(
     fetchNote(
       {
@@ -67,6 +74,12 @@ it('names several accounts and how many of them', () => {
   )
   expect(relationChip('mutual', ['@a', '@b'], 1)).toBe(
     '与 @a、@b 中至少1人互关',
+  )
+  expect(relationChip('following-only', ['@a', '@b'], 2)).toBe(
+    '@a、@b 中至少2人单向关注的',
+  )
+  expect(relationChip('followers-only', ['@a', '@b'], 1)).toBe(
+    '单向关注 @a、@b 中至少1人的',
   )
   expect(relMinOf('3', 3)).toBe(3)
   expect(relMinOf('4', 3)).toBe(2)

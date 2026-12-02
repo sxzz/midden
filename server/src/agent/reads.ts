@@ -31,7 +31,11 @@ import { attachIncomingRelations } from '#library/entities.ts'
 import { countFolder } from '#library/folder-counts.ts'
 import { foldersFor, type Folder, type SharedFolder } from '#library/folders.ts'
 import { listsOf } from '#library/follow-graph.ts'
-import { followCounts, listFollowChanges } from '#library/follows.ts'
+import {
+  FOLLOW_SETS,
+  followCounts,
+  listFollowChanges,
+} from '#library/follows.ts'
 import { authorKey, listCollections } from '#library/list.ts'
 import { planRemoval, type RemovalTarget } from '#library/media-removal.ts'
 import { collectionsById, isUUID, listCounts } from '#library/read.ts'
@@ -359,8 +363,8 @@ function relations(
 ) {
   checkKeys(input.params, [...RELATION_KEYS, 'platform'])
   const rel = input.params.rel?.[0]
-  if (!rel || !['following', 'followers', 'mutual'].includes(rel))
-    throw invalid('rel must be one of: following, followers, mutual.')
+  if (!rel || !(FOLLOW_SETS as readonly string[]).includes(rel))
+    throw invalid(`rel must be one of: ${FOLLOW_SETS.join(', ')}.`)
   const a = account(r, input.ref, input.params.platform?.[0])
   const { platform: _, ...params } = input.params
   const page = search(r, {

@@ -257,7 +257,15 @@ function validDate(value: string): boolean {
 const INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i
 const MIN = /^[1-9]\d{0,5}$/
-const FOLLOW_SETS = new Set(['following', 'followers', 'mutual'])
+// As `FOLLOW_SETS` of library/follows.ts, which this file may not import:
+// the web app reads queries with it.
+const FOLLOW_SETS = new Set([
+  'following',
+  'followers',
+  'mutual',
+  'following-only',
+  'followers-only',
+])
 
 /** A moment as RFC 3339 gives it, in UTC; undefined if it is none. */
 function instant(value: string): string | undefined {
@@ -318,7 +326,7 @@ function canonicalValue(key: Key, raw: string): string | BadValue {
         .split(',')
         .map((a) => account(a.trim()))
       const error = {
-        error: `rel: takes following:, followers: or mutual: and an account, as rel:following:@alice, or several and how many of them, as rel:following:2:@a,@b,@c.`,
+        error: `rel: takes following:, followers:, mutual:, following-only: or followers-only: and an account, as rel:following:@alice, or several and how many of them, as rel:following:2:@a,@b,@c.`,
       }
       if (!FOLLOW_SETS.has(set!) || accounts.some((a) => !a)) return error
       const all = [...new Set(accounts as string[])].toSorted()

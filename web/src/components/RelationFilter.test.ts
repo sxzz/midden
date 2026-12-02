@@ -88,13 +88,29 @@ it('reads a filter from the address by handle, with its note', async () => {
   const mode = el.querySelector('[role=radiogroup][aria-label="关系方向"]')!
   expect(
     [...mode.querySelectorAll('label')].map((label) => label.textContent),
-  ).toEqual(['他关注的', '关注他的', '互关'])
+  ).toEqual(['他关注的', '关注他的', '互关', '单向关注', '单向粉丝'])
   expect(mode.querySelector<HTMLInputElement>('input:checked')!.value).toBe(
     'followers',
   )
   expect(el.querySelector('.relation .note')?.textContent).toBe(
     '粉丝名单未抓取',
   )
+})
+
+it('takes one-way follows, which read both lists', async () => {
+  const { el, search } = await mount(
+    `rel_of=${encodeURIComponent(FRIEND)}&rel=following-only&entity_type=x.profile,instagram.profile`,
+  )
+  await vi.waitFor(() => expect(summary(el)).toBe('@friend 单向关注的'))
+  // Whether they follow back is in the other list.
+  expect(el.querySelector('.relation .note')?.textContent).toMatch(
+    /^关注名单未抓取 · 粉丝名单(?:\d{4}-)?\d\d-\d\d \d\d:\d\d部分抓取$/,
+  )
+  el.querySelector<HTMLInputElement>('input[value=followers-only]')!.click()
+  await vi.waitFor(() =>
+    expect(lastQuery(search).get('rel')).toBe('followers-only'),
+  )
+  expect(summary(el)).toBe('单向关注 @friend 的')
 })
 
 it('picks accounts, then a mode, and how many of them', async () => {
