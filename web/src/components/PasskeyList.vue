@@ -129,7 +129,7 @@ async function remove() {
       <button
         type="button"
         :class="ACTION"
-        class="text-link"
+        class="text-text"
         :aria-label="`重命名 ${p.name}`"
         :disabled="busy"
         @click="openRename(p)"
@@ -149,6 +149,7 @@ async function remove() {
       </button>
     </div>
     <ListButton
+      variant="plain"
       label="添加通行密钥"
       :disabled="busy || !!unavailable"
       @select="add"

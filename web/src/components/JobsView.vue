@@ -131,6 +131,7 @@ const FIGURES = 'text-subtle tabular-nums text-right'
         {{ status?.label }}
       </p>
       <ListButton
+        variant="plain"
         :label="state.control.paused ? '继续' : '暂停全部'"
         :disabled="busy"
         @select="save({ paused: !state.control.paused })"
@@ -140,6 +141,7 @@ const FIGURES = 'text-subtle tabular-nums text-right'
       <ListButton
         v-for="type in state.pausable"
         :key="type"
+        variant="plain"
         :label="jobTypeLabel(type)"
         :trailing="state.control.types.includes(type) ? '已暂停' : '运行'"
         :disabled="busy"
@@ -150,6 +152,7 @@ const FIGURES = 'text-subtle tabular-nums text-right'
       <ListButton
         v-for="limit in state.rate_limits"
         :key="limit.scope"
+        variant="plain"
         :label="rateLimitName(limit)"
         trailing="解除"
         :disabled="busy"

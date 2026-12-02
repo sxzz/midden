@@ -280,6 +280,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
         </template>
         <ListButton
           v-if="r2"
+          variant="plain"
           label="刷新"
           :disabled="loading"
           @select="load(true)"
@@ -379,6 +380,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
           }}</span>
         </div>
         <ListButton
+          variant="plain"
           label="按占用空间排列收藏"
           chevron
           :to="{ name: 'collections', query: { sort: 'storage' } }"
@@ -416,6 +418,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
           }}</span>
         </div>
         <ListButton
+          variant="plain"
           :label="counting ? '统计中…' : '重新统计'"
           :disabled="counting || requesting"
           @select="recompute"
@@ -463,6 +466,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
         <ListButton
           v-for="name in alertRows"
           :key="name"
+          variant="plain"
           :label="ALERTS[name].label"
           :trailing="ALERTS[name].format(report.alerts[name])"
           chevron

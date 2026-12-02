@@ -72,12 +72,14 @@ async function save(text: string) {
       {{ state }}
     </p>
     <ListButton
+      variant="plain"
       label="api_id"
       :trailing="app?.api_id ? String(app.api_id) : '未填写'"
       chevron
       @select="open('api_id')"
     />
     <ListButton
+      variant="plain"
       label="api_hash"
       :trailing="app?.api_hash ?? '未填写'"
       chevron

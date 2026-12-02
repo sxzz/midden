@@ -85,3 +85,65 @@ test('the list of sections is in the text colour, the chosen one marked', async 
   expect(red! - green!).toBeGreaterThan(0.3)
   await expect(nav.locator('a[aria-current="page"]')).toHaveText(/界面/)
 })
+
+test("a section's rows are in the text colour too: only what deletes is red", async ({
+  page,
+}) => {
+  // What the admin's entries show their rows for.
+  await page.route('**/v1/instance', (route) =>
+    route.fulfill({
+      json: {
+        dev: false,
+        bot: 'off',
+        litestream: {
+          enabled: true,
+          last_heartbeat_at: '2026-11-27T03:00:00Z',
+          stale: false,
+          stale_after_minutes: 20,
+        },
+        telegram_app: { api_id: 123456, api_hash: null },
+      },
+    }),
+  )
+  const pages: [string, RegExp][] = [
+    ['/settings/admin/telegram', /api_hash/],
+    ['/settings/admin/backup', /备份心跳超时/],
+    ['/settings/admin/jobs', /暂停全部/],
+    ['/settings/admin/origins', /添加域名/],
+    ['/settings/tokens', /创建令牌/],
+  ]
+  let checked = 0
+  for (const [path, row] of pages) {
+    await page.goto(path)
+    await expect(page.locator('main .row', { hasText: row })).toBeVisible()
+    const colours = await page.evaluate(() => {
+      // As channels from 0 to 1, however the browser writes the colour.
+      const channels = (of: Element) => {
+        const color = getComputedStyle(of).color
+        const values = color
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number)
+        return color.startsWith('rgb') ? values.map((v) => v / 255) : values
+      }
+      return {
+        text: channels(document.documentElement),
+        // The rows of the section itself, not of the list of sections.
+        rows: [...document.querySelectorAll('.row')]
+          .filter((el) => !el.closest('nav'))
+          .map((el) => ({
+            label: el.querySelector('.label')?.textContent?.trim() ?? '',
+            colour: channels(el.querySelector('.label') ?? el),
+          })),
+      }
+    })
+    expect(colours.rows.length, path).toBeGreaterThan(0)
+    for (const { label, colour } of colours.rows) {
+      colour.forEach((v, i) =>
+        expect(v, `${path}: ${label}`).toBeCloseTo(colours.text[i]!, 2),
+      )
+      checked++
+    }
+  }
+  expect(checked).toBeGreaterThanOrEqual(7)
+})

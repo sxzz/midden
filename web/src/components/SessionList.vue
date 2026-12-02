@@ -71,7 +71,7 @@ useRetry(() => !!error.value, load)
     >
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
+    <ListButton v-if="error" variant="plain" label="重试" @select="load" />
     <div
       v-for="s in items"
       :key="s.id"

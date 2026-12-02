@@ -169,7 +169,13 @@ async function unbind() {
         @select="unbinding = true"
       />
     </template>
-    <ListButton v-else label="绑定Telegram" :disabled="busy" @select="bind" />
+    <ListButton
+      v-else
+      variant="plain"
+      label="绑定Telegram"
+      :disabled="busy"
+      @select="bind"
+    />
   </ListSection>
   <SheetDialog
     :open="linkOpen && !!link"

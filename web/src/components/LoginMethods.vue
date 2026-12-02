@@ -39,7 +39,7 @@ useRetry(() => !!error.value && !methods.value, load)
   />
   <ListSection v-if="!methods && error">
     <p class="list-notice" role="alert">{{ error }}</p>
-    <ListButton label="重试" @select="load" />
+    <ListButton variant="plain" label="重试" @select="load" />
   </ListSection>
   <template v-if="methods">
     <PasskeyList
