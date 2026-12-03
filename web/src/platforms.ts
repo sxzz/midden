@@ -144,6 +144,7 @@ const x = {
       ['likes', '点赞'],
       ['bookmarks', '书签'],
       ['quotes', '引用'],
+      ['views', '浏览'],
     ],
     // Here `likes` counts the posts the account liked, so the app labels it
     // as "liked" (past tense).

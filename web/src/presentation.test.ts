@@ -186,6 +186,12 @@ it('counts a post from the post, keeping zero and dropping non-counts', () => {
     ],
   })
 })
+it('shows an X post’s views after its other counts', () => {
+  expect(present(xPost({ views: 1200, likes: 3 }, {})).stats?.items).toEqual([
+    { label: '点赞', value: '3' },
+    { label: '浏览', value: '1,200' },
+  ])
+})
 it('counts each revision from the entity data it was handed', () => {
   const likes = (value: number) => present(xPost({ likes: value }, {})).stats
   expect(likes(3)?.items).toEqual([{ label: '点赞', value: '3' }])

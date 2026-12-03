@@ -36,6 +36,24 @@ function postEdit(post: any, raw?: any) {
   return { editIds, editedAt, editedAtSource }
 }
 
+// A session's tweet counts its views as a string, and not on every post.
+// Atmosphere reads a count it was not given as 0, so the raw node is read
+// instead wherever there is one; a public answer has a number or null.
+function viewCount(post: any, raw?: any): number | undefined {
+  const node = raw?.tweet ?? raw
+  let value: unknown = post.views
+  if (node) {
+    const count = (node.views ?? node.view_count_info)?.count
+    value =
+      typeof count === 'string' && /^\d+$/.test(count)
+        ? Number(count)
+        : undefined
+  }
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined
+}
+
 /** The latest content change a timeline entry reveals: its edit, else its publication. */
 export function postUpdatedAt(post: any): string {
   return (
@@ -127,6 +145,8 @@ export function attachEntities(
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
       data[key] = value
   }
+  const views = viewCount(post, raw)
+  if (views !== undefined) data.views = views
   const published =
     timestamp(post.created_at) || timestamp(post.created_timestamp)
   result.publishedAt = published

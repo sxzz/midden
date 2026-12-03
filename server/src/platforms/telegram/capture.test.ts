@@ -23,7 +23,7 @@ import {
 } from '#db/schema.ts'
 import { listCollections } from '#library/list.ts'
 import { restoreMedia } from '#library/media-restore.ts'
-import { getCollection } from '#library/read.ts'
+import { getCollection, listCounts, listHistory } from '#library/read.ts'
 import { testContext } from '#testing/context.ts'
 import { jpegOf } from '#testing/images.ts'
 import { adminId } from '#users/users.ts'
@@ -323,6 +323,37 @@ describe('capturing a channel', () => {
     expect(telegram.read.filter((key) => key === `${CHANNEL}/1/7001`)).toEqual([
       `${CHANNEL}/1/7001`,
     ])
+  })
+
+  test('views alone make no history point, but stay in the trends', async () => {
+    const { ctx, telegram } = setup()
+    const entry = channel(telegram)
+    captureURL(ctx, 'https://t.me/harbor_notes', adminId(ctx.db))
+    await ctx.queue.drain()
+    const { id } = collection(ctx, `${CHANNEL}:1`)
+    const refresh = async (change: object) => {
+      entry.messages.set(1, { ...entry.messages.get(1)!, ...change })
+      captureURL(
+        ctx,
+        'https://t.me/harbor_notes/1',
+        adminId(ctx.db),
+        undefined,
+        DEFAULT_OPTIONS,
+        true,
+      )
+      await ctx.queue.drain()
+    }
+    const readings = () =>
+      listCounts(ctx, id).points.map((p) => p.counts['/views'])
+    const before = listHistory(ctx, id).items
+
+    await refresh({ views: 9000 })
+    expect(listHistory(ctx, id).items).toEqual(before)
+    expect(readings().at(-1)).toBe(9000)
+
+    await refresh({ views: 9100, forwards: 70 })
+    expect(listHistory(ctx, id).items).toHaveLength(before.length + 1)
+    expect(readings().at(-1)).toBe(9100)
   })
 
   test('a file over the size limit is not read: its poster and size are kept', async () => {

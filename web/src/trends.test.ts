@@ -111,7 +111,7 @@ describe('trends', () => {
     ]
     expect(
       trends({ entity_type: 'x.post', points }).map((t) => t.label),
-    ).toEqual(['回复', '点赞'])
+    ).toEqual(['回复', '点赞', '浏览'])
     expect(
       trends({ entity_type: 'instagram.post', points }).map((t) => t.label),
     ).toEqual(['评论', '点赞'])

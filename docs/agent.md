@@ -272,7 +272,7 @@ What it quotes or reposts is in `post.quoted` / `post.reposted`. `related` lists
 
 ### GET /agent/v1/posts/{id}/metrics
 
-Counts of the post (likes, reposts, …) at each capture, oldest first, up to `limit` (1–1000, default 1000) of the newest:
+Counts of the post (likes, reposts, views, …; one the platform did not give is absent) at each capture, oldest first, up to `limit` (1–1000, default 1000) of the newest:
 
 ```json
 {

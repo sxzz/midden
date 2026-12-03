@@ -143,6 +143,33 @@ test('post engagement is root content, with zero distinct from missing', () => {
   )
 })
 
+test('views come from the public number or the session string, never a guess', () => {
+  const views = (post: any, raw?: any) => {
+    const r = FetchResponse.fromPartial({ externalId: '20', text: 'post' })
+    attachEntities(r, post, raw)
+    return JSON.parse(Buffer.from(r.graph!.entities[0].dataJson).toString())
+      .views
+  }
+  assert.equal(views({ views: 1200 }), 1200)
+  assert.equal(views({ views: 0 }), 0)
+  for (const value of [null, undefined, '12', -1, 1.5, NaN])
+    assert.equal(views({ views: value }), undefined)
+  const counted = { count: '1200', state: 'EnabledWithCount' }
+  assert.equal(views({ views: 1200 }, { views: counted }), 1200)
+  assert.equal(views({ views: 1200 }, { tweet: { views: counted } }), 1200)
+  assert.equal(views({}, { view_count_info: counted }), 1200)
+  // What Atmosphere makes of a count the node does not have.
+  for (const node of [
+    {},
+    { views: { state: 'EnabledWithCount' } },
+    { views: { state: 'Enabled' } },
+    { views: { count: '' } },
+    { views: { count: '1e3' } },
+    { views: { count: '9007199254740993' } },
+  ])
+    assert.equal(views({ views: 0 }, node), undefined)
+})
+
 test('post and author bio mentions keep graph identities and schedule profile capture', () => {
   const result = FetchResponse.fromPartial({
     externalId: '20',

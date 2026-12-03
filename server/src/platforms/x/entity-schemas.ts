@@ -52,6 +52,7 @@ export const entitySchemas = {
       likes: { type: 'integer', minimum: 0 },
       bookmarks: { type: 'integer', minimum: 0 },
       quotes: { type: 'integer', minimum: 0 },
+      views: { type: 'integer', minimum: 0 },
       published_at: {
         type: 'string',
         format: 'date-time',
@@ -117,6 +118,7 @@ const metricPaths: Record<string, string[]> = {
     '/likes',
     '/bookmarks',
     '/quotes',
+    '/views',
     '/poll_votes_1',
     '/poll_votes_2',
     '/poll_votes_3',

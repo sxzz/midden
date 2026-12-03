@@ -242,12 +242,15 @@ function decodeHistoryCursor(cursor: string, filter: string) {
  * path. A page shows only the counts of the entity it is about, not those of
  * a post's author or quoted post; all count when that entity is unknown.
  * Missing counts give an empty list, so two captures without counts compare
- * equal.
+ * equal. Views (X, Telegram) rise on nearly every capture, so a change in
+ * them alone is no point; only the trends follow it.
  */
 const SHOWN_COUNTS = `(SELECT json_group_array(
     json_array(m.key, t.fullkey, t.type, t.atom) ORDER BY m.key, t.fullkey)
   FROM json_each(s.metrics) m, json_tree(m.value) t
-  WHERE s.root_key IS NULL OR m.key = s.root_key)`
+  WHERE (s.root_key IS NULL OR m.key = s.root_key)
+    -- Without the root node, views alone compare as no counts at all.
+    AND t.fullkey != '$' AND t.key IS NOT '/views')`
 
 /**
  * A saved collection's history, newest first: its saved captures, each run

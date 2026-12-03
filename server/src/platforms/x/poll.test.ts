@@ -362,6 +362,7 @@ test('votes and finality are counts; the choices and end time are content', () =
     '/likes': 1,
     '/bookmarks': 1,
     '/quotes': 1,
+    '/views': 1,
     '/poll_votes_1': 1,
     '/poll_votes_2': 2,
   })
