@@ -14,6 +14,13 @@ import type { Asset, Collection, Entity } from './api'
 // The markers a summary ends with, one per media item.
 const MEDIA_MARKERS = /(?:\[图片\]|\[视频\])+$/u
 
+/**
+ * Cards nest this deep under a post, its own quote's card counted as 1, as
+ * the server reads them (`MAX_QUOTE_DEPTH`): the deepest says only that
+ * there is more (`more`), linking to its post.
+ */
+export const MAX_NESTED = 3
+
 // A post's quote and repost relations as cards: the post it quotes or
 // reposts (outgoing), and the posts and accounts that quote or repost it
 // (incoming). PostRelations draws them; the post's page heads the incoming
@@ -42,7 +49,23 @@ export interface RelationCard {
   /** A profile card's own account, shown inside its link. */
   account?: RelationAuthor
   published: string
+  /**
+   * The post this card's post quotes (or, on Telegram, replies to) in
+   * turn, drawn inside it as X does, down to `MAX_NESTED` cards.
+   */
+  nested?: RelationCard
+  /**
+   * The deepest card's post quotes (or replies to) one more: the card
+   * links to its post, where that one shows.
+   */
+  more?: 'quoted' | 'replied'
 }
+
+/** What a chain of cards may not come back to: a post, a saved collection. */
+const identities = (entity: Entity) => [
+  `${entity.type}:${entity.external_id}`,
+  ...(entity.saved_collection_id ? [entity.saved_collection_id] : []),
+]
 
 /** One account seen twice: the first sighting wins, the second fills gaps. */
 function fillAccount(first?: RelationAuthor, second?: RelationAuthor) {
@@ -80,6 +103,7 @@ export function relationCards(
   if (!graph) return []
   const root = graph.entities.find((entity) => entity.key === graph.root)
   if (!isPostEntity(root)) return []
+  const chain = new Set([collection.id, ...identities(root)])
   if (embedded !== undefined) {
     const entity = graph.entities.find(
       (item) =>
@@ -97,14 +121,19 @@ export function relationCards(
       external_id: embedded,
       data: {},
     }
-    return buildCards(collection, [
-      {
-        type: 'embedded',
-        entity,
-        outgoing: true,
-        author: authorIdentity(authoredBy(graph, entity.key), captured),
-      },
-    ])
+    return buildCards(
+      collection,
+      [
+        {
+          type: 'embedded',
+          entity,
+          outgoing: true,
+          author: authorIdentity(authoredBy(graph, entity.key), captured),
+        },
+      ],
+      captured,
+      chain,
+    )
   }
   const candidates: Candidate[] = graph.relations.flatMap((relation) => {
     if (
@@ -146,7 +175,7 @@ export function relationCards(
       }),
     ),
   )
-  return buildCards(collection, candidates, captured)
+  return buildCards(collection, candidates, captured, chain)
 }
 
 interface Candidate {
@@ -159,7 +188,10 @@ interface Candidate {
 function buildCards(
   collection: Collection,
   candidates: Candidate[],
-  captured = false,
+  captured: boolean,
+  /** The posts above these cards, which no card below repeats. */
+  chain: ReadonlySet<string>,
+  level = 1,
 ): RelationCard[] {
   const cards = new Map<string, RelationCard>()
   for (const { type, entity, outgoing, author } of candidates) {
@@ -232,7 +264,12 @@ function buildCards(
     const assets = postLink ? entity.assets || [] : []
     // A post of media alone shows them, with no stand-in for its text.
     const body = text || (assets.length ? '' : placeholder)
+    const below =
+      outgoing && postLink
+        ? nestedCard(collection, entity, captured, chain, level)
+        : {}
     cards.set(key, {
+      ...below,
       type,
       outgoing,
       assets,
@@ -254,6 +291,41 @@ function buildCards(
     })
   }
   return [...cards.values()]
+}
+
+/**
+ * What a card's post quotes in turn, as the server read it
+ * (`saved_reference`): a card one level down, or below the deepest only
+ * that there is more. A post already above on the chain ends it, so a
+ * cycle of quotes never repeats one.
+ */
+function nestedCard(
+  collection: Collection,
+  entity: Entity,
+  captured: boolean,
+  chain: ReadonlySet<string>,
+  level: number,
+): Pick<RelationCard, 'nested' | 'more'> {
+  const reference = entity.saved_reference
+  if (!reference || !isPostEntity(reference.entity)) return {}
+  const above = new Set([...chain, ...identities(entity)])
+  if (identities(reference.entity).some((id) => above.has(id))) return {}
+  if (level >= MAX_NESTED) return { more: reference.type }
+  const [nested] = buildCards(
+    collection,
+    [
+      {
+        type: reference.type,
+        entity: reference.entity,
+        outgoing: true,
+        author: authorIdentity(reference.entity.saved_author, captured),
+      },
+    ],
+    captured,
+    above,
+    level + 1,
+  )
+  return nested ? { nested } : {}
 }
 
 /**

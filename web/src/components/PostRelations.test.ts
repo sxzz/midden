@@ -631,3 +631,68 @@ it('in a list row, shows quoted posts as cards with nothing saying what they are
   expect(el.querySelectorAll('.quote')).toHaveLength(2)
   unexplained(el)
 })
+it('nests the quote’s own quotes inside its card, three deep, then links on', () => {
+  /** Saved post `id`, which quotes `next`. */
+  const saved = (id: string, next?: ReturnType<typeof entity>) =>
+    entity({
+      key: `q${id}`,
+      type: 'x.post',
+      external_id: id,
+      saved_collection_id: `saved-${id}`,
+      saved_text: `第${id}条`,
+      saved_author: entity({
+        key: `a${id}`,
+        type: 'x.profile',
+        data: { name: `作者${id}`, username: `user${id}` },
+      }),
+      ...(next ? { saved_reference: { type: 'quoted', entity: next } } : {}),
+    })
+  const el = mount({
+    root: 'post',
+    entities: [root, saved('2', saved('3', saved('4', saved('5'))))],
+    relations: [{ source: 'post', target: 'q2', type: 'quoted' }],
+  })
+  const card = el.querySelector('.quote')!
+  // Each card inside the one before it, as on X.
+  const nested = [...card.querySelectorAll('.nested-quote')]
+  expect(nested).toHaveLength(2)
+  expect(nested[1]!.parentElement!.closest('.nested-quote')).toBe(nested[0])
+  const links = nested.map((n) => n.querySelector(':scope > .relation')!)
+  expect(links.map(named)).toEqual(['第3条', '第4条'])
+  expect(links.map((l) => l.getAttribute('href'))).toEqual([
+    '/collection/saved-3',
+    '/collection/saved-4',
+  ])
+  expect(nested[0]!.querySelector('.author-name')?.textContent).toBe('作者3')
+  // The deepest card links to its own post, where the next quote shows.
+  const more = nested[1]!.querySelector<HTMLAnchorElement>('.quote-more')!
+  expect(more.textContent).toBe('查看引用的动态')
+  expect(more.getAttribute('href')).toBe('/collection/saved-4')
+  expect(el.textContent).not.toContain('第5条')
+})
+it('draws a quote coming back round no deeper', () => {
+  const back = entity({
+    key: 'back',
+    type: 'x.post',
+    external_id: '123',
+    saved_collection_id: 'post',
+    saved_text: '根帖正文',
+  })
+  const el = mount({
+    root: 'post',
+    entities: [
+      root,
+      entity({
+        key: 'quote',
+        type: 'x.post',
+        external_id: '456',
+        saved_collection_id: 'saved-quote',
+        saved_text: '引用的原帖正文',
+        saved_reference: { type: 'quoted', entity: back },
+      }),
+    ],
+    relations: [{ source: 'post', target: 'quote', type: 'quoted' }],
+  })
+  expect(el.querySelector('.nested-quote')).toBeNull()
+  expect(el.querySelector('.quote-more')).toBeNull()
+})

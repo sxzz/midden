@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { HANDLE, knownAccount, pastAccountByHandle } from '#capture/identity.ts'
 import { overlayMetrics } from '#capture/metrics.ts'
 import { metricKey, type Metrics, type Payload } from '#capture/payload.ts'
+import { MAX_QUOTE_DEPTH, QUOTE_RELATIONS } from '#capture/quote-chain.ts'
 import { AppError } from '#errors.ts'
 import {
   applyMetrics,
@@ -20,6 +21,7 @@ import {
   type GraphView,
   type IncomingRelation,
   type Reader,
+  type SavedReference,
 } from './views.ts'
 
 export const AUTHORED_BY = 'authored_by'
@@ -149,11 +151,20 @@ function linkHandles(
  * revision is rooted at the entity, or else one an alias of the same
  * platform and external id points at, rooted at an entity of the same type;
  * an account known by its handle alone, to the account that goes by it
- * (`linkHandles`). Then add what those links make readable.
+ * (`linkHandles`). Then add what those links make readable, including the
+ * chain of quotes below a referenced post (`attachNestedReferences`).
  */
 export function linkSavedEntities(
   r: Reader,
   ...views: readonly WithGraph[]
+): void {
+  linkEntities(r, views, true)
+}
+
+function linkEntities(
+  r: Reader,
+  views: readonly WithGraph[],
+  nest: boolean,
 ): void {
   const ids = [
     ...new Set(
@@ -222,7 +233,7 @@ export function linkSavedEntities(
     if (lang) entity.saved_lang = lang
   }
   attachSavedAvatars(r, views)
-  attachSavedSummaries(r, views)
+  attachSavedSummaries(r, views, nest)
   attachCurrentProfiles(r, views)
 }
 
@@ -271,13 +282,33 @@ function attachSavedAvatars(r: Reader, views: readonly WithGraph[]): void {
  * only; where it
  * is saved, show what its own collection says now.
  */
-function attachSavedSummaries(r: Reader, views: readonly WithGraph[]): void {
+function attachSavedSummaries(
+  r: Reader,
+  views: readonly WithGraph[],
+  nest: boolean,
+): void {
+  const chains: Chain[] = []
   const referenced = views.flatMap((view) => {
     if (!view.graph) return []
     const keys = referencedPosts(view.graph)
-    return view.graph.entities.filter(
+    const root = view.graph.entities.find((e) => e.key === view.graph!.root)
+    const found = view.graph.entities.filter(
       (e) => keys.has(e.key) && e.saved_collection_id,
     )
+    for (const entity of found)
+      chains.push({
+        entity,
+        // What the chain below may not come back to.
+        seen: new Set(
+          [
+            root?.id,
+            root?.saved_collection_id,
+            entity.id,
+            entity.saved_collection_id,
+          ].filter((id): id is string => !!id),
+        ),
+      })
+    return found
   })
   const saved = savedPosts(r, [
     ...new Set(referenced.map((e) => e.saved_collection_id!)),
@@ -291,6 +322,105 @@ function attachSavedSummaries(r: Reader, views: readonly WithGraph[]): void {
     if (post.mentions.length) entity.saved_mentions = post.mentions
     if (post.assets.length) (entity.assets ??= []).push(...post.assets)
   }
+  if (nest) attachNestedReferences(r, chains, 2)
+}
+
+/** A post on a chain of quotes, and the posts above it on the chain. */
+interface Chain {
+  entity: EntityView
+  /** Entity and saved collection ids above it, and its own. */
+  seen: Set<string>
+  /** The post whose `saved_reference` it is. */
+  parent?: EntityView
+}
+
+/**
+ * Quotes nest: a referenced post that is saved shows what its own saved
+ * collection quotes (or replies to, on Telegram) inside its card, read the
+ * way it is (`saved_reference`), and so on down to the deepest card the
+ * web shows (`MAX_QUOTE_DEPTH`, counting the post's own quote as 1). Below
+ * that, only that there is more: the reference's type and id, unread, so
+ * the deepest card can link to its post for the rest. A post already
+ * above on the chain ends it: quotes can come round (by aliases, or a
+ * platform's own loops), and the chain never repeats one.
+ */
+function attachNestedReferences(
+  r: Reader,
+  chains: readonly Chain[],
+  level: number,
+): void {
+  const ids = [
+    ...new Set(
+      chains
+        .map((chain) => chain.entity.saved_collection_id)
+        .filter((id): id is string => !!id),
+    ),
+  ]
+  if (!ids.length) return
+  const rows = r.db.all<{
+    collection: string
+    type: SavedReference['type']
+    id: string
+    version: string
+    kind: string
+    external: string
+    data: string
+  }>(sql`
+    SELECT c.value AS collection, edge.kind AS type, e.id, v.id AS version,
+      e.kind, e.external_id AS external, v.data
+    FROM json_each(${list(ids)}) c
+    JOIN revision_entities root ON root.revision_id = ${sql.raw(head('c.value'))}
+      AND root.is_root = 1
+    JOIN entity_relations edge ON edge.revision_id = root.revision_id
+      AND edge.source_key = root.entity_key
+      AND edge.kind IN (SELECT value FROM json_each(${list([...QUOTE_RELATIONS])}))
+    JOIN revision_entities target ON target.revision_id = root.revision_id
+      AND target.entity_key = edge.target_key
+    JOIN entity_versions v ON v.id = target.entity_version_id
+    JOIN entities e ON e.id = v.entity_id
+    WHERE e.kind LIKE '%.post'
+    ORDER BY edge.kind, e.id`)
+  const found = new Map<string, (typeof rows)[number]>()
+  for (const row of rows)
+    if (!found.has(row.collection)) found.set(row.collection, row)
+  const below: Chain[] = []
+  const graph: GraphView = { root: '', entities: [], relations: [] }
+  for (const [i, chain] of chains.entries()) {
+    const row = found.get(chain.entity.saved_collection_id ?? '')
+    if (!row || chain.seen.has(row.id)) continue
+    const deeper = level <= MAX_QUOTE_DEPTH
+    const entity: EntityView = {
+      ...(deeper ? { id: row.id, version_id: row.version } : {}),
+      // Apart from any graph's own keys, which name authors by key.
+      key: `saved_quote_${level}_${i}`,
+      type: row.kind,
+      external_id: row.external,
+      data: deeper ? parseJson(row.data) : {},
+    }
+    chain.entity.saved_reference = { type: row.type, entity }
+    if (!deeper) continue
+    graph.entities.push(entity)
+    graph.relations.push({ source: '', target: entity.key, type: row.type })
+    below.push({
+      entity,
+      seen: new Set([...chain.seen, row.id]),
+      parent: chain.entity,
+    })
+  }
+  if (!graph.entities.length) return
+  linkEntities(r, [{ graph }], false)
+  const next = below.filter((chain) => {
+    const saved = chain.entity.saved_collection_id
+    if (!saved) return true
+    // The same post saved under another identity closes the loop too.
+    if (chain.seen.has(saved)) {
+      delete chain.parent!.saved_reference
+      return false
+    }
+    chain.seen.add(saved)
+    return true
+  })
+  attachNestedReferences(r, next, level + 1)
 }
 
 export interface SavedPost {
@@ -406,7 +536,7 @@ export function savedPosts(
   }
   // Authors and mentions are linked and read like any graph entity, so an
   // author reads its newest saved version (a saved profile, say) as current.
-  linkSavedEntities(r, { graph: authors })
+  linkEntities(r, [{ graph: authors }], false)
   return out
 }
 
@@ -559,7 +689,8 @@ export function attachIncomingRelations(r: Reader, view: CollectionView): void {
     }
     return relation
   })
-  linkSavedEntities(r, { graph: sources })
+  // What a quoting post quotes is this post itself: nothing nests.
+  linkEntities(r, [{ graph: sources }], false)
   // A saved quoting post shows its own media the way a quoted one does.
   const saved = savedPosts(r, [
     ...new Set(

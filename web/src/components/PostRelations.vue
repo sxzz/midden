@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { relationCards } from '../post-relations'
 import MediaThumbs from './MediaThumbs.vue'
+import QuoteNest from './QuoteNest.vue'
 import LockIcon from './ui/LockIcon.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
@@ -242,6 +243,13 @@ const META = computed(() => [
         }"
         :show-sensitive="showSensitive"
         :collection-id="relation.collectionId"
+      />
+      <QuoteNest
+        v-if="relation.nested || relation.more"
+        :card="relation"
+        :collection="collection"
+        :compact="compact"
+        :show-sensitive="showSensitive"
       />
     </div>
   </div>

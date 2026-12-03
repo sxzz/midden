@@ -189,8 +189,19 @@ export interface EntityView {
    * entity with their current avatar (`library/photo-tags.ts`).
    */
   saved_photo_tags?: EntityView[]
+  /**
+   * For a saved post kept by reference: the post its saved collection
+   * quotes (or, on Telegram, replies to) in turn, read the same way, down
+   * to the deepest card the web nests (`library/entities.ts`).
+   */
+  saved_reference?: SavedReference
   /** An author's newest complete version, when it differs from this one. */
   current?: EntityVersionView
+}
+
+export interface SavedReference {
+  type: 'quoted' | 'replied'
+  entity: EntityView
 }
 
 export interface GraphView {

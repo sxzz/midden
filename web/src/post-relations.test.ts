@@ -258,3 +258,110 @@ it('draws no card for the post a Telegram forward reposts, which it copies', () 
     ),
   ).toBe('1次转发')
 })
+
+/** A saved post quoting `next` in turn, as the server nests it. */
+const quoting = (
+  key: string,
+  id: string,
+  next?: ReturnType<typeof entity>,
+  type: 'quoted' | 'replied' = 'quoted',
+) => ({
+  ...post(key, id),
+  saved_author: entity({
+    key: `${key}-author`,
+    type: 'x.profile',
+    data: { name: `作者${id}`, username: `a${id}` },
+  }),
+  ...(next ? { saved_reference: { type, entity: next } } : {}),
+})
+
+/** The cards down a chain, by text, and what the last says of the rest. */
+function chain(card: ReturnType<typeof relationCards>[number] | undefined) {
+  const texts: string[] = []
+  let last = card
+  for (let c = card; c; c = c.nested) {
+    texts.push(c.text)
+    last = c
+  }
+  return { texts, more: last?.more }
+}
+
+it('nests a quote’s own quotes three cards deep, then links to the rest', () => {
+  // 1 quotes 2, which quotes 3, … down to 6.
+  const top = quoting(
+    'q2',
+    '2',
+    quoting(
+      'q3',
+      '3',
+      quoting('q4', '4', quoting('q5', '5', quoting('q6', '6'))),
+    ),
+  )
+  const make = (compact: boolean) =>
+    relationCards(
+      withIncoming(
+        [],
+        [{ source: 'post', target: 'q2', type: 'quoted' }],
+        [root, top],
+      ),
+      { compact },
+    )[0]
+  // The post's quote, its quote and that one's: three cards; the third
+  // says only that its post quotes one more.
+  expect(chain(make(false))).toEqual({
+    texts: ['q2', 'q3', 'q4'],
+    more: 'quoted',
+  })
+  const second = make(false)!.nested!
+  expect(second.author).toMatchObject({ name: '作者3', handle: 'a3' })
+  expect(second.href).toBe('/collection/saved-q3')
+  // A list row nests the same way.
+  expect(chain(make(true)).texts).toEqual(['q2', 'q3', 'q4'])
+})
+
+it('stops a cycle of quotes before a post comes round again', () => {
+  // 1 quotes 2, which quotes 1: the card for 2 holds nothing.
+  const back = quoting('again', '1')
+  const cards = relationCards(
+    withIncoming(
+      [],
+      [{ source: 'post', target: 'q', type: 'quoted' }],
+      [root, quoting('q', '2', back)],
+    ),
+  )
+  expect(chain(cards[0])).toEqual({ texts: ['q'], more: undefined })
+  // 2 quotes 3, which quotes 2.
+  const loop = relationCards(
+    withIncoming(
+      [],
+      [{ source: 'post', target: 'q', type: 'quoted' }],
+      [root, quoting('q', '2', quoting('r', '3', quoting('q', '2')))],
+    ),
+  )
+  expect(chain(loop[0]).texts).toEqual(['q', 'r'])
+})
+
+it('nests a Telegram reply’s own reply; incoming cards never nest', () => {
+  const tg = (key: string, id: string, next?: ReturnType<typeof entity>) => ({
+    ...quoting(key, id, next, 'replied'),
+    type: 'telegram.post',
+  })
+  const cards = relationCards(
+    collection({
+      graph: {
+        root: 'post',
+        entities: [
+          { ...root, type: 'telegram.post', external_id: '100:3' },
+          tg('replied', '100:2', tg('first', '100:1')),
+        ],
+        relations: [{ source: 'post', target: 'replied', type: 'replied' }],
+      },
+      incoming_relations: [
+        { type: 'quoted', entity: quoting('in', '7', quoting('x', '8')) },
+      ],
+    }),
+  )
+  const replied = cards.find((card) => card.type === 'replied')!
+  expect(replied.nested).toMatchObject({ type: 'replied', text: 'first' })
+  expect(cards.find((card) => !card.outgoing)?.nested).toBeUndefined()
+})
