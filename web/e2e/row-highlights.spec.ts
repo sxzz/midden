@@ -172,3 +172,34 @@ for (const width of [390, 1280]) {
     })
   })
 }
+
+test('every user’s row keeps the inset on both sides, the admin’s too', async ({
+  page,
+}) => {
+  await mockDesktop(page)
+  await page.route(/\/v1\/(users|invites)$/, (r) =>
+    r.fulfill({
+      json: r.request().url().endsWith('/invites')
+        ? []
+        : ['admin', 'user'].map((role) => ({
+            id: role,
+            name: role,
+            role,
+            note: null,
+            created_at: '2026-11-01T00:00:00Z',
+            revoked_at: null,
+            passkeys: 3,
+            sessions: 5,
+            tokens: 5,
+            last_used_at: null,
+          })),
+    }),
+  )
+  await page.goto('/settings/admin/users')
+  const rows = page.locator('.user')
+  await expect(rows).toHaveCount(2)
+  for (const row of await rows.all()) {
+    await expect(row).toHaveCSS('padding-left', '16px')
+    await expect(row).toHaveCSS('padding-right', '16px')
+  }
+})

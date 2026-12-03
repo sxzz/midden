@@ -213,11 +213,8 @@ const BADGE =
       v-for="u in users"
       :key="u.id"
       :type="u.role === 'admin' ? undefined : 'button'"
-      class="user text-text pl-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
-      :class="[
-        u.role === 'admin' ? '' : 'pr-inset pressable',
-        u.revoked_at && 'revoked',
-      ]"
+      class="user text-text px-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
+      :class="[u.role !== 'admin' && 'pressable', u.revoked_at && 'revoked']"
       :aria-haspopup="u.role === 'admin' ? undefined : 'menu'"
       @click="u.role === 'admin' ? undefined : openMenu(u, $event)"
     >
