@@ -366,10 +366,12 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div v-else class="min-w-0">
-        <!-- The note is a row of the section itself, as the capture link
-             field is (CaptureRecords): no box of its own. Its count sits in
-             the corner, so it never moves the tags. -->
-        <div class="relative">
+        <!-- The note is a filled field in the card, as the capture link
+             field is (CaptureRecords). Its count sits in the field's
+             corner, so it never moves the tags. Its own formatting
+             context holds the field's margins, which the count is placed
+             from and which would otherwise pass out over the hairline. -->
+        <div class="flow-root relative">
           <textarea
             :id="`note-${id}`"
             ref="noteField"
@@ -384,7 +386,7 @@ onBeforeUnmount(() => {
           />
           <p
             v-if="noteCount"
-            class="text-subtle leading-4.5 m-0 flex pointer-events-none items-center bottom-1.5 right-inset absolute text-12"
+            class="text-subtle leading-4.5 m-0 flex pointer-events-none items-center bottom-[1.125rem] right-[calc(var(--inset)+0.8125rem)] absolute text-12"
           >
             {{ noteCount }}
           </p>

@@ -393,32 +393,26 @@ video {
 .ring-within :is(input, textarea):focus-visible {
   outline: none;
 }
-/* A text field that is itself a row of a grouped section (ListSection),
-   as the rows beside it are: no fill, box or margin of its own, 12px above
-   and below its text and the rows' inset at the sides, so its text starts
-   where the section's title and rows do. Touch screens raise it to 16px
-   (above). Its ring is drawn inside and as round as the section, which
-   clips what goes past its edge. Used by the capture link field and the
-   note in 「我的整理」. */
+/* A text field in a grouped section's card (ListSection) or a sheet's
+   group: a grey-filled box inside the card, in light as in the dark, as
+   every field is; set in by the rows' inset, so its edge lines up with
+   their text. Touch screens raise its text to 16px (above). Used by the
+   capture link field and the note in 「我的整理」. */
 .row-field {
   display: block;
-  width: 100%;
+  width: calc(100% - 2 * var(--inset));
   min-height: 6rem;
-  margin: 0;
-  padding: 0.75rem var(--inset);
+  margin: 0.75rem var(--inset);
+  padding: 0.6875rem 0.8125rem;
   border: 0;
-  border-radius: 0;
-  background: none;
+  border-radius: 0.75rem;
+  background: var(--fill);
   color: var(--text);
   font-size: 0.9375rem;
   line-height: 1.55;
 }
 .row-field::placeholder {
   color: var(--subtle);
-}
-.row-field:focus-visible {
-  outline-offset: -2px;
-  border-radius: var(--radius);
 }
 /* A sheet holding focus itself (sheet-focus.ts) is not a control to ring. */
 dialog:focus {

@@ -165,19 +165,16 @@ test('submits links and follows the record until it finishes', async ({
       exact: true,
     }),
   ).toHaveCount(0)
-  // A row of its own, its text where Capture Options' starts.
-  const textStart = await field.evaluate(
-    (el) =>
-      el.getBoundingClientRect().left +
-      Number(getComputedStyle(el).paddingLeft.replace('px', '')),
-  )
+  // A filled field in the card, its edge where Capture Options' text starts.
+  const fieldBox = (await field.boundingBox())!
   const optionsRow = (await page
     .getByText('采集选项', { exact: true })
     .boundingBox())!
-  expect(Math.abs(textStart - optionsRow.x)).toBeLessThan(1)
-  await expect(field).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  // The same row field as the note in 「我的整理」 (style.css's .row-field).
-  await expect(field).toHaveCSS('padding-top', '12px')
+  expect(Math.abs(fieldBox.x - optionsRow.x)).toBeLessThan(1)
+  await expect(field).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(field).toHaveCSS('border-top-left-radius', '12px')
+  // The same field as the note in 「我的整理」 (style.css's .row-field).
+  await expect(field).toHaveCSS('padding-top', '11px')
   await expect(field).toHaveCSS('font-size', '15px')
   await page
     .getByLabel('链接或用户名', { exact: true })

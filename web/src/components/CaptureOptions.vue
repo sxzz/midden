@@ -38,10 +38,12 @@ const {
   disabled?: boolean
 }>()
 // Repeated by every row; `sub` rows (a choice's own options) sit one step in.
+// A row spans its card, so its shade under a pointer or a finger does too;
+// its text and the hairline above it start at `--row-start`.
 const ROW_BASE =
-  'flex min-h-12 items-center justify-between gap-3 py-1.5 pl-0 pr-inset text-15 shadow-[inset_0_1px_0_var(--separator)] pressable'
-const ROW = `row ${ROW_BASE} ml-inset`
-const SUB = `row ${ROW_BASE} ml-[calc(var(--inset)*2)]`
+  'relative flex min-h-12 items-center justify-between gap-3 py-1.5 pl-[var(--row-start)] pr-inset text-15 pressable before:(content-empty absolute left-[var(--row-start)] right-0 top-0 h-px bg-separator)'
+const ROW = `row ${ROW_BASE} [--row-start:var(--inset)]`
+const SUB = `row ${ROW_BASE} [--row-start:calc(var(--inset)*2)]`
 const SWITCH =
   'relative h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill m-0 [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
 const FIELD = 'min-h-8 rounded-lg border-0 bg-fill text-15 text-inherit'
@@ -107,7 +109,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
     </summary>
     <fieldset
       class="m-0 p-0 border-0 min-w-0"
-      :class="collapsible ? '' : '[&>.row:first-child]:shadow-none'"
+      :class="collapsible ? '' : '[&>.row:first-child]:before:hidden'"
       :disabled="disabled"
     >
       <template v-if="profiles">

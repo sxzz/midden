@@ -119,21 +119,17 @@ test('the notes are open from the start, the tags under the note with no heading
     'overscroll-behavior-y',
     'auto',
   )
-  // The note is a row of the section, as the capture link field: no fill or
-  // box of its own, its text where the toggle's title and the chips start.
+  // The note is a filled field in the card, as the capture link field,
+  // its edge where the toggle's title and the chips start.
   const note = form.getByRole('textbox', { name: '备注' })
   await expect(note).toHaveAttribute('placeholder', '备注')
-  await expect(note).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(note).toHaveCSS('border-top-left-radius', '0px')
-  await expect(note).toHaveCSS('padding-top', '12px')
-  await expect(note).toHaveCSS('padding-bottom', '12px')
-  // The same row field as the capture link (style.css's .row-field).
+  await expect(note).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(note).toHaveCSS('border-top-left-radius', '12px')
+  await expect(note).toHaveCSS('padding-top', '11px')
+  await expect(note).toHaveCSS('padding-bottom', '11px')
+  // The same field as the capture link (style.css's .row-field).
   await expect(note).toHaveCSS('font-size', '15px')
-  const textStart = await note.evaluate(
-    (el) =>
-      el.getBoundingClientRect().left +
-      Number(getComputedStyle(el).paddingLeft.replace('px', '')),
-  )
+  const textStart = (await note.boundingBox())!.x
   const title = (await page
     .getByRole('button', { name: /我的整理/ })
     .getByText('我的整理', { exact: true })

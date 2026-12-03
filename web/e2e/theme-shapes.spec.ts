@@ -140,3 +140,24 @@ for (const width of [390, 1280]) {
     ).toBe('rgb(255, 255, 255)')
   })
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a text field in a card is filled, as in the other theme (${scheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await mockDesktop(page)
+    await page.goto('/captures')
+    const field = page.getByLabel('链接或用户名', { exact: true })
+    await expect(field).toBeVisible()
+    const box = (await field.boundingBox())!
+    const x = box.x + box.width / 2
+    // Below its one line of placeholder, and in the card's margin above it.
+    const inside = await pixel(page, x, box.y + box.height - 12)
+    const card = await pixel(page, x, box.y - 6)
+    // The fill, a shade off the card: darker in light, lighter in the dark.
+    const lighter = inside[0] > card[0]
+    expect(inside).not.toEqual(card)
+    expect(lighter).toBe(scheme === 'dark')
+  })
+}

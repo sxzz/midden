@@ -152,6 +152,12 @@ hover)`, the rule style.css set before UnoCSS), so it never sticks after
   `--sheet-fill`; the feed's rows keep their lighter hover shade under
   the pressed `--fill`. `e2e/list-hover.spec.ts` hovers the rows of the
   main screens with a mouse and fails on any that does not change.
+- **A row's shade spans its card**: a row spans its card or group from
+  edge to edge and carries its inset as padding (`px-inset`, or a
+  `--row-start` as CaptureOptions' rows), never as a margin, so its shade
+  reaches the card's sides; a hairline that starts at the text is a
+  pseudo-element (`hairline-between`), not the row's own edge.
+  `e2e/row-highlights.spec.ts` checks it on a page and in sheets.
 - Prefer the element's own state to a class: `aria-[current=page]:` for
   the open tab, `data-[hidden]:` with `:data-hidden="hidden ? '' :
 undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
