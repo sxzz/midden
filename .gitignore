@@ -7,6 +7,8 @@
 data/
 
 node_modules/
+# Generated before install by scripts/vendor-atmosphere.ts.
+/third_party/atmosphere/
 **/dist/
 .coverage*
 

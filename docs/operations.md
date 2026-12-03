@@ -189,7 +189,7 @@ docker compose exec -T midden midden token revoke smoke
 
 ## 发布
 
-- 镜像：`main` 上每次推送，`test` 工作流的 `image` 任务与检查、浏览器测试同时构建镜像：amd64 与 arm64 各在原生运行器上并行构建（不用 QEMU），按摘要推送并各自做健康检查；`manifest` 任务随即把两个摘要合成一个多架构清单 `ghcr.io/sxzz/midden:sha-<提交>`；全部通过后，`publish` 任务把 `ghcr.io/sxzz/midden:latest` 指向它（在镜像仓库中复制清单，不重新构建）。部署读的是 `latest`，所以没通过检查的提交不会部署。其他分支与 PR 只构建并做健康检查，不发布。服务器上用 `docker compose pull && docker compose up -d` 更新。
+- 镜像：`main` 上每次推送，`test` 工作流的 `image` 任务与检查、浏览器测试同时构建镜像：amd64 与 arm64 各在原生运行器上并行构建（不用 QEMU），按摘要推送并各自做健康检查；`manifest` 任务随即把两个摘要合成一个多架构清单 `ghcr.io/sxzz/midden:sha-<提交>`；全部通过后，`publish` 任务把 `ghcr.io/sxzz/midden:latest` 指向它（在镜像仓库中复制清单，不重新构建）。部署读的是 `latest`，所以没通过检查的提交不会部署。其他分支与 PR 只构建并做健康检查，不发布。服务器上用 `docker compose pull && docker compose up -d` 更新。构建阶段从 GitHub 下载 FxEmbed 固定提交的归档来生成 Atmosphere（`scripts/vendor-atmosphere.ts`，核对文件摘要后打补丁），所以构建镜像需要能访问 `codeload.github.com`。
 - 网页：`test` 在 `main` 上通过后，`web` 工作流把网页部署到 Cloudflare 静态托管（仓库变量 `MIDDEN_WEB_HOSTNAME` 指定域名，路由 `<域名>/*`；仓库变量 `MIDDEN_API_URL` 是构建进网页的 API 地址，`MIDDEN_MEDIA_URL` 是媒体的公开域名（与服务的 `MEDIA_PUBLIC_URL` 相同，写进网页的 CSP），任一没有设置时部署失败）。
 
 ## 日常操作
@@ -302,7 +302,7 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ## 依赖更新
 
-Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（仓库内置的 Atmosphere 与它的补丁）不在更新范围内，按 `third_party/atmosphere-patches/README.md` 手动更新。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
+Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（Atmosphere 的固定提交与补丁）不在更新范围内，按 `third_party/atmosphere-patches/README.md` 手动更新。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
 
 预设不会更新 `package.json` 的 `devEngines`（Node、pnpm 版本）和 Dockerfile 的 `ALPINE_VERSION`，这些需要手动升级。
 

@@ -1,5 +1,5 @@
 name: Setup
-description: Install the toolchain from mise.toml and restore the pnpm store.
+description: Install the toolchain from mise.toml, restore the pnpm store and generate Atmosphere.
 runs:
   using: composite
   steps:
@@ -14,3 +14,11 @@ runs:
         path: ${{ steps.pnpm-store.outputs.path }}
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: pnpm-store-${{ runner.os }}-
+    # Atmosphere is generated before `pnpm install` (whose preinstall fails
+    # without it) from the pinned FxEmbed archive, kept per pinned commit.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/midden
+        key: atmosphere-${{ hashFiles('third_party/atmosphere-patches/upstream.json') }}
+    - shell: bash
+      run: node scripts/vendor-atmosphere.ts

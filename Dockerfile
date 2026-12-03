@@ -12,11 +12,16 @@ FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS b
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install -g "pnpm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+# Atmosphere is not in the repository: its pinned upstream archive is
+# downloaded, checked and patched here, in Node alone (the image has no git).
+# The layer is reused until the pin, the patches or the script change.
+COPY scripts/vendor-atmosphere.ts scripts/
+COPY third_party/atmosphere-patches third_party/atmosphere-patches
+RUN node scripts/vendor-atmosphere.ts
 COPY server/package.json server/
 COPY shared/package.json shared/
-COPY third_party/atmosphere/package.json third_party/atmosphere/
 COPY web/package.json web/
-# Sources are not copied yet; the build below builds Atmosphere.
+# The other sources are not copied yet; the build below builds Atmosphere.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 # `deploy` installs the server's production dependencies on their own, with

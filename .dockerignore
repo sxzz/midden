@@ -4,6 +4,8 @@
 .local/
 data/
 **/node_modules/
+# The build stage generates its own (scripts/vendor-atmosphere.ts).
+third_party/atmosphere/
 **/dist/
 web/test-results/
 web/playwright-report/

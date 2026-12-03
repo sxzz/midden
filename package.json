@@ -22,6 +22,7 @@
     "dev": "pnpm --filter @midden/server dev",
     "lint": "eslint --max-warnings=0 .",
     "lint:fix": "eslint --fix .",
+    "preinstall": "node scripts/vendor-atmosphere.ts status",
     "prepare": "simple-git-hooks && pnpm --filter @fxembed/atmosphere build",
     "test": "node --test scripts/*.test.ts && pnpm -r run test",
     "typecheck": "tsrs --fast -p scripts && pnpm -r --parallel run typecheck"

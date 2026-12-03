@@ -36,7 +36,7 @@ flowchart LR
 
 | 目录                    | 内容                                                                                                           |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `server/src/platforms/` | X、Instagram 与 Telegram 频道的采集，在进程内直接调用；`third_party/atmosphere` 是 X 与 Instagram 依赖的上游库：FxEmbed 的 `packages/atmosphere`，由 `scripts/vendor-atmosphere.ts` 从固定的上游提交加 `third_party/atmosphere-patches` 中的补丁生成（见那里的 README），不手改 |
+| `server/src/platforms/` | X、Instagram 与 Telegram 频道的采集，在进程内直接调用；`third_party/atmosphere` 是 X 与 Instagram 依赖的上游库：FxEmbed 的 `packages/atmosphere`，不在仓库中：`pnpm install` 之前由 `scripts/vendor-atmosphere.ts` 从固定的上游提交（GitHub 的归档，核对文件摘要，按提交缓存）加 `third_party/atmosphere-patches` 中的补丁生成（见那里的 README），不手改 |
 | `server/src/capture/`   | 采集链路：提交、抓取、下载、缩略图、版本、related 展开与续页、关系网列表、记录与进度、更新、定期更新、维护     |
 | `server/src/library/`   | 读取：收藏详情、筛选列表与搜索、作者、版本、删除、标签备注、收藏夹、公开分享、关注变化、关系图谱               |
 | `server/src/accounts/`  | 采集账号与加密凭据                                                                                             |

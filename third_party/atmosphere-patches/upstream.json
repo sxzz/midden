@@ -1,5 +1,6 @@
 {
   "repository": "https://github.com/FxEmbed/FxEmbed.git",
   "commit": "0d2bc14129fa43a95f82f09c1aec1e38db06de87",
-  "path": "packages/atmosphere"
+  "path": "packages/atmosphere",
+  "filesSha256": "6c70f3506140f2c5e5b0624685f986c8f4d494cea390725ac75cf35c76506223"
 }

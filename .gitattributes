@@ -1,8 +1,5 @@
 # Each SQLite snapshot repeats the whole schema; collapse them in GitHub
 # reviews, where migration.sql is what needs reading.
 server/drizzle/*/snapshot.json linguist-generated=true
-# Written by scripts/vendor-atmosphere.ts from upstream and the patches in
-# third_party/atmosphere-patches, which are what needs reading. The patches'
-# context lines keep upstream's whitespace as it is.
-third_party/atmosphere/** linguist-generated=true
+# The patches' context lines keep upstream's whitespace as it is.
 third_party/atmosphere-patches/*.patch -whitespace

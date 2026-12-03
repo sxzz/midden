@@ -5,6 +5,7 @@
 工具链由 mise 按根目录 `mise.toml` 提供（`mise trust && mise install`）：Node.js 与 pnpm 的版本只写在 `package.json` 的 `devEngines` 中，由 mise 读取。Node.js 写的是范围，同一主版本中不低于它的版本都可以。不用 mise 时需自备 pnpm 和符合范围的 Node.js：版本不符时 pnpm 报错，不会自动下载。不需要其他程序：缩略图从平台下载，服务端不运行外部程序。
 
 ```sh
+node scripts/vendor-atmosphere.ts   # 生成 third_party/atmosphere（见下文「Atmosphere」）
 pnpm install
 pnpm build          # 构建 Atmosphere 与网页
 SECRET_KEY=$(openssl rand -base64 48) pnpm dev   # 启动服务端，数据在 server/data
@@ -35,7 +36,12 @@ Playwright 自带的浏览器在某些环境中启动不了（如缺少系统库
 
 ## Atmosphere
 
-`third_party/atmosphere` 是 FxEmbed 的 `packages/atmosphere`，不手改：它由 `scripts/vendor-atmosphere.ts` 从 `third_party/atmosphere-patches/upstream.json` 固定的上游提交加同一目录中按名称顺序排列的补丁生成，保留上游的格式。生成的结果提交到仓库，安装与构建不需要网络。修改补丁、更新上游的步骤见 `third_party/atmosphere-patches/README.md`；CI 运行 `node scripts/vendor-atmosphere.ts --check`，副本与固定提交加补丁不一致时失败。
+`third_party/atmosphere` 是 FxEmbed 的 `packages/atmosphere`，不在仓库中：`node scripts/vendor-atmosphere.ts` 把它写到这里（git 忽略这个目录），来源是 `third_party/atmosphere-patches/upstream.json` 固定的上游提交加同一目录中按名称顺序排列的补丁，保留上游的格式。脚本只用 Node，不需要 git 和克隆：下载 GitHub 上这个提交的归档，只取这个包和 `LICENSE.md`，与 `upstream.json` 记录的 `filesSha256` 核对后打补丁。
+
+- 每个检出（worktree）在第一次 `pnpm install` 之前运行一次；补丁或固定的提交变了（如拉取之后）再运行一次。根目录的 `preinstall` 在这个目录缺失或过时（与 `upstream.json`、补丁和脚本本身不一致）时让 `pnpm install` 失败并给出这条命令。
+- 归档按提交缓存在 `~/.cache/midden`（`XDG_CACHE_HOME` 或 `MIDDEN_CACHE_DIR` 可改），所有 worktree 共用，之后离线也能生成；输入没变时脚本什么都不做，`--force` 强制重写。离线又没有缓存时，`--repo <本地 FxEmbed 克隆>` 从本地克隆取同一个提交。
+- 不手改这个目录：改动写成补丁。`node scripts/vendor-atmosphere.ts --check` 把补丁重新应用到固定的归档上（补丁必须在原位置逐字匹配，结果与补丁记录的 blob 一致），并列出副本中与结果不同的文件。
+- 修改补丁、更新上游的步骤见 `third_party/atmosphere-patches/README.md`。
 
 ## 数据库
 
