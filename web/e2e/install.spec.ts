@@ -4,7 +4,7 @@ import { expect, test, type Page } from './test'
 
 // Add to Home Screen: Chrome's install prompt, or Safari's home screen profile
 // on an iPhone; on a phone a row under Dark Mode in Settings, from 700px an icon button
-// beside the rail's theme button. Nothing in Telegram or an installed app.
+// by the rail's theme button (under it in the rail of icons). Nothing in Telegram or an installed app.
 const list = (page: Page) =>
   page.getByRole('navigation', { name: '设置的分区' })
 const ADD = { name: '添加到桌面', exact: true }
@@ -85,20 +85,24 @@ test.describe('on a wide window', () => {
     await expect(button).toHaveCount(0)
   })
 
-  test('it fits the rail of icons too', async ({ page }) => {
+  test('is under the theme button in the rail of icons', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 900 })
     await mockDesktop(page)
     await page.goto('/settings')
     await firePrompt(page)
-    const rail = (await page.locator('.rail').boundingBox())!
-    for (const name of [/^切换到/, /^添加到桌面$/]) {
-      const box = (await page
-        .locator('.rail')
-        .getByRole('button', { name })
-        .boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(rail.x)
-      expect(box.x + box.width).toBeLessThanOrEqual(rail.x + rail.width)
-    }
+    const rail = page.locator('.rail')
+    await expect(rail.getByRole('button', ADD)).toBeVisible()
+    const theme = (await rail
+      .getByRole('button', { name: /^切换到/ })
+      .boundingBox())!
+    const box = (await rail.getByRole('button', ADD).boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(theme.y + theme.height)
+    // Each centred in the column, as the tabs are.
+    const tab = (await rail.getByRole('link', { name: '设置' }).boundingBox())!
+    for (const button of [theme, box])
+      expect(
+        Math.abs(button.x + button.width / 2 - (tab.x + tab.width / 2)),
+      ).toBeLessThan(1)
   })
 })
 

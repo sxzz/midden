@@ -79,10 +79,9 @@ const TOOL =
         </AppLink>
       </nav>
       <!-- Who is signed in, at the rail's foot, with the theme and Add to
-           Home Screen as small icon buttons side by side on their own line
-           above the avatar, at every rail width, so the account row keeps
-           its whole width for the name. In the narrow rail the pair is
-           wider than its padding leaves and, centred, reaches into it. -->
+           Home Screen as small icon buttons above the avatar, so the account
+           row keeps its whole width for the name: one under the other in the
+           rail of icons, side by side where it has labels. -->
       <div
         class="mt-auto flex flex-col gap-1 items-center xl:(items-stretch self-stretch)"
       >
@@ -90,7 +89,7 @@ const TOOL =
              RailUser's padding plus half its avatar, less half a button. -->
         <div
           v-if="theme || installWay"
-          class="flex flex-none gap-1 xl:(ml-3 self-start)"
+          class="flex flex-none flex-col gap-1 xl:(ml-3 flex-row self-start)"
         >
           <button
             v-if="theme"
