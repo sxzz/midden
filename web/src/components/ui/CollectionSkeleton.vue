@@ -3,6 +3,9 @@ withDefaults(defineProps<{ detail?: boolean; rows?: number }>(), { rows: 3 })
 </script>
 
 <template>
+  <!-- A list's rows are placed as CollectionRow is, with its hairline. No
+       `border-solid` between them: with no reset, it also draws the other
+       three sides at the default width. -->
   <div
     class="skeleton-delayed"
     role="status"
@@ -12,12 +15,14 @@ withDefaults(defineProps<{ detail?: boolean; rows?: number }>(), { rows: 3 })
     <div
       v-for="i in detail ? 1 : rows"
       :key="i"
-      class="px-inset py-4 [&+&]:(border-t border-separator border-solid)"
+      :class="detail ? 'px-inset py-4' : 'hairline-between px-gutter py-2.75'"
       aria-hidden="true"
     >
       <div class="mb-3.5 flex gap-3 items-center">
-        <span class="skeleton rounded-full shrink-0 size-11" /><span
-          class="gap-2.25 grid w-3/5"
+        <span
+          class="skeleton rounded-full shrink-0"
+          :class="detail ? 'size-11' : 'size-10'"
+        /><span class="gap-2.25 grid w-3/5"
           ><span class="skeleton rounded-sm h-3 w-3/5 block" /><span
             class="skeleton rounded-sm h-3 block"
         /></span>

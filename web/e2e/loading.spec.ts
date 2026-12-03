@@ -98,3 +98,47 @@ test('lists read for the first time show their skeleton, not words', async ({
     page.getByRole('status', { name: '正在读取登录方式' }),
   ).toHaveCount(0)
 })
+
+for (const width of [390, 1280]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`a loading list's rows are placed as its rows, with no frame (${colorScheme}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme })
+      await mockDesktop(page)
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route(/\/v1\/collections(\?|$)/, async (r) => {
+        await held
+        await r.fallback()
+      })
+      await page.goto('/')
+      const edges = (selector: string) =>
+        page.locator(selector).evaluateAll((els) =>
+          els.map((el) => {
+            const box = el.getBoundingClientRect()
+            const style = getComputedStyle(el)
+            return {
+              left: Math.round(box.left),
+              right: Math.round(box.right),
+              padding: [style.paddingLeft, style.paddingRight],
+              border: style.borderWidth,
+              radius: style.borderRadius,
+              shadow: style.boxShadow,
+              ring: getComputedStyle(el, '::after').content,
+            }
+          }),
+        )
+      const placeholders = '.feed [aria-label="正在加载收藏"] > div'
+      await expect(page.locator(placeholders)).toHaveCount(3)
+      await expect(page.locator(placeholders).first()).toBeVisible()
+      const loading = await edges(placeholders)
+      release()
+      await expect(page.locator('.feed .row').first()).toBeVisible()
+      const [row] = await edges('.feed .row')
+      expect(row).toMatchObject({ border: '0px', ring: 'none' })
+      expect(loading).toEqual([row, row, row])
+    })
+  }
+}
