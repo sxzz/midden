@@ -110,6 +110,26 @@ useRetry(() => !!error.value, load)
 const LINE =
   'ml-inset flex justify-between gap-3 py-3 pl-0 pr-inset text-15 shadow-[inset_0_1px_0_var(--separator)] first:shadow-none'
 const FIGURES = 'text-subtle tabular-nums text-right'
+// A row that states something and is not pressed; a button of its own, where
+// it has one, comes after the value.
+const STATE =
+  'hairline-between flex min-h-12 items-center gap-3 pl-inset py-1.5 text-16 [--hairline-start:var(--inset)]'
+const VALUE = 'flex flex-none items-center gap-1.5 text-15 text-subtle'
+const DOT = 'size-2 rounded-full'
+const TONES = {
+  ok: 'bg-[#34c759]',
+  slowed: 'bg-[#ff9500]',
+  paused: 'bg-subtle',
+  failed: 'bg-destructive',
+} as const
+/** A job type's own setting, and what pausing everything does to it. */
+function typeStatus(type: string) {
+  if (state.value?.control.types.includes(type))
+    return { label: '已暂停', tone: 'paused' } as const
+  return state.value?.control.paused
+    ? ({ label: '随全部暂停', tone: 'paused' } as const)
+    : ({ label: '运行中', tone: 'ok' } as const)
+}
 </script>
 
 <template>
@@ -121,48 +141,77 @@ const FIGURES = 'text-subtle tabular-nums text-right'
   </template>
   <template v-else-if="state">
     <ListSection>
-      <p
-        class="m-0 px-inset py-3.5 text-16"
-        :class="{
-          'text-link': status?.tone === 'active',
-          'text-destructive': status?.tone === 'failed',
-        }"
-        role="status"
-      >
-        {{ status?.label }}
-      </p>
+      <div v-if="status" class="worker pr-inset" :class="STATE" role="status">
+        <span class="flex-1 min-w-0"
+          >后台进程<small
+            v-if="status.detail"
+            class="text-subtle block text-13"
+            >{{ status.detail }}</small
+          ></span
+        >
+        <span :class="[VALUE, status.tone === 'failed' && '!text-destructive']"
+          ><span :class="[DOT, TONES[status.tone]]" aria-hidden="true" />{{
+            status.label
+          }}</span
+        >
+      </div>
       <ListButton
-        :label="state.control.paused ? '继续' : '暂停全部'"
+        :label="state.control.paused ? '全部继续' : '暂停全部'"
         :disabled="busy"
         @select="save({ paused: !state.control.paused })"
       />
     </ListSection>
     <ListSection title="按类型暂停">
-      <ListButton
+      <div
         v-for="type in state.pausable"
         :key="type"
-        :label="jobTypeLabel(type)"
-        :trailing="state.control.types.includes(type) ? '已暂停' : '运行'"
-        :disabled="busy"
-        @select="toggleType(type)"
-      />
+        class="job-type"
+        :class="STATE"
+      >
+        <span class="flex-1 min-w-0">{{ jobTypeLabel(type) }}</span>
+        <span :class="VALUE"
+          ><span
+            :class="[DOT, TONES[typeStatus(type).tone]]"
+            aria-hidden="true"
+          />{{ typeStatus(type).label }}</span
+        >
+        <button
+          type="button"
+          class="row-action text-link"
+          :aria-label="`${state.control.types.includes(type) ? '继续' : '暂停'}${jobTypeLabel(type)}`"
+          :disabled="busy"
+          @click="toggleType(type)"
+        >
+          {{ state.control.types.includes(type) ? '继续' : '暂停' }}
+        </button>
+      </div>
     </ListSection>
     <ListSection v-if="state.rate_limits.length" title="限流">
-      <ListButton
+      <div
         v-for="limit in state.rate_limits"
         :key="limit.scope"
-        :label="rateLimitName(limit)"
-        trailing="解除"
-        :disabled="busy"
-        @select="clearLimit(limit.scope)"
+        class="limit"
+        :class="STATE"
       >
-        <template #hint
-          ><TimeText :at="limit.until" seconds />{{
-            rateLimitAfter(limit, now)
-          }}
-          · 等待{{ limit.waiting }}</template
+        <span class="flex-1 min-w-0 wrap-anywhere"
+          >{{ rateLimitName(limit)
+          }}<small class="text-subtle block text-13"
+            ><TimeText :at="limit.until" seconds />{{
+              rateLimitAfter(limit, now)
+            }}
+            · 等待{{ limit.waiting }}</small
+          ></span
         >
-      </ListButton>
+        <button
+          type="button"
+          class="row-action text-link"
+          :aria-label="`解除${rateLimitName(limit)}的限流`"
+          :disabled="busy"
+          @click="clearLimit(limit.scope)"
+        >
+          解除
+        </button>
+      </div>
     </ListSection>
     <ListSection v-if="state.backlog.length" title="队列">
       <div v-for="row in state.backlog" :key="row.type" :class="LINE">

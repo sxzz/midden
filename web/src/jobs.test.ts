@@ -33,15 +33,17 @@ const state = (over: Partial<QueueState> = {}): QueueState => ({
 describe('background jobs', () => {
   test('the status says paused, missing, slowed down or running', () => {
     expect(
-      queueStatus(state({ control: { paused: true, types: [] } })).label,
-    ).toBe('已暂停')
+      queueStatus(state({ control: { paused: true, types: [] } })),
+    ).toEqual({ label: '已暂停', tone: 'paused' })
     expect(queueStatus(state({ worker: null }))).toEqual({
-      label: '后台进程没有响应',
+      label: '没有响应',
       tone: 'failed',
     })
-    expect(
-      queueStatus(state({ worker: { ...worker, factor: 0.5 } })).label,
-    ).toBe('运行中 · 已降低并发（50%）')
+    expect(queueStatus(state({ worker: { ...worker, factor: 0.5 } }))).toEqual({
+      label: '运行中',
+      tone: 'slowed',
+      detail: '已降低并发（50%）',
+    })
     // And why.
     expect(
       queueStatus(
@@ -52,8 +54,8 @@ describe('background jobs', () => {
             cause: { signal: 'lock_wait', value: 820 },
           },
         }),
-      ).label,
-    ).toBe('运行中 · 已降低并发（25%）：等待数据库写锁820 ms')
+      ).detail,
+    ).toBe('已降低并发（25%）：等待数据库写锁820 ms')
     expect(queueStatus(state()).label).toBe('运行中')
     expect(
       queueStatus(state({ worker: { ...worker, idle: true } })).label,

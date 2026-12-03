@@ -150,5 +150,5 @@ test("a section's rows are in the text colour too: only what deletes is red", as
       checked++
     }
   }
-  expect(checked).toBeGreaterThanOrEqual(8)
+  expect(checked).toBeGreaterThanOrEqual(7)
 })

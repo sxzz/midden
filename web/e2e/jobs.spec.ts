@@ -43,20 +43,19 @@ test('background jobs lists rate limits and ends one early', async ({
     return r.fulfill({ json: { items: [] } })
   })
   await page.goto('/settings/admin/jobs')
-  const row = page.getByRole('button', { name: /X @owner · UserTweets/ })
+  const row = page.locator('.limit', { hasText: 'X @owner · UserTweets' })
   // To the second, on Background Jobs; today the clock alone, past midnight
   // tomorrow's.
   const pad = (n: number) => String(n).padStart(2, '0')
   const day = until.getDate() === new Date().getDate() ? '' : '明天'
   const time = `${day}${pad(until.getHours())}:${pad(until.getMinutes())}:${pad(until.getSeconds())}`
   await expect(row).toContainText(`${time}恢复，还有13分钟 · 等待3`)
-  await expect(row).toContainText('解除')
   // Whom the jobs are for: each user by nickname, maintenance as the system.
   await expect(page.locator('.initiator')).toHaveText([
     /^小明\s*等待2 · 进行中1$/,
     /^系统\s*等待1$/,
   ])
-  await row.click()
+  await row.getByRole('button', { name: /^解除/ }).click()
   await expect(row).toHaveCount(0)
   expect(cleared).toEqual([{ scope: 'x:session:a:UserTweets' }])
 })
@@ -106,3 +105,39 @@ test('background jobs lists the slow queries, newest first', async ({
     'SELECT count(*) FROM catalog',
   )
 })
+
+for (const width of [390, 1280]) {
+  test(`the worker's state is a row apart from pausing it (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let control = { paused: false, types: [] as string[] }
+    const state = () => ({
+      ...view([]),
+      control,
+      worker: { factor: 1, idle: false, running: {}, limits: {} },
+    })
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname
+      if (path === '/v1/session') return r.fulfill({ json: {} })
+      if (path === '/v1/queue/control')
+        control = { ...control, ...r.request().postDataJSON() }
+      if (path.startsWith('/v1/queue') && !path.endsWith('slow-queries'))
+        return r.fulfill({ json: state() })
+      return r.fulfill({ json: { items: [] } })
+    })
+    await page.goto('/settings/admin/jobs')
+    const worker = page.locator('.worker')
+    await expect(worker).toHaveText(/后台进程\s*运行中/)
+    // The state is no control; pausing is a row of its own below it.
+    await expect(worker.getByRole('button')).toHaveCount(0)
+    const upload = page.locator('.job-type').first()
+    await upload.getByRole('button', { name: '暂停上传媒体到R2' }).click()
+    await expect(upload).toContainText('已暂停')
+    await expect(upload.getByRole('button')).toHaveText('继续')
+    await page.getByRole('button', { name: '暂停全部' }).click()
+    await expect(worker).toHaveText(/后台进程\s*已暂停/)
+    await expect(page.locator('.job-type').nth(1)).toContainText('随全部暂停')
+    await expect(page.getByRole('button', { name: '全部继续' })).toBeVisible()
+  })
+}

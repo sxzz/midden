@@ -21,7 +21,9 @@ export function jobTypeLabel(type: string): string {
 
 export interface QueueStatusText {
   label: string
-  tone: 'ok' | 'active' | 'failed'
+  tone: 'ok' | 'slowed' | 'paused' | 'failed'
+  /** More than the value says: how far it slowed down, and why. */
+  detail?: string
 }
 
 type Cause = NonNullable<NonNullable<QueueState['worker']>['cause']>
@@ -40,19 +42,20 @@ export function throttleCause(cause: Cause): string {
   }
 }
 
-/** One line: paused, stopped, slowed down (and why), or running. */
+/** The worker's state: paused, not answering, stopped, slowed or running. */
 export function queueStatus(state: QueueState): QueueStatusText {
-  if (state.control.paused) return { label: '已暂停', tone: 'active' }
+  if (state.control.paused) return { label: '已暂停', tone: 'paused' }
   const { worker } = state
-  if (!worker) return { label: '后台进程没有响应', tone: 'failed' }
+  if (!worker) return { label: '没有响应', tone: 'failed' }
   if (worker.held) return { label: '已停止领取任务', tone: 'failed' }
   if (worker.factor < 1) {
-    const lowered = `运行中 · 已降低并发（${Math.round(worker.factor * 100)}%）`
+    const lowered = `已降低并发（${Math.round(worker.factor * 100)}%）`
     return {
-      label: worker.cause
+      label: '运行中',
+      tone: 'slowed',
+      detail: worker.cause
         ? `${lowered}：${throttleCause(worker.cause)}`
         : lowered,
-      tone: 'active',
     }
   }
   return { label: worker.idle ? '空闲' : '运行中', tone: 'ok' }
