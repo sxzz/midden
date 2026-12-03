@@ -124,7 +124,7 @@ async function remove() {
         }}<small class="text-subtle leading-[1.45] block text-13"
           ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
             :at="p.created_at" /><template v-if="p.last_used_at">
-            · 上次使用<TimeText :at="p.last_used_at" /></template></small
+            · 最近使用于<TimeText :at="p.last_used_at" /></template></small
       ></span>
       <button
         type="button"

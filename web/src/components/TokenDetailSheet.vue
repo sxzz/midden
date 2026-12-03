@@ -77,7 +77,7 @@ watch(
           </dd>
         </div>
         <div :class="FACT">
-          <dt :class="TERM">上次使用</dt>
+          <dt :class="TERM">最近使用于</dt>
           <dd class="m-0 min-w-0">
             <TimeText
               v-if="token.last_used_at"

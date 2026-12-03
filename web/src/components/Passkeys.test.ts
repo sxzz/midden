@@ -401,9 +401,9 @@ describe('passkey management', () => {
     const rows = [...el.querySelectorAll('.passkey')].map((r) => r.textContent)
     expect(rows[0]).toContain('midden.test')
     expect(rows[0]).toContain('创建于')
-    expect(rows[0]).toContain('上次使用')
+    expect(rows[0]).toContain('最近使用于')
     expect(rows[1]).toContain('archive.example')
-    expect(rows[1]).not.toContain('上次使用')
+    expect(rows[1]).not.toContain('最近使用于')
   })
 
   it('adds one for this domain without Telegram', async () => {

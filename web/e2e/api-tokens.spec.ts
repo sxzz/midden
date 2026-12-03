@@ -100,7 +100,7 @@ test('lists tokens with their expiry and use, and makes one shown once', async (
   const listed = row(page, '研究')
   await expect(listed).toContainText('只读')
   await expect(listed).toContainText('过期 · 剩6天')
-  await expect(listed).toContainText('上次使用')
+  await expect(listed).toContainText('最近使用于')
   await expect(listed).toContainText('30天5次')
   await expect(listed.getByRole('img')).toHaveAttribute(
     'aria-label',

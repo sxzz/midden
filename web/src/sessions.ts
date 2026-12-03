@@ -20,22 +20,24 @@ export interface SessionPart {
   day?: boolean
 }
 
-/** The line under its name: domain, how, last used (a day), signed in. */
+/** The line under its name: domain, how, last used (a day). */
 export function sessionParts(s: WebSession): SessionPart[] {
   return [
     ...(s.origin ? [{ label: new URL(s.origin).host }] : []),
     ...(s.method ? [{ label: signInLabels[s.method] }] : []),
     ...(s.current
       ? []
-      : [{ label: '最近使用：', at: s.last_used_at, day: true }]),
-    { label: '登录于', at: s.created_at },
+      : [{ label: '最近使用于', at: s.last_used_at, day: true }]),
   ]
 }
 
-/** The same line as words, where no <time> fits (a confirmation's text). */
+/**
+ * The same as words, where no <time> fits (a confirmation's text), with
+ * when it signed in, which the list leaves out.
+ */
 export function sessionDetails(s: WebSession, now = new Date()): string {
-  return sessionParts(s)
-    .map(({ label, at, day }) =>
+  return [...sessionParts(s), { label: '登录于', at: s.created_at }]
+    .map(({ label, at, day }: SessionPart) =>
       at ? label + (day ? shortDay(at, now) : shortTime(at, { now })) : label,
     )
     .join(' · ')

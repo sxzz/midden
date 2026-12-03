@@ -152,7 +152,7 @@ useRetry(() => !!error.value, load)
         ><small class="text-subtle leading-[1.45] block text-13"
           >创建于<TimeText :at="t.created_at" /> ·
           <template v-if="t.last_used_at"
-            >上次使用<TimeText :at="t.last_used_at"
+            >最近使用于<TimeText :at="t.last_used_at"
           /></template>
           <template v-else>未使用</template></small
         ></span

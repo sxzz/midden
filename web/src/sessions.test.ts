@@ -6,7 +6,7 @@ import type { WebSession } from './api'
 const at = (local: string) => new Date(local).getTime()
 
 describe('Signed-in Devices', () => {
-  it('reads a session: domain, how, last used (a day), signed in', () => {
+  it('reads a session: domain, how, last used (a day); signed in as words', () => {
     const now = new Date(at('2026-11-27T09:00'))
     const session: WebSession = {
       id: 's1',
@@ -22,11 +22,10 @@ describe('Signed-in Devices', () => {
     expect(sessionParts(session).map((p) => [p.label, p.day])).toEqual([
       ['midden.test', undefined],
       ['Telegram Mini App', undefined],
-      ['最近使用：', true],
-      ['登录于', undefined],
+      ['最近使用于', true],
     ])
     expect(sessionDetails(session, now)).toBe(
-      `midden.test · Telegram Mini App · 最近使用：11-25 · 登录于${shortTime(session.created_at, { now })}`,
+      `midden.test · Telegram Mini App · 最近使用于11-25 · 登录于${shortTime(session.created_at, { now })}`,
     )
     expect(
       sessionDetails(
@@ -36,7 +35,7 @@ describe('Signed-in Devices', () => {
         },
         now,
       ),
-    ).toContain('最近使用：昨天')
+    ).toContain('最近使用于昨天')
     // This one is in use now; from before the device list, nothing known.
     expect(
       sessionDetails(

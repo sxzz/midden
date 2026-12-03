@@ -470,7 +470,7 @@ test('the settings page lists, adds, renames and deletes passkeys', async ({
   // Settings' Login Methods section.
   const section = page.getByRole('region', { name: '登录方式' })
   await expect(section).toContainText('Mac Safari · midden.test')
-  await expect(section).toContainText('上次使用')
+  await expect(section).toContainText('最近使用于')
   // The only login method: it cannot go, and the page says so.
   await expect(section).toContainText('唯一的登录方式，不能删除。')
   await expect(section.getByRole('button', { name: /^删除/ })).toHaveCount(0)

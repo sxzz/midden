@@ -90,16 +90,17 @@ test('lists the signed-in devices, this one marked, and signs others out', async
   const here = rows(page).nth(0)
   await expect(here).toContainText('Chrome · macOS')
   await expect(here).toContainText('当前设备')
-  await expect(here).toContainText('midden.test · 通行密钥 · 登录于')
+  await expect(here).toContainText('midden.test · 通行密钥')
+  await expect(here).not.toContainText('登录于')
   await expect(here).not.toContainText('最近使用')
   await expect(here.getByRole('button')).toHaveCount(0)
   await expect(rows(page).nth(1)).toContainText('Telegram · iOS')
   await expect(rows(page).nth(1)).toContainText(
     // Three days back is a date.
-    'midden.test · Telegram Mini App · 最近使用：11-21',
+    'midden.test · Telegram Mini App · 最近使用于11-21',
   )
   await expect(rows(page).nth(2)).toContainText('未知设备')
-  await expect(rows(page).nth(2)).toContainText('最近使用：昨天')
+  await expect(rows(page).nth(2)).toContainText('最近使用于昨天')
   await expect(page.getByText('最近使用的时间精确到天。')).toBeVisible()
 
   // One, after confirming.
