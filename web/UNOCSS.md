@@ -172,18 +172,18 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 
 ## Shortcuts
 
-| Shortcut           | Is                                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                 |
-| `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                             |
-| `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                     |
-| `card-surface`     | the card of a grouped list (ListSection) or chart: `rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]`                                                           |
-| `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                      |
-| `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton) |
-| `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                            |
-| `viewer-button`    | the media viewer's round 44px button on its dark glass: white, ring white, eased scale and shade; the press (`active:(scale-90 bg-white/16)`) is the caller's |
-| `viewer-menu`      | the viewer's dropdown surface: dark, blurred, rounded, shadowed; the position is the caller's                                                                      |
-| `viewer-menu-item` | an item of that menu: a 44px row, lightened under a hovering pointer and while pressed (`pressable`'s shade, but light: the viewer's `--fill` is darker than the menu)                                                                                                 |
+| Shortcut           | Is                                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                     |
+| `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                                 |
+| `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                         |
+| `card-surface`     | the card of a grouped list (ListSection) or chart: `rounded bg-card`, ringed inside by its `::after`                                                                   |
+| `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                          |
+| `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton)     |
+| `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                                 |
+| `viewer-button`    | the media viewer's round 44px button on its dark glass: white, ring white, eased scale and shade; the press (`active:(scale-90 bg-white/16)`) is the caller's          |
+| `viewer-menu`      | the viewer's dropdown surface: dark, blurred, rounded, shadowed; the position is the caller's                                                                          |
+| `viewer-menu-item` | an item of that menu: a 44px row, lightened under a hovering pointer and while pressed (`pressable`'s shade, but light: the viewer's `--fill` is darker than the menu) |
 
 Add one only for a combination that recurs across components, named for
 what it is, and add it to this table.
@@ -280,10 +280,11 @@ carry an attribute), so do not style one property both ways.
   `<LoadingImage class="… !min-h-0" />`.
 - presetWind4's `text-13` without our rule would be a length (3.25rem);
   `text-<px>` is ours, for font sizes only.
-- A card's edge (`--card-edge`) is a 1px ring outside the box
-  (`0 0 0 1px`). A container that clips (any `overflow` but visible,
-  including a scroller) must keep 1px of room around such cards, as the
-  sidebar's scroller does (`-mx-px px-px`), or their sides disappear.
+- A card's edge (`--card-edge`) is `card-surface`'s, a 1px ring inside the
+  box drawn by its `::after`. A ring outside the box (`0 0 0 1px`) is lost
+  where a sticky header or a clipping box meets the card; do not draw one,
+  and do not give a `card-surface` element another `::after` or position it
+  other than `relative`.
 - `transition-[a,b]` does not parse; use the property form
   `[transition:…]`.
 - A border needs its style: the preset's reset is off, so `border` alone

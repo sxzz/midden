@@ -254,7 +254,7 @@ const libraryRoute = computed(() => ({
 // Not read: read again when it may work now.
 useRetry(() => !!error.value && !loading.value, load)
 
-const FRAME = 'bg-card shadow-[0_0_0_1px_var(--card-edge)]'
+const FRAME = 'card-surface'
 const SEGMENT = 'min-h-7.5 rounded-3.75 px-3.5 text-14 disabled:opacity-40'
 const SEGMENT_ON =
   'bg-card text-text font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]'

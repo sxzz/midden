@@ -192,7 +192,7 @@ const GO =
   'inline-flex items-center bg-link text-[#fff] font-semibold disabled:opacity-40'
 const ZOOM =
   'size-9 grid place-items-center text-text pressable [&+button]:shadow-[inset_0_1px_0_var(--separator)]'
-const FRAME = 'bg-card shadow-[0_0_0_1px_var(--card-edge)]'
+const FRAME = 'card-surface'
 </script>
 
 <template>

@@ -161,3 +161,51 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(lighter).toBe(scheme === 'dark')
   })
 }
+
+const RECORD = {
+  id: '11111111-1111-4111-8111-111111111111',
+  job_id: 'job',
+  collection_id: '44444444-4444-4444-8444-444444444444',
+  saved: true,
+  url: 'https://x.com/fixture/status/1',
+  input: 'https://x.com/fixture/status/1',
+  platform: 'x',
+  kind: 'post',
+  state: 'succeeded',
+  media: { total: 0, ready: 0, failed: 0 },
+  created_at: '2026-10-14T08:00:00Z',
+  done: true,
+}
+
+// The ring is read where it is drawn: a card at the top of the settings
+// column meets its sticky header, which once covered a ring outside it.
+for (const width of [390, 1280]) {
+  for (const [name, path] of [
+    ['settings', '/settings/account'],
+    ['the capture page', '/captures'],
+  ] as const) {
+    test(`every card of ${name} has its top edge in light (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme: 'light' })
+      await mockDesktop(page)
+      // One record, for the card under the form.
+      await page.route(/\/v1\/captures(\?|$)/, (r) =>
+        r.fulfill({ json: { items: [RECORD] } }),
+      )
+      await page.goto(path)
+      const cards = page.locator('.section-body.card:visible')
+      await expect(cards.first()).toBeVisible()
+      if (path === '/captures') await expect(cards.nth(1)).toBeVisible()
+      for (const card of await cards.all()) {
+        await card.scrollIntoViewIfNeeded()
+        const box = (await card.boundingBox())!
+        // The card's first row of device pixels, and the page above it.
+        const x = box.x + box.width / 2
+        const edge = await pixel(page, x, Math.round(box.y))
+        expect(edge[0]).toBeLessThan(240)
+      }
+    })
+  }
+}

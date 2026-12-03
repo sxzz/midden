@@ -63,9 +63,7 @@ useRetry(() => !!error.value, choose)
 
 <template>
   <div class="relations">
-    <div
-      class="picker mx-gutter mb-2 rounded bg-card shadow-[0_0_0_1px_var(--card-edge)] overflow-hidden"
-    >
+    <div class="picker mx-gutter mb-2 card-surface overflow-hidden">
       <PerspectivePicker v-model="chosen" label="中心" single empty="" />
     </div>
     <LoadError v-if="error" :error="error" @retry="choose" />

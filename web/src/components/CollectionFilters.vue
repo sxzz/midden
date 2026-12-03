@@ -1158,7 +1158,7 @@ const MODE_INPUT =
       </template>
       <div
         v-show="open"
-        class="panel mt-0.5 rounded bg-card shadow-[0_0_0_1px_var(--card-edge)] overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
+        class="panel mt-0.5 card-surface overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
       >
         <div :class="OPTION">
           模式<SegmentedControl

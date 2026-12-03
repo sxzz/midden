@@ -230,8 +230,11 @@ export default defineConfig({
       // under it (the bottom bar, the column's header, Telegram's chip).
       frosted: 'backdrop-saturate-180 backdrop-blur-[1.25rem]',
       // The card of a grouped list or chart, edged by a 1px ring (a hairline
-      // on light's white page, none in the dark or on a sheet).
-      'card-surface': 'rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]',
+      // on light's white page, none in the dark or on a sheet). The ring is
+      // inside the card, so a sticky header or a clipping box that meets the
+      // card cannot hide it, and over its content, so no row's fill can.
+      'card-surface':
+        'relative rounded bg-card after:(pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--card-edge)] content-empty)',
       // A history entry under its day: a rail down the left joins the day's
       // entries and a dot marks each one (ProfileChanges, FollowChanges).
       'change-entry':
