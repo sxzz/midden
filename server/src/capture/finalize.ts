@@ -17,6 +17,7 @@ import { catalogCollections } from '#library/catalog.ts'
 import { PINNED_POSTS } from '#platforms/listing.ts'
 import { enqueueRawUpload } from '#raw/upload.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
+import { keepKnown, keptPaths } from './kept-paths.ts'
 import {
   deliveries,
   failCapture,
@@ -411,8 +412,15 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       .from(collections)
       .where(eq(collections.id, capture.collectionId))
       .get()!
-    if (payload.graph)
+    if (payload.graph) {
+      keepKnown(
+        tx,
+        collection.platform,
+        keptPaths(ctx.platforms, capture.adapterId),
+        payload.graph.entities,
+      )
       persistEntities(tx, collection.platform, payload.graph, states)
+    }
 
     const context = new Set(
       (payload.graph?.entities ?? [])

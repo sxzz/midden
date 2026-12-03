@@ -2,12 +2,14 @@ import { Buffer } from 'node:buffer'
 import { and, eq, isNull } from 'drizzle-orm'
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest'
 import { addAccount, type AccountsContext } from '#accounts/accounts.ts'
+import { newId } from '#db/id.ts'
 import {
   assets,
   captures,
   catalog,
   collections,
   entities,
+  entityVersions,
   followEdges,
   jobs,
   library,
@@ -556,6 +558,41 @@ describe('fetching relations', () => {
       { initial: true },
     ])
     expect(openEdges(ctx)).toEqual(['100>200'])
+  })
+
+  test("a list that says nothing about verification keeps the badge an account's last version had", async () => {
+    const badge = { verified: true, type: 'government' }
+    const { ctx } = setup({
+      counts: { '100': { following: 1, followers: 0 } },
+      lists: { '100': { following: ['200'] } },
+    })
+    await withAccount(ctx)
+    // As a post by the account left it.
+    const id = newId()
+    ctx.db
+      .insert(entities)
+      .values({ id, platform: 'fake', kind: 'fake.profile', externalId: '200' })
+      .run()
+    ctx.db
+      .insert(entityVersions)
+      .values({
+        id: newId(),
+        entityId: id,
+        contentHash: 'post-author',
+        data: { name: 'Name 200', metadata: { verification: badge } },
+        createdAt: new Date('2025-01-01T00:00:00Z'),
+      })
+      .run()
+    await update(ctx)
+    const listed = ctx.db
+      .select({ data: entityVersions.data })
+      .from(entityVersions)
+      .where(eq(entityVersions.entityId, id))
+      .all() as { data: { metadata?: Record<string, unknown> } }[]
+    // The list's own, and one more once its avatar is downloaded.
+    expect(listed.length).toBeGreaterThan(1)
+    for (const version of listed)
+      expect(version.data.metadata?.verification).toEqual(badge)
   })
 
   test('a profile first saved from a list shows no made-up changes once fetched for real', async () => {

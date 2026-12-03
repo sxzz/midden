@@ -140,11 +140,23 @@ const metricPaths: Record<string, string[]> = {
 const volatilePaths: Record<string, string[]> = {
   'x.profile': ['/metadata/raw_description/facets', '/metadata/about_account'],
 }
+// X says nothing about an account's verification in some responses (no
+// `is_blue_verified`), or about a badge's date (no `verification_info`), and
+// the public API marks every badge it cannot type as an individual one:
+// unknown, not a change (`verification.ts`).
+const keptPaths: Record<string, string[]> = {
+  'x.profile': [
+    '/metadata/verification',
+    '/metadata/verification/type',
+    '/metadata/verification/verified_at',
+  ],
+}
 export const entityTypes = Object.entries(entitySchemas).map(
   ([name, schema]) => ({
     name,
     jsonSchema: Buffer.from(JSON.stringify(schema)),
     metricPaths: metricPaths[name] ?? [],
     volatilePaths: volatilePaths[name] ?? [],
+    keptPaths: keptPaths[name] ?? [],
   }),
 )

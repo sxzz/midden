@@ -17,6 +17,7 @@ import { postURL } from './links.ts'
 import { postPoll } from './poll.ts'
 import { mediaThumbnail } from './thumbnails.ts'
 import { videoVariants } from './variants.ts'
+import { verifyPublic } from './verification.ts'
 import type { ExternalMedia, PhotoTags } from '@midden/shared'
 
 export class ProviderError extends Error {
@@ -457,6 +458,7 @@ export function publicPost(
     post?.id !== id && post?.reposted_by && /^\d+$/.test(String(post?.id))
       ? String(post.id)
       : id
+  verifyPublic(post)
   const result = normalize(
     original === id ? post : { ...post, reposted_by: null },
     original,

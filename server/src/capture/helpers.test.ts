@@ -63,12 +63,14 @@ describe('validateGraph', () => {
       jsonSchema: Buffer.alloc(0),
       metricPaths: ['/likes'],
       volatilePaths: [],
+      keptPaths: [],
     },
     {
       name: 'x.profile',
       jsonSchema: Buffer.alloc(0),
       metricPaths: [],
       volatilePaths: [],
+      keptPaths: [],
     },
   ]
   const entity = (

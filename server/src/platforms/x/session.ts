@@ -33,6 +33,7 @@ import {
   sourceStateKey,
   type ErrorTarget,
 } from './provider.ts'
+import { applyVerifications, statedVerifications } from './verification.ts'
 import type { TwitterBuildHost } from '@fxembed/atmosphere/providers/twitter/build-host'
 export { validateCredential } from './credential.ts'
 
@@ -401,6 +402,7 @@ export async function parseSessionResult(
   const seen = rawVisibility(raw)
   const editSource = structuredClone(raw)
   const unavailable = unavailableMedia(raw)
+  const verifications = statedVerifications(raw)
   buildableUnavailable(raw)
   const post = await buildAPITwitterStatus(
     host,
@@ -413,6 +415,7 @@ export async function parseSessionResult(
     id,
   )
   markUnavailable(post, unavailable)
+  applyVerifications(post, verifications)
   const result = normalize(post, id, 'x-session', seen.visibility, editSource)
   if (seen.subject) result.privateSubject = profileRef(seen.subject)
   if (seen.authorPublic && seen.author)

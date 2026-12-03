@@ -9,6 +9,7 @@ import {
   fetchPublic,
   normalize,
   ProviderError,
+  publicPost,
   responseError,
   sourceState,
 } from './provider.ts'
@@ -22,6 +23,44 @@ const fixture = JSON.parse(
   readFileSync(new URL('testdata/post.json', import.meta.url), 'utf8'),
 )
 const credential = { authToken: 'a'.repeat(40), csrfToken: 'b'.repeat(64) }
+test('the public API types a badge only when it can, and the rest stays unknown', () => {
+  const verification = (value: object) => {
+    const post = structuredClone(fixture.status)
+    post.author.verification = value
+    const result = publicPost(post, post.id, {
+      body: Buffer.alloc(0),
+      contentType: 'application/json',
+      sourceUrl: 'https://provider.test/status',
+      visibility: Visibility.VISIBILITY_PUBLIC,
+    })
+    const author = result.graph!.entities.find((e) => e.key === 'author')!
+    return JSON.parse(Buffer.from(author.dataJson).toString()).metadata
+      .verification
+  }
+  // Its "individual" is every badge it finds no type for, organisations
+  // and governments among them; the date is often not given.
+  assert.deepEqual(
+    verification({ verified: true, verified_at: null, type: 'individual' }),
+    { verified: true },
+  )
+  assert.deepEqual(
+    verification({
+      verified: true,
+      verified_at: '2024-01-01T00:00:00.000Z',
+      type: 'government',
+    }),
+    {
+      verified: true,
+      verified_at: '2024-01-01T00:00:00.000Z',
+      type: 'government',
+    },
+  )
+  assert.deepEqual(
+    verification({ verified: false, verified_at: null, type: null }),
+    { verified: false, verified_at: null, type: null },
+  )
+})
+
 test('public fixture preserves text, alt text and highest quality media', () => {
   const post = structuredClone(fixture.status)
   post.media.all[0].tagged_users = [
@@ -586,7 +625,7 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
         result.graph!.entities.find((e) => e.key === 'author')!.dataJson,
       ).toString(),
     ).metadata.verification,
-    { verified: true, type: 'government', verified_at: null },
+    { verified: true, type: 'government' },
   )
   const reference = result.graph!.entities.find(
     (e) => e.externalId === '900124',

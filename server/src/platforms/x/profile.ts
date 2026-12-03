@@ -42,6 +42,11 @@ import {
 } from './provider.ts'
 import { accountTransport } from './session.ts'
 import { bannerThumbnail } from './thumbnails.ts'
+import {
+  applyVerifications,
+  publicVerification,
+  statedVerifications,
+} from './verification.ts'
 import type { SessionCredential } from './credential.ts'
 import type { TwitterBuildHost } from '@fxembed/atmosphere/providers/twitter/build-host'
 
@@ -126,7 +131,12 @@ export function normalizeProfile(
   const entity = result.graph!.entities[0]
   entity.contextOnly = false
   const data = JSON.parse(Buffer.from(entity.dataJson).toString())
-  if (provider === 'fxtwitter') data.metadata = user
+  if (provider === 'fxtwitter') {
+    data.metadata = { ...user }
+    const verification = publicVerification(user.verification)
+    if (verification) data.metadata.verification = verification
+    else delete data.metadata.verification
+  }
   for (const key of ['raw_description', 'birthday', 'about_account']) {
     // Public API fields are retained completely; the original account response is private.
     if (provider === 'fxtwitter' && user[key] !== undefined)
@@ -594,6 +604,7 @@ async function sessionTimelinePage(
     if (pinned && /^\d+$/.test(tweet.rest_id ?? '')) pins.push(tweet.rest_id)
     // Read before Atmosphere builds (and mutates) the node.
     const unavailable = unavailableMedia(tweet)
+    const verifications = statedVerifications(tweet)
     buildableUnavailable(tweet)
     const status: any = await buildAPITwitterStatus(
       host,
@@ -609,6 +620,7 @@ async function sessionTimelinePage(
     })
     if (!status || isTombstone(status) || status.status) continue
     markUnavailable(status, unavailable)
+    applyVerifications(status, verifications)
     const original = tweet.legacy?.retweeted_status_result?.result ?? node
     if ((original.tweet ?? original).rest_id === status.id)
       nodes.set(status.id, original)

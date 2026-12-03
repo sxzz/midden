@@ -73,7 +73,8 @@ test('profile captures exact API responses and the entire first page, never foll
   assert.deepEqual(
     JSON.parse(Buffer.from(r.graph!.entities[0].dataJson).toString()).metadata
       .verification,
-    user.verification,
+    // The badge's date is not given: unknown, so left out.
+    { verified: true, type: 'organization' },
   )
   assert.equal(urls.length, 2)
   assert.equal(r.relatedTargets.length, 27)

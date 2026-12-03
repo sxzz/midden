@@ -1,5 +1,6 @@
+import { and, desc, eq } from 'drizzle-orm'
 import { afterEach, expect, test, vi } from 'vitest'
-import { collectionStates } from '#db/schema.ts'
+import { collectionStates, entities, entityVersions } from '#db/schema.ts'
 import {
   capture,
   entity,
@@ -437,4 +438,56 @@ test('verification history distinguishes acquiring, changing and losing a badge'
     { field: 'verification', before: false, after: 'individual' },
     { field: 'verification', after: false },
   ])
+})
+
+test('a capture that says nothing about verification keeps the last known badge', async () => {
+  const state: Profile = {
+    name: 'A',
+    username: 'a',
+    extra: {
+      verification: {
+        verified: true,
+        verified_at: '2026-01-02T00:00:00.000Z',
+        type: 'government',
+      },
+    },
+  }
+  const ctx = setup(state)
+  const first = await capture(ctx, profile)
+  const id = first.collectionId
+  const refresh = () => capture(ctx, { refreshId: id })
+  const latest = () =>
+    ctx.db
+      .select({ data: entityVersions.data })
+      .from(entityVersions)
+      .innerJoin(entities, eq(entities.id, entityVersions.entityId))
+      .where(
+        and(eq(entities.kind, 'fake.profile'), eq(entities.externalId, '100')),
+      )
+      .orderBy(desc(entityVersions.createdAt), desc(entityVersions.id))
+      .all()
+  // X said nothing (account path), or the public API could not type the badge.
+  state.extra = {}
+  const silent = await refresh()
+  state.extra = { verification: { verified: true } }
+  const untyped = await refresh()
+  expect(silent.revisionId).toBe(first.revisionId)
+  expect(untyped.revisionId).toBe(first.revisionId)
+  expect(latest()).toHaveLength(1)
+  // Only what the first capture saw.
+  expect(
+    listProfileChanges(ctx, id).items.map((item) => item.capture_id),
+  ).toEqual([first.id])
+  // What it does say still counts.
+  state.extra = {
+    verification: { verified: false, verified_at: null, type: null },
+  }
+  const lost = await refresh()
+  expect(lost.revisionId).not.toBe(first.revisionId)
+  const [change] = listProfileChanges(ctx, id).items
+  expect(change).toMatchObject({
+    capture_id: lost.id,
+    fields: [{ field: 'verification', before: 'government', after: false }],
+  })
+  expect(latest()).toHaveLength(2)
 })

@@ -230,6 +230,40 @@ describe('X following and followers lists, with the account', () => {
     expect(account!.resources.map((r) => r.purpose)).toEqual(['avatar'])
   })
 
+  test("a badge's type comes from legacy too, and silence about it stays unknown", async () => {
+    const { fetcher } = source(() =>
+      Response.json(
+        page(
+          [
+            // X puts the type in `legacy` alone.
+            {
+              ...user('7', { verified_type: 'Government' }),
+              is_blue_verified: true,
+            },
+            // Nothing about verification at all.
+            user('8'),
+            { ...user('9'), is_blue_verified: false },
+          ],
+          '0|end',
+        ),
+      ),
+    )
+    const result = await listRelations(request(), signal(), deps(fetcher))
+    expect(
+      result.accounts.map((account) => {
+        const root = account.graph!.entities.find(
+          (e) => e.key === account.graph!.root,
+        )!
+        return JSON.parse(Buffer.from(root.dataJson).toString()).metadata
+          .verification
+      }),
+    ).toEqual([
+      { verified: true, type: 'government' },
+      undefined,
+      { verified: false, verified_at: null, type: null },
+    ])
+  })
+
   test('Followers and Following carry a transaction ID; the *ByUserIDTimeline queries do not', async () => {
     const { urls, signed, fetcher } = source((query) => {
       if (query === 'Followers')

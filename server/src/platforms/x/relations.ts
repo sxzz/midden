@@ -30,6 +30,7 @@ import { decodeCredential } from './credential.ts'
 import { normalizeProfile } from './profile.ts'
 import { ProviderError, readJSON, retrySeconds } from './provider.ts'
 import { accountTransport, type TransactionSource } from './session.ts'
+import { verifyUserFromRaw } from './verification.ts'
 import type { FetchResponse } from '../protocol.ts'
 import type { TwitterBuildHost } from '@fxembed/atmosphere/providers/twitter/build-host'
 
@@ -295,7 +296,9 @@ async function listSession(
     processUserRelationshipTimelineInstructions(instructions)
   const profiles = users.flatMap((user) => {
     try {
-      return [convertToApiUser(user, false)]
+      const profile = convertToApiUser(user, false)
+      verifyUserFromRaw(profile, user)
+      return [profile]
     } catch {
       // A suspended or withheld entry has no profile to keep.
       return []

@@ -26,6 +26,7 @@ import {
   revisionDigest,
   type AssetState,
 } from './finalize.ts'
+import { keepKnown, keptPaths } from './kept-paths.ts'
 import { cacheKey, isRemoved, mediaKey } from './media-key.ts'
 import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { endSourceStates } from './source-state.ts'
@@ -319,6 +320,7 @@ function storeVersions(
       })),
     ),
   )
+  const kept = keptPaths(ctx.platforms, source.adapterId)
   const prepared = rows.map((row) => {
     const payload: Payload = structuredClone(row.staged.payload)
     const media = listedAssets(tx, row.platform, row.staged.resources, listed)
@@ -332,10 +334,14 @@ function storeVersions(
       error: '',
     }))
     const hashOf = entityContentHashes(states)
-    const versions = (payload.graph?.entities ?? []).map((entity) => {
+    const graphEntities = payload.graph?.entities ?? []
+    for (const entity of graphEntities)
       entity.id = entityIds.get(`${entity.type}/${entity.external_id}`)!
-      return { entity, contentHash: hashOf(entity) }
-    })
+    keepKnown(tx, row.platform, kept, graphEntities)
+    const versions = graphEntities.map((entity) => ({
+      entity,
+      contentHash: hashOf(entity),
+    }))
     return { ...row, payload, media, states, versions }
   })
 

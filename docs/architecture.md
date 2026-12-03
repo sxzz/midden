@@ -70,6 +70,7 @@ flowchart LR
 - 添加者的筛选：查询语言的 `by:me` 选出添加者（`library.added_by`）是自己的内容（「我采集的」），`-by:me` 排除它们；没有 `by:<用户>`（Q131）。编译为 `k.collection_id IN (SELECT collection_id FROM library WHERE added_by = ?)`，走索引 `library_added_by`；收藏夹自己的 `by:me` 是收藏夹所有者的，系统主体的什么也不选，公开页的访客不能用（`BEYOND_SHARE`）。计数缓存和翻页指纹的键多一行 `by:<用户 id>`，两个人同样的 `by:me` 不会互相取用。
 - 新增与更新：提交时在 `submissions.library_added` 记下目标此前是否已在收藏库中且有内容（只有 `library` 行、因抓取失败没有内容的不算已收藏），身份规范化后改到已收藏的对象上时改记为更新。采集记录与 Telegram 进度按此对保存完成的动态分别计数新增与更新，账号时间线中出现在多页的动态算一次，任一页新增即为新增；有成员早于该列（值为空）时不显示这两项。采集记录详情按此把动态分为新增记录、更新记录（只含保存完成的动态）与异常记录（失败与不完整，以及需要处理的跳过项）三栏，有成员早于该列时改为全部与异常记录两栏；更新有无需处理的跳过项时另有「跳过」一栏（见「更新」）；另有成员仍在采集时多出进行中一栏，完成后各自移到对应栏。有账号部分（`profiles`）的记录另有「账号」一栏，在更新记录左边（没有新增与更新之分时在全部右边），逐个列出账号的资料、动态、关注、粉丝各部分。没有内容的栏不显示，只剩一栏时作为标题，打开时选中第一栏。栏标题排成一行（`tablist`，左右方向键、Home、End 切换），放不下时横向滚动，不换行也不压窄，选中的一栏滚进可见处。各栏的行（成员与「账号」栏的账号）与动态列表的行一样：整行可点，打开它的收藏（或平台上的主页），但行本身不是链接，标题、原因、状态都是文字，可以拖动选中，按下后移动过或留下了选中文字的点击不打开；中键、⌘/Ctrl 点击在新标签页打开。Chrome 在链接上按下时不开始选中文字，所以标题不放在链接里：链接（名称是标题）叠在标题上，不接收指针，只给键盘（Tab 到它、回车打开，焦点框画在标题上）和读屏用（`useRowOpen`）。标题、原因、状态各占一行，复制时分开。
 - 每次抓取是一条 `captures`。内容与最新版本不同时才产生新的 `revisions`；作者资料、计数（点赞数等）、实体编号的变化不算内容变化，平台在实体类型上声明为不稳定（`volatilePaths`，同样的请求时有时无、应用也不显示，如 X 简介的提及 facets 与 `about_account`）的字段也不算。计数随每次抓取保存在 `capture_metrics`（以抓取 id 为键）。
+- 平台有时不说的字段（`keptPaths`，实体类型上声明，如 X 账号的认证，见「X 的认证徽章」）：新数据中没有这个字段时，取这个实体最近一个有它的版本中的值（`capture/kept-paths.ts` 的 `keepKnown`，在完成抓取存下实体之前、关系列表存下账号版本之前）。所以「没说」不产生新的版本或资料变化，只有明确给出的值才算。
 - `captures` 的行写入时就是最终的大小：抓取之后才知道的放在以抓取 id 为键的旁表中，各写一次（列出的目标 `capture_targets`，在抓取结果存下时写入；计数 `capture_metrics`，在完成时写入）；只在抓取进行中需要的放在 `capture_staging`，用完即删（列表给成员的预取，抓取后删去；待最终确定的结果，完成或失败时删去；列表中各目标的预取，提交目标后删去，没能提交的在抓取结束一天后由维护任务删去）。原来这些都在 `captures` 行中，行在所在页面写满之后变大、之后又变小，页面因此大半是空的：生产环境测得 60%，开发库副本上模拟两轮更新（150 个账号各两页时间线、共 12,600 次抓取，`server/scripts/bench-churn.ts`）后为 70%（`captures` 49.4 MB，其中数据 14.4 MB）；改为旁表后同样的模拟 `captures` 只有 7% 空闲（13.3 MB，旁表 3.6 MB）。迁移把已有数据移到旁表（目标去掉预取，只为还要提交目标的列表保留预取），删去 `captures` 的四列，再把每一行移到最后一行之后（新的 rowid，没有地方引用它），使删列后半空的页面整页空出；在 147,000 条抓取的合成副本上约 2.5 秒、写入约 200 MB 的 WAL，是一个普通的写事务。
 - 收藏的历史以成功的抓取为点：看起来与前一次成功抓取不同的抓取才成为一个点，连续相同的抓取只保留第一次。比较的是版本中点所显示的部分（`revisions.view_hash`：不含账号时间线记下的转发，它们只用于标记列表中的动态，而自动刷新不读时间线；也不含置顶动态，它只在资料修改记录中列出）和根实体自己的计数（动态作者、被引用动态的计数不在这一页显示）。浏览量（`views`，X 与 Telegram 的动态）几乎每次抓取都在涨，只有它变化时不产生点；点显示的是它那次抓取的浏览量，统计趋势仍画出每次抓取的读数。每个点显示它所对应版本的内容和这次抓取的计数，时间线在这些点之间移动：动态的时间线在详情页（「内容变化」），账号的在「历史」页的「资料」标签，账号详情页只显示当前的资料。没有 `view_hash` 的版本按版本本身比较。
 - 统计趋势不折叠：`GET /v1/collections/:id/counts` 列出每次成功抓取为根实体记下的计数（按指针，如 `/metadata/followers`），最旧的在前，最多最近 1000 次（`limit` 可取更少，详情页只取 2 次来判断是否有趋势）。至少两次抓取读到同一项计数时，详情页提供「统计趋势」页，每项计数一张折线图。动态有投票时另给 `poll_choices`（最新一点的版本中各选项的文字），趋势页按位置把 `/poll_votes_<n>` 命名为「投票选项<n>：文字」。
@@ -594,7 +595,14 @@ X 的文章（Articles，长文）由一条动态发布：动态正文通常只�
 - 动态的 `views` 与点赞等一样是计数：随每次抓取存进 `capture_metrics`，不产生版本。网页在动态详情和统计趋势中显示为「浏览」（与 Telegram 相同），Agent API 在 `metrics` 中给出。列表不按它排序。
 - 来源：FxTwitter 给出数字或 `null`；采集账号的响应读原始节点的 `views.count`（字符串），不用 Atmosphere 的结果，因为它把没给出的数当作 0。未知时不保存，不写 0。已保存的动态在下一次采集时才有浏览量，不回填。
 
-## X 投票
+## X 的认证徽章
+
+- 账号的 `metadata.verification`：`verified`、`verified_at`、`type`（`individual`、`organization`、`government`）。网页与 Agent API 按 `library/verification.ts` 读出徽章；没有这个对象时状态未知。
+- 采集账号的途径（`platforms/x/verification.ts`）：读原始 GraphQL 的用户，不用 Atmosphere 的 `convertToApiUser`。类型取 `verification.verified_type`，没有时取 `legacy.verified_type`（X 常把机构、政府的类型只放在 `legacy`）；有 `is_blue_verified` 或类型时给出认证，`is_blue_verified` 为 `false` 且没有类型时是未认证；两者都没有时不写 `verification`（未知）。没有 `verification_info` 时不写 `verified_at`。单条动态、账号时间线与关注列表都这样读。
+- 公开接口（api.fxtwitter.com）运行同一段上游代码：找不到类型时一律写 `individual`，X 没说时写 `verified: false`。前者在映射中去掉 `type`（类型未知），`verified_at` 为 `null` 的认证去掉 `verified_at`；后者分不出来，照原样当作未认证。
+- 去掉的字段按 `keptPaths`（`/metadata/verification`、`/metadata/verification/type`、`/metadata/verification/verified_at`）取最近一次知道的值，不算资料变化。代价：公开接口读不出机构或政府账号改为个人认证，要等采集账号的途径读到。
+- 以前由 Atmosphere 的补丁处理（从 `legacy` 读类型、X 没说时不写），这改变了处理器的输出，与公开接口不一致，因此移到这里，补丁去掉（见 `third_party/atmosphere-patches/README.md`）。
+
 
 - 数据模型：投票是动态的一部分，存在 `x.post` 实体数据的 `poll` 中（`@midden/shared` 的 `Poll`）：`choices`（按 X 的顺序，2 到 4 个，每个 `{label}`）和 `ends_at`。选项文字和截止时间是内容，变化产生新的版本。
 - 计数：各选项的票数是动态的计数，与点赞等一样随每次抓取存进 `capture_metrics`，不产生版本：`poll_votes_1` 到 `poll_votes_4`（按选项的位置），以及 X 的 `counts_are_final`（`poll_final`，布尔值）。用平铺的字段而不是 `poll` 里的数组，因为计数的 JSON 指针不能指向数组元素；放在动态顶层，与其他计数一样（`/likes`），趋势页按同样的指针读取。总票数和百分比不存，由网页计算。`poll_final` 不是整数，不进统计趋势，但它的变化与票数一样使历史多一个点。`time_left_en`、`total_votes`、`last_updated_datetime_utc`、`duration_minutes` 不保存。

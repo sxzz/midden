@@ -41,9 +41,8 @@ why.
 | 0002 types: synthetic identifiers in type examples | +23 −23 | captured ids and URLs in `raw/vendor/twitter.d.ts` comments replaced; comments only |
 | 0003 twitter: require a request-bound account transport | +10 −292 | `twitterFetch` goes only through `host.twitterProxy` (one account; it owns credentials, deadlines, error classification); no guest token, retries or account pool |
 | 0004 twitter: transaction ids from a given page, metadata within 10 s | +9 −1 | `ClientTransaction.fromHTML` for the account's own x.com page; 10 s timeout on the public metadata requests |
-| 0005 twitter: read verified_type from legacy too, keep unknown unknown | +5 −8 | `legacy.verified_type` fallback; no `verified: false` unless X says so |
-| 0006 instagram: request-bound authenticated web session | +582 −0 | `InstagramSessionProvider` (`session.ts`, `session.test.ts`); with a session the private API helpers never use the account pool or fall back anonymously |
-| 0007 no payload logging | +181 −311 | every `console.*` call outside comments becomes `void 0`; a rule, redone by `strip-logging` |
+| 0005 instagram: request-bound authenticated web session | +582 −0 | `InstagramSessionProvider` (`session.ts`, `session.test.ts`); with a session the private API helpers never use the account pool or fall back anonymously |
+| 0006 no payload logging | +181 −311 | every `console.*` call outside comments becomes `void 0`; a rule, redone by `strip-logging` |
 
 Dropped when moving to 0d2bc141: midden's own photo-tag patch, since upstream
 now converts `features.all.tags` to `APIPhoto.tagged_users` with the same
@@ -53,6 +52,11 @@ Dropped on 2026-12-04: leaving out media X marks unavailable. It changed what
 the processor outputs, so the account path no longer matched the public API;
 midden keeps such media as entries marked unavailable on both paths instead
 (`docs/architecture.md`, 「平台媒体」).
+
+Dropped on 2026-12-04 for the same reason: reading `verified_type` from
+`legacy` too and leaving out `verification` when X says nothing. midden's X
+mapping does both, for the public API as far as it can tell
+(`docs/architecture.md`, 「X 的认证徽章」).
 
 midden's X adapter (`server/src/platforms/x/session.ts`) copies the public
 application bearer from upstream's `src/constants.ts` at the pinned commit;

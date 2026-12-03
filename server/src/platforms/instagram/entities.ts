@@ -62,6 +62,7 @@ export const entityTypes = Object.entries({
       ? ['/likes', '/replies']
       : ['/metadata/followers', '/metadata/following', '/metadata/statuses'],
   volatilePaths: [],
+  keptPaths: [],
 }))
 
 export function timestamp(raw: unknown): string {

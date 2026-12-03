@@ -135,6 +135,12 @@ export interface EntityType {
    * kept as received, but a change there alone is not a new revision.
    */
   volatilePaths: string[]
+  /**
+   * JSON pointers into the entity's data at values the platform sometimes
+   * leaves out without meaning a change: data that lacks one keeps the
+   * entity's last stored value there.
+   */
+  keptPaths: string[]
 }
 
 export interface Entity {
@@ -456,6 +462,7 @@ function createBaseEntityType(): EntityType {
     jsonSchema: Buffer.alloc(0),
     metricPaths: [],
     volatilePaths: [],
+    keptPaths: [],
   }
 }
 
@@ -466,6 +473,7 @@ export const EntityType = {
     message.jsonSchema = object.jsonSchema ?? Buffer.alloc(0)
     message.metricPaths = object.metricPaths?.map((e) => e) || []
     message.volatilePaths = object.volatilePaths?.map((e) => e) || []
+    message.keptPaths = object.keptPaths?.map((e) => e) || []
     return message
   },
 }

@@ -213,6 +213,43 @@ test('session Fetch lists no restricted embedded posts: their content is not kep
   }
 })
 
+test("session Fetch reads the author's badge from legacy, and says nothing when X does not", async () => {
+  const host = {
+    t: (key: string) => key,
+    twitterProxy: {
+      fetch: async () => {
+        throw new Error('Unexpected extra request')
+      },
+    },
+  }
+  const verification = async (raw: any) => {
+    const result = await parseSessionResult(raw.rest_id, raw, host)
+    const author = result.graph!.entities.find((e) => e.key === 'author')!
+    return JSON.parse(Buffer.from(author.dataJson).toString()).metadata
+      .verification
+  }
+  const business = tweet('900130', '42')
+  Object.assign(business.core.user_results.result, {
+    is_blue_verified: true,
+    verification_info: { verified_since_msec: '1700000000000' },
+  })
+  business.core.user_results.result.legacy.verified_type = 'Business'
+  assert.deepEqual(await verification(business), {
+    verified: true,
+    verified_at: '2023-11-14T22:13:20.000Z',
+    type: 'organization',
+  })
+  // Atmosphere would write `verified: false` here.
+  assert.equal(await verification(tweet('900131', '43')), undefined)
+  const unverified = tweet('900132', '44')
+  unverified.core.user_results.result.is_blue_verified = false
+  assert.deepEqual(await verification(unverified), {
+    verified: false,
+    verified_at: null,
+    type: null,
+  })
+})
+
 /** A post's media as X lists it, `availability` its `ext_media_availability`. */
 const media = (id: string, type: 'photo' | 'video', availability?: object) => ({
   id_str: id,

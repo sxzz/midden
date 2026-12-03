@@ -74,12 +74,18 @@ export function fakePlatform(
           jsonSchema: Buffer.alloc(0),
           metricPaths: ['/likes', '/poll_votes_1', '/poll_votes_2'],
           volatilePaths: ['/facets'],
+          keptPaths: [],
         },
         {
           name: 'fake.profile',
           jsonSchema: Buffer.alloc(0),
           metricPaths: ['/metadata/following', '/metadata/followers'],
           volatilePaths: [],
+          keptPaths: [
+            '/metadata/verification',
+            '/metadata/verification/type',
+            '/metadata/verification/verified_at',
+          ],
         },
       ],
       providers: [

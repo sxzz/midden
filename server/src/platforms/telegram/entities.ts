@@ -96,6 +96,7 @@ export const entityTypes = Object.entries({
         ]
       : ['/metadata/followers'],
   volatilePaths: [],
+  keptPaths: [],
 }))
 
 /** A channel's media address: the message that holds a file, and which. */
