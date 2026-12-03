@@ -129,7 +129,7 @@ useRetry(() => !!error.value, load)
       <button
         v-if="o.id"
         type="button"
-        class="text-destructive pl-2.5 pr-inset pressable shrink-0 min-h-12 text-15"
+        class="row-action text-destructive"
         :aria-label="`删除${hostOf(o)}`"
         :disabled="busy"
         @click="removing = o"

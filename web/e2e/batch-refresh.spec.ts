@@ -125,7 +125,7 @@ test("delete a selection, with the accounts' posts only when asked", async ({
   const sheet = page.getByRole('dialog', { name: '删除2项收藏？' })
   await expect(sheet.getByText('将删除1个账号、1条动态')).toBeVisible()
   // The accounts' posts stay unless asked for.
-  const option = sheet.getByRole('checkbox', { name: '同时删除关联的动态' })
+  const option = sheet.getByRole('switch', { name: '同时删除关联的动态' })
   await expect(option).not.toBeChecked()
   await option.check()
   await expect(

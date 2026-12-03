@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { call, client, errorText } from '../api'
 import { deletionSummary, type DeleteCounts } from '../deletion'
 import ConfirmSheet from './ConfirmSheet.vue'
+import SwitchRow from './ui/SwitchRow.vue'
 const props = defineProps<{
   open: boolean
   /** Saved collections to delete. */
@@ -75,15 +76,11 @@ async function confirm() {
     @confirm="confirm"
     @cancel="emit('cancel')"
   >
-    <label
+    <SwitchRow
       v-if="counts?.profiles"
-      class="px-4 pb-4 flex gap-2 items-center justify-center text-15 rail:(py-1 justify-start)"
-      ><input
-        v-model="withPosts"
-        class="accent-destructive size-5"
-        type="checkbox"
-        :disabled="busy"
-      /><span>同时删除关联的动态</span></label
-    >
+      v-model="withPosts"
+      label="同时删除关联的动态"
+      :disabled="busy"
+    />
   </ConfirmSheet>
 </template>

@@ -134,3 +134,75 @@ test('holds the rows with a skeleton while reading', async ({ page }) => {
   await expect(skeleton).toHaveCount(0)
   await expect(rows(page)).toHaveCount(3)
 })
+
+for (const width of [390, 1280]) {
+  test(`a row's button is as small as its words (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page)
+    await page.goto('/settings/login/sessions')
+    const button = page.getByRole('button', { name: '退出 Telegram · iOS' })
+    const box = (await button.boundingBox())!
+    const row = (await rows(page).nth(1).boundingBox())!
+    expect(box.height).toBeLessThan(40)
+    expect(box.height).toBeLessThan(row.height - 12)
+    expect(box.width).toBeLessThan(64)
+    // Centred in its row.
+    expect(
+      Math.abs(box.y + box.height / 2 - (row.y + row.height / 2)),
+    ).toBeLessThan(2)
+  })
+}
+
+for (const width of [390, 1280]) {
+  test(`deleting a passkey offers signing out as a switch in a card (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page)
+    await page.route('**/v1/login-methods', (r) =>
+      r.fulfill({
+        json: {
+          passkeys: [
+            {
+              id: 'a',
+              name: '手机',
+              rp_id: 'midden.test',
+              created_at: '2026-11-01T00:00:00Z',
+            },
+          ],
+          telegram: { bot: null, owner: false, binding: null, pending: null },
+          can: { remove_passkey: true, unbind_telegram: false },
+        },
+      }),
+    )
+    await page.goto('/settings/login')
+    await page.getByRole('button', { name: '删除 手机' }).click()
+    const option = sheet(page).getByRole('switch', {
+      name: '同时退出所有其他设备',
+    })
+    await expect(option).toBeChecked()
+    const card = sheet(page).locator('.card')
+    const words = card.getByText('同时退出所有其他设备')
+    const [box, text, toggle] = [
+      (await card.boundingBox())!,
+      (await words.boundingBox())!,
+      (await option.boundingBox())!,
+    ]
+    // Words from the card's left inset, the switch at its right.
+    expect(text.x - box.x).toBe(16)
+    expect(box.x + box.width - (toggle.x + toggle.width)).toBe(16)
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((a) => a.finished)),
+    )
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.screenshot({
+        path: `test-results/passkey-delete-${width}-${scheme}.png`,
+      })
+    }
+    await words.click()
+    await expect(option).not.toBeChecked()
+  })
+}

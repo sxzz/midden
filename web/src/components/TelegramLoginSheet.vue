@@ -20,8 +20,6 @@ const POLL_MS = 1000
 const LABEL = 'block mb-2 text-13 font-semibold text-subtle'
 const FIELD =
   'leading-[1.55] px-3.25 py-2.75 border-0 rounded-xl bg-fill w-full block placeholder:text-subtle'
-const SWITCH =
-  'relative h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill m-0 [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
 
 const login = shallowRef<AccountLogin>()
 const error = shallowRef('')
@@ -188,7 +186,7 @@ onBeforeUnmount(abandon)
           ></span
         ><input
           v-model="personal"
-          :class="SWITCH"
+          class="switch-control"
           type="checkbox"
           role="switch"
           aria-label="仅自己使用"

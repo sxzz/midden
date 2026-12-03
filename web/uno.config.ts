@@ -223,6 +223,13 @@ export default defineConfig({
       // A control that shades while pressed, and under a hovering pointer,
       // unless disabled (a link is never :disabled, so it always does).
       pressable: 'not-disabled:active:bg-fill not-disabled:hover:bg-fill',
+      // An on/off switch on a checkbox (`role="switch"`).
+      'switch-control':
+        'relative m-0 h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)',
+      // A row's own text button (编辑, 删除): shaded around its words alone,
+      // not the row's height. The last one's words end at the row's inset.
+      'row-action':
+        'shrink-0 rounded-full px-3 py-1.5 text-15 pressable disabled:text-subtle last:mr-[calc(var(--inset)-0.75rem)]',
       // A round icon-only button; its size comes with it (`icon-button size-9`).
       'icon-button':
         'grid place-items-center rounded-full text-subtle pressable',

@@ -36,6 +36,7 @@ const ready = computed(
     :description="description"
     :dirty="!!typed"
     :action-sheet="plain"
+    :page="!!slots.default"
     @cancel="emit('cancel')"
   >
     <!-- Options of the action, between its description and the button. -->

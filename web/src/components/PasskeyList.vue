@@ -12,6 +12,7 @@ import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
+import SwitchRow from './ui/SwitchRow.vue'
 import TimeText from './ui/TimeText.vue'
 // The passkeys among a user's login methods (LoginMethods, which reads
 // them): each with its domain and when it was made and last used, renamed
@@ -24,8 +25,6 @@ const props = defineProps<{
   load: () => Promise<void>
 }>()
 
-// A row's own buttons; the last one reaches the row's inset.
-const ACTION = 'min-h-12 shrink-0 px-2.5 text-15 pressable last:pr-inset'
 const busy = shallowRef(false)
 const renaming = shallowRef<Passkey>()
 const renameError = shallowRef('')
@@ -128,8 +127,7 @@ async function remove() {
       ></span>
       <button
         type="button"
-        :class="ACTION"
-        class="text-text"
+        class="row-action text-text"
         :aria-label="`重命名 ${p.name}`"
         :disabled="busy"
         @click="openRename(p)"
@@ -139,8 +137,7 @@ async function remove() {
       <button
         v-if="removable"
         type="button"
-        :class="ACTION"
-        class="text-destructive"
+        class="row-action text-destructive"
         :aria-label="`删除 ${p.name}`"
         :disabled="busy"
         @click="openRemove(p)"
@@ -178,13 +175,10 @@ async function remove() {
     @confirm="remove"
     @cancel="removing = undefined"
   >
-    <label class="px-4 pb-4 flex gap-2 items-center justify-center text-15"
-      ><input
-        v-model="signOutOthers"
-        class="accent-destructive size-5"
-        type="checkbox"
-        :disabled="busy"
-      /><span>同时退出所有其他设备</span></label
-    >
+    <SwitchRow
+      v-model="signOutOthers"
+      label="同时退出所有其他设备"
+      :disabled="busy"
+    />
   </ConfirmSheet>
 </template>

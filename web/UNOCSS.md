@@ -177,6 +177,8 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 | `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                     |
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                                 |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                         |
+| `switch-control`   | an on/off switch (`type="checkbox" role="switch"`)                                                                                                               |
+| `row-action`       | a row's own text button (编辑, 删除): a pill around its words, not the row's height                                                                                |
 | `card-surface`     | the card of a grouped list (ListSection) or chart: `rounded bg-card`, ringed inside by its `::after`                                                                   |
 | `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                          |
 | `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton)     |

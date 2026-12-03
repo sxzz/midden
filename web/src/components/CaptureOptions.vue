@@ -44,8 +44,6 @@ const ROW_BASE =
   'relative flex min-h-12 items-center justify-between gap-3 py-1.5 pl-[var(--row-start)] pr-inset text-15 pressable before:(content-empty absolute left-[var(--row-start)] right-0 top-0 h-px bg-separator)'
 const ROW = `row ${ROW_BASE} [--row-start:var(--inset)]`
 const SUB = `row ${ROW_BASE} [--row-start:calc(var(--inset)*2)]`
-const SWITCH =
-  'relative h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill m-0 [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
 const FIELD = 'min-h-8 rounded-lg border-0 bg-fill text-15 text-inherit'
 const model = defineModel<Options>({ required: true })
 const open = ref(false)
@@ -116,7 +114,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
         <label :class="ROW"
           ><span>抓动态</span
           ><input
-            :class="SWITCH"
+            class="switch-control"
             type="checkbox"
             role="switch"
             :checked="model.posts !== 'none'"
@@ -174,7 +172,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
           <label :class="SUB"
             ><span>仅采集含图片或视频的动态</span
             ><input
-              :class="SWITCH"
+              class="switch-control"
               type="checkbox"
               role="switch"
               :checked="model.media_only"
@@ -183,7 +181,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
           <label :class="SUB"
             ><span>包含引用和转发</span
             ><input
-              :class="SWITCH"
+              class="switch-control"
               type="checkbox"
               role="switch"
               :checked="model.include_shared"
@@ -194,7 +192,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
       <label v-if="timeline || posts" :class="ROW"
         ><span>采集引用、转发的原帖</span
         ><input
-          :class="SWITCH"
+          class="switch-control"
           type="checkbox"
           role="switch"
           :checked="model.capture_references"
@@ -208,7 +206,7 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
             >{{ relationsHint }}</small
           ></span
         ><input
-          :class="SWITCH"
+          class="switch-control"
           type="checkbox"
           role="switch"
           :checked="model.relations"

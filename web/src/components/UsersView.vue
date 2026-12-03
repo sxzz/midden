@@ -241,11 +241,11 @@ const BADGE =
     <div
       v-for="i in invites"
       :key="i.id"
-      class="invite text-text pl-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
+      class="invite text-text hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)]"
     >
       <button
         type="button"
-        class="open text-text text-left pressable flex flex-1 min-w-0 items-center self-stretch"
+        class="open text-text pl-inset pr-18 text-left pressable flex flex-1 min-w-0 items-center focus-visible:outline-offset--2"
         aria-haspopup="dialog"
         @click="link = linkOf(i, i)"
       >
@@ -255,7 +255,7 @@ const BADGE =
       </button>
       <button
         type="button"
-        class="text-destructive px-inset pressable flex-none min-h-11 text-15 disabled:text-subtle"
+        class="row-action text-destructive right-0 top-1/2 absolute -translate-y-1/2"
         :aria-label="`撤销邀请${i.label}`"
         :disabled="busy"
         @click="revokingInvite = i"

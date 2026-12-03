@@ -24,6 +24,15 @@ async function expectFullShade(page: Page, row: Locator, card: Locator) {
   expect(box.x + box.width, `${name}: right edge`).toBeCloseTo(inner.right, 0)
 }
 
+const INVITE = {
+  id: 'invite',
+  label: '朋友',
+  created_at: '2026-11-27T00:00:00Z',
+  expires_at: '2027-12-03T00:00:00Z',
+  url: 'https://midden.test/invite#kept',
+  mini_app_url: null,
+}
+
 /** Two posts to select and update, as sheet-scroll.spec.ts has them. */
 async function mockUpdate(page: Page) {
   await page.route('**/v1/**', (r) => {
@@ -99,6 +108,23 @@ for (const width of [390, 1280]) {
       page,
     }) => {
       await mockDesktop(page)
+      // One ready account, which can be chosen and removed.
+      await page.route('**/v1/accounts', (r) =>
+        r.fulfill({
+          json: {
+            platforms: [{ id: 'x', name: 'X', public: false, can_add: true }],
+            accounts: [
+              {
+                id: 'a1',
+                name: '备用账号',
+                state: 'ready',
+                platform: 'x',
+                scope: 'personal',
+              },
+            ],
+          },
+        }),
+      )
       await page.goto('/captures?dialog=accounts')
       const dialog = page.getByRole('dialog', { name: '采集账号' })
       await expect(dialog).toContainText('X 采集来源')
@@ -111,6 +137,38 @@ for (const width of [390, 1280]) {
         add,
         page.locator('.section-body', { has: add }),
       )
+      // The row of an account with a delete button of its own.
+      await expectFullShade(
+        page,
+        dialog.locator('.account > button').first(),
+        page.locator('.section-body', { has: add }),
+      )
+    })
+
+    test('a row with a button of its own shades its card, the button only itself', async ({
+      page,
+    }) => {
+      await mockDesktop(page)
+      await page.route(/\/v1\/(users|invites)$/, (r) =>
+        r.fulfill({
+          json: r.request().url().endsWith('/users') ? [] : [INVITE],
+        }),
+      )
+      await page.goto('/settings/admin/users')
+      const row = page.locator('.invite')
+      const open = row.locator('.open')
+      const card = page.locator('.section-body', { has: row })
+      await expectFullShade(page, open, card)
+      const button = row.getByRole('button', { name: '撤销邀请朋友' })
+      await button.hover()
+      const shade = (el: Locator) =>
+        el.evaluate((e) => getComputedStyle(e).backgroundColor)
+      expect(await shade(button)).not.toBe('rgba(0, 0, 0, 0)')
+      // Polled: the row's shade may still be fading.
+      await expect.poll(() => shade(open)).toBe('rgba(0, 0, 0, 0)')
+      const box = (await button.boundingBox())!
+      expect(box.height).toBeLessThan(40)
+      expect(box.width).toBeLessThan(64)
     })
   })
 }

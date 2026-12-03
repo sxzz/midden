@@ -190,7 +190,7 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   const sheet = page.getByRole('dialog', { name: '删除这条收藏？' })
   // A post has no posts of its own to offer.
   await expect(sheet.getByText('将删除1条动态')).toBeVisible()
-  await expect(sheet.getByRole('checkbox')).toHaveCount(0)
+  await expect(sheet.getByRole('switch')).toHaveCount(0)
   await sheet.getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(page.locator('.row')).toHaveCount(0)

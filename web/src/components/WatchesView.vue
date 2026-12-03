@@ -21,9 +21,6 @@ const SCOPES = [
   { value: 'mine', label: '我的' },
   { value: 'all', label: '全站' },
 ]
-const SWITCH =
-  'relative mr-1 mb-0 mt-0 ml-0 h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill [transition:background_160ms_ease] checked:bg-link disabled:(cursor-default opacity-50) after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] [transition:transform_160ms_ease]) checked:after:translate-x-4.5 motion-reduce:(transition-none after:transition-none)'
-const ACTION = 'min-h-12 px-2.5 text-15 not-disabled:pressable last:pr-inset'
 const HINT = 'hint block text-13 leading-[1.45]'
 const items = shallowRef<Watch[]>()
 /** How many a user other than the admin may have, and has. */
@@ -192,7 +189,7 @@ useRetry(() => !!error.value, load)
       </div>
       <div class="flex flex-shrink-0 items-center">
         <input
-          :class="['switch', SWITCH]"
+          class="switch switch-control mr-1"
           type="checkbox"
           role="switch"
           :aria-label="`开启 ${watchTitle(w)} 的定期更新`"
@@ -202,7 +199,7 @@ useRetry(() => !!error.value, load)
         />
         <button
           type="button"
-          :class="`${ACTION} text-link`"
+          class="row-action text-link"
           :aria-label="`编辑 ${watchTitle(w)} 的定期更新`"
           :disabled="busy"
           @click="editing = w"
@@ -212,7 +209,7 @@ useRetry(() => !!error.value, load)
         <button
           v-if="can.tidy"
           type="button"
-          :class="`${ACTION} text-destructive`"
+          class="row-action text-destructive"
           :aria-label="`删除 ${watchTitle(w)} 的定期更新`"
           :disabled="busy"
           @click="removing = w"

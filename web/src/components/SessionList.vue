@@ -94,7 +94,7 @@ useRetry(() => !!error.value, load)
       <button
         v-if="!s.current"
         type="button"
-        class="text-destructive pl-2.5 pr-inset pressable shrink-0 min-h-12 text-15"
+        class="row-action text-destructive"
         :aria-label="`退出 ${deviceName(s)}`"
         :disabled="busy"
         @click="removing = s"

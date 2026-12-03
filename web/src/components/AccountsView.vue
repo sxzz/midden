@@ -177,11 +177,12 @@ async function remove() {
         <div
           v-for="a in accountsOf(p.id)"
           :key="a.id"
-          class="hairline-between flex [--hairline-start:var(--inset)] items-center"
+          class="account hairline-between flex [--hairline-start:var(--inset)]"
         >
           <button
             type="button"
-            class="text-text py-2.75 pl-inset pr-0 flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 not-disabled:pressable disabled:opacity-100"
+            class="text-text py-2.75 pl-inset flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 focus-visible:outline-offset--2 not-disabled:pressable disabled:opacity-100"
+            :class="removable(a) ? 'pr-18' : 'pr-inset'"
             :disabled="busy || a.state !== 'ready' || !choosable(p, a)"
             :aria-pressed="a.selected"
             @click="select(p.id, a.id)"
@@ -211,7 +212,7 @@ async function remove() {
           <button
             v-if="removable(a)"
             type="button"
-            class="text-destructive px-inset shrink-0 min-h-12 text-15 not-disabled:pressable"
+            class="row-action text-destructive right-0 top-1/2 absolute -translate-y-1/2"
             :aria-label="`删除 ${label(a)}`"
             :disabled="busy"
             @click="removing = a"
