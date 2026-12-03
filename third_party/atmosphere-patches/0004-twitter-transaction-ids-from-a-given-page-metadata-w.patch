@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: midden <midden@example.invalid>
+Subject: [PATCH] twitter: transaction ids from a given page, metadata within
+ 10 s
+
+ClientTransaction.fromHTML initialises the x-client-transaction-id
+generator from an authenticated x.com page the caller fetched for its
+account; that HTML never goes into the shared cache. Requests for the
+public transaction metadata (home page, ondemand.s scripts) give up
+after 10 seconds instead of waiting indefinitely.
+---
+ src/providers/twitter/proxy/transaction/transaction.ts | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/providers/twitter/proxy/transaction/transaction.ts b/src/providers/twitter/proxy/transaction/transaction.ts
+index e5206e2..5166b15 100644
+--- a/src/providers/twitter/proxy/transaction/transaction.ts
++++ b/src/providers/twitter/proxy/transaction/transaction.ts
+@@ -21,7 +21,7 @@ async function cachedFetch(
+       return cachedResponse.clone();
+     }
+   }
+-  const response = await fetch(request);
++  const response = await fetch(request, { signal: AbortSignal.timeout(10000) });
+   if (request.method === 'GET' && response.ok) {
+     const endTime = performance.now();
+     console.log(`Cache miss for ${input} in ${endTime - startTime}ms`);
+@@ -136,6 +136,14 @@ export class ClientTransaction {
+     return tx;
+   }
+ 
++  // The caller supplies an authenticated page for this request's account.
++  // Never put this HTML in the shared public Worker cache.
++  static async fromHTML(html: string): Promise<ClientTransaction> {
++    const tx = new ClientTransaction(load(html));
++    await tx.init();
++    return tx;
++  }
++
+   private async init(): Promise<void> {
+     const [rowIndex, keyIndices] = await this.getIndices();
+     this.defaultRowIndex = rowIndex;

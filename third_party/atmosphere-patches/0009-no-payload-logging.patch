@@ -1,0 +1,1784 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: midden <midden@example.invalid>
+Subject: [PATCH] no payload logging
+
+Remove console output from the providers and helpers: it printed
+request variables, response bodies, account names and tokens. Each
+statement becomes `void 0;` so the surrounding code, and the diff
+against upstream, stay as they are.
+---
+ src/helpers/detokenize.ts                     |  4 +-
+ src/helpers/media.ts                          |  4 +-
+ src/helpers/translate-grok.ts                 |  2 +-
+ src/providers/bluesky/client.ts               | 54 ++++------
+ src/providers/bluesky/home-feed.ts            |  2 +-
+ src/providers/bluesky/profileStatuses.ts      |  2 +-
+ src/providers/bluesky/search.ts               |  2 +-
+ src/providers/instagram/account-proxy.ts      | 26 +----
+ src/providers/instagram/client.ts             | 45 ++-------
+ src/providers/instagram/conversation.ts       | 11 +--
+ .../instagram/fetch-shortcode-page.ts         |  7 +-
+ src/providers/instagram/processor.ts          |  4 +-
+ src/providers/mastodon/profile.ts             | 21 +---
+ src/providers/mastodon/profileStatuses.ts     |  4 +-
+ src/providers/mastodon/search.ts              |  2 +-
+ src/providers/threads/account-proxy.ts        | 22 +----
+ src/providers/threads/client.ts               | 14 +--
+ src/providers/tiktok/client.ts                | 20 ++--
+ src/providers/tiktok/conversation.ts          | 20 ++--
+ src/providers/tiktok/processor.ts             |  5 +-
+ src/providers/tiktok/profile.ts               |  2 +-
+ src/providers/twitter/card.ts                 |  8 +-
+ src/providers/twitter/conversation.ts         | 98 ++++++++-----------
+ src/providers/twitter/graphql/orchestrator.ts |  6 +-
+ src/providers/twitter/graphql/request.ts      |  2 +-
+ src/providers/twitter/processor.ts            | 20 ++--
+ src/providers/twitter/proxy/discord.ts        |  8 +-
+ src/providers/twitter/proxy/errors.ts         |  6 +-
+ src/providers/twitter/proxy/handler.ts        | 43 +++-----
+ .../twitter/proxy/transaction/transaction.ts  | 12 +--
+ src/providers/twitter/search.ts               |  6 +-
+ src/providers/twitter/statusReposts.ts        |  2 +-
+ src/providers/twitter/tcoResolver.ts          |  6 +-
+ src/providers/twitter/trends.ts               |  2 +-
+ src/providers/twitter/userStatuses.ts         | 20 ++--
+ 35 files changed, 184 insertions(+), 328 deletions(-)
+
+diff --git a/src/helpers/detokenize.ts b/src/helpers/detokenize.ts
+index 40e45f6..3f0a832 100644
+--- a/src/helpers/detokenize.ts
++++ b/src/helpers/detokenize.ts
+@@ -4,8 +4,8 @@ type DetokenizeLogger = {
+ };
+ 
+ const defaultLog: DetokenizeLogger = {
+-  debug: msg => console.log(msg),
+-  error: (msg, e) => console.error(msg, e)
++  debug: msg => void 0,
++  error: (msg, e) => void 0
+ };
+ 
+ export const detokenize = (text: string, log: DetokenizeLogger = defaultLog): unknown => {
+diff --git a/src/helpers/media.ts b/src/helpers/media.ts
+index 9e20fb8..d9fde4a 100644
+--- a/src/helpers/media.ts
++++ b/src/helpers/media.ts
+@@ -98,9 +98,7 @@ export const processMedia = (
+           const fileSizeBytes: number = (bitrate * length) / 8;
+           const fileSizeMB: number = fileSizeBytes / (1024 * 1024);
+ 
+-          console.log(
+-            `Estimated file size: ${fileSizeMB.toFixed(2)} MB for bitrate ${bitrate / 1000} kbps`
+-          );
++          void 0;
+           return fileSizeMB < 30;
+         }
+         return !format.url.includes('hevc');
+diff --git a/src/helpers/translate-grok.ts b/src/helpers/translate-grok.ts
+index a4f9696..48dcebe 100644
+--- a/src/helpers/translate-grok.ts
++++ b/src/helpers/translate-grok.ts
+@@ -33,6 +33,6 @@ export const translateStatusGrok = async (
+       'Content-Type': 'application/json'
+     }
+   });
+-  console.log('Grok translation response:', response);
++  void 0;
+   return response as GrokTranslation | null;
+ };
+diff --git a/src/providers/bluesky/client.ts b/src/providers/bluesky/client.ts
+index b74f5d9..70d4d91 100644
+--- a/src/providers/bluesky/client.ts
++++ b/src/providers/bluesky/client.ts
+@@ -125,9 +125,7 @@ async function executeBlueskyXrpc<T>(
+     return { ok: false, status: first.status, body: first.body };
+   }
+   if (publicUpstreamTimedOut) {
+-    console.log(
+-      `Bluesky XRPC public AppView (${trimBaseUrl(publicBase)}) timed out after ${publicTimeoutMs}ms`
+-    );
++    void 0;
+   }
+   if (
+     !isFallbackEligible(first.status, first.body, first.aborted) ||
+@@ -141,14 +139,10 @@ async function executeBlueskyXrpc<T>(
+     await px.initCredentials(credentialKey);
+   } catch (e) {
+     const msg = e instanceof Error ? e.message : String(e);
+-    console.log(
+-      'Bluesky proxy credentials init failed',
+-      msg,
+-      `(credentialKey length: ${credentialKey.trim().length})`
+-    );
++    void 0;
+   }
+   if (!px.hasBlueskyProxyAccounts()) {
+-    console.log('Bluesky XRPC proxy fallback skipped: credentials have no bluesky.accounts');
++    void 0;
+     return { ok: false, status: first.status, body: first.body };
+   }
+ 
+@@ -164,7 +158,7 @@ async function executeBlueskyXrpc<T>(
+ 
+     const proxyHost = px.blueskyProxyServiceHostname(cred.service) || trimBaseUrl(cred.service);
+     if (publicUpstreamTimedOut) {
+-      console.log(`Bluesky XRPC attempting PDS proxy fallback via ${proxyHost}`);
++      void 0;
+     }
+ 
+     let attempt = await fetchXrpcOnce<T>(cred.service, path, params, {
+@@ -183,9 +177,7 @@ async function executeBlueskyXrpc<T>(
+     }
+ 
+     if (attempt.aborted) {
+-      console.log(
+-        `Bluesky XRPC PDS proxy ${proxyHost} timed out after ${proxyTimeoutMs}ms; trying next proxy account if any`
+-      );
++      void 0;
+       continue;
+     }
+ 
+@@ -198,23 +190,21 @@ async function executeBlueskyXrpc<T>(
+           timeoutMs: proxyTimeoutMs
+         });
+         if (attempt.ok) {
+-          console.log(`Bluesky XRPC successfully fetched from proxy PDS ${proxyHost}`);
++          void 0;
+           return { ok: true, data: attempt.data, proxyHostHint: proxyHostHintFor(cred.service) };
+         }
+         if (isNotFoundError(attempt.status, attempt.body)) {
+           continue;
+         }
+         if (attempt.aborted) {
+-          console.log(
+-            `Bluesky XRPC PDS proxy ${proxyHost} timed out after ${proxyTimeoutMs}ms (after session refresh); trying next proxy account if any`
+-          );
++          void 0;
+         }
+       }
+       continue;
+     }
+   }
+ 
+-  console.log('Bluesky XRPC proxy fallback failed: all proxy PDSes exhausted');
++  void 0;
+ 
+   return { ok: false, status: first.status, body: first.body };
+ }
+@@ -251,7 +241,7 @@ export const fetchPostThreadResult = async (
+   );
+   if (!result.ok) {
+     const notFound = isNotFoundError(result.status, result.body);
+-    console.log('Bluesky getPostThread failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+     return { ok: false, data: null, notFound, status: result.status, body: result.body };
+   }
+   return { ok: true, data: result.data, proxyHostHint: result.proxyHostHint };
+@@ -313,7 +303,7 @@ export const fetchActorProfile = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getProfile failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -340,7 +330,7 @@ export const fetchAuthorFeed = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getAuthorFeed failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -365,7 +355,7 @@ export const fetchActorLikes = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getActorLikes failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -393,7 +383,7 @@ export const fetchSearchPosts = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky searchPosts failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -422,7 +412,7 @@ export const fetchSearchActors = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky searchActors failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -450,11 +440,7 @@ export const fetchSearchActorsTypeahead = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log(
+-      'Bluesky searchActorsTypeahead failed',
+-      result.status,
+-      result.body?.slice?.(0, 200)
+-    );
++    void 0;
+   }
+   return result;
+ };
+@@ -505,7 +491,7 @@ export const fetchFollowers = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getFollowers failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -530,7 +516,7 @@ export const fetchFollows = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getFollows failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -557,7 +543,7 @@ export const fetchRepostedBy = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getRepostedBy failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -584,7 +570,7 @@ export const fetchGetLikes = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getLikes failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+@@ -602,7 +588,7 @@ export const fetchTrendingTopics = async (
+     opts
+   );
+   if (!result.ok) {
+-    console.log('Bluesky getTrendingTopics failed', result.status, result.body?.slice?.(0, 200));
++    void 0;
+   }
+   return result;
+ };
+diff --git a/src/providers/bluesky/home-feed.ts b/src/providers/bluesky/home-feed.ts
+index 85a2ffc..d52c077 100644
+--- a/src/providers/bluesky/home-feed.ts
++++ b/src/providers/bluesky/home-feed.ts
+@@ -51,7 +51,7 @@ export async function fetchBlueskyHomeFeed(params: {
+             params.language
+           )) as APIBlueskyStatus;
+         } catch (e) {
+-          console.error('fetchBlueskyHomeFeed: buildAPIBlueskyPost failed', e);
++          void 0;
+           return null;
+         }
+       })
+diff --git a/src/providers/bluesky/profileStatuses.ts b/src/providers/bluesky/profileStatuses.ts
+index 1427da6..ea14891 100644
+--- a/src/providers/bluesky/profileStatuses.ts
++++ b/src/providers/bluesky/profileStatuses.ts
+@@ -52,7 +52,7 @@ async function buildStatusFromFeedItem(
+     const rb = repostedByFromFeedReason(item.reason);
+     return (rb ? { ...status, reposted_by: rb } : status) as APIBlueskyStatus;
+   } catch (err) {
+-    console.error('Error building Bluesky profile timeline post', err);
++    void 0;
+     return null;
+   }
+ }
+diff --git a/src/providers/bluesky/search.ts b/src/providers/bluesky/search.ts
+index 56ab330..b5c9550 100644
+--- a/src/providers/bluesky/search.ts
++++ b/src/providers/bluesky/search.ts
+@@ -92,7 +92,7 @@ export const blueskySearchAPI = async (
+       try {
+         return (await buildAPIBlueskyPost(host, post, options.language)) as APIBlueskyStatus;
+       } catch (err) {
+-        console.error('Error building Bluesky search post', err);
++        void 0;
+         return null;
+       }
+     })
+diff --git a/src/providers/instagram/account-proxy.ts b/src/providers/instagram/account-proxy.ts
+index 2cedfc9..a8d6bc1 100644
+--- a/src/providers/instagram/account-proxy.ts
++++ b/src/providers/instagram/account-proxy.ts
+@@ -49,9 +49,7 @@ export async function resolveInstagramAccounts(
+   try {
+     await rt.initCredentials(ctx?.credentialKey);
+   } catch (err) {
+-    console.error('[instagram] credential init failed', {
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return [];
+   }
+   if (!rt.hasInstagramProxyAccounts()) {
+@@ -183,21 +181,13 @@ export async function instagramPrivateApiRequest(
+       parsed = timed.parsed;
+       parseFailed = timed.parseFailed;
+     } catch (err) {
+-      console.error('[instagram] private API request threw', {
+-        path,
+-        account: account.username,
+-        message: err instanceof Error ? err.message : String(err)
+-      });
++      void 0;
+       last = { ok: false, status: 500, json: null, accountUsed: account.username };
+       continue;
+     }
+ 
+     if (!res.ok) {
+-      console.error('[instagram] private API request failed', {
+-        path,
+-        account: account.username,
+-        status: res.status
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       if (ROTATE_STATUSES.has(res.status)) continue;
+       return last;
+@@ -206,10 +196,7 @@ export async function instagramPrivateApiRequest(
+     const trimmed = text.trim();
+     // A logged-out or checkpointed session gets an HTML login page rather than JSON.
+     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+-      console.error('[instagram] private API returned non-JSON (session likely invalid)', {
+-        path,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       continue;
+     }
+@@ -224,10 +211,7 @@ export async function instagramPrivateApiRequest(
+       typeof parsed === 'object' &&
+       (parsed as { status?: unknown }).status === 'fail'
+     ) {
+-      console.error('[instagram] private API returned status=fail', {
+-        path,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: 502, json: parsed, accountUsed: account.username };
+       continue;
+     }
+diff --git a/src/providers/instagram/client.ts b/src/providers/instagram/client.ts
+index 83245ac..03df828 100644
+--- a/src/providers/instagram/client.ts
++++ b/src/providers/instagram/client.ts
+@@ -80,10 +80,7 @@ export async function fetchInstagramCsrfToken(
+     );
+     return readSetCookieNames(res.headers).get('csrftoken') ?? null;
+   } catch (err) {
+-    console.error('[instagram] fetchInstagramCsrfToken failed', {
+-      message: err instanceof Error ? err.message : String(err),
+-      name: err instanceof Error ? err.name : undefined
+-    });
++    void 0;
+     return null;
+   }
+ }
+@@ -121,20 +118,14 @@ export async function fetchInstagramSession(
+     const csrf = cookies.get('csrftoken') ?? '';
+     const lsd = extractLsdFromHtml(html) ?? '';
+     if (!cookieHeader || !csrf || !lsd) {
+-      console.error('[instagram] fetchInstagramSession missing cookies/csrf/lsd', {
+-        hasCookies: Boolean(cookieHeader),
+-        hasCsrf: Boolean(csrf),
+-        hasLsd: Boolean(lsd)
+-      });
++      void 0;
+       // Still return partial session when cookies exist — HTML scrape can succeed without LSD.
+       if (!cookieHeader) return null;
+       return { cookieHeader, lsd, csrf };
+     }
+     return { cookieHeader, lsd, csrf };
+   } catch (err) {
+-    console.error('[instagram] fetchInstagramSession failed', {
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return null;
+   }
+ }
+@@ -189,11 +180,7 @@ export async function fetchInstagramHtml(
+     const html = await res.text();
+     return { ok: res.ok, status: res.status, html, finalUrl: res.url };
+   } catch (err) {
+-    console.error('[instagram] fetchInstagramHtml failed', {
+-      path,
+-      message: err instanceof Error ? err.message : String(err),
+-      name: err instanceof Error ? err.name : undefined
+-    });
++    void 0;
+     return { ok: false, status: 500, html: '' };
+   }
+ }
+@@ -243,9 +230,7 @@ export async function fetchRulingForContent(params: {
+       json
+     };
+   } catch (err) {
+-    console.error('[instagram] fetchRulingForContent failed', {
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return { ok: false, status: 500, granted: false, json: null };
+   }
+ }
+@@ -315,9 +300,7 @@ export async function fetchPolarisPostGraphql(params: {
+       return { ok: false, status: res.status, json: null };
+     }
+   } catch (err) {
+-    console.error('[instagram] fetchPolarisPostGraphql failed', {
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return { ok: false, status: 500, json: null };
+   }
+ }
+@@ -347,11 +330,7 @@ export async function fetchWebProfileInfo(
+     }
+     return { ok: true, status: res.status, json: (await res.json()) as unknown };
+   } catch (err) {
+-    console.error('[instagram] fetchWebProfileInfo failed', {
+-      username,
+-      message: err instanceof Error ? err.message : String(err),
+-      name: err instanceof Error ? err.name : undefined
+-    });
++    void 0;
+     return { ok: false, status: 500, json: null };
+   }
+ }
+@@ -396,10 +375,7 @@ export async function fetchTimelineGraphqlPage(params: {
+     }
+     return { ok: true, status: res.status, json: (await res.json()) as unknown };
+   } catch (err) {
+-    console.error('[instagram] fetchTimelineGraphqlPage failed', {
+-      message: err instanceof Error ? err.message : String(err),
+-      name: err instanceof Error ? err.name : undefined
+-    });
++    void 0;
+     return { ok: false, status: 500, json: null };
+   }
+ }
+@@ -458,10 +434,7 @@ export async function fetchCommentPageGraphql(params: {
+     }
+     return { ok: true, status: res.status, json: (await res.json()) as unknown };
+   } catch (err) {
+-    console.error('[instagram] fetchCommentPageGraphql failed', {
+-      message: err instanceof Error ? err.message : String(err),
+-      name: err instanceof Error ? err.name : undefined
+-    });
++    void 0;
+     return { ok: false, status: 500, json: null };
+   }
+ }
+diff --git a/src/providers/instagram/conversation.ts b/src/providers/instagram/conversation.ts
+index 4f1801f..033c104 100644
+--- a/src/providers/instagram/conversation.ts
++++ b/src/providers/instagram/conversation.ts
+@@ -252,11 +252,7 @@ export async function constructInstagramConversation(
+   });
+ 
+   if (!gql.ok || !gql.json) {
+-    console.error('[instagram] constructInstagramConversation comment GraphQL failed', {
+-      shortcode,
+-      gqlStatus: gql.status,
+-      gqlOk: gql.ok
+-    });
++    void 0;
+     return {
+       ok: false,
+       message: 'Instagram comment fetch failed',
+@@ -273,10 +269,7 @@ export async function constructInstagramConversation(
+ 
+   const parsed = extractCommentsFromGraphqlJson(gql.json);
+   if (!parsed) {
+-    console.error(
+-      '[instagram] constructInstagramConversation comment GraphQL response parse failed',
+-      { shortcode, sort: decoded.sort, after: decoded.after, count: decoded.count }
+-    );
++    void 0;
+     return {
+       ok: false,
+       message: 'Instagram comment response parse failed',
+diff --git a/src/providers/instagram/fetch-shortcode-page.ts b/src/providers/instagram/fetch-shortcode-page.ts
+index b1a5af9..02ea249 100644
+--- a/src/providers/instagram/fetch-shortcode-page.ts
++++ b/src/providers/instagram/fetch-shortcode-page.ts
+@@ -217,12 +217,7 @@ export async function fetchInstagramPageWithWebInfo(
+   }
+ 
+   const out = bestAttempt ?? last;
+-  console.error('[instagram] no polaris/web_info media after GraphQL + /p + /reel', {
+-    shortcode,
+-    mediaId,
+-    hasSession: Boolean(session),
+-    attempts
+-  });
++  void 0;
+   return {
+     ok: false,
+     status: out.status,
+diff --git a/src/providers/instagram/processor.ts b/src/providers/instagram/processor.ts
+index 080265d..3b8f6f9 100644
+--- a/src/providers/instagram/processor.ts
++++ b/src/providers/instagram/processor.ts
+@@ -184,9 +184,7 @@ function selectInstagramVideoVariant(
+         return a.type - b.type;
+       })[0];
+       if (selected.estimatedBytes && selected.estimatedBytes > TELEGRAM_MAX_BYTES) {
+-        console.log(
+-          `[instagram] Telegram video estimate ${Math.round(selected.estimatedBytes / (1024 * 1024))}MB exceeds 20MB; no smaller variant available`
+-        );
++        void 0;
+       }
+     }
+   } else {
+diff --git a/src/providers/mastodon/profile.ts b/src/providers/mastodon/profile.ts
+index f3b9499..36b311d 100644
+--- a/src/providers/mastodon/profile.ts
++++ b/src/providers/mastodon/profile.ts
+@@ -20,12 +20,7 @@ export const mastodonUserProfileAPI = async (
+     if (e instanceof Error && e.message === 'invalid_domain') {
+       return { code: 400, message: 'Invalid Mastodon domain' };
+     }
+-    console.error('mastodon profile: unexpected error', {
+-      domain,
+-      username,
+-      acct: acctForLog,
+-      error: e
+-    });
++    void 0;
+     return { code: 500, message: 'Mastodon profile request failed' };
+   }
+ 
+@@ -33,12 +28,7 @@ export const mastodonUserProfileAPI = async (
+     if (result.status === 404 || result.status === 400) {
+       return { code: 404, message: 'User not found' };
+     }
+-    console.error('mastodon profile: instance lookup failed', {
+-      domain,
+-      acct: acctForLog ?? username,
+-      upstreamStatus: result.status,
+-      upstreamBody: logBodySnippet(result.body)
+-    });
++    void 0;
+     return { code: 500, message: 'Mastodon profile request failed' };
+   }
+ 
+@@ -53,12 +43,7 @@ export const mastodonUserProfileAPI = async (
+       user: mastodonAccountToApiUser(result.data, domain)
+     };
+   } catch (e) {
+-    console.error('mastodon profile: build user payload failed', {
+-      domain,
+-      acct: acctForLog,
+-      accountId: result.data.id,
+-      error: e
+-    });
++    void 0;
+     return { code: 500, message: 'Mastodon profile request failed' };
+   }
+ };
+diff --git a/src/providers/mastodon/profileStatuses.ts b/src/providers/mastodon/profileStatuses.ts
+index 812f70a..71a7157 100644
+--- a/src/providers/mastodon/profileStatuses.ts
++++ b/src/providers/mastodon/profileStatuses.ts
+@@ -84,7 +84,7 @@ export const mastodonProfileStatusesAPI = async (
+           options.language
+         )) as APIMastodonStatus;
+       } catch (e) {
+-        console.error('mastodon profile status build', e);
++        void 0;
+         return null;
+       }
+     })
+@@ -159,7 +159,7 @@ export const mastodonProfileMediaAPI = async (
+           options.language
+         )) as APIMastodonStatus;
+       } catch (e) {
+-        console.error('mastodon profile media build', e);
++        void 0;
+         return null;
+       }
+     })
+diff --git a/src/providers/mastodon/search.ts b/src/providers/mastodon/search.ts
+index 9cc66a5..6375e5c 100644
+--- a/src/providers/mastodon/search.ts
++++ b/src/providers/mastodon/search.ts
+@@ -96,7 +96,7 @@ export const mastodonSearchAPI = async (
+           options.language
+         )) as APIMastodonStatus;
+       } catch (e) {
+-        console.error('mastodon search build', e);
++        void 0;
+         return null;
+       }
+     })
+diff --git a/src/providers/threads/account-proxy.ts b/src/providers/threads/account-proxy.ts
+index 59db383..7501d2c 100644
+--- a/src/providers/threads/account-proxy.ts
++++ b/src/providers/threads/account-proxy.ts
+@@ -178,21 +178,13 @@ export async function threadsPrivateApiRequest(
+       parsed = timed.parsed;
+       parseFailed = timed.parseFailed;
+     } catch (err) {
+-      console.error('[threads] private API request threw', {
+-        path: resolvedPath,
+-        account: account.username,
+-        message: err instanceof Error ? err.message : String(err)
+-      });
++      void 0;
+       last = { ok: false, status: 500, json: null, accountUsed: account.username };
+       continue;
+     }
+ 
+     if (!res.ok) {
+-      console.error('[threads] private API request failed', {
+-        path: resolvedPath,
+-        account: account.username,
+-        status: res.status
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       if (ROTATE_STATUSES.has(res.status)) continue;
+       return last;
+@@ -201,10 +193,7 @@ export async function threadsPrivateApiRequest(
+     const trimmed = text.trim();
+     // A logged-out or checkpointed session gets an HTML login page rather than JSON.
+     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+-      console.error('[threads] private API returned non-JSON (session likely invalid)', {
+-        path: resolvedPath,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       continue;
+     }
+@@ -219,10 +208,7 @@ export async function threadsPrivateApiRequest(
+       typeof parsed === 'object' &&
+       (parsed as { status?: unknown }).status === 'fail'
+     ) {
+-      console.error('[threads] private API returned status=fail', {
+-        path: resolvedPath,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: 502, json: parsed, accountUsed: account.username };
+       continue;
+     }
+diff --git a/src/providers/threads/client.ts b/src/providers/threads/client.ts
+index cf6b71a..dee80ec 100644
+--- a/src/providers/threads/client.ts
++++ b/src/providers/threads/client.ts
+@@ -79,17 +79,12 @@ export async function fetchThreadsSession(
+     const lsd = extractLsdFromHtml(html);
+     const csrfToken = readSetCookieNames(res.headers).get('csrftoken') ?? '';
+     if (!lsd || !csrfToken) {
+-      console.error('[threads] fetchThreadsSession missing lsd or csrftoken', {
+-        hasLsd: Boolean(lsd),
+-        hasCsrf: Boolean(csrfToken)
+-      });
++      void 0;
+       return null;
+     }
+     return { cookieHeader: cookie, lsd, csrf: csrfToken };
+   } catch (err) {
+-    console.error('[threads] fetchThreadsSession failed', {
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return null;
+   }
+ }
+@@ -143,10 +138,7 @@ async function threadsGraphql(params: {
+     }
+     return { ok: true, status: res.status, json: (await res.json()) as unknown };
+   } catch (err) {
+-    console.error('[threads] threadsGraphql failed', {
+-      friendlyName: params.friendlyName,
+-      message: err instanceof Error ? err.message : String(err)
+-    });
++    void 0;
+     return { ok: false, status: 500, json: null };
+   }
+ }
+diff --git a/src/providers/tiktok/client.ts b/src/providers/tiktok/client.ts
+index a9baaad..6260ae1 100644
+--- a/src/providers/tiktok/client.ts
++++ b/src/providers/tiktok/client.ts
+@@ -75,7 +75,7 @@ const extractScriptJson = <T>(html: string, id: string): T | null => {
+   try {
+     return JSON.parse(match[1]) as T;
+   } catch (e) {
+-    console.error(`Failed to parse ${id}:`, e);
++    void 0;
+     return null;
+   }
+ };
+@@ -118,12 +118,12 @@ const fetchPage = async (
+     );
+     const cookies = collectProxyCookies(response);
+     if (!response.ok) {
+-      console.error('TikTok page fetch failed:', url, response.status);
++      void 0;
+       return { html: null, cookies, status: response.status };
+     }
+     return { html: await response.text(), cookies, status: response.status };
+   } catch (e) {
+-    console.error('Error fetching TikTok page:', url, e);
++    void 0;
+     return { html: null, cookies: null, status: 0 };
+   }
+ };
+@@ -146,7 +146,7 @@ export const fetchEmbedData = async (
+   const data = extractEmbedState(html);
+   // The embed app answers 200 with an `isError` payload for missing/blocked resources.
+   if (data?.isError) {
+-    console.error('TikTok embed returned error', path, data.errorCode, data.errorStatus);
++    void 0;
+     return { data: null, cookies, status: data.errorStatus ?? 404 };
+   }
+   return { data, cookies, status };
+@@ -186,7 +186,7 @@ export const fetchVideoPage = async (
+     return { data: items[0], cookies, status };
+   }
+ 
+-  console.error('Could not extract video data from page', videoId);
++  void 0;
+   return { data: null, cookies, status };
+ };
+ 
+@@ -308,14 +308,14 @@ export const fetchMobileApiVideo = async (videoId: string): Promise<TikTokAwemeD
+     );
+ 
+     if (!response.ok) {
+-      console.error('TikTok mobile API fetch failed:', response.status);
++      void 0;
+       return null;
+     }
+ 
+     const text = await response.text();
+     if (!text) {
+       // Signature rejection and rate limiting both look like this.
+-      console.error('TikTok mobile API returned an empty body (signed-request gate or rate limit)');
++      void 0;
+       return null;
+     }
+ 
+@@ -332,11 +332,11 @@ export const fetchMobileApiVideo = async (videoId: string): Promise<TikTokAwemeD
+       return data.aweme_detail;
+     }
+     if (data.status_code) {
+-      console.error('TikTok mobile API returned error status:', data.status_code);
++      void 0;
+     }
+     return null;
+   } catch (e) {
+-    console.error('Error fetching TikTok mobile API:', e);
++    void 0;
+     return null;
+   }
+ };
+@@ -353,7 +353,7 @@ export const fetchOEmbed = async (postUrl: string): Promise<TikTokOEmbedResponse
+     if (!response.ok) return null;
+     return (await response.json()) as TikTokOEmbedResponse;
+   } catch (e) {
+-    console.error('Error fetching TikTok oEmbed:', e);
++    void 0;
+     return null;
+   }
+ };
+diff --git a/src/providers/tiktok/conversation.ts b/src/providers/tiktok/conversation.ts
+index 8f83b67..2604417 100644
+--- a/src/providers/tiktok/conversation.ts
++++ b/src/providers/tiktok/conversation.ts
+@@ -42,7 +42,7 @@ export const resolveShortUrl = async (shortCode: string): Promise<ResolvedTikTok
+     shortUrl = `${TIKTOK_SHORT_HOST}/${shortCode}`;
+   }
+ 
+-  console.log('Resolving TikTok short URL:', shortUrl);
++  void 0;
+ 
+   try {
+     const [userAgent, secChUa] = generateUserAgent();
+@@ -88,10 +88,10 @@ export const resolveShortUrl = async (shortCode: string): Promise<ResolvedTikTok
+       return parseVideoUrl(response.url);
+     }
+ 
+-    console.error('Failed to resolve short URL:', response.status);
++    void 0;
+     return null;
+   } catch (e) {
+-    console.error('Error resolving TikTok short URL:', e);
++    void 0;
+     return null;
+   }
+ };
+@@ -142,10 +142,10 @@ export const parseVideoUrl = (url: string): ResolvedTikTokUrl | null => {
+       };
+     }
+ 
+-    console.error('Could not parse video URL:', url);
++    void 0;
+     return null;
+   } catch (e) {
+-    console.error('Error parsing TikTok URL:', e);
++    void 0;
+     return null;
+   }
+ };
+@@ -184,7 +184,7 @@ export const resolveTikTokVideoId = async (input: string): Promise<string | null
+  * Returns cookies needed for video proxy
+  */
+ export const fetchTikTokVideo = async (videoId: string): Promise<TikTokThread> => {
+-  console.log(`Fetching TikTok video ${videoId}`);
++  void 0;
+ 
+   // Try web page extraction first (most reliable for basic data)
+   const webResult = await fetchVideoPage(videoId);
+@@ -224,7 +224,7 @@ export const fetchTikTokVideo = async (videoId: string): Promise<TikTokThread> =
+   }
+ 
+   // If all else fails, return 404
+-  console.error('All TikTok fetch methods failed');
++  void 0;
+   return {
+     video: null,
+     author: null,
+@@ -238,11 +238,11 @@ export const fetchTikTokVideo = async (videoId: string): Promise<TikTokThread> =
+  * Resolves the short URL first, then fetches the video data
+  */
+ export const fetchTikTokVideoFromShortUrl = async (shortCode: string): Promise<TikTokThread> => {
+-  console.log(`Resolving TikTok short URL: ${shortCode}`);
++  void 0;
+ 
+   const resolved = await resolveShortUrl(shortCode);
+   if (!resolved) {
+-    console.error('Failed to resolve short URL');
++    void 0;
+     return {
+       video: null,
+       author: null,
+@@ -251,7 +251,7 @@ export const fetchTikTokVideoFromShortUrl = async (shortCode: string): Promise<T
+     };
+   }
+ 
+-  console.log(`Resolved to video ${resolved.videoId}`);
++  void 0;
+   return fetchTikTokVideo(resolved.videoId);
+ };
+ 
+diff --git a/src/providers/tiktok/processor.ts b/src/providers/tiktok/processor.ts
+index 774fac3..1d3a13d 100644
+--- a/src/providers/tiktok/processor.ts
++++ b/src/providers/tiktok/processor.ts
+@@ -609,10 +609,7 @@ export const buildAPITikTokStatus = async (
+         };
+ 
+         if (isTelegram && selectedVariant.size) {
+-          console.log(
+-            `Selected Telegram-friendly variant`,
+-            JSON.stringify(selectedVariant, null, 2)
+-          );
++          void 0;
+         }
+ 
+         apiStatus.media.videos = [videoMedia];
+diff --git a/src/providers/tiktok/profile.ts b/src/providers/tiktok/profile.ts
+index a763550..ad75133 100644
+--- a/src/providers/tiktok/profile.ts
++++ b/src/providers/tiktok/profile.ts
+@@ -61,7 +61,7 @@ export const fetchTikTokProfile = async (handleInput: string): Promise<TikTokPro
+     return { user: buildAPITikTokUserFromEmbed(embed.data.userInfo), code: 200 };
+   }
+ 
+-  console.error('Could not resolve TikTok profile', handle, status, embed.status);
++  void 0;
+   // A 200 page with no usable user is "not found", matching `fetchTikTokProfileStatuses`.
+   return {
+     user: null,
+diff --git a/src/providers/twitter/card.ts b/src/providers/twitter/card.ts
+index 99098b5..10ccb0a 100644
+--- a/src/providers/twitter/card.ts
++++ b/src/providers/twitter/card.ts
+@@ -153,9 +153,9 @@ export const renderCard = async (
+       lifecycleToken: string;
+       shareUrl: string;
+     };
+-    console.log('broadcastData', broadcastData);
++    void 0;
+     if (broadcastData) {
+-      console.log('time to load stream data');
++      void 0;
+       broadcast.stream = {
+         url: broadcastData.source.location
+       };
+@@ -226,12 +226,12 @@ export const renderCard = async (
+           }
+         });
+ 
+-        console.log('media', media);
++        void 0;
+ 
+         return { media: media };
+       }
+     } catch (e) {
+-      console.error('Failed to parse unified card JSON', e);
++      void 0;
+     }
+   }
+ 
+diff --git a/src/providers/twitter/conversation.ts b/src/providers/twitter/conversation.ts
+index ef9ad35..43f73ce 100644
+--- a/src/providers/twitter/conversation.ts
++++ b/src/providers/twitter/conversation.ts
+@@ -145,14 +145,14 @@ const writeDataPoint = (
+   returnCode: string,
+   flags?: InputFlags
+ ) => {
+-  console.log('Writing data point...');
++  void 0;
+   if (typeof host.analyticsEngine !== 'undefined') {
+     const flagString =
+       Object.keys(flags || {})
+         // @ts-expect-error - TypeScript doesn't like iterating over the keys, but that's OK
+         .filter(flag => flags?.[flag])[0] || 'standard';
+ 
+-    console.log(flagString);
++    void 0;
+ 
+     const cf = host.request?.cf as { colo?: string; country?: string } | undefined;
+     host.analyticsEngine?.writeDataPoint({
+@@ -289,25 +289,25 @@ export const fetchByRestId = async (
+       if (isGraphQLTwitterStatus(tweet)) {
+         return true;
+       }
+-      console.log('invalid graphql tweet');
++      void 0;
+       if (
+         !tweet &&
+         typeof conversation.data?.tweetResult === 'object' &&
+         Object.keys(conversation.data?.tweetResult || {}).length === 0
+       ) {
+-        console.log('tweet was not found');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable' && tweet.reason === 'NsfwLoggedOut') {
+-        console.log('status is nsfw');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable' && tweet.reason === 'Protected') {
+-        console.log('status is protected');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable') {
+-        console.log('generic tweet unavailable error');
++        void 0;
+         return true;
+       }
+       // Final clause for checking if it's valid is if there's errors
+@@ -339,25 +339,25 @@ export const fetchByRestIds = async (
+       if (isGraphQLTwitterStatus(tweet)) {
+         return true;
+       }
+-      console.log('invalid graphql tweet');
++      void 0;
+       if (
+         !tweet &&
+         typeof conversation.data?.tweetResult === 'object' &&
+         Object.keys(conversation.data?.tweetResult || {}).length === 0
+       ) {
+-        console.log('tweet was not found');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable' && tweet.reason === 'NsfwLoggedOut') {
+-        console.log('status is nsfw');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable' && tweet.reason === 'Protected') {
+-        console.log('status is protected');
++        void 0;
+         return true;
+       }
+       if (tweet?.__typename === 'TweetUnavailable') {
+-        console.log('generic tweet unavailable error');
++        void 0;
+         return true;
+       }
+       // Final clause for checking if it's valid is if there's errors
+@@ -383,7 +383,7 @@ const enrichArticleWithFullContent = async (
+     return status;
+   }
+ 
+-  console.log('Article lacks content blocks, re-fetching with TweetResultsByRestId...');
++  void 0;
+   const articleResponse = await fetchByRestIds([tweetRestId], host, undefined, language);
+   const raw = articleResponse?.data?.tweetResult?.[0]?.result;
+   if (!raw || !isGraphQLTwitterStatus(raw)) {
+@@ -434,25 +434,25 @@ export const fetchByIds = async (
+       if (isGraphQLTwitterStatus(status)) {
+         return true;
+       }
+-      console.log('invalid graphql tweet');
++      void 0;
+       if (
+         !status &&
+         typeof conversation.data?.tweet_results === 'object' &&
+         Object.keys(conversation.data?.tweet_results || {}).length === 0
+       ) {
+-        console.log('status not found');
++        void 0;
+         return true;
+       }
+       if (isTweetUnavailable(status) && status.reason === 'NsfwLoggedOut') {
+-        console.log('status is nsfw');
++        void 0;
+         return true;
+       }
+       if (isTweetUnavailable(status) && status.reason === 'Protected') {
+-        console.log('status is protected');
++        void 0;
+         return true;
+       }
+       if (isTweetUnavailable(status)) {
+-        console.log('generic tweet unavailable error');
++        void 0;
+         return true;
+       }
+       // Final clause for checking if it's valid is if there's errors
+@@ -484,13 +484,13 @@ export const fetchById = async (
+       if (isGraphQLTwitterStatus(tweet)) {
+         return true;
+       }
+-      console.log('invalid graphql tweet');
++      void 0;
+       if (
+         !tweet &&
+         typeof conversation.data?.tweet_result === 'object' &&
+         Object.keys(conversation.data?.tweet_result || {}).length === 0
+       ) {
+-        console.log('status not found');
++        void 0;
+         return true;
+       }
+       // Final clause for checking if it's valid is if there's errors
+@@ -769,14 +769,14 @@ const findPreviousStatus = (id: string, bucket: GraphQLProcessBucket): number =>
+     status => (status.rest_id ?? status.legacy?.id_str ?? status.legacy?.conversation_id_str) === id
+   );
+   if (!status) {
+-    console.log('uhhh, we could not even find that tweet, dunno how that happened');
++    void 0;
+     return -1;
+   }
+   if (
+     (status.rest_id ?? status.legacy?.id_str ?? status.legacy?.conversation_id_str) ===
+     status.legacy?.in_reply_to_status_id_str
+   ) {
+-    console.log('Tweet does not have a parent');
++    void 0;
+     return 0;
+   }
+   return bucket.allStatuses.findIndex(
+@@ -832,7 +832,7 @@ const fetchSingleStatus = async (
+       const url = new URL(host.request?.url ?? 'https://localhost/');
+       return getTwitterProviderEnv().apiHostList.includes(url.hostname);
+     } catch (e) {
+-      console.error(e);
++      void 0;
+       return false;
+     }
+   })();
+@@ -1040,7 +1040,7 @@ export const constructTwitterThread = async (
+         CREDENTIAL_KEY: host.credentialKey
+       })
+     ) {
+-      console.log('Need thread data, trying TweetDetail...');
++      void 0;
+       if (host.tweetDetailApi) {
+         const threadResponse = await fetchTweetDetail(host, id, null, undefined, language);
+         if (threadResponse?.data) {
+@@ -1138,21 +1138,13 @@ export const constructTwitterThread = async (
+ 
+     const newCurrentId = tweet.rest_id ?? tweet.legacy?.id_str;
+ 
+-    console.log(
+-      'adding next tweet to thread',
+-      newCurrentId,
+-      'from',
+-      currentId,
+-      'at index',
+-      index,
+-      'in bucket'
+-    );
++    void 0;
+ 
+     threadStatuses.push(tweet);
+ 
+     currentId = newCurrentId;
+ 
+-    console.log('Current index', index, 'of', bucket.statuses.length);
++    void 0;
+ 
+     /* Reached the end of the current list of statuses in thread) */
+     if (index >= bucket.statuses.length - 1) {
+@@ -1160,12 +1152,12 @@ export const constructTwitterThread = async (
+       const cursor = bucket.cursors.find(
+         cursor => cursor.cursorType === 'Bottom' || cursor.cursorType === 'ShowMore'
+       );
+-      console.log('current cursors: ', bucket.cursors);
++      void 0;
+       if (!cursor) {
+-        console.log('No cursor present, stopping pagination down');
++        void 0;
+         break;
+       }
+-      console.log('Cursor present, fetching more tweets down');
++      void 0;
+ 
+       let loadCursor: TweetDetailResponse;
+ 
+@@ -1176,11 +1168,11 @@ export const constructTwitterThread = async (
+           typeof loadCursor?.data?.threaded_conversation_with_injections_v2?.instructions ===
+           'undefined'
+         ) {
+-          console.log('Unknown data while fetching cursor', loadCursor);
++          void 0;
+           break;
+         }
+       } catch (e) {
+-        console.log('Error fetching cursor', e);
++        void 0;
+         break;
+       }
+ 
+@@ -1194,10 +1186,10 @@ export const constructTwitterThread = async (
+       bucket.ordered = bucket.ordered.concat(cursorResponse.ordered);
+       /* Remove old cursor and add new bottom cursor if necessary */
+       consolidateCursors(bucket.cursors, cursorResponse.cursors);
+-      console.log('updated bucket of cursors', bucket.cursors);
++      void 0;
+     }
+ 
+-    console.log('Preview of next status:', findNextStatus(currentId, bucket));
++    void 0;
+   }
+ 
+   currentId = id;
+@@ -1208,15 +1200,7 @@ export const constructTwitterThread = async (
+     const newCurrentId =
+       status.rest_id ?? status.legacy?.id_str ?? status.legacy?.conversation_id_str;
+ 
+-    console.log(
+-      'adding previous status to thread',
+-      newCurrentId,
+-      'from',
+-      currentId,
+-      'at index',
+-      index,
+-      'in bucket'
+-    );
++    void 0;
+ 
+     threadStatuses.unshift(status);
+ 
+@@ -1227,12 +1211,12 @@ export const constructTwitterThread = async (
+       const cursor = bucket.cursors.find(
+         cursor => cursor.cursorType === 'Top' || cursor.cursorType === 'ShowMore'
+       );
+-      console.log('current cursors: ', bucket.cursors);
++      void 0;
+       if (!cursor) {
+-        console.log('No cursor present, stopping pagination up');
++        void 0;
+         break;
+       }
+-      console.log('Cursor present, fetching more statuses up');
++      void 0;
+ 
+       let loadCursor: TweetDetailResponse;
+ 
+@@ -1243,11 +1227,11 @@ export const constructTwitterThread = async (
+           typeof loadCursor?.data?.threaded_conversation_with_injections_v2?.instructions ===
+           'undefined'
+         ) {
+-          console.log('Unknown data while fetching cursor', loadCursor);
++          void 0;
+           break;
+         }
+       } catch (e) {
+-        console.log('Error fetching cursor', e);
++        void 0;
+         break;
+       }
+       const cursorResponse = processResponse(
+@@ -1262,10 +1246,10 @@ export const constructTwitterThread = async (
+       consolidateCursors(bucket.cursors, cursorResponse.cursors);
+ 
+       // console.log('updated bucket of statuses', bucket.statuses);
+-      console.log('updated bucket of cursors', bucket.cursors);
++      void 0;
+     }
+ 
+-    console.log('Preview of previous status:', findPreviousStatus(currentId, bucket));
++    void 0;
+   }
+ 
+   const socialThread: SocialThread = {
+diff --git a/src/providers/twitter/graphql/orchestrator.ts b/src/providers/twitter/graphql/orchestrator.ts
+index 94fd523..a5bfdb0 100644
+--- a/src/providers/twitter/graphql/orchestrator.ts
++++ b/src/providers/twitter/graphql/orchestrator.ts
+@@ -69,7 +69,7 @@ const executeWithMethods = async (
+ 
+   if (selectableMethods.length === 0) {
+     // All methods are fallbackOnly, just try them in weight order
+-    console.log(`All methods are fallbackOnly, let's try them in weight order`);
++    void 0;
+   }
+ 
+   // Weighted random selection from selectable methods
+@@ -107,7 +107,7 @@ const executeWithMethods = async (
+         return { success: true, data, error: undefined };
+       }
+     } catch (_error) {
+-      console.log(`Method ${selectedMethod.name} failed, trying fallbacks...`);
++      void 0;
+     }
+   }
+ 
+@@ -132,7 +132,7 @@ const executeWithMethods = async (
+         return { success: true, data, error: undefined };
+       }
+     } catch (_error) {
+-      console.log(`Fallback method ${method.name} failed`);
++      void 0;
+     }
+   }
+ 
+diff --git a/src/providers/twitter/graphql/request.ts b/src/providers/twitter/graphql/request.ts
+index 46b2c60..7cb9e26 100644
+--- a/src/providers/twitter/graphql/request.ts
++++ b/src/providers/twitter/graphql/request.ts
+@@ -27,7 +27,7 @@ export const graphqlRequest = async (
+   request: GraphQLRequest
+ ): Promise<unknown> => {
+   const { query, validator, variables, headers: requestHeaders } = request;
+-  console.log(`📤 ${query.queryName} (${JSON.stringify(variables)})`);
++  void 0;
+   const allVariables = { ...query.variables, ...(variables ?? {}) };
+   const { apiRoot } = getTwitterProviderEnv();
+ 
+diff --git a/src/providers/twitter/processor.ts b/src/providers/twitter/processor.ts
+index ba5a1d7..2133c41 100644
+--- a/src/providers/twitter/processor.ts
++++ b/src/providers/twitter/processor.ts
+@@ -402,7 +402,7 @@ export const buildAPITwitterStatus = async (
+   }
+ 
+   if (typeof status.core === 'undefined') {
+-    console.log('Status still not valid', status);
++    void 0;
+     if (buildContext !== 'root' && !legacyAPI) {
+       if ((status as unknown as TweetStub).__typename === 'TweetUnavailable') {
+         const g = status as GraphQLTwitterStatus;
+@@ -443,7 +443,7 @@ export const buildAPITwitterStatus = async (
+       (await fetchTwitterGraphQLUserByRestId(host, status.legacy.user_id_str)) ?? undefined;
+   }
+   if (!graphQLUser) {
+-    console.log('Tweet missing author on core', status.rest_id ?? status.legacy?.id_str);
++    void 0;
+     return null;
+   }
+   const apiUser = convertToApiUser(graphQLUser, legacyAPI);
+@@ -806,7 +806,7 @@ export const buildAPITwitterStatus = async (
+         apiStatus.media.videos = apiStatus.media?.videos ?? [];
+         apiStatus.media.videos?.push(mediaObject as APIVideo);
+       } else {
+-        console.log('Unknown media type', mediaObject.type);
++        void 0;
+       }
+     }
+   });
+@@ -862,7 +862,7 @@ export const buildAPITwitterStatus = async (
+       apiStatus.embed_card = 'player';
+       apiStatus.media.broadcast = card.broadcast;
+       apiStatus.media.videos = apiStatus.media?.videos ?? [];
+-      console.log('card.broadcast.thumbnail', JSON.stringify(card.broadcast.thumbnail));
++      void 0;
+       apiStatus.media.videos?.push({
+         type: 'video',
+         url: `https://stream-test.fxembed.com/download.mp4?url=${encodeURIComponent(
+@@ -962,7 +962,7 @@ export const buildAPITwitterStatus = async (
+   }
+ 
+   if (language) {
+-    console.log('language override:', language);
++    void 0;
+   }
+ 
+   if (status.article) {
+@@ -996,7 +996,7 @@ export const buildAPITwitterStatus = async (
+     normalizedTarget !== normalizeLanguage(status.legacy?.lang || '') &&
+     apiStatus.text.length > 1 // Don't translate if the status text is too short
+   ) {
+-    console.log(`Attempting to translate status to ${normalizedTarget}...`);
++    void 0;
+     let didTranslate = false;
+     const inline = status.grok_translated_post_with_availability;
+     if (
+@@ -1022,7 +1022,7 @@ export const buildAPITwitterStatus = async (
+       try {
+         if (!didTranslate) {
+           const translateGrok = await translateStatusGrok(apiStatus, language, host);
+-          console.log('Grok translation response:', JSON.stringify(translateGrok));
++          void 0;
+           if (translateGrok !== null) {
+             apiStatus.translation = {
+               text: unescapeText(
+@@ -1037,7 +1037,7 @@ export const buildAPITwitterStatus = async (
+           }
+         }
+       } catch (error) {
+-        console.error('Error translating status with Grok:', error);
++        void 0;
+       }
+ 
+       if (getTwitterProviderEnv().polyglotDomainList.length > 0 && !didTranslate) {
+@@ -1061,7 +1061,7 @@ export const buildAPITwitterStatus = async (
+         }
+       }
+       if (host.aiEnabled && !didTranslate) {
+-        console.log('Falling back to LLM translation');
++        void 0;
+         const translateAPI = await host.translateAI?.(apiStatus, language);
+         if (translateAPI !== null && translateAPI?.translated_text) {
+           apiStatus.translation = {
+@@ -1078,7 +1078,7 @@ export const buildAPITwitterStatus = async (
+       }
+     }
+     if (!didTranslate) {
+-      console.log('No translation was successful, skipping');
++      void 0;
+     }
+   }
+ 
+diff --git a/src/providers/twitter/proxy/discord.ts b/src/providers/twitter/proxy/discord.ts
+index 2bf1a4a..7c2d37e 100644
+--- a/src/providers/twitter/proxy/discord.ts
++++ b/src/providers/twitter/proxy/discord.ts
+@@ -65,7 +65,7 @@ export async function sendDiscordAlert(
+ ): Promise<void> {
+   if (!env.EXCEPTION_DISCORD_WEBHOOK) return;
+ 
+-  console.log('Sending Discord webhook');
++  void 0;
+   const endpointDisplay = truncateForDiscordField(formatProxyEndpointForDiscord(requestPath ?? ''));
+   const body = JSON.stringify({
+     content: `@everyone`,
+@@ -98,11 +98,11 @@ export async function sendDiscordAlert(
+       }
+     ]
+   });
+-  console.log('body', body);
++  void 0;
+   const discordResponse = await fetch(env.EXCEPTION_DISCORD_WEBHOOK, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body
+-  }).catch(err => console.error('Failed to send Discord webhook:', err));
+-  console.log('discordResponse', await discordResponse?.text());
++  }).catch(err => void 0);
++  void 0;
+ }
+diff --git a/src/providers/twitter/proxy/errors.ts b/src/providers/twitter/proxy/errors.ts
+index fa14ed4..b950ab5 100644
+--- a/src/providers/twitter/proxy/errors.ts
++++ b/src/providers/twitter/proxy/errors.ts
+@@ -242,15 +242,15 @@ export function classifyAPIErrors(
+ 
+   if (hasNsfw) {
+     applyNsfwViewerErrorPatch(json);
+-    console.log(NSFW_UNDERAGE_LOG);
++    void 0;
+     return { action: 'retry' };
+   }
+ 
+-  console.log(asRecord(json)?.['errors']);
++  void 0;
+ 
+   for (const rule of ERROR_RULES) {
+     if (rule.match(ctx)) {
+-      console.log(rule.log);
++      void 0;
+       if (rule.disposition === 'respond') {
+         return {
+           action: 'respond',
+diff --git a/src/providers/twitter/proxy/handler.ts b/src/providers/twitter/proxy/handler.ts
+index fe1b3b4..6d60a85 100644
+--- a/src/providers/twitter/proxy/handler.ts
++++ b/src/providers/twitter/proxy/handler.ts
+@@ -66,11 +66,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+     const csrfValid = !graphql || (typeof csrfToken === 'string' && csrfToken.trim().length > 0);
+ 
+     if (!authValid || !csrfValid) {
+-      console.warn(
+-        `Skipping malformed Twitter credential (${redactUsername ? '[REDACTED]' : username}): ${
+-          !authValid ? 'authToken missing or empty' : 'csrfToken missing or empty for graphql'
+-        }`
+-      );
++      void 0;
+       errors = true;
+     } else {
+       let newCookies = `auth_token=${authToken}`;
+@@ -92,11 +88,11 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+             request.method,
+             requestPath
+           );
+-          console.log('Generated transaction ID:', transactionId);
++          void 0;
+           headers.set('x-client-transaction-id', transactionId);
+         } catch (e) {
+           headers.delete('x-client-transaction-id');
+-          console.log('Error generating transaction ID:', e);
++          void 0;
+         }
+       }
+ 
+@@ -106,22 +102,20 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+       const startTime = performance.now();
+       response = await fetch(newRequest);
+       const endTime = performance.now();
+-      console.log(`Fetch completed in ${endTime - startTime}ms`);
++      void 0;
+ 
+       const rawBody = textDecoder.decode(await response.arrayBuffer());
+       decodedBody = rawBody.match(/\{[\s\S]+\}/gm)?.[0] || '{}';
+ 
+       const rateLimitRemaining = response.headers.get('x-rate-limit-remaining') ?? 'N/A';
+-      console.log(`Rate limit remaining for account: ${rateLimitRemaining}`);
++      void 0;
+       const rateLimitReset = response.headers.get('x-rate-limit-reset') ?? '0';
+       const rateLimitResetDate = new Date(Number(rateLimitReset) * 1000);
+-      console.log(`Rate limit reset for account: ${rateLimitResetDate}`);
++      void 0;
+ 
+       try {
+-        console.log('---------------------------------------------');
+-        console.log(
+-          `Attempt #${attempts + 1} with account ${redactUsername ? '[REDACTED]' : username}`
+-        );
++        void 0;
++        void 0;
+         json = JSON.parse(decodedBody) as unknown;
+ 
+         if (
+@@ -161,28 +155,21 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+               variablesDisplay
+             );
+           } catch (alertErr) {
+-            console.error('Discord exception alert failed', {
+-              username: redactUsername ? '[REDACTED]' : username,
+-              requestPath,
+-              error: alertErr
+-            });
++            void 0;
+           }
+         }
+ 
+         if (twitterResponseLooksEmpty(json) && !isSearchTimelineClientErrorResponse(json)) {
+-          console.log(
+-            `No data was sent. Response code ${response.status}. Data sent`,
+-            rawBody ?? '[empty]'
+-          );
++          void 0;
+           errors = true;
+         }
+ 
+         if (rawBody.includes(username)) {
+-          console.log('Username is leaking, vaporizing object...');
++          void 0;
+           decodedBody = JSON.stringify(filterObject(json, username));
+         }
+       } catch (e) {
+-        console.log('Error parsing JSON:', e);
++        void 0;
+         errors = true;
+       }
+ 
+@@ -192,10 +179,10 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+     }
+ 
+     if (errors) {
+-      console.log(`Account is not working, trying another one...`);
++      void 0;
+       attempts++;
+       if (attempts > 4) {
+-        console.log('Maximum failed attempts reached');
++        void 0;
+         return jsonError('Maximum failed attempts reached', 502);
+       }
+     }
+@@ -207,7 +194,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+     headers: response.headers
+   });
+ 
+-  console.log(`Got our response with code ${response.status}, we're done here!`);
++  void 0;
+ 
+   return decodedResponse;
+ }
+diff --git a/src/providers/twitter/proxy/transaction/transaction.ts b/src/providers/twitter/proxy/transaction/transaction.ts
+index 5166b15..6f0dee9 100644
+--- a/src/providers/twitter/proxy/transaction/transaction.ts
++++ b/src/providers/twitter/proxy/transaction/transaction.ts
+@@ -17,14 +17,14 @@ async function cachedFetch(
+     const cachedResponse = await cache.match(request);
+     if (cachedResponse) {
+       const endTime = performance.now();
+-      console.log(`Cache hit for ${input} in ${endTime - startTime}ms`);
++      void 0;
+       return cachedResponse.clone();
+     }
+   }
+   const response = await fetch(request, { signal: AbortSignal.timeout(10000) });
+   if (request.method === 'GET' && response.ok) {
+     const endTime = performance.now();
+-    console.log(`Cache miss for ${input} in ${endTime - startTime}ms`);
++    void 0;
+     const clonedResponse = response.clone();
+     const cacheHeaders = new Headers();
+     cacheHeaders.set('cache-control', `public, max-age=300`);
+@@ -128,7 +128,7 @@ export class ClientTransaction {
+ 
+   static async create(fetchNewHomePage = false): Promise<ClientTransaction> {
+     if (fetchNewHomePage) {
+-      console.log(`Let's try fetching the home page again`);
++      void 0;
+     }
+     const page = await handleXMigration(fetchNewHomePage);
+     const tx = new ClientTransaction(page);
+@@ -151,7 +151,7 @@ export class ClientTransaction {
+     this.key = this.getKey();
+     this.keyBytes = this.getKeyBytes(this.key);
+     this.animationKey = this.getAnimationKey();
+-    console.log('Animation key:', this.animationKey);
++    void 0;
+   }
+ 
+   private async getIndices(): Promise<[number, number[]]> {
+@@ -177,7 +177,7 @@ export class ClientTransaction {
+     if (indices.length < 2) {
+       throw new Error("Couldn't get KEY_BYTE indices");
+     }
+-    console.log(`Indices: ${indices}`);
++    void 0;
+     return [indices[0], indices.slice(1)];
+   }
+ 
+@@ -187,7 +187,7 @@ export class ClientTransaction {
+     if (!content) {
+       throw new Error("Couldn't get key from the page source");
+     }
+-    console.log(`Key: ${content}`);
++    void 0;
+     return content;
+   }
+ 
+diff --git a/src/providers/twitter/search.ts b/src/providers/twitter/search.ts
+index 7a2c092..a5eaa37 100644
+--- a/src/providers/twitter/search.ts
++++ b/src/providers/twitter/search.ts
+@@ -471,7 +471,7 @@ export const searchAPI = async (
+       }
+     })) as TwitterSearchTimelineResponse;
+   } catch (e) {
+-    console.error('Search request failed', e);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+@@ -494,7 +494,7 @@ export const searchAPI = async (
+     await Promise.all(
+       statuses.map(status =>
+         buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
+-          console.error('Error building status', err);
++          void 0;
+           return null;
+         })
+       )
+@@ -550,7 +550,7 @@ export const searchUsersAPI = async (
+       }
+     })) as TwitterSearchTimelineResponse;
+   } catch (e) {
+-    console.error('User search request failed', e);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+diff --git a/src/providers/twitter/statusReposts.ts b/src/providers/twitter/statusReposts.ts
+index 2aa176d..cc53b45 100644
+--- a/src/providers/twitter/statusReposts.ts
++++ b/src/providers/twitter/statusReposts.ts
+@@ -43,7 +43,7 @@ export const statusRepostsAPI = async (
+   ]);
+ 
+   if (!orchestration.reposts?.success) {
+-    console.error('Status reposts request failed', orchestration.reposts?.error);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+diff --git a/src/providers/twitter/tcoResolver.ts b/src/providers/twitter/tcoResolver.ts
+index f12528f..58ae38d 100644
+--- a/src/providers/twitter/tcoResolver.ts
++++ b/src/providers/twitter/tcoResolver.ts
+@@ -21,7 +21,7 @@ export const tcoResolver = async (links: string[]): Promise<Record<string, strin
+             resolvedLinks[link] = linkMatch[0];
+           }
+         } catch (error) {
+-          console.error('Error resolving t.co link:', error);
++          void 0;
+           resolvedLinks[link] = link;
+         }
+       } else {
+@@ -31,8 +31,6 @@ export const tcoResolver = async (links: string[]): Promise<Record<string, strin
+   );
+   const endTime = performance.now();
+ 
+-  console.log(
+-    `Resolved ${Object.keys(resolvedLinks).length} t.co links in ${endTime - startTime}ms`
+-  );
++  void 0;
+   return resolvedLinks;
+ };
+diff --git a/src/providers/twitter/trends.ts b/src/providers/twitter/trends.ts
+index 80c2cbf..d677a2d 100644
+--- a/src/providers/twitter/trends.ts
++++ b/src/providers/twitter/trends.ts
+@@ -144,7 +144,7 @@ export const trendsAPI = async (
+       }
+     })) as TwitterExplorePageResponse;
+   } catch (e) {
+-    console.error('ExplorePage request failed', e);
++    void 0;
+     return {
+       code: 500,
+       timeline_type: kind,
+diff --git a/src/providers/twitter/userStatuses.ts b/src/providers/twitter/userStatuses.ts
+index 2e8ff3c..a15cc33 100644
+--- a/src/providers/twitter/userStatuses.ts
++++ b/src/providers/twitter/userStatuses.ts
+@@ -109,7 +109,7 @@ export const profileStatusesAPI = async (
+   ]);
+ 
+   if (!results.tweets?.success) {
+-    console.error('Profile statuses timeline request failed', results.tweets?.error);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+@@ -135,7 +135,7 @@ export const profileStatusesAPI = async (
+               false,
+               false
+             ).catch(err => {
+-              console.error('Error building status', err);
++              void 0;
+               return null;
+             });
+             return s !== null && !isTombstone(s) && !(s as FetchResults)?.status ? s : null;
+@@ -144,7 +144,7 @@ export const profileStatusesAPI = async (
+             await Promise.all(
+               e.statuses.map(st =>
+                 buildAPITwitterStatus(host, st, language, null, false, false).catch(err => {
+-                  console.error('Error building status', err);
++                  void 0;
+                   return null;
+                 })
+               )
+@@ -192,7 +192,7 @@ export const profileStatusesAPI = async (
+     await Promise.all(
+       statuses.map(status =>
+         buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
+-          console.error('Error building status', err);
++          void 0;
+           return null;
+         })
+       )
+@@ -353,7 +353,7 @@ export const profileArticlesAPI = async (
+   ]);
+ 
+   if (!results.articles?.success) {
+-    console.error('Profile articles timeline request failed', results.articles?.error);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+@@ -370,7 +370,7 @@ export const profileArticlesAPI = async (
+     await Promise.all(
+       statuses.map(status =>
+         buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
+-          console.error('Error building status', err);
++          void 0;
+           return null;
+         })
+       )
+@@ -420,7 +420,7 @@ export const profileMediaAPI = async (
+   ]);
+ 
+   if (!results.media?.success) {
+-    console.error('Profile media timeline request failed', results.media?.error);
++    void 0;
+     return { code: 500, results: [], cursor: { top: null, bottom: null } };
+   }
+ 
+@@ -437,7 +437,7 @@ export const profileMediaAPI = async (
+     await Promise.all(
+       statuses.map(status =>
+         buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
+-          console.error('Error building status', err);
++          void 0;
+           return null;
+         })
+       )
+@@ -545,7 +545,7 @@ const profileRelationshipListAPI = async (
+   ]);
+ 
+   if (!results.list?.success) {
+-    console.error(`Profile ${kind} request failed`, results.list?.error);
++    void 0;
+     return {
+       code: 500,
+       results: [],
+@@ -567,7 +567,7 @@ const profileRelationshipListAPI = async (
+       try {
+         return convertToApiUser(u, false);
+       } catch (err) {
+-        console.error('Error building user for relationship list', err);
++        void 0;
+         return null;
+       }
+     })

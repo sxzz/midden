@@ -8,6 +8,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile
+      # The committed Atmosphere is exactly the pinned upstream plus the patches.
+      - run: node scripts/vendor-atmosphere.ts --check
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm typecheck

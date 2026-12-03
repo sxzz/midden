@@ -1,7 +1,7 @@
-import type { TwitterBuildHost } from "./build-host.js";
+import type { TwitterBuildHost } from './build-host.js';
 interface TwitterFetchOptions {
   url: string;
-  method?: "GET" | "POST";
+  method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   body?: string;
   useElongator?: boolean;
@@ -10,17 +10,16 @@ interface TwitterFetchOptions {
 }
 export const twitterFetch = async (
   host: TwitterBuildHost,
-  options: TwitterFetchOptions,
+  options: TwitterFetchOptions
 ): Promise<unknown> => {
-  if (!host.twitterProxy)
-    throw new Error("Request-bound account transport required");
+  if (!host.twitterProxy) throw new Error('Request-bound account transport required');
   const response = await host.twitterProxy.fetch(options.url, {
-    method: options.method ?? "GET",
+    method: options.method ?? 'GET',
     headers: options.headers,
-    body: options.body,
+    body: options.body
   });
   const data: unknown = await response.json();
   if (options.validateFunction && !options.validateFunction(data))
-    throw new Error("Invalid upstream response");
+    throw new Error('Invalid upstream response');
   return data;
 };

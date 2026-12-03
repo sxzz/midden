@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: midden <midden@example.invalid>
+Subject: [PATCH] build: declare cheerio and domhandler, drop the ESLint setup
+
+transaction.ts imports cheerio and domhandler, which FxEmbed's root
+package provides; pnpm's isolated node_modules needs them declared.
+midden lints from its root and ignores this package, so the package's
+own ESLint config and lint:eslint script (with dependencies midden does
+not install) are dropped.
+---
+ eslint.config.mjs | 36 ------------------------------------
+ package.json      |  7 ++++---
+ 2 files changed, 4 insertions(+), 39 deletions(-)
+ delete mode 100644 eslint.config.mjs
+
+diff --git a/eslint.config.mjs b/eslint.config.mjs
+deleted file mode 100644
+index c6d5814..0000000
+--- a/eslint.config.mjs
++++ /dev/null
+@@ -1,36 +0,0 @@
+-import js from '@eslint/js';
+-import globals from 'globals';
+-import tseslint from 'typescript-eslint';
+-import { defineConfig } from 'eslint/config';
+-import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
+-
+-export default defineConfig([
+-  eslintPluginPrettierRecommended,
+-  {
+-    files: ['src/**/*.ts'],
+-    ignores: ['**/node_modules/**', '**/dist/**', '**/*.d.ts', 'src/relay/generated/**'],
+-    plugins: { js },
+-    extends: ['js/recommended'],
+-    rules: {
+-      'prefer-arrow-callback': 1,
+-      'no-unused-vars': 'off',
+-      '@typescript-eslint/no-unused-vars': [
+-        'warn',
+-        {
+-          argsIgnorePattern: '^_',
+-          varsIgnorePattern: '^_',
+-          caughtErrorsIgnorePattern: '^_'
+-        }
+-      ]
+-    },
+-    languageOptions: { globals: { ...globals.browser, ...globals.node } }
+-  },
+-  tseslint.configs.recommended,
+-  {
+-    // Ambient vendor typings (twitter.d.ts, bluesky.d.ts) are loaded via `///` refs.
+-    files: ['src/helpers/link-fixer.ts', 'src/helpers/palette.ts'],
+-    rules: {
+-      '@typescript-eslint/triple-slash-reference': 'off'
+-    }
+-  }
+-]);
+diff --git a/package.json b/package.json
+index b3c3db3..50a297a 100644
+--- a/package.json
++++ b/package.json
+@@ -105,8 +105,7 @@
+   "scripts": {
+     "build": "tsc -p tsconfig.json",
+     "test": "vitest run",
+-    "test:watch": "vitest",
+-    "lint:eslint": "eslint --max-warnings=0 src"
++    "test:watch": "vitest"
+   },
+   "license": "MIT",
+   "devDependencies": {
+@@ -116,6 +115,8 @@
+   },
+   "dependencies": {
+     "@hono/zod-openapi": "^1.6.3",
+-    "zod": "^4.6.5"
++    "zod": "^4.6.5",
++    "cheerio": "1.2.0",
++    "domhandler": "5.0.3"
+   }
+ }

@@ -27,11 +27,15 @@ pnpm test
 
 `pnpm install` 会通过 simple-git-hooks 安装 pre-commit 钩子（命令在根目录 `package.json` 的 `simple-git-hooks` 字段）：每次提交前对暂存的文件运行 lint，并对整个仓库运行 typecheck（测试不在其中）。确需跳过时用 `git commit --no-verify`。
 
-lint 在根目录对整个仓库运行，只有一份配置；`third_party/` 是上游代码，`server/drizzle/` 是生成的迁移，均不参与。`scripts/` 下的脚本使用 `.ts`。e2e 测试：`pnpm --filter @midden/web test:e2e`。
+lint 在根目录对整个仓库运行，只有一份配置；`third_party/` 是上游代码，`server/drizzle/` 是生成的迁移，均不参与，Prettier 也不格式化 `third_party/`。`scripts/` 下的脚本使用 `.ts`。e2e 测试：`pnpm --filter @midden/web test:e2e`。
 
 e2e 默认由 Playwright 启动自己的 Vite，端口由当前工作目录路径的哈希决定（20000–39999），不同 worktree 同时运行互不干扰；端口已被占用时直接报错，不会复用。可用 `E2E_PORT` 指定端口。要对手动启动的服务器运行，设置 `E2E_REUSE_SERVER=1` 并让 `E2E_PORT` 指向它（服务器需在 `/` 提供网页），此时需自行确认它来自当前 worktree。CI 不受影响。
 
 Playwright 自带的浏览器在某些环境中启动不了（如缺少系统库）时，可以连接一个已在运行、开放了 CDP 的 Chromium：`E2E_CDP=http://localhost:9222 pnpm --filter @midden/web test:e2e`。测试在其中各自新建上下文，结束后只断开连接，不关闭这个浏览器。它要能访问 e2e 的 Vite 所在的 `127.0.0.1:<端口>`。不设置时照常启动 Playwright 自己的浏览器，CI 不设置。没有 WebGL2 的浏览器中关系图谱与关系对比的测试会失败。
+
+## Atmosphere
+
+`third_party/atmosphere` 是 FxEmbed 的 `packages/atmosphere`，不手改：它由 `scripts/vendor-atmosphere.ts` 从 `third_party/atmosphere-patches/upstream.json` 固定的上游提交加同一目录中按名称顺序排列的补丁生成，保留上游的格式。生成的结果提交到仓库，安装与构建不需要网络。修改补丁、更新上游的步骤见 `third_party/atmosphere-patches/README.md`；CI 运行 `node scripts/vendor-atmosphere.ts --check`，副本与固定提交加补丁不一致时失败。
 
 ## 数据库
 
