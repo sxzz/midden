@@ -15,6 +15,11 @@ import { Visibility, type SourceResponse } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { isSessionProxyError, sessionFetch } from '../session-proxy.ts'
 import { upstream } from '../upstream.ts'
+import {
+  buildableUnavailable,
+  markUnavailable,
+  unavailableMedia,
+} from './availability.ts'
 import { accountBootstrap, accountUserAgent } from './bootstrap.ts'
 import { validateCredential, type SessionCredential } from './credential.ts'
 import {
@@ -395,6 +400,8 @@ export async function parseSessionResult(
   // Evaluate before Atmosphere normalizes (and mutates) the raw nodes.
   const seen = rawVisibility(raw)
   const editSource = structuredClone(raw)
+  const unavailable = unavailableMedia(raw)
+  buildableUnavailable(raw)
   const post = await buildAPITwitterStatus(
     host,
     raw,
@@ -405,6 +412,7 @@ export async function parseSessionResult(
     'root',
     id,
   )
+  markUnavailable(post, unavailable)
   const result = normalize(post, id, 'x-session', seen.visibility, editSource)
   if (seen.subject) result.privateSubject = profileRef(seen.subject)
   if (seen.authorPublic && seen.author)

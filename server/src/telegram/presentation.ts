@@ -214,6 +214,10 @@ export function collectionMessage(
       })
   }
   if (state === 'partial') blocks.push('部分内容未保存')
+  const unavailable = collection.assets.filter(
+    (a) => a.state === 'unavailable',
+  ).length
+  if (unavailable) blocks.push(`有${unavailable}个不可用的媒体`)
   for (const asset of collection.assets)
     if (asset.alt_text)
       blocks.push(`媒体 ${asset.position + 1} 描述：${asset.alt_text}`)

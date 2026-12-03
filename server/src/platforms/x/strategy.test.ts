@@ -781,7 +781,7 @@ test("an account's timeline hands each post its raw node, a repost the reposted 
     0,
   )
 })
-test("an account's timeline lists no media X marks unavailable, nor does the post's capture keep them", async () => {
+test("an account's timeline lists no media type X marks unavailable; the post's capture keeps them marked", async () => {
   const photo = (id: string, availability?: object) => ({
     id_str: id,
     media_key: `3_${id}`,
@@ -846,8 +846,12 @@ test("an account's timeline lists no media X marks unavailable, nor does the pos
   }
   const post = await parseSessionResult('40', prefetch.node, host)
   assert.deepEqual(
-    post.resources.map((x) => x.immutableKey),
-    ['x:media:image:101'],
+    post.resources.map((x) => [x.immutableKey, x.unavailable?.reason]),
+    [
+      ['x:media:image:101', undefined],
+      ['x:media:image:102', 'Deleted'],
+      ['x:media:video:103', 'Deleted'],
+    ],
   )
 })
 test("an account's timeline lists reposts at their repost time and marks the pinned post", async () => {

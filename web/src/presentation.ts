@@ -424,6 +424,38 @@ export function removedLabel(asset: Asset) {
 /** Removed media, shown by the thumbnail its removal kept. */
 export const isRemoved = (asset: Asset) => asset.state === 'removed'
 /**
+ * Media the platform lists but no longer serves (X: deleted by its author,
+ * taken down): never stored, nothing to show, only counted under the post.
+ */
+export const isUnavailable = (asset: Asset) => asset.state === 'unavailable'
+const UNAVAILABLE_REASONS: [RegExp, string][] = [
+  [/delet/i, '已删除'],
+  [/dmca|copyright/i, '版权投诉下架'],
+  [/withheld/i, '在部分地区不可见'],
+  [/suspend/i, '账号已停用'],
+]
+/** X's reason in words; its own word where it is not one of these. */
+export function unavailableReason(reason = '') {
+  return (
+    UNAVAILABLE_REASONS.find(([pattern]) => pattern.test(reason))?.[1] ??
+    reason.trim()
+  )
+}
+/**
+ * The line under a post's media for those it lists but cannot show:
+ * 「有2个不可用的媒体」, with the platform's reasons where there is room.
+ */
+export function unavailableNote(assets: readonly Asset[], reasons = false) {
+  const unavailable = assets.filter(isUnavailable)
+  if (!unavailable.length) return ''
+  const note = `有${unavailable.length}个不可用的媒体`
+  if (!reasons) return note
+  const words = [
+    ...new Set(unavailable.map((a) => unavailableReason(a.unavailable_reason))),
+  ].filter(Boolean)
+  return words.length ? `${note}（${words.join('、')}）` : note
+}
+/**
  * Media a restore downloads again, shown meanwhile by the
  * removal's thumbnail, as removed media is.
  */

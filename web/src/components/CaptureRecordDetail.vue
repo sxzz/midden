@@ -16,6 +16,7 @@ import {
   call,
   client,
   errorText,
+  type CaptureMedia,
   type CaptureMember,
   type CaptureRecordDetail,
 } from '../api'
@@ -44,6 +45,7 @@ import { useRowOpen } from '../composables/useRowOpen'
 import { toast, toastFailure } from '../composables/useToast'
 import { useEntryPages, useEntryState } from '../entry-state'
 import { relationsText } from '../follows'
+import { unavailableReason } from '../presentation'
 import AppLink from './ui/AppLink.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
 import ListButton from './ui/ListButton.vue'
@@ -193,6 +195,9 @@ const reasons = computed(() => {
   }
   return [...found].map(([text, count]) => ({ text, count }))
 })
+// For media the platform no longer serves, `error` is the platform's reason.
+const mediaHint = (m: CaptureMedia) =>
+  m.state === 'unavailable' ? unavailableReason(m.error) : m.error
 const failedMedia = computed(
   () => record.value?.media_items.filter((m) => m.state !== 'ready') ?? [],
 )
@@ -709,7 +714,9 @@ useRetry(() => !!error.value || stalled, load)
       <p v-for="m in media" :key="m.position" :class="LINE">
         <span :class="LINE_TEXT"
           >{{ mediaLabel(m)
-          }}<small v-if="m.error" :class="HINT">{{ m.error }}</small></span
+          }}<small v-if="mediaHint(m)" :class="HINT">{{
+            mediaHint(m)
+          }}</small></span
         >
         <span :class="`${TRAILING} ${TONES[mediaStates[m.state].tone]}`">{{
           mediaStates[m.state].label

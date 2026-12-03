@@ -129,8 +129,10 @@ export async function restoreMedia(
   })
   const { asset, mark } = read
   if (asset.state === 'ready') return { state: 'ready' }
-  // Failed media is no removal: retrying downloads it again.
-  if (asset.state === 'failed') throw new AppError('invalid_request')
+  // Failed media is no removal: retrying downloads it again. Media the
+  // platform says cannot be had was never ours.
+  if (asset.state === 'failed' || asset.state === 'unavailable')
+    throw new AppError('invalid_request')
   const hash = mark?.blobHash
   if (hash && mark.restore !== 'downloading') {
     // The same lock as collection takes (in one process); the claim

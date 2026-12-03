@@ -39,6 +39,12 @@ export interface AssetView {
   position: number
   state: string
   error?: string
+  /**
+   * For `state` `unavailable` (the platform lists the media but says it
+   * cannot be had): the platform's reason, such as X's `Deleted`; '' when
+   * it gave none.
+   */
+  unavailable_reason?: string
   alt_text?: string
   sensitive: boolean
   sha256?: string
@@ -435,9 +441,11 @@ function platformMedia(row: AssetRow): PlatformMedia | undefined {
 function assetView(r: Reader, row: AssetRow): AssetView {
   const ready = row.state === 'ready' && !!row.hash
   const removed = row.state === 'removed'
+  // No file anywhere: X's CDN answers 404 for it too.
+  const unavailable = row.state === 'unavailable'
   const restoring = row.restore === 'downloading'
-  const remote = ready || removed ? undefined : remoteURL(row)
-  const platform = platformMedia(row)
+  const remote = ready || removed || unavailable ? undefined : remoteURL(row)
+  const platform = unavailable ? undefined : platformMedia(row)
   const thumbnail = !!row.thumb_key && !!row.thumb_mime
   const named = row.file_name ? downloadName(row.file_name) : ''
   const fileName = named || `${row.id}.${EXTENSIONS[row.mime ?? ''] ?? 'bin'}`
@@ -461,7 +469,11 @@ function assetView(r: Reader, row: AssetRow): AssetView {
           ...(row.source_size ? { source_size: row.source_size } : {}),
         }
       : {}),
-    ...(row.error ? { error: row.error } : {}),
+    ...(unavailable
+      ? { unavailable_reason: row.error }
+      : row.error
+        ? { error: row.error }
+        : {}),
     ...(row.alt_text ? { alt_text: row.alt_text } : {}),
     sensitive: !!row.sensitive,
     ...(row.hash ? { sha256: row.hash } : {}),

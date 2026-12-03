@@ -45,7 +45,7 @@ import {
 import { validateGraph } from './graph.ts'
 import { sha256Hex } from './json.ts'
 import { finalizeSettled, loadCapture, validateExecution } from './lifecycle.ts'
-import { cacheKey, isRemoved, mediaKey } from './media-key.ts'
+import { cacheKey, isRemoved, knownUnavailable, mediaKey } from './media-key.ts'
 import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { storedOptions } from './options.ts'
 import { isRateLimited, rateGate, rateLimitWait } from './rate-limits.ts'
@@ -539,12 +539,18 @@ function commit(
       const cache = cacheKey(collection.platform, resource, key)
       // Media the owner removed is listed but never fetched again, nor is
       // media known to be larger than this capture's limit.
-      const removed = isRemoved(tx, key, limit)
+      // Media the platform says cannot be had (now, or to an earlier
+      // capture) is an entry only: never downloaded, and no failure.
+      const unavailable =
+        resource.unavailable?.reason ??
+        (resource.purpose ? undefined : knownUnavailable(tx, key))
+      const removed = unavailable === undefined && isRemoved(tx, key, limit)
       // Media stored before under the same immutable key is ready at once,
       // with no download job: most media of a capture made again.
-      const reused = removed
-        ? undefined
-        : cachedBlob(tx, reuseKey({ cacheKey: cache, mediaKey: key }))
+      const reused =
+        removed || unavailable !== undefined
+          ? undefined
+          : cachedBlob(tx, reuseKey({ cacheKey: cache, mediaKey: key }))
       tx.insert(assets)
         .values({
           id: assetId,
@@ -556,6 +562,9 @@ function commit(
           mediaKey: key,
           ...(removed ? { state: 'removed' as const } : {}),
           ...(reused ? { state: 'ready' as const, blobId: reused } : {}),
+          ...(unavailable === undefined
+            ? {}
+            : { state: 'unavailable' as const, error: unavailable }),
           altText: resource.altText,
           sensitive: resource.sensitive,
           purpose: resource.purpose,
@@ -568,6 +577,7 @@ function commit(
       // Media stored before its thumbnail could be had gets it now.
       if (
         removed ||
+        unavailable !== undefined ||
         (reused &&
           !thumbnailDue(tx, {
             blobId: reused,

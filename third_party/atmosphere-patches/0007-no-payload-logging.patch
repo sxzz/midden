@@ -1251,7 +1251,7 @@ index 46b2c60..7cb9e26 100644
    const { apiRoot } = getTwitterProviderEnv();
  
 diff --git a/src/providers/twitter/processor.ts b/src/providers/twitter/processor.ts
-index ba5a1d7..2133c41 100644
+index 7057904..9735368 100644
 --- a/src/providers/twitter/processor.ts
 +++ b/src/providers/twitter/processor.ts
 @@ -402,7 +402,7 @@ export const buildAPITwitterStatus = async (
@@ -1272,7 +1272,7 @@ index ba5a1d7..2133c41 100644
      return null;
    }
    const apiUser = convertToApiUser(graphQLUser, legacyAPI);
-@@ -806,7 +806,7 @@ export const buildAPITwitterStatus = async (
+@@ -802,7 +802,7 @@ export const buildAPITwitterStatus = async (
          apiStatus.media.videos = apiStatus.media?.videos ?? [];
          apiStatus.media.videos?.push(mediaObject as APIVideo);
        } else {
@@ -1281,7 +1281,7 @@ index ba5a1d7..2133c41 100644
        }
      }
    });
-@@ -862,7 +862,7 @@ export const buildAPITwitterStatus = async (
+@@ -858,7 +858,7 @@ export const buildAPITwitterStatus = async (
        apiStatus.embed_card = 'player';
        apiStatus.media.broadcast = card.broadcast;
        apiStatus.media.videos = apiStatus.media?.videos ?? [];
@@ -1290,7 +1290,7 @@ index ba5a1d7..2133c41 100644
        apiStatus.media.videos?.push({
          type: 'video',
          url: `https://stream-test.fxembed.com/download.mp4?url=${encodeURIComponent(
-@@ -962,7 +962,7 @@ export const buildAPITwitterStatus = async (
+@@ -958,7 +958,7 @@ export const buildAPITwitterStatus = async (
    }
  
    if (language) {
@@ -1299,7 +1299,7 @@ index ba5a1d7..2133c41 100644
    }
  
    if (status.article) {
-@@ -996,7 +996,7 @@ export const buildAPITwitterStatus = async (
+@@ -992,7 +992,7 @@ export const buildAPITwitterStatus = async (
      normalizedTarget !== normalizeLanguage(status.legacy?.lang || '') &&
      apiStatus.text.length > 1 // Don't translate if the status text is too short
    ) {
@@ -1308,7 +1308,7 @@ index ba5a1d7..2133c41 100644
      let didTranslate = false;
      const inline = status.grok_translated_post_with_availability;
      if (
-@@ -1022,7 +1022,7 @@ export const buildAPITwitterStatus = async (
+@@ -1018,7 +1018,7 @@ export const buildAPITwitterStatus = async (
        try {
          if (!didTranslate) {
            const translateGrok = await translateStatusGrok(apiStatus, language, host);
@@ -1317,7 +1317,7 @@ index ba5a1d7..2133c41 100644
            if (translateGrok !== null) {
              apiStatus.translation = {
                text: unescapeText(
-@@ -1037,7 +1037,7 @@ export const buildAPITwitterStatus = async (
+@@ -1033,7 +1033,7 @@ export const buildAPITwitterStatus = async (
            }
          }
        } catch (error) {
@@ -1326,7 +1326,7 @@ index ba5a1d7..2133c41 100644
        }
  
        if (getTwitterProviderEnv().polyglotDomainList.length > 0 && !didTranslate) {
-@@ -1061,7 +1061,7 @@ export const buildAPITwitterStatus = async (
+@@ -1057,7 +1057,7 @@ export const buildAPITwitterStatus = async (
          }
        }
        if (host.aiEnabled && !didTranslate) {
@@ -1335,7 +1335,7 @@ index ba5a1d7..2133c41 100644
          const translateAPI = await host.translateAI?.(apiStatus, language);
          if (translateAPI !== null && translateAPI?.translated_text) {
            apiStatus.translation = {
-@@ -1078,7 +1078,7 @@ export const buildAPITwitterStatus = async (
+@@ -1074,7 +1074,7 @@ export const buildAPITwitterStatus = async (
        }
      }
      if (!didTranslate) {

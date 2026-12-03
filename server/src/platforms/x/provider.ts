@@ -249,6 +249,28 @@ export function normalize(
         continue
       }
       const kind = item.type === 'photo' ? 'image' : 'video'
+      // Media X marked unavailable (`availability.ts`) stays an entry with
+      // no file: X's CDN answers 404 for it, so its address need not be a
+      // valid download, and it is never fetched.
+      if (item.unavailable) {
+        const key = item.id
+          ? `x:media:${kind}:${item.id}`
+          : typeof item.url === 'string' && item.url
+            ? `x:media:${kind}:url:${item.url}`
+            : ''
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        result.resources.push({
+          url: typeof item.url === 'string' ? item.url : '',
+          kind,
+          purpose: '',
+          immutableKey: key,
+          altText: (item.altText ?? '').trim(),
+          sensitive: Boolean(post.possibly_sensitive || item.sensitive),
+          unavailable: { reason: String(item.unavailable.reason ?? '') },
+        })
+        continue
+      }
       let url = item.url
       if (kind === 'video') {
         const formats = (item.formats ?? [])
@@ -324,7 +346,7 @@ export function normalize(
   // The post's own content media only: no external thumbnail, nor the
   // article's, which its title stands for.
   const markers = result.resources
-    .filter((r) => !r.purpose)
+    .filter((r) => !r.purpose && !r.unavailable)
     .map((r) => (r.kind === 'image' ? '[图片]' : '[视频]'))
     .join('')
   // An article's media follow the post's own, all of them content media,

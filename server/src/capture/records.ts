@@ -738,7 +738,11 @@ export function toRecords(db: Executor, rows: RecordRow[]): CaptureRecord[] {
       ? db
           .select({
             captureId: assets.captureId,
-            total: sql<number>`count(*)`.mapWith(Number),
+            // Media the platform says cannot be had is nothing to save.
+            total:
+              sql<number>`count(*) FILTER (WHERE ${assets.state} <> 'unavailable')`.mapWith(
+                Number,
+              ),
             ready:
               sql<number>`count(*) FILTER (WHERE ${assets.state} = 'ready')`.mapWith(
                 Number,

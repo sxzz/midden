@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
 import { relationCards } from '../post-relations'
+import { galleryAssets } from '../telegram'
 import MediaThumbs from './MediaThumbs.vue'
 import PostPoll from './PostPoll.vue'
 import QuoteNest from './QuoteNest.vue'
@@ -8,6 +9,7 @@ import LockIcon from './ui/LockIcon.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
+import UnavailableMedia from './UnavailableMedia.vue'
 import type { Collection } from '../api'
 
 const props = defineProps<{
@@ -235,8 +237,8 @@ const META = computed(() => [
         ><RichText :parts="relation.parts"
       /></span>
       <MediaThumbs
-        v-if="relation.assets.length"
-        :assets="relation.assets"
+        v-if="galleryAssets(relation.assets).length"
+        :assets="galleryAssets(relation.assets)"
         :collection="{
           ...collection,
           graph: undefined,
@@ -248,6 +250,7 @@ const META = computed(() => [
         :show-sensitive="showSensitive"
         :collection-id="relation.collectionId"
       />
+      <UnavailableMedia :assets="relation.assets" />
       <!-- Clicks go through to the card's link: there is nothing to press. -->
       <PostPoll
         v-if="relation.poll"

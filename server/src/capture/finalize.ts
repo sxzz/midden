@@ -395,9 +395,10 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       failCapture(ctx, tx, capture.id, '采集被中断')
       return
     }
-    // Removed media was left out on purpose: still content, and
-    // nothing missing.
-    const kept = (a: AssetState) => a.state === 'ready' || a.state === 'removed'
+    // Removed media was left out on purpose, and media the platform says
+    // cannot be had is not ours to fetch: still content, nothing missing.
+    const kept = (a: AssetState) =>
+      a.state === 'ready' || a.state === 'removed' || a.state === 'unavailable'
     const ready = states.filter((a) => kept(a) && !a.purpose).length
     const partial = !!payload.incomplete || states.some((a) => !kept(a))
     if (!payload.text && ready === 0 && !payload.graph) {
@@ -548,7 +549,8 @@ function settleRetriedMedia(
       .where(eq(revisions.id, capture.revisionId!))
       .get()
   const payload = shown?.payload as Payload | undefined
-  const kept = (a: AssetState) => a.state === 'ready' || a.state === 'removed'
+  const kept = (a: AssetState) =>
+    a.state === 'ready' || a.state === 'removed' || a.state === 'unavailable'
   const partial = !!payload?.incomplete || states.some((a) => !kept(a))
   const now = new Date(ctx.now?.() ?? Date.now())
   if (own && payload) {

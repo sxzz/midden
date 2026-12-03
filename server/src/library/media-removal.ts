@@ -45,7 +45,8 @@ export interface RemovalRow {
 // Only the content media of a collection. A post's capture also holds its
 // author's avatar and banner, which the profile and other posts share, so
 // no removal ever takes an avatar or a banner.
-const REMOVABLE = `a.purpose = ''`
+// Media the platform says cannot be had has nothing to remove.
+const REMOVABLE = `a.purpose = '' AND a.state <> 'unavailable'`
 
 /** The assets a removal changes, across all captures of its collections. */
 function plan(db: Executor, target: RemovalTarget): RemovalRow[] {

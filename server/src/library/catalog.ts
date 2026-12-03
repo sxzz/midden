@@ -41,10 +41,12 @@ const PUBLISHED_AT = `CASE WHEN h.payload ->> 'published_at' GLOB '[0-9][0-9][0-
   THEN CAST(round(unixepoch(h.payload ->> 'published_at', 'subsec') * 1000) AS INTEGER) END`
 
 // Content media as the platform listed them, saved or not: a post whose
-// images all failed to download still counts as one with images.
+// images all failed to download still counts as one with images. Not media
+// the platform says cannot be had, which nobody can see.
 const content = (filter = '') => `EXISTS (
   SELECT 1 FROM assets m
-  WHERE m.capture_id = h.capture_id AND m.purpose = '' ${filter})`
+  WHERE m.capture_id = h.capture_id AND m.purpose = ''
+    AND m.state <> 'unavailable' ${filter})`
 
 /**
  * An account's own count as `h.metrics` (its newest capture's) holds it:

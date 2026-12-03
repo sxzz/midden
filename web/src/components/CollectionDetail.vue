@@ -27,7 +27,7 @@ import {
 } from '../media-removals'
 import { DEFAULT_PLATFORM, platformIdOf } from '../platforms'
 import { incomingTitle, relationCards } from '../post-relations'
-import { isRemoved, present } from '../presentation'
+import { isRemoved, isUnavailable, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import { isProfileEntity } from '../relations'
 import { collectionRoute, shareSlug } from '../share'
@@ -336,7 +336,7 @@ const removable = computed(
   () =>
     !isProfile.value &&
     !!collection.value?.assets.some(
-      (asset) => !asset.purpose && !isRemoved(asset),
+      (asset) => !asset.purpose && !isRemoved(asset) && !isUnavailable(asset),
     ),
 )
 function removeAll() {

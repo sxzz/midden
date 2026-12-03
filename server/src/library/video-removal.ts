@@ -55,7 +55,7 @@ export const VIDEO_BATCH = 50
 
 // Content videos still stored or to be stored.
 const VIDEO = sql.raw(
-  `a.kind = 'video' AND a.purpose = '' AND a.state <> 'removed'`,
+  `a.kind = 'video' AND a.purpose = '' AND a.state NOT IN ('removed', 'unavailable')`,
 )
 
 /**

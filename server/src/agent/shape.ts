@@ -131,8 +131,13 @@ function accountRef(e: EntityView): AccountRef {
 
 export interface MediaItem {
   kind: string
-  /** `ready`, `removed` (deleted to save space), `failed`, `pending`. */
+  /**
+   * `ready`, `removed` (deleted to save space), `failed`, `pending`, or
+   * `unavailable` (the platform lists it but no longer serves it).
+   */
   state: string
+  /** For `unavailable`: the platform's reason, such as X's `Deleted`. */
+  unavailable_reason?: string
   /** `removed` for being over the capture's file size limit, never stored. */
   oversize?: true
   /** The size in bytes of such a file, when its server stated it. */
@@ -150,6 +155,9 @@ function mediaItem(origin: string, a: AssetView): MediaItem {
   return {
     kind: a.kind,
     state: a.state,
+    ...(a.unavailable_reason
+      ? { unavailable_reason: a.unavailable_reason }
+      : {}),
     ...(a.oversize ? { oversize: true as const } : {}),
     ...(a.source_size ? { source_size: a.source_size } : {}),
     ...(a.url ? { url: absolute(origin, a.url) } : {}),
@@ -163,13 +171,23 @@ function mediaItem(origin: string, a: AssetView): MediaItem {
   }
 }
 
-function mediaCounts(assets: AssetView[]) {
+function mediaCounts(all: AssetView[]) {
+  // Media the platform no longer serves is counted apart.
+  const assets = all.filter((a) => a.state !== 'unavailable')
+  const unavailable = all.length - assets.length
   const images = assets.filter((a) => a.kind === 'image').length
   const videos = assets.filter((a) => a.kind === 'video').length
   // Documents that are neither (Telegram's), only where there are any.
   const files = assets.filter((a) => a.kind === 'file').length
-  return images || videos || files
-    ? { media: { images, videos, ...(files ? { files } : {}) } }
+  return images || videos || files || unavailable
+    ? {
+        media: {
+          images,
+          videos,
+          ...(files ? { files } : {}),
+          ...(unavailable ? { unavailable } : {}),
+        },
+      }
     : {}
 }
 

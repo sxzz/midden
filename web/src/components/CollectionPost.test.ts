@@ -100,6 +100,32 @@ describe('Vapor collection rendering', () => {
     // The thumbnail is the summary; a row no longer counts the media in words.
     expect(el.textContent).not.toContain('1 张图片')
   })
+  it('counts media the platform no longer serves instead of showing tiles', () => {
+    const gone = (id: string, reason?: string) =>
+      asset({
+        id,
+        state: 'unavailable',
+        sensitive: false,
+        ...(reason === undefined ? {} : { unavailable_reason: reason }),
+      })
+    const post = {
+      ...fixture,
+      assets: [fixture.assets[0]!, gone('g1', 'Deleted'), gone('g2', '')],
+    }
+    const detail = mount(CollectionPost, post)
+    // One tile for the saved image; the others only as a line, with why.
+    expect(detail.querySelectorAll('img')).toHaveLength(1)
+    expect(detail.querySelector('.unavailable-media')?.textContent).toBe(
+      '有2个不可用的媒体（已删除）',
+    )
+    expect(detail.textContent).not.toContain('媒体无法打开')
+    unmount()
+    const row = mount(CollectionRow, post)
+    expect(row.querySelectorAll('img')).toHaveLength(1)
+    expect(row.querySelector('.unavailable-media')?.textContent).toBe(
+      '有2个不可用的媒体',
+    )
+  })
   it("keeps storage states out of the reader's way", () => {
     const el = mount(CollectionPost, {
       ...fixture,

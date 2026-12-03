@@ -1,4 +1,5 @@
 <script setup vapor lang="ts">
+import { galleryAssets } from '../telegram'
 import MediaThumbs from './MediaThumbs.vue'
 import PostPoll from './PostPoll.vue'
 import QuoteNest from './QuoteNest.vue'
@@ -6,6 +7,7 @@ import LockIcon from './ui/LockIcon.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
+import UnavailableMedia from './UnavailableMedia.vue'
 import type { Collection } from '../api'
 import type { RelationCard } from '../post-relations'
 
@@ -116,10 +118,10 @@ const META = ['text-subtle', props.compact ? 'text-11' : 'text-12']
       ><RichText :parts="card.nested.parts"
     /></span>
     <MediaThumbs
-      v-if="card.nested.assets.length"
+      v-if="galleryAssets(card.nested.assets).length"
       size="small"
       desktop-size="small"
-      :assets="card.nested.assets"
+      :assets="galleryAssets(card.nested.assets)"
       :collection="{
         ...collection,
         graph: undefined,
@@ -132,6 +134,7 @@ const META = ['text-subtle', props.compact ? 'text-11' : 'text-12']
       :show-sensitive="showSensitive"
       :collection-id="card.nested.collectionId"
     />
+    <UnavailableMedia :assets="card.nested.assets" />
     <PostPoll
       v-if="card.nested.poll"
       :poll="card.nested.poll"

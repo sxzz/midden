@@ -33,6 +33,7 @@ import PlatformIcon from './ui/PlatformIcon.vue'
 import RichText from './ui/RichText.vue'
 import TimeText from './ui/TimeText.vue'
 import VerifiedBadge from './ui/VerifiedBadge.vue'
+import UnavailableMedia from './UnavailableMedia.vue'
 const props = defineProps<{
   collection: Collection
   /** When the viewer already knows it, so revisions never drop the date. */
@@ -393,6 +394,7 @@ const warnings = computed(() =>
       :collection="collection"
       :show-sensitive="showSensitive"
     />
+    <UnavailableMedia :assets="media" reasons />
     <ExternalCard :collection="collection" :show-sensitive="showSensitive" />
     <PostAttachments :collection="collection" />
     <PhotoTags :collection="collection" />

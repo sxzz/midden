@@ -19,6 +19,11 @@ import { status } from '../rpc.ts'
 import { isSessionProxyError } from '../session-proxy.ts'
 import { recovered, upstream } from '../upstream.ts'
 import {
+  buildableUnavailable,
+  markUnavailable,
+  unavailableMedia,
+} from './availability.ts'
+import {
   addRelation,
   attachEntities,
   attachMentions,
@@ -210,6 +215,8 @@ export function attachTimeline(
                   ...(post.media?.videos ?? []),
                 ]
               )
+                // Media X no longer serves is no media to filter by.
+                .filter((media: any) => !media.unavailable)
                 .map((media: any) =>
                   media.type === 'photo'
                     ? 'image'
@@ -585,6 +592,9 @@ async function sessionTimelinePage(
   for (const { node, pinned, promoted } of timelineNodes(instructions)) {
     const tweet = node.tweet ?? node
     if (pinned && /^\d+$/.test(tweet.rest_id ?? '')) pins.push(tweet.rest_id)
+    // Read before Atmosphere builds (and mutates) the node.
+    const unavailable = unavailableMedia(tweet)
+    buildableUnavailable(tweet)
     const status: any = await buildAPITwitterStatus(
       host,
       tweet,
@@ -598,6 +608,7 @@ async function sessionTimelinePage(
       return null
     })
     if (!status || isTombstone(status) || status.status) continue
+    markUnavailable(status, unavailable)
     const original = tweet.legacy?.retweeted_status_result?.result ?? node
     if ((original.tweet ?? original).rest_id === status.id)
       nodes.set(status.id, original)

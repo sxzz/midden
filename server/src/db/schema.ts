@@ -811,7 +811,12 @@ export const assets = sqliteTable(
     // for download as it is.
     kind: text({ enum: ['image', 'video', 'file'] }).notNull(),
     // `removed`: the owner removed the media; no blob, never fetched.
-    state: text({ enum: ['pending', 'ready', 'failed', 'removed'] })
+    // `unavailable`: the platform lists it but says it cannot be had (X's
+    // `ext_media_availability`); no blob, never fetched, no failure, and
+    // `error` holds the platform's reason ('' for none).
+    state: text({
+      enum: ['pending', 'ready', 'failed', 'removed', 'unavailable'],
+    })
       .notNull()
       .default('pending'),
     error: text().notNull().default(''),

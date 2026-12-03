@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { test } from 'vitest'
 import { status } from '../rpc.ts'
+import { unavailableMedia } from './availability.ts'
 import {
   accountTransport,
   checkSession,
@@ -238,7 +239,7 @@ const media = (id: string, type: 'photo' | 'video', availability?: object) => ({
     : {}),
   ...(availability ? { ext_media_availability: availability } : {}),
 })
-test('session Fetch keeps no media X marks unavailable: nothing to download or retry', async () => {
+test('session Fetch keeps media X marks unavailable as entries marked so, with the reason', async () => {
   const host = {
     t: (key: string) => key,
     twitterProxy: {
@@ -255,13 +256,35 @@ test('session Fetch keeps no media X marks unavailable: nothing to download or r
     media('104', 'video', { status: 'Unavailable', reason: 'Copyright' }),
     media('105', 'video'),
   ]
+  // As X lists a deleted video: no renditions left to name.
+  raw.legacy.extended_entities.media[3].video_info.variants = []
   const result = await parseSessionResult('900123', raw, host)
   assert.deepEqual(
-    result.resources.map((r) => r.immutableKey),
-    ['x:media:image:101', 'x:media:image:103', 'x:media:video:105'],
+    result.resources.map((r) => [r.immutableKey, r.unavailable]),
+    [
+      ['x:media:image:101', undefined],
+      ['x:media:image:102', { reason: 'Deleted' }],
+      ['x:media:image:103', undefined],
+      ['x:media:video:104', { reason: 'Copyright' }],
+      ['x:media:video:105', undefined],
+    ],
   )
+  // Not a media item it failed to read, and no marker for what X hides.
   assert.equal(result.incomplete, false)
+  assert.deepEqual(result.warnings, [])
   assert.equal(result.summary, 'User 42：post 900123[图片][图片][视频]')
+})
+
+test("a reposted tweet's unavailable media is marked on the repost too", () => {
+  const inner = tweet('900124', '43')
+  inner.legacy.extended_entities.media = [
+    media('201', 'photo', { status: 'Unavailable' }),
+  ]
+  const outer = tweet('900125', '42')
+  outer.legacy.retweeted_status_result = {
+    result: { __typename: 'TweetWithVisibilityResults', tweet: inner },
+  }
+  assert.deepEqual([...unavailableMedia(outer)], [['201', '']])
 })
 
 test("the account's tombstones and unavailable reasons say why a post is gone", () => {

@@ -102,6 +102,13 @@ export interface Resource {
    * download of it is called. Absent for media named by nothing.
    */
   fileName?: string
+  /**
+   * The platform lists the media but says it cannot be had (X's
+   * `ext_media_availability`, e.g. deleted by its author): it is kept as an
+   * entry, never downloaded. `reason` is the platform's own word, '' when
+   * it gave none.
+   */
+  unavailable?: { reason: string }
 }
 
 /** One rendition of a video on the platform's CDN. */
@@ -430,6 +437,8 @@ export const Resource = {
     if (object.height) message.height = object.height
     if (object.thumbnailUrl) message.thumbnailUrl = object.thumbnailUrl
     if (object.fileName) message.fileName = object.fileName
+    if (object.unavailable)
+      message.unavailable = { reason: object.unavailable.reason ?? '' }
     if (object.variants)
       message.variants = object.variants.map((v) => ({
         url: v?.url ?? '',

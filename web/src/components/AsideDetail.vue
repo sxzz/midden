@@ -82,7 +82,11 @@ function line(entity: Entity, author?: ReturnType<typeof authorIdentity>) {
       asText(entity.saved_text) ||
       asText(entity.saved_summary)
     if (text) return who ? `${who}：${text}` : text
-    const kinds = new Set(entity.assets?.map((asset) => asset.kind))
+    const kinds = new Set(
+      entity.assets
+        ?.filter((asset) => asset.state !== 'unavailable')
+        .map((asset) => asset.kind),
+    )
     const held = kinds.has('video')
       ? '视频动态'
       : kinds.has('image')

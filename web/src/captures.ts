@@ -240,6 +240,9 @@ export const mediaStates: Record<CaptureMedia['state'], RecordStatus> = {
   pending: { label: '等待中', tone: 'active' },
   ready: { label: '已保存', tone: 'ok' },
   failed: { label: '失败', tone: 'failed' },
+  removed: { label: '已移除', tone: 'ok' },
+  // The platform lists it but no longer serves it: nothing went wrong here.
+  unavailable: { label: '不可用', tone: 'ok' },
 }
 
 /** Records bucketed by the day or month they were made, like the library. */

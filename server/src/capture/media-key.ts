@@ -1,5 +1,5 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm'
-import { removedMedia } from '#db/schema.ts'
+import { assets, removedMedia } from '#db/schema.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
 import type { Executor } from '#db/client.ts'
 
@@ -67,4 +67,23 @@ export function isRemoved(db: Executor, key: string, limit?: number): boolean {
   if (mark.reason !== 'size' || limit === undefined) return true
   // A size the server never stated is only tried again without a limit.
   return limit > 0 && (mark.size === null || mark.size > limit)
+}
+
+/**
+ * X's reason ('' for none) when an earlier capture was told this media is
+ * unavailable, else undefined. X does not bring such media back, so a
+ * capture whose source cannot tell (the public path, see
+ * `platforms/x/availability.ts`) keeps the mark rather than failing to
+ * download it.
+ */
+export function knownUnavailable(
+  db: Executor,
+  key: string,
+): string | undefined {
+  return db
+    .select({ reason: assets.error })
+    .from(assets)
+    .where(and(eq(assets.mediaKey, key), eq(assets.state, 'unavailable')))
+    .limit(1)
+    .get()?.reason
 }

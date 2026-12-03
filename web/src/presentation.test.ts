@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   previewURL,
   safeURL,
@@ -20,6 +20,7 @@ import {
   searchTerms,
   sourceStateNotice,
   tightParts,
+  unavailableNote,
   warningList,
 } from './presentation'
 import { richContext, richText } from './rich-text'
@@ -665,4 +666,22 @@ it('says of media left out for its size that it was not downloaded, and how larg
   expect(keptStatus(kept({ oversize: true }))).toBe('超过大小上限，未下载')
   // Downloading by hand reads as any restore under way.
   expect(keptMark(kept({ oversize: true, restoring: true }))).toBe('下载中')
+})
+
+describe('unavailable media', () => {
+  const gone = (reason?: string) =>
+    asset({ id: 'gone', state: 'unavailable', unavailable_reason: reason })
+  it('is counted, with the reasons in words where there is room', () => {
+    expect(unavailableNote([asset({ id: 'kept', state: 'ready' })])).toBe('')
+    expect(unavailableNote([gone('Deleted'), gone('Deleted')])).toBe(
+      '有2个不可用的媒体',
+    )
+    expect(
+      unavailableNote([gone('Deleted'), gone(''), gone('Dmcaed')], true),
+    ).toBe('有3个不可用的媒体（已删除、版权投诉下架）')
+    // A reason not known here is X's own word.
+    expect(unavailableNote([gone('Other')], true)).toBe(
+      '有1个不可用的媒体（Other）',
+    )
+  })
 })

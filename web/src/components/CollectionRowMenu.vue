@@ -2,7 +2,7 @@
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { safeURL, type Collection } from '../api'
 import { toast } from '../composables/useToast'
-import { isRemoved, present } from '../presentation'
+import { isRemoved, isUnavailable, present } from '../presentation'
 import { isProfileEntity } from '../relations'
 import { shareSlug } from '../share'
 import { can } from '../user'
@@ -65,7 +65,9 @@ const deletable = computed(() => !shared.value && can.delete)
 const removable = computed(
   () =>
     !isProfile.value &&
-    !!props.collection?.assets.some((asset) => !isRemoved(asset)),
+    !!props.collection?.assets.some(
+      (asset) => !isRemoved(asset) && !isUnavailable(asset),
+    ),
 )
 function close() {
   open.value = false

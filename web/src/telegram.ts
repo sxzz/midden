@@ -164,9 +164,12 @@ export function topReactions(list: readonly Reaction[], most = 3) {
 /** A document that is neither image nor video: listed, not shown. */
 export const isFile = (asset: Asset) => asset.kind === 'file'
 
-/** The assets a gallery shows: every one that is not a file. */
+/**
+ * The assets a gallery shows: every one that is not a file, nor media the
+ * platform no longer serves, which is only counted (`UnavailableMedia`).
+ */
 export const galleryAssets = (assets: readonly Asset[] = []) =>
-  assets.filter((asset) => !isFile(asset))
+  assets.filter((asset) => !isFile(asset) && asset.state !== 'unavailable')
 
 /** What the post says of one of its files. */
 export interface FileInfo {
