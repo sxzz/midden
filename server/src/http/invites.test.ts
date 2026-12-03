@@ -761,6 +761,7 @@ describe('users', () => {
         passkeys: 0,
         sessions: 1,
         tokens: 0,
+        last_used_at: expect.any(String),
       },
       {
         id: s.viewer,
@@ -772,6 +773,7 @@ describe('users', () => {
         passkeys: 1,
         sessions: 2,
         tokens: 1,
+        last_used_at: expect.any(String),
       },
     ])
     // The admin's note changes, their nickname does not; empty clears it.
@@ -793,6 +795,43 @@ describe('users', () => {
       expect(
         (await s.asAdmin('PATCH', `/users/${s.viewer}`, body)).status,
       ).toBe(400)
+  })
+
+  test('the list says when each was last used, to the admin alone', async () => {
+    const s = await withViewer()
+    const ofViewer = async () =>
+      (
+        (await (await s.asAdmin('GET', '/users')).json()) as {
+          id: string
+          last_used_at: string | null
+        }[]
+      ).find((u) => u.id === s.viewer)!.last_used_at
+    // The latest of their sessions and tokens, whichever it is.
+    const session = new Date(s.clock.now() + 60_000)
+    const token = new Date(s.clock.now() + 120_000)
+    s.ctx.db
+      .update(webSessions)
+      .set({ lastUsedAt: session })
+      .where(eq(webSessions.userId, s.viewer))
+      .run()
+    expect(await ofViewer()).toBe(session.toISOString())
+    s.ctx.db
+      .update(apiTokens)
+      .set({ lastUsedAt: token })
+      .where(eq(apiTokens.userId, s.viewer))
+      .run()
+    expect(await ofViewer()).toBe(token.toISOString())
+    // None left to say it.
+    s.ctx.db.delete(webSessions).where(eq(webSessions.userId, s.viewer)).run()
+    s.ctx.db.delete(apiTokens).where(eq(apiTokens.userId, s.viewer)).run()
+    expect(await ofViewer()).toBeNull()
+    // A user reads neither the list nor it: not with their session, and
+    // their own session's answer has no such field.
+    const auth = { cookie: createSession(s.ctx.db, s.viewer) }
+    expect((await s.call('GET', '/users', undefined, auth)).status).toBe(403)
+    expect(
+      await (await s.call('GET', '/session', undefined, auth)).text(),
+    ).not.toContain('last_used_at')
   })
 
   test('each sets their own nickname with their session; no token, nobody else’s', async () => {

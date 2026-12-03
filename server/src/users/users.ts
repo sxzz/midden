@@ -110,7 +110,7 @@ export function createUser(
 
 /**
  * A user in the admin's Users page: the admin's note on them, how many ways
- * in they have, no activity.
+ * in they have, and when one was last used; no other activity.
  */
 export interface UserListing extends UserView {
   note: string | null
@@ -121,7 +121,15 @@ export interface UserListing extends UserView {
   /** Signed-in browsers not expired. */
   sessions: number
   tokens: number
+  /**
+   * The latest use of a session or an API token they still have, as coarse
+   * as those are (a session's is renewed once a day); null when none says.
+   */
+  last_used_at: string | null
 }
+
+const isoOf = (ms: number | null) =>
+  ms === null ? null : new Date(ms).toISOString()
 
 /** Every user, the admin first, then by when they joined. */
 export function listUsers(db: Database, now = Date.now()): UserListing[] {
@@ -130,6 +138,9 @@ export function listUsers(db: Database, now = Date.now()): UserListing[] {
   const count = (table: string, extra = '') =>
     sql<number>`(SELECT count(*) FROM ${sql.raw(table)} t
       WHERE t.user_id = "users"."id"${sql.raw(extra)})`.mapWith(Number)
+  const latest = (table: string) =>
+    sql<number | null>`(SELECT max(t.last_used_at) FROM ${sql.raw(table)} t
+      WHERE t.user_id = "users"."id")`.mapWith(Number)
   return db
     .select({
       id: users.id,
@@ -141,6 +152,8 @@ export function listUsers(db: Database, now = Date.now()): UserListing[] {
       passkeys: count('passkeys'),
       sessions: count('web_sessions', ` AND t.expires_at > ${Math.trunc(now)}`),
       tokens: count('api_tokens'),
+      lastUsed: latest('web_sessions'),
+      lastTokenUse: latest('api_tokens'),
     })
     .from(users)
     .orderBy(sql`${users.role} <> 'admin'`, asc(users.createdAt), asc(users.id))
@@ -155,6 +168,9 @@ export function listUsers(db: Database, now = Date.now()): UserListing[] {
       passkeys: row.passkeys,
       sessions: row.sessions,
       tokens: row.tokens,
+      last_used_at: isoOf(
+        Math.max(row.lastUsed ?? 0, row.lastTokenUse ?? 0) || null,
+      ),
     }))
 }
 

@@ -231,8 +231,9 @@ const BADGE =
         }}</span
         ><small :class="HINT"
           >加入于<TimeText :at="u.created_at" /> · {{ waysIn(u) }}</small
-        ></span
-      >
+        ><small v-if="u.last_used_at" :class="HINT"
+          >最近使用于<TimeText :at="u.last_used_at" form="day" /></small
+      ></span>
     </component>
     <ListButton v-if="users" label="邀请" :disabled="busy" @select="invite" />
   </ListSection>

@@ -20,6 +20,7 @@ const admin: AppUser = {
   passkeys: 2,
   sessions: 1,
   tokens: 1,
+  last_used_at: null,
 }
 const friend: AppUser = {
   id: 'friend',
@@ -31,6 +32,7 @@ const friend: AppUser = {
   passkeys: 2,
   sessions: 3,
   tokens: 1,
+  last_used_at: new Date(Date.now() - 86_400_000).toISOString(),
 }
 const pending: Invite = {
   id: 'invite',
@@ -306,4 +308,13 @@ it('shows an invite’s Telegram link beside the web one while the bot runs', as
   ])
   expect(button(openSheet(), '复制链接')).toBeDefined()
   expect(button(openSheet(), '复制Telegram链接')).toBeDefined()
+})
+
+it('says when a user was last used, and nothing when none says', async () => {
+  mockApi((path) => (path === '/users' ? [admin, friend] : []))
+  const el = mount()
+  await settle()
+  const rows = [...el.querySelectorAll('.user')].map((r) => r.textContent)
+  expect(rows[0]).not.toContain('最近使用于')
+  expect(rows[1]).toContain('最近使用于昨天')
 })
