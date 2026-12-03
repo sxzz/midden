@@ -221,6 +221,200 @@ test('a card pulled up stretches less and less with its colour under it, and spr
   expect(await page.evaluate(() => scrollY)).toBe(scrolled)
 })
 
+/** Each `transition` the card is given inline, from now on. */
+async function recordTransitions(sheet: Locator) {
+  await sheet.evaluate((el: HTMLElement) => {
+    const seen: string[] = []
+    Object.assign(globalThis, { seen })
+    new MutationObserver(() => {
+      if (el.style.transition) seen.push(el.style.transition)
+    }).observe(el, { attributes: true, attributeFilter: ['style'] })
+  })
+  return () =>
+    sheet
+      .page()
+      .evaluate(() => (globalThis as unknown as { seen: string[] }).seen)
+}
+/** How long the last of `transitions` slides the card, in ms. */
+function lastDuration(transitions: string[]) {
+  const last = transitions.at(-1) ?? ''
+  // The browser writes the points back with their percentages.
+  expect(last).toMatch(/^translate [\d.]+ms linear\(0 0%, /)
+  return Number(/translate ([\d.]+)ms/.exec(last)![1])
+}
+
+test('a card let go carries on at its speed: a flick slides out sooner than a slow pull', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+  const { chip, sheet } = await openTagEdit(page)
+  const title = () => sheet.locator('.sheet-title').first().boundingBox()
+  const slideOut = async (steps: number) => {
+    await chip.tap()
+    await expectCard(page, sheet)
+    const seen = await recordTransitions(sheet)
+    const box = (await title())!
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await touchDrag(page, from, { x: from.x, y: from.y + 150 }, steps)
+    await expect(sheet).toBeHidden()
+    return lastDuration(await seen())
+  }
+  // 150px in 4 moves (about 2px/ms), then in 30 (about 0.25px/ms).
+  const flicked = await slideOut(4)
+  const pulled = await slideOut(30)
+  expect(flicked).toBeLessThan(pulled)
+  expect(pulled).toBeLessThanOrEqual(260)
+  // A short one springs back, by a traced spring too.
+  await chip.tap()
+  await expectCard(page, sheet)
+  const top = (await sheet.boundingBox())!.y
+  const seen = await recordTransitions(sheet)
+  await swipeDown(page, sheet, 30)
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(top)
+  expect(lastDuration(await seen())).toBeGreaterThan(80)
+  // Its own transition again once back, for the keyboard.
+  await expect.poll(() => sheet.evaluate((el) => el.style.transition)).toBe('')
+})
+
+test('a card caught as it rises stops under the finger, then goes on to its place', async ({
+  page,
+}) => {
+  test.skip(!!process.env.E2E_WEBKIT, 'The touches go through CDP.')
+  const { chip, sheet } = await openTagEdit(page)
+  // Where the card is as the finger lands, and just after.
+  await page.evaluate(() => {
+    const at: number[] = []
+    Object.assign(globalThis, { at })
+    addEventListener(
+      'touchstart',
+      () => {
+        const card = document.querySelector('dialog.sheet-card[open]')
+        if (!card) return
+        at.push(card.getBoundingClientRect().top)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            at.push(card.getBoundingClientRect().top),
+          ),
+        )
+      },
+      { capture: true },
+    )
+  })
+  const client = await page.context().newCDPSession(page)
+  try {
+    // A tenth of the speed, so the finger surely lands on the way up.
+    await client.send('Animation.enable')
+    await client.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
+    await chip.tap()
+    await expect(sheet).toBeVisible()
+    const viewport = page.viewportSize()!
+    // On the screen, and still well below where it goes.
+    const head = sheet.locator('.sheet-head')
+    await expect
+      .poll(async () => (await head.boundingBox())!.y)
+      .toBeLessThan(viewport.height - 100)
+    const box = (await head.boundingBox())!
+    expect(box.y).toBeGreaterThan(viewport.height / 2)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + 12 }],
+    })
+    await page.waitForTimeout(150)
+    const [landed, after] = await page.evaluate(
+      () => (globalThis as unknown as { at: number[] }).at,
+    )
+    // Still on its way, and held where it was.
+    expect(landed!).toBeGreaterThan(viewport.height / 2)
+    expect(Math.abs(after! - landed!)).toBeLessThanOrEqual(1)
+    expect(Math.abs((await sheet.boundingBox())!.y - landed!)).toBeLessThan(1)
+    expect(await sheet.evaluate((el) => el.getAnimations().length)).toBe(0)
+    await client.send('Animation.setPlaybackRate', { playbackRate: 1 })
+    // Then it follows the finger from there, up a little, and let go
+    // still below its place it goes on up rather than closing.
+    const x = box.x + box.width / 2
+    for (const y of [box.y + 4, box.y - 8, box.y - 20])
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y }],
+      })
+    await expect
+      .poll(async () => (await sheet.boundingBox())!.y)
+      .toBeCloseTo(landed! - 32, 0)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+  } finally {
+    await client.detach()
+  }
+  await expectCard(page, sheet)
+})
+
+/** Capture Accounts, a card, with Add Account opened over it from inside. */
+async function openAddAccount(page: Page) {
+  await mockDesktop(page)
+  await page.goto('/captures?dialog=accounts')
+  const accounts = page.getByRole('dialog', { name: '采集账号' })
+  await expect(accounts).toContainText('X 采集来源')
+  await expectCard(page, accounts)
+  const before = (await accounts.boundingBox())!
+  await expect(accounts).toHaveCSS('scale', 'none')
+  await accounts.getByRole('button', { name: '添加账号' }).first().tap()
+  const add = page.getByRole('dialog', { name: /^添加 .* 账号$/ })
+  await expect(add).toBeVisible()
+  return { accounts, before, add }
+}
+
+test('a card under another sheet steps back, and comes forward as that closes', async ({
+  page,
+}) => {
+  const { accounts, before, add } = await openAddAccount(page)
+  await expect(accounts).toHaveAttribute('data-covered', '')
+  await expect(accounts).toHaveCSS('scale', '0.94')
+  await expect
+    .poll(() => accounts.evaluate((el) => el.getAnimations().length))
+    .toBe(0)
+  // Smaller, and up a little towards a point above the screen.
+  const covered = (await accounts.boundingBox())!
+  expect(covered.width).toBeCloseTo(before.width * 0.94, 0)
+  expect(covered.y).toBeLessThan(before.y)
+  // The one on top, inside it, is not scaled with it.
+  await expect(add).not.toHaveAttribute('data-covered')
+  await expectCard(page, add)
+  await add.getByRole('button', { name: '关闭' }).tap()
+  await expect(add).toBeHidden()
+  await expect(accounts).not.toHaveAttribute('data-covered')
+  await expect(accounts).toHaveCSS('scale', 'none')
+  await expectCard(page, accounts)
+})
+
+test.describe('with less motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('a card under another sheet stays as it is', async ({ page }) => {
+    const { accounts, before } = await openAddAccount(page)
+    await expect(accounts).toHaveAttribute('data-covered', '')
+    await expect(accounts).toHaveCSS('scale', 'none')
+    expect(await accounts.boundingBox()).toEqual(before)
+  })
+
+  test('a card closes at once from a swipe, with nothing traced', async ({
+    page,
+  }) => {
+    test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
+    const { chip, sheet } = await openTagEdit(page)
+    await chip.tap()
+    await expectCard(page, sheet)
+    const seen = await recordTransitions(sheet)
+    const top = (await sheet.boundingBox())!.y
+    await swipeDown(page, sheet, 30)
+    expect((await sheet.boundingBox())!.y).toBe(top)
+    await swipeDown(page, sheet, 300)
+    await expect(sheet).toBeHidden()
+    expect(await seen()).toEqual([])
+  })
+})
+
 test('a finger up or down a single-line field moves neither the card nor the page behind', async ({
   page,
 }) => {

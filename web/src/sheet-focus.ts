@@ -1,3 +1,5 @@
+import { stackSheet } from './sheet-stack'
+
 /**
  * Where focus starts in a sheet or dialog. `showModal` moves it to the first
  * control, which Safari on a touch screen then rings as if a key had moved
@@ -326,8 +328,9 @@ function noteScrollbar() {
 }
 
 /**
- * Opens `dialog` as a modal, with focus where the last input wants it. On
- * iOS a text field `showModal` focuses takes it in place (`teleport`).
+ * Opens `dialog` as a modal, with focus where the last input wants it, on
+ * top of any open already (sheet-stack.ts). On iOS a text field
+ * `showModal` focuses takes it in place (`teleport`).
  */
 export function showSheet(
   dialog: HTMLDialogElement | null | undefined,
@@ -346,6 +349,7 @@ export function showSheet(
   } finally {
     if (ios) dialog.removeEventListener('focus', focused, { capture: true })
   }
+  stackSheet(dialog)
   if (startsOnControl(from) || isTextField(document.activeElement)) return
   // Focusable by script only, and never ringed (style.css).
   if (!dialog.hasAttribute('tabindex')) dialog.tabIndex = -1

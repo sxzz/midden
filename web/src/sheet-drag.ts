@@ -57,6 +57,21 @@ export function rubberBand(distance: number, dimension: number) {
 }
 
 /**
+ * The pull (px, down positive) under which a sheet shows `shown` off its
+ * place: as it is down, or through `resisted` when `resisting`; through
+ * `rubberBand` up. So a sheet caught on its way goes on from the pull
+ * that has it where it is, with no jump.
+ */
+export function pullFor(shown: number, dimension: number, resisting = false) {
+  if (shown > 0) return resisting ? 40 * Math.expm1(shown / 40) : shown
+  if (shown < 0 && dimension > 0) {
+    const up = Math.min(-shown, dimension * 0.99)
+    return -(up * dimension) / (RUBBER_BAND * (dimension - up))
+  }
+  return 0
+}
+
+/**
  * Whether letting go after pulling the sheet `distance` down at `speed`
  * (px/ms, down positive) closes it: past a quarter of its height (at most
  * 120px), or a quick flick down.
@@ -192,4 +207,86 @@ export function holdTouches(root: HTMLElement) {
     root.removeEventListener('touchstart', start)
     root.removeEventListener('touchmove', move)
   }
+}
+
+/** How fast a let-go card settles (rad/ms): about 250ms from rest. */
+const SPRING = 0.024
+/** The fastest start a release carries into the spring, a multiple of it. */
+const CARRY = { towards: 2, away: 4 }
+/** The shortest and longest a release's animation takes. */
+const SPRING_MS = { min: 80, max: 600 }
+/** Points traced along the spring; the browser runs straight between them. */
+const SPRING_POINTS = 24
+
+/** A release's animation: how long, and the CSS easing it follows. */
+export interface Spring {
+  duration: number
+  easing: string
+}
+
+/** A `linear()` easing through `at` (0 to 1 over 0 to 1), ending on 1. */
+function traced(at: (u: number) => number) {
+  const end = at(1)
+  const points: string[] = []
+  for (let i = 0; i <= SPRING_POINTS; i++) {
+    const value = i === SPRING_POINTS ? 1 : at(i / SPRING_POINTS) / end
+    points.push(String(Math.round(value * 1000) / 1000))
+  }
+  return `linear(${points.join(', ')})`
+}
+
+/**
+ * The way a card let go goes the `distance` (px) left to where it is going,
+ * setting off at the `speed` it was moving (px/ms, towards there positive),
+ * so it never slows down or speeds up as the finger lifts. It `settles`
+ * back into place as a critically damped spring (iOS's sheets: no bounce),
+ * within half a percent. One that `arrives` goes off the screen and is
+ * done the moment it gets there: flicked, it flies on at the finger's
+ * speed, easing a little only should that be too fast to see; let go
+ * slower than the spring would take it, it takes the spring. As a CSS
+ * `linear()` easing over the duration, traced in evenly spaced points.
+ */
+export function spring(
+  distance: number,
+  speed: number,
+  landing: 'settles' | 'arrives' = 'settles',
+): Spring {
+  const omega = SPRING
+  const start =
+    distance > 0
+      ? Math.min(
+          CARRY.towards * omega,
+          Math.max(-CARRY.away * omega, speed / distance),
+        )
+      : 0
+  const c = omega - start
+  const at = (t: number) => 1 - (1 + c * t) * Math.exp(-omega * t)
+  let duration = SPRING_MS.max
+  if (landing === 'arrives') {
+    for (let t = 0; t <= SPRING_MS.max; t += 2)
+      if (at(t) >= 0.98) {
+        duration = t
+        break
+      }
+    const flight = speed > 0 ? distance / speed : Infinity
+    if (flight < duration) {
+      const time = Math.max(SPRING_MS.min, flight)
+      // Its start as a share of the way per share of the time: 1 flies on
+      // as it was going, more eases off to get there no sooner than `min`.
+      const k = Math.min(2, (speed * time) / distance)
+      return {
+        duration: Math.round(time),
+        easing: traced((u) => k * u + (1 - k) * u * u),
+      }
+    }
+  } else {
+    // The last moment it is still further than half a percent off.
+    for (let t = SPRING_MS.max; t >= 0; t -= 2)
+      if (Math.abs(1 - at(t)) >= 0.005) {
+        duration = t + 2
+        break
+      }
+  }
+  duration = Math.max(SPRING_MS.min, Math.min(SPRING_MS.max, duration))
+  return { duration, easing: traced((u) => at(u * duration)) }
 }

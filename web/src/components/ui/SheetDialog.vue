@@ -7,13 +7,16 @@ import {
   dragDecision,
   holdTouches,
   OWN_GESTURES,
+  pullFor,
   resisted,
   rubberBand,
   scrolledWithin,
   scrollsFurther,
+  spring,
   type DragWays,
 } from '../../sheet-drag'
 import { guardFocus, isIOS, keyboard, showSheet } from '../../sheet-focus'
+import { unstackSheet } from '../../sheet-stack'
 /**
  * The frame every sheet and dialog shares (not the viewer, nor the action
  * menu). Below 700px one of two sheets from the bottom of the screen:
@@ -141,6 +144,7 @@ watch(
 onUnmounted(() => {
   stopViewport?.()
   endDrag()
+  if (dialog.value) unstackSheet(dialog.value)
 })
 function cancel() {
   acting = undefined
@@ -206,6 +210,11 @@ function clicked(event: MouseEvent) {
 // a phone's action sheet or from 700px, and only the sheet's own content,
 // not a sheet it holds (Capture Accounts' Add Account). Closing so gives no haptic,
 // as no cancelling does.
+//
+// Let go, it carries on at the speed it was moving, as a spring (`spring`):
+// a flick slides out or back quickly, a slow let-go eases. Caught on its
+// way (rising as it opens, springing back), it stops under the finger
+// rather than jumping to where it was going.
 /** The drag under way: where it set off, and whether it is decided. */
 let drag:
   | {
@@ -217,15 +226,36 @@ let drag:
       lastTime: number
       speed: number
       distance: number
+      /** The pull that has it where it was caught on its way (`pullFor`). */
+      base: number
+      /** Where it shows, from its place, and how fast that moves (px/ms). */
+      shown: number
+      shownSpeed: number
     }
   | undefined
 /** A click right after a drag is its lift, no tap on what it ended over. */
 let draggedAt = 0
 let closing: ReturnType<typeof setTimeout> | undefined
+/** Until the spring back is done, and the card's own transition back. */
+let settling: ReturnType<typeof setTimeout> | undefined
+/** A move older than this when the finger lifts: it was held still. */
+const STILL = 100
+function lessMotion() {
+  return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+/** Whether the browser takes `linear()` easings (Safari 17.2, Chrome 113). */
+let linearEasing: boolean | undefined
+function easing(traced: string) {
+  linearEasing ??= !!globalThis.CSS?.supports?.(
+    'transition-timing-function',
+    'linear(0, 1)',
+  )
+  return linearEasing ? traced : 'cubic-bezier(0.32, 0.72, 0, 1)'
+}
 /** Which ways a drag from `target` may move the sheet, if any. */
 function dragWays(target: EventTarget | null): DragWays | undefined {
   const el = dialog.value
-  if (!el?.open || props.busy || props.actionSheet || isRail.value)
+  if (!el?.open || closing || props.busy || props.actionSheet || isRail.value)
     return undefined
   if (!(target instanceof Element) || target.closest('dialog') !== el)
     return undefined
@@ -240,10 +270,42 @@ function dragWays(target: EventTarget | null): DragWays | undefined {
   }
   return ways.down || ways.up ? ways : undefined
 }
+/**
+ * Stops the card where it shows, should it be on its way somewhere (rising
+ * as it opens, springing back, onto the keyboard): held there (`--drag`)
+ * with no animation left to carry it on. How far that is from its place.
+ */
+function catchCard(el: HTMLElement) {
+  const moving = el.getAnimations()
+  if (!moving.length) return 0
+  // Measured, as a translate on its way may still be part percentage.
+  const shows = el.getBoundingClientRect().top
+  el.dataset.dragging = ''
+  el.style.removeProperty('--drag')
+  for (const animation of moving) animation.cancel()
+  const off = Math.round(shows - el.getBoundingClientRect().top)
+  el.style.setProperty('--drag', `${off}px`)
+  return off
+}
 function startDrag(x: number, y: number, time: number, ways: DragWays) {
   const el = dialog.value!
+  clearTimeout(settling)
+  settling = undefined
   el.style.removeProperty('transition')
-  drag = { x, y, ways, lastY: y, lastTime: time, speed: 0, distance: 0 }
+  const caught = catchCard(el)
+  const base = pullFor(caught, Math.max(el.offsetHeight, 240), props.dirty)
+  drag = {
+    x,
+    y,
+    ways,
+    lastY: y,
+    lastTime: time,
+    speed: 0,
+    distance: 0,
+    base,
+    shown: caught,
+    shownSpeed: 0,
+  }
 }
 /** Follows a move; whether it is the sheet's, to keep it from scrolling. */
 function moveDrag(x: number, y: number, time: number) {
@@ -252,6 +314,8 @@ function moveDrag(x: number, y: number, time: number) {
   if (drag.decided === undefined) {
     const decided = dragDecision(x - drag.x, y - drag.y, drag.ways)
     if (decided === false) {
+      // Caught on its way, it goes on to its place.
+      if (drag.base) springBack(el)
       drag = undefined
       return false
     }
@@ -260,17 +324,21 @@ function moveDrag(x: number, y: number, time: number) {
     el.dataset.dragging = ''
   }
   const elapsed = time - drag.lastTime
-  if (elapsed > 0)
-    drag.speed = 0.6 * ((y - drag.lastY) / elapsed) + 0.4 * drag.speed
-  drag.lastY = y
-  drag.lastTime = time
-  const pulled = y - drag.y
+  const pulled = drag.base + y - drag.y
   drag.distance = drag.ways.down ? Math.max(0, pulled) : 0
   let shown = 0
   if (pulled > 0 && drag.ways.down)
     shown = props.dirty ? resisted(pulled) : pulled
   else if (pulled < 0 && drag.ways.up)
     shown = -rubberBand(-pulled, Math.max(el.offsetHeight, 240))
+  if (elapsed > 0) {
+    drag.speed = 0.6 * ((y - drag.lastY) / elapsed) + 0.4 * drag.speed
+    drag.shownSpeed =
+      0.6 * ((shown - drag.shown) / elapsed) + 0.4 * drag.shownSpeed
+  }
+  drag.lastY = y
+  drag.lastTime = time
+  drag.shown = shown
   el.style.setProperty('--drag', `${shown}px`)
   return true
 }
@@ -278,41 +346,83 @@ function releaseDrag(cancelled: boolean, time: number) {
   const el = dialog.value
   const done = drag
   drag = undefined
-  if (!done?.decided || !el) return
+  if (!done || !el) return
+  // Caught but never dragged: on to its place from where it stopped.
+  if (!done.decided) {
+    if (done.base) springBack(el)
+    return
+  }
   draggedAt = time
-  delete el.dataset.dragging
+  // Held still before letting go: nothing to carry on.
+  const speed = time - done.lastTime > STILL ? 0 : done.shownSpeed
+  // Caught on its way up, it closes only pushed down from there.
   const close =
     done.distance > 0 &&
+    (done.base <= 0 || done.lastY > done.y) &&
     !cancelled &&
     !props.dirty &&
     !props.busy &&
     dismisses(done.distance, done.speed, el.offsetHeight)
-  if (!close) return springBack(el)
+  if (!close) return springBack(el, done.shown, speed)
+  delete el.dataset.dragging
   // Slides the rest of the way out, then closes; at once with less motion.
-  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  if (lessMotion()) {
     cancel()
     requestAnimationFrame(() => el.open && springBack(el))
     return
   }
-  el.style.transition = 'translate 200ms ease-out'
+  const lift = Number.parseFloat(el.style.getPropertyValue('--keyboard-inset'))
+  const out = spring(
+    el.offsetHeight + (lift || 0) - done.shown,
+    speed,
+    'arrives',
+  )
+  el.style.transition = `translate ${out.duration}ms ${easing(out.easing)}`
   el.style.setProperty('--drag', 'calc(100% + var(--keyboard-inset, 0px))')
   closing = setTimeout(() => {
     closing = undefined
     cancel()
     // Back in place should it stay open after all.
     requestAnimationFrame(() => el.open && springBack(el))
-  }, 200)
+  }, out.duration)
 }
-/** Back in place, with the card's own transition (style below). */
-function springBack(el: HTMLElement) {
-  el.style.removeProperty('transition')
+/**
+ * Back in place from `from` (px off it), setting off at `speed` (px/ms,
+ * down positive), as a spring; with no speed known, from wherever it shows.
+ * At once with less motion.
+ */
+function springBack(el: HTMLElement, from?: number, speed = 0) {
+  clearTimeout(settling)
+  settling = undefined
+  delete el.dataset.dragging
+  if (lessMotion()) {
+    el.style.removeProperty('transition')
+    el.style.removeProperty('--drag')
+    return
+  }
+  const off =
+    from ?? (Number.parseFloat(el.style.getPropertyValue('--drag')) || 0)
+  if (!off) {
+    el.style.removeProperty('transition')
+    el.style.removeProperty('--drag')
+    return
+  }
+  const back = spring(Math.abs(off), -Math.sign(off) * speed)
+  el.style.transition = `translate ${back.duration}ms ${easing(back.easing)}`
   el.style.removeProperty('--drag')
+  // Then the card's own transition again, for the keyboard (style below).
+  settling = setTimeout(() => {
+    settling = undefined
+    el.style.removeProperty('transition')
+  }, back.duration)
 }
 /** Puts the sheet back where it belongs, with no drag under way. */
 function endDrag() {
   drag = undefined
   clearTimeout(closing)
   closing = undefined
+  clearTimeout(settling)
+  settling = undefined
   const el = dialog.value
   el?.style.removeProperty('--drag')
   el?.style.removeProperty('transition')
@@ -584,7 +694,8 @@ dialog.sheet-dialog::backdrop {
    it slides up as it opens. It rises onto the keyboard (`--keyboard-inset`)
    and follows a drag (`--drag`) by `translate`, which the GPU moves without
    laying anything out again, with the keyboard's own easing; the drag is
-   followed as it is, with none. Its colour runs on below its bottom edge
+   followed as it is, with none, and let go with a spring the script
+   traces (`linear()`). Its colour runs on below its bottom edge
    (`::after`), so neither rising nor stretching up opens a gap under it;
    the panel clips the content to its corners instead of the card. The
    grabber and the title stay on top with the ✕, the content scrolls under
@@ -605,10 +716,19 @@ dialog.sheet-dialog::backdrop {
     box-shadow: inset 0 0.5px 0 var(--sheet-edge);
     overflow: visible;
     translate: 0 calc(var(--drag, 0px) - var(--keyboard-inset, 0px));
-    transition: translate 250ms cubic-bezier(0.32, 0.72, 0, 1);
+    transform-origin: 50% -10rem;
+    transition:
+      translate 250ms cubic-bezier(0.32, 0.72, 0, 1),
+      scale 350ms cubic-bezier(0.32, 0.72, 0, 1);
   }
   dialog.sheet-card[data-dragging] {
     transition: none;
+  }
+  /* Under another sheet (sheet-stack.ts) it steps back as iOS's do: a
+     little smaller, scaled towards a point above the screen, so its top
+     shows over the one on it should that come up as high. */
+  dialog.sheet-card[data-covered] {
+    scale: 0.94;
   }
   dialog.sheet-card::after {
     content: '';
@@ -935,6 +1055,9 @@ dialog.sheet-dialog::backdrop {
   }
   dialog.sheet-card {
     transition: none;
+  }
+  dialog.sheet-card[data-covered] {
+    scale: none;
   }
 }
 </style>

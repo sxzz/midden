@@ -4,10 +4,12 @@ import {
   dragDecision,
   holdTouches,
   pans,
+  pullFor,
   resisted,
   rubberBand,
   scrolledWithin,
   scrollsFurther,
+  spring,
 } from './sheet-drag'
 
 describe('dragDecision', () => {
@@ -207,5 +209,62 @@ describe('pans', () => {
     expect(move(row)).toBe(false)
     letGo()
     root.remove()
+  })
+})
+
+describe('pullFor', () => {
+  it('gives back the pull that shows as much', () => {
+    expect(pullFor(80, 500)).toBe(80)
+    expect(resisted(pullFor(30, 500, true))).toBeCloseTo(30, 6)
+    expect(rubberBand(-pullFor(-60, 500), 500)).toBeCloseTo(60, 6)
+    expect(pullFor(0, 500)).toBe(0)
+  })
+})
+
+describe('spring', () => {
+  /** The easing's points, in time order. */
+  const points = (easing: string) =>
+    easing.slice('linear('.length, -1).split(', ').map(Number)
+
+  it('traces from 0 to 1 as a CSS linear() easing', () => {
+    const { easing, duration } = spring(200, 0)
+    expect(easing).toMatch(/^linear\(0, .*, 1\)$/)
+    const values = points(easing)
+    expect(values.length).toBe(25)
+    // From rest with no bounce: always on towards the end.
+    for (let i = 1; i < values.length; i++)
+      expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]!)
+    expect(duration).toBeGreaterThan(200)
+    expect(duration).toBeLessThan(400)
+  })
+
+  it('sets off at the speed it was let go', () => {
+    const still = points(spring(200, 0).easing)
+    const flicked = points(spring(200, 2).easing)
+    expect(flicked[1]!).toBeGreaterThan(still[1]! * 2)
+    // Moving away when let go, it goes on a little before turning back.
+    expect(Math.min(...points(spring(200, -2).easing))).toBeLessThan(0)
+  })
+
+  it('gets off the screen sooner the faster it was flicked', () => {
+    const slow = spring(400, 0.2, 'arrives').duration
+    const fast = spring(400, 3, 'arrives')
+    expect(slow).toBeGreaterThan(200)
+    expect(slow).toBeLessThanOrEqual(260)
+    // On at the finger's speed: 400px at 3px/ms.
+    expect(fast.duration).toBe(133)
+    expect(fast.easing).toMatch(/^linear\(0, 0\.042, /)
+    // Too fast to see, it eases off to take the shortest time.
+    expect(spring(400, 50, 'arrives').duration).toBe(80)
+  })
+
+  it('stays within bounds however fast or slow', () => {
+    for (const speed of [-50, -1, 0, 1, 50]) {
+      const { duration, easing } = spring(10, speed)
+      expect(duration).toBeGreaterThanOrEqual(80)
+      expect(duration).toBeLessThanOrEqual(600)
+      expect(points(easing).at(-1)).toBe(1)
+    }
+    expect(spring(0, 5).easing).toMatch(/^linear\(0, /)
   })
 })
