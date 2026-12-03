@@ -13,9 +13,11 @@ import { markRepostedBy } from '#library/catalog.ts'
 import { pastCutoff } from '#platforms/listing.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { budget, matchesOptions, storedOptions } from './options.ts'
+import { MAX_QUOTE_DEPTH, quotedPosts, quoteKey } from './quote-chain.ts'
 import { unsaveIfEmpty } from './scope.ts'
 import { dropStaging, loadStaging } from './staging.ts'
 import {
+  hydratesReferences,
   isSaved,
   markUnreferenced,
   submit,
@@ -167,6 +169,46 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
       .from(captureTargets)
       .where(eq(captureTargets.captureId, capture.id))
       .get()?.targets ?? []
+  // The post this one quotes continues its chain of quotes, one level
+  // down, while a card down there is shown.
+  const level = submission.quoteLevel
+  const quoted =
+    !capture.isCollection &&
+    options.captureReferences &&
+    level < MAX_QUOTE_DEPTH &&
+    capture.revisionId
+      ? quotedPosts(db, capture.revisionId)
+      : new Set<string>()
+  const onChain = (url: string) => {
+    if (!quoted.size) return false
+    try {
+      return quoted.has(quoteKey(ctx.platforms.resolve(url).target))
+    } catch {
+      return false
+    }
+  }
+  // Down the chain, a post that would not hydrate its references follows
+  // its quote alone, from what is saved when it is: nesting never fetches
+  // a post again, nor its author or mentions.
+  if (
+    level > 0 &&
+    submission.parentSubmission &&
+    !hydratesReferences(db, submission.parentSubmission)
+  ) {
+    for (const [index, target] of targets.entries()) {
+      if (!onChain(target.url)) continue
+      const submitted = submitChild({
+        url: target.url,
+        automatic: true,
+        refreshAfterSeconds: 0,
+        quoteLevel: level + 1,
+        key: `related:${submission.id}:${index}`,
+      })
+      if (!submitted) return
+    }
+    finish(ctx, submission.id, capture.id)
+    return
+  }
   const prefetches = loadStaging(db, capture.id)?.targetPrefetch ?? []
   // Timeline posts as listed, and those that passed the filters.
   let listed = 0
@@ -191,6 +233,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
       prefetch: prefetches[index]
         ? Buffer.from(prefetches[index], 'base64')
         : undefined,
+      ...(onChain(target.url) ? { quoteLevel: level + 1 } : {}),
       key: `related:${submission.id}:${index}`,
     })
     if (!submitted) return

@@ -611,6 +611,24 @@ test('session quote capture keeps the quoted post by reference through GraphQL n
     result.relatedTargets.some((t) => t.url === 'https://x.com/i/user/43'),
     false,
   )
+  // A quote nested in the quote (GraphQL may carry one) is the quoted
+  // post's own: only its capture reads it, as the next card down.
+  const nested = structuredClone(raw)
+  nested.quoted_status_result.result.legacy.quoted_status_id_str = '900125'
+  nested.quoted_status_result.result.quoted_status_result = {
+    result: tweet('900125', '44', 'quoted by the quoted post'),
+  }
+  const outer = await parseSessionResult('900123', nested, host)
+  assert.deepEqual(
+    outer
+      .graph!.entities.filter((e) => e.type === 'x.post')
+      .map((e) => e.externalId),
+    ['900123', '900124'],
+  )
+  assert.equal(
+    outer.relatedTargets.some((t) => t.url.endsWith('/900125')),
+    false,
+  )
   // A protected quoted post is kept by reference and does not narrow this one.
   raw.quoted_status_result.result.core.user_results.result.legacy.protected = true
   assert.equal(

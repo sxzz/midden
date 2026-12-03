@@ -282,3 +282,34 @@ test('unavailable quotes retain known IDs without inventing content; invalid and
     [{ url: 'https://x.com/x/status/21', refreshAfterSeconds: 60 }],
   )
 })
+
+test("a quote's own quote is left to the quoted post's capture", () => {
+  // FxTwitter's `quote` object carries no quote of its own; were one there
+  // (a GraphQL quote nested in a quote), it would still be the quoted
+  // post's to keep, read when that post is captured (capture's quote chain).
+  const result = FetchResponse.fromPartial({ externalId: '30', text: 'A' })
+  attachEntities(result, {
+    author: { id: '123', screen_name: 'root_author' },
+    quote: {
+      type: 'status',
+      id: '31',
+      text: 'B',
+      author: { id: '456', screen_name: 'middle' },
+      quote: { type: 'status', id: '32', text: 'C' },
+    },
+  })
+  assert.deepEqual(
+    result
+      .graph!.entities.filter((e) => e.type === 'x.post')
+      .map((e) => e.externalId),
+    ['30', '31'],
+  )
+  assert.deepEqual(
+    result.graph!.relations.filter((r) => r.type === 'quoted'),
+    [{ source: 'post', target: 'post_2', type: 'quoted' }],
+  )
+  assert.deepEqual(result.relatedTargets.map((t) => t.url).toSorted(), [
+    'https://x.com/i/user/123',
+    'https://x.com/x/status/31',
+  ])
+})

@@ -30,6 +30,7 @@ import {
   storedOptions,
   type StoredOptions,
 } from './options.ts'
+import { MAX_QUOTE_DEPTH } from './quote-chain.ts'
 import { selectedConnection } from './records.ts'
 import { requestRelations } from './relations.ts'
 import { stagePrefetch } from './staging.ts'
@@ -59,6 +60,11 @@ export interface SubmitInput {
   collectionLimit?: number
   /** For automatic targets: reuse stored content younger than this. */
   refreshAfterSeconds?: number
+  /**
+   * A reference on a post's chain of quotes: how many quotes down from the
+   * post (`MAX_QUOTE_DEPTH`).
+   */
+  quoteLevel?: number
   prefetch?: Buffer
   /**
    * How a profile expands, what its timeline keeps and whether its lists
@@ -502,6 +508,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
         libraryAdded,
         updateId: input.updateId ?? null,
         userId,
+        quoteLevel: input.quoteLevel ?? 0,
       })
       .run()
 
@@ -524,18 +531,13 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       input.parentSubmission
     ) {
       // A top-level request's or a collection page's direct child hydrates
-      // its references; references of references never expand.
-      const parent = tx
-        .select({
-          parent: submissions.parentSubmission,
-          isCollection: captures.isCollection,
-        })
-        .from(submissions)
-        .innerJoin(captures, eq(captures.id, submissions.captureId))
-        .where(eq(submissions.id, input.parentSubmission))
-        .get()
+      // its references; references of references never expand, except
+      // that a quoted post down the chain follows its own quote
+      // (`runRelated` submits only that) until the deepest card shown.
+      const level = input.quoteLevel ?? 0
       expandRelated =
-        !!parent && (parent.parent === null || parent.isCollection)
+        hydratesReferences(tx, input.parentSubmission) ||
+        (level > 0 && level < MAX_QUOTE_DEPTH && stored.captureReferences)
     }
     if (expandRelated && supports(policy, 'capture.related')) {
       tx.update(submissions)
@@ -559,6 +561,24 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
     }
     return jobView(tx, captureId, submissionId)
   })
+}
+
+/**
+ * Whether a reference submitted under this parent hydrates its own
+ * references (author, mentions, quote): a top-level request's direct child
+ * does, as does a collection page's member.
+ */
+export function hydratesReferences(tx: Executor, parentId: string): boolean {
+  const parent = tx
+    .select({
+      parent: submissions.parentSubmission,
+      isCollection: captures.isCollection,
+    })
+    .from(submissions)
+    .innerJoin(captures, eq(captures.id, submissions.captureId))
+    .where(eq(submissions.id, parentId))
+    .get()
+  return !!parent && (parent.parent === null || parent.isCollection)
 }
 
 /**

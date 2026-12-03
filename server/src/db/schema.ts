@@ -1102,6 +1102,10 @@ export const submissions = sqliteTable(
     // A timeline page where `until_existing` ran into its post cap before
     // reaching saved posts; its capture's next cursor continues it.
     timelineCapped: bool().notNull().default(false),
+    // How deep in a post's chain of quotes (or Telegram replies) this
+    // reference is: 1 for the post's own quote, 2 for that one's, up to
+    // the deepest card the web nests (MAX_QUOTE_DEPTH); 0 off the chain.
+    quoteLevel: integer().notNull().default(0),
   },
   (t) => [
     index('submissions_records')
