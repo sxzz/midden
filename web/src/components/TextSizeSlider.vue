@@ -1,19 +1,65 @@
 <script setup vapor lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import { haptic } from '../haptics'
 import { TEXT_SIZES, textScale, textSize } from '../text-size'
 // Text size, as Elk and iOS have it: a slider of steps between a small and a
 // large Aa, a dot at each step, the line and the dots up to the chosen one
-// in the accent colour, the page's text following while it moves.
-const step = computed(() =>
+// in the accent colour. A drag chooses a step and the page takes its size on
+// release: every length is rem, so a size applied mid-drag would move and
+// resize the slider under the finger. Without a drag (arrow keys, assistive
+// technology) the size applies at once.
+const applied = computed(() =>
   (TEXT_SIZES as readonly number[]).indexOf(textSize.value),
 )
+/** The step under the pointer, while it differs from the applied one's. */
+const dragged = shallowRef<number>()
+const step = computed(() => dragged.value ?? applied.value)
+const shownSize = computed(() => TEXT_SIZES[step.value]!)
+let dragging = false
+let slider: HTMLInputElement | undefined
+// Escape ends the drag here, but the browser's own goes on until release.
+let cancelled = false
+
+function press(event: PointerEvent) {
+  if (event.button !== 0) return
+  slider = event.target as HTMLInputElement
+  dragging = true
+  cancelled = false
+  window.addEventListener('keydown', escape, true)
+}
 function slide(event: Event) {
-  const size = TEXT_SIZES[Number((event.target as HTMLInputElement).value)]
-  if (size === undefined || size === textSize.value) return
-  textSize.value = size
+  const input = event.target as HTMLInputElement
+  if (cancelled) {
+    input.value = String(step.value)
+    return
+  }
+  const next = Number(input.value)
+  if (TEXT_SIZES[next] === undefined || next === step.value) return
+  if (dragging) dragged.value = next
+  else textSize.value = TEXT_SIZES[next]
   haptic('selection')
 }
+function end() {
+  dragging = false
+  dragged.value = undefined
+  window.removeEventListener('keydown', escape, true)
+}
+function release() {
+  if (dragged.value !== undefined) textSize.value = TEXT_SIZES[dragged.value]!
+  end()
+}
+function cancel(input: HTMLInputElement) {
+  end()
+  input.value = String(applied.value)
+}
+function escape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !slider) return
+  event.preventDefault()
+  event.stopPropagation()
+  cancelled = true
+  cancel(slider)
+}
+onBeforeUnmount(end)
 </script>
 
 <template>
@@ -46,15 +92,19 @@ function slide(event: Event) {
         />
       </div>
       <input
-        class="m-0 appearance-none bg-transparent h-11 w-full cursor-pointer relative focus-visible:outline-none"
+        class="m-0 appearance-none bg-transparent h-11 w-full cursor-pointer relative touch-pan-y focus-visible:outline-none"
         type="range"
         aria-label="字号"
         min="0"
         :max="TEXT_SIZES.length - 1"
         step="1"
         :value="step"
-        :aria-valuetext="textScale(textSize)"
+        :aria-valuetext="textScale(shownSize)"
+        @pointerdown="press"
         @input="slide"
+        @pointerup="release"
+        @change="release"
+        @pointercancel="cancel($event.target as HTMLInputElement)"
       />
     </div>
     <span
