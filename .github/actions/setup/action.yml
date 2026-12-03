@@ -14,8 +14,8 @@ runs:
         path: ${{ steps.pnpm-store.outputs.path }}
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: pnpm-store-${{ runner.os }}-
-    # Atmosphere is generated before `pnpm install` (whose preinstall fails
-    # without it) from the pinned FxEmbed archive, kept per pinned commit.
+    # Atmosphere's sources are generated before `pnpm install` (whose prepare
+    # builds them) from the pinned FxEmbed archive, kept per pinned commit.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/midden

@@ -36,9 +36,9 @@ Playwright 自带的浏览器在某些环境中启动不了（如缺少系统库
 
 ## Atmosphere
 
-`third_party/atmosphere` 是 FxEmbed 的 `packages/atmosphere`，不在仓库中：`node scripts/vendor-atmosphere.ts` 把它写到这里（git 忽略这个目录），来源是 `third_party/atmosphere-patches/upstream.json` 固定的上游提交加同一目录中按名称顺序排列的补丁，保留上游的格式。脚本只用 Node，不需要 git 和克隆：下载 GitHub 上这个提交的归档，只取这个包和 `LICENSE.md`，与 `upstream.json` 记录的 `filesSha256` 核对后打补丁。
+`third_party/atmosphere` 是 FxEmbed 的 `packages/atmosphere`，除 `package.json` 外不在仓库中：`node scripts/vendor-atmosphere.ts` 把它写到这里（git 忽略这个目录中的其他文件），来源是 `third_party/atmosphere-patches/upstream.json` 固定的上游提交加同一目录中按名称顺序排列的补丁，保留上游的格式。脚本只用 Node，不需要 git 和克隆：下载 GitHub 上这个提交的归档，只取这个包和 `LICENSE.md`，与 `upstream.json` 记录的 `filesSha256` 核对后打补丁。
 
-- 每个检出（worktree）在第一次 `pnpm install` 之前运行一次；补丁或固定的提交变了（如拉取之后）再运行一次。根目录的 `preinstall` 在这个目录缺失或过时（与 `upstream.json`、补丁和脚本本身不一致）时让 `pnpm install` 失败并给出这条命令。
+- 每个检出（worktree）在构建之前运行一次；补丁或固定的提交变了（如拉取之后）再运行一次。`package.json` 是生成的结果之一，但提交在仓库中：`pnpm install` 只靠它就能解析这个包和 lockfile，不需要源码（Renovate 更新 lockfile 时不运行这个脚本）。脚本生成时核对它与补丁给出的相同，不同时报错，`export`、`rebase` 和 `--update-manifest` 写入新的。源码缺失或过时（与 `upstream.json`、补丁和脚本本身不一致）时，`pnpm install` 照常完成，只是 `prepare` 不构建 Atmosphere 并给出这条命令；`pnpm build` 则失败并给出这条命令。
 - 归档按提交缓存在 `~/.cache/midden`（`XDG_CACHE_HOME` 或 `MIDDEN_CACHE_DIR` 可改），所有 worktree 共用，之后离线也能生成；输入没变时脚本什么都不做，`--force` 强制重写。离线又没有缓存时，`--repo <本地 FxEmbed 克隆>` 从本地克隆取同一个提交。
 - 不手改这个目录：改动写成补丁。`node scripts/vendor-atmosphere.ts --check` 把补丁重新应用到固定的归档上（补丁必须在原位置逐字匹配，结果与补丁记录的 blob 一致），并列出副本中与结果不同的文件。
 - 修改补丁、更新上游的步骤见 `third_party/atmosphere-patches/README.md`。

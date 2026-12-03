@@ -23,6 +23,8 @@ import {
   digest,
   edit,
   exportSeries,
+  MANIFEST,
+  ManifestMismatch,
   MARKER,
   PATCHES,
   rebase,
@@ -177,7 +179,37 @@ describe('vendor-atmosphere', () => {
     rmSync(path.join(options.root, PATCHES, '0001-x.patch'))
     assert.equal(status(options.root), 'current')
     rmSync(path.join(options.root, TARGET, MARKER))
-    assert.equal(status(options.root), 'stale')
+    // As a fresh checkout: the committed manifest, no sources.
+    assert.equal(status(options.root), 'missing')
+  })
+
+  test('writes beside a committed manifest only when the patches give it', async () => {
+    const manifest = path.join(options.root, TARGET, MANIFEST)
+    writeFileSync(manifest, '{}\n')
+    assert.equal(await write(options), 4)
+    assert.equal(target(MANIFEST), '{}\n')
+    // Committed by hand, or left behind by a patch change.
+    writeFileSync(manifest, '{"dependencies":{}}\n')
+    rmSync(path.join(options.root, TARGET, 'src'), { recursive: true })
+    rmSync(path.join(options.root, TARGET, MARKER))
+    await assert.rejects(write(options), ManifestMismatch)
+    assert.equal(target(MANIFEST), '{"dependencies":{}}\n')
+    assert.equal(status(options.root), 'missing')
+    assert.equal(await write(options, true, true), 4)
+    assert.equal(target(MANIFEST), '{}\n')
+    assert.equal(status(options.root), 'current')
+  })
+
+  test('export takes the manifest the edited series gives', async () => {
+    await write(options)
+    const work = edit(options)
+    writeFileSync(path.join(work, MANIFEST), '{"name":"patched"}\n')
+    git(work, 'commit', '-qam', 'name the package')
+    await exportSeries(options)
+    assert.equal(target(MANIFEST), '{"name":"patched"}\n')
+    rmSync(path.join(options.root, TARGET, MARKER))
+    assert.equal(await write(options), 4)
+    assert.deepEqual(await check(options), [])
   })
 
   test('refuses files that do not match the recorded digest', async () => {

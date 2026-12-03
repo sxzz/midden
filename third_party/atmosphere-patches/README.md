@@ -2,9 +2,12 @@
 
 `third_party/atmosphere` 是 FxEmbed（https://github.com/FxEmbed/FxEmbed ，MIT）的
 `packages/atmosphere`：`upstream.json` 固定的提交，按名称顺序应用本目录中的补丁，
-仓库的 `LICENSE.md` 作为 `LICENSE`。它不在 git 中：`scripts/vendor-atmosphere.ts`
-在 `pnpm install` 之前写出它（本地、CI 的 setup action、镜像的构建阶段），缺失或过时时
-根目录的 `preinstall` 失败。不手改 `third_party/atmosphere`：改补丁，再重新生成。它保留
+仓库的 `LICENSE.md` 作为 `LICENSE`。除 `package.json` 外它不在 git 中：
+`scripts/vendor-atmosphere.ts` 在构建之前写出它（本地、CI 的 setup action、镜像的构建阶段），
+缺失或过时时 `pnpm build` 失败。`package.json` 提交在仓库中，`pnpm install`（包括 Renovate
+不运行这个脚本的 lockfile 更新）只靠它解析这个包；脚本生成时核对它与补丁给出的逐字相同，
+`export`、`rebase` 和 `--update-manifest` 写入新的。不手改 `third_party/atmosphere`：改补丁，
+再重新生成。它保留
 上游的格式，仓库的格式化与 lint 不处理 `third_party/`。
 
 ## 原则：补丁只改请求方式，不改数据
@@ -95,7 +98,9 @@ midden 的 X 适配器（`server/src/platforms/x/session.ts`）复制了上游�
 ```sh
 node scripts/vendor-atmosphere.ts           # 写出 third_party/atmosphere，已是最新时不做
 node scripts/vendor-atmosphere.ts --force   # 无论如何都写
-node scripts/vendor-atmosphere.ts status    # 不是最新时失败（根目录的 preinstall）
+node scripts/vendor-atmosphere.ts --update-manifest  # 写出，并采用补丁给出的 package.json
+node scripts/vendor-atmosphere.ts status    # 不是最新时失败（根目录的 build）
+node scripts/vendor-atmosphere.ts prepare   # 是最新时构建，否则提示命令（根目录的 prepare）
 node scripts/vendor-atmosphere.ts --check   # 把补丁应用到固定的归档上，列出副本中不同的文件
 node scripts/vendor-atmosphere.ts edit      # 把补丁变成 .local/atmosphere-patches 中的提交
 node scripts/vendor-atmosphere.ts export    # 把这些提交写回为补丁，再写出副本
@@ -115,7 +120,7 @@ node scripts/vendor-atmosphere.ts rebase <提交或引用>
    （`git rebase -i upstream`，`edit`），或为新的主题加一个提交；提交信息就是补丁的说明。
    先对照上面的原则。
 3. `node scripts/vendor-atmosphere.ts export`，它也重写 `third_party/atmosphere`；然后构建、
-   测试，提交补丁。
+   测试，提交补丁和 `third_party/atmosphere/package.json`。
 
 ## 更新上游
 
@@ -123,8 +128,8 @@ node scripts/vendor-atmosphere.ts rebase <提交或引用>
    `gh api 'repos/FxEmbed/FxEmbed/commits?path=packages/atmosphere&per_page=1' --jq '.[0].sha'`，
    看看固定的提交以来改了什么（在克隆中 `git log <固定的提交>..<新提交> -- packages/atmosphere`）。
 2. `node scripts/vendor-atmosphere.ts rebase <新提交>`。没有冲突时直接导出，在
-   `upstream.json` 中记下新的提交和它的 `filesSha256`。有冲突时在
-   `.local/atmosphere-patches` 中解决（`git add`、`git rebase --continue`；上游已包含的补丁
+   `upstream.json` 中记下新的提交和它的 `filesSha256`，并重写 `package.json`（上游的依赖
+   可能变了）。有冲突时在 `.local/atmosphere-patches` 中解决（`git add`、`git rebase --continue`；上游已包含的补丁
    用 `git rebase --skip` 去掉），再 `node scripts/vendor-atmosphere.ts export`。不打日志的
    补丁不逐个解决 hunk：`git reset --hard HEAD`、
    `node scripts/vendor-atmosphere.ts strip-logging`、`git add -A`、

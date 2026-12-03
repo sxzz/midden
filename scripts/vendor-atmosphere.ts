@@ -2,13 +2,19 @@
 // patch series: `third_party/atmosphere-patches/upstream.json` pins the
 // commit and the digest of the package's files there, and the `*.patch`
 // files beside it are applied in name order. The result is not in git: this
-// script writes it to `third_party/atmosphere` (git-ignored) before
-// `pnpm install`, which refuses to run while that copy is missing or stale.
-// See the README beside the patches.
+// script writes it to `third_party/atmosphere` (git-ignored), except its
+// `package.json`, which is committed so that `pnpm install` resolves the
+// package and the lockfile without the sources (Renovate runs it without
+// this script). Writing checks that the committed manifest is what the
+// patches give; `export` and `rebase` update it. See the README beside the
+// patches.
 //
 //   node scripts/vendor-atmosphere.ts            write third_party/atmosphere (no-op when current)
 //   node scripts/vendor-atmosphere.ts --force    write it even when current
-//   node scripts/vendor-atmosphere.ts status     fail unless it is current (pnpm's preinstall)
+//   node scripts/vendor-atmosphere.ts --update-manifest
+//                                                 write it and take the manifest the patches give
+//   node scripts/vendor-atmosphere.ts status     fail unless it is current (the root build)
+//   node scripts/vendor-atmosphere.ts prepare    build it when current, else say how (pnpm's prepare)
 //   node scripts/vendor-atmosphere.ts --check    apply the series to the pinned archive and
 //                                                 compare with third_party/atmosphere
 //   node scripts/vendor-atmosphere.ts rebase <commit>
@@ -75,6 +81,9 @@ export const TARGET = 'third_party/atmosphere'
 export const WORKDIR = '.local/atmosphere-patches'
 /** In TARGET: the inputs it was written from (see `inputsKey`). */
 export const MARKER = '.vendored'
+const RUN = 'node scripts/vendor-atmosphere.ts'
+/** The one generated file in git (see the top of this file). */
+export const MANIFEST = 'package.json'
 /** Left alone in the target: the build output and installed packages. */
 const KEEP = new Set(['node_modules', 'dist'])
 const UPSTREAM_TAG = 'upstream'
@@ -670,29 +679,43 @@ export type Status = 'current' | 'missing' | 'stale'
 /** Whether TARGET was written from the current pin, patches and script. */
 export function status(root: string): Status {
   const marker = path.join(root, TARGET, MARKER)
-  if (!existsSync(marker))
-    return existsSync(path.join(root, TARGET, 'package.json'))
-      ? 'stale'
-      : 'missing'
+  if (!existsSync(marker)) return 'missing'
   return readFileSync(marker, 'utf8').trim() === inputsKey(root)
     ? 'current'
     : 'stale'
 }
 
+export class ManifestMismatch extends Error {}
+
 /**
  * Replaces the copy with pin + patches, unless it was written from the same
  * inputs already. The marker goes last, so an interrupted run is redone.
+ * The committed manifest must already be what the patches give (pnpm has
+ * installed from it), unless `updateManifest`, which takes the new one.
  */
 export async function write(
   options: Options,
   force = false,
+  updateManifest = false,
 ): Promise<number | undefined> {
   if (!force && status(options.root) === 'current') return undefined
   const files = await generate(options)
   const target = path.join(options.root, TARGET)
+  const manifest = path.join(target, MANIFEST)
+  const expected = files.get(MANIFEST)?.data
+  if (
+    !updateManifest &&
+    existsSync(manifest) &&
+    (!expected || !readFileSync(manifest).equals(expected))
+  )
+    throw new ManifestMismatch(
+      `${TARGET}/${MANIFEST} (committed) is not what the patches give. Run\n  ${RUN} --update-manifest\nand commit it with the patches.`,
+    )
   mkdirSync(target, { recursive: true })
+  // The manifest is overwritten below, never left missing from the checkout.
   for (const name of readdirSync(target))
-    if (!KEEP.has(name)) rmSync(path.join(target, name), { recursive: true })
+    if (!KEEP.has(name) && name !== MANIFEST)
+      rmSync(path.join(target, name), { recursive: true })
   for (const [name, file] of files) {
     const out = path.join(target, name)
     mkdirSync(path.dirname(out), { recursive: true })
@@ -887,7 +910,7 @@ export async function exportSeries(options: Options) {
     commit,
     filesSha256,
   })
-  await write(options, true)
+  await write(options, true, true)
   rmSync(work, { recursive: true, force: true })
   return commit
 }
@@ -975,7 +998,11 @@ function sizes(root: string) {
   })
 }
 
-const RUN = 'node scripts/vendor-atmosphere.ts'
+function notCurrent(state: Status) {
+  return state === 'missing'
+    ? `the sources of ${TARGET} are not written. They are generated, not in git: run\n  ${RUN}\n(once per checkout, and after the patches change; see CONTRIBUTING.md).`
+    : `${TARGET} is out of date with ${PATCHES}. Run\n  ${RUN}\nto rewrite it.`
+}
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
@@ -983,6 +1010,8 @@ if (import.meta.main) {
   const repo = repoAt === -1 ? undefined : args.splice(repoAt, 2)[1]
   const forceAt = args.indexOf('--force')
   if (forceAt !== -1) args.splice(forceAt, 1)
+  const updateAt = args.indexOf('--update-manifest')
+  if (updateAt !== -1) args.splice(updateAt, 1)
   const options: Options = {
     root: path.resolve(import.meta.dirname, '..'),
     repo,
@@ -993,13 +1022,21 @@ if (import.meta.main) {
       case 'status': {
         const state = status(options.root)
         if (state !== 'current') {
-          console.error(
-            state === 'missing'
-              ? `${TARGET} is missing. It is generated, not in git: run\n  ${RUN}\nfirst (once per checkout; see CONTRIBUTING.md).`
-              : `${TARGET} is out of date with ${PATCHES}. Run\n  ${RUN}\nto rewrite it.`,
-          )
+          console.error(`Cannot build Atmosphere: ${notCurrent(state)}`)
           process.exitCode = 1
         }
+        break
+      }
+      case 'prepare': {
+        // Installing needs only the committed manifest; the build needs the
+        // sources, so without them it is left for later, with the reason.
+        const state = status(options.root)
+        if (state === 'current')
+          execFileSync('pnpm', ['--filter', '@fxembed/atmosphere', 'build'], {
+            cwd: options.root,
+            stdio: 'inherit',
+          })
+        else console.warn(`Not building Atmosphere: ${notCurrent(state)}`)
         break
       }
       case '--check': {
@@ -1053,7 +1090,11 @@ if (import.meta.main) {
         break
       }
       case undefined: {
-        const count = await write(options, forceAt !== -1)
+        const count = await write(
+          options,
+          forceAt !== -1 || updateAt !== -1,
+          updateAt !== -1,
+        )
         console.info(
           count === undefined
             ? `${TARGET} is current.`

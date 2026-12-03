@@ -302,7 +302,7 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ## 依赖更新
 
-Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（Atmosphere 的固定提交与补丁）不在更新范围内，按 `third_party/atmosphere-patches/README.md` 手动更新。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
+Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（Atmosphere 的固定提交与补丁）不在更新范围内，按 `third_party/atmosphere-patches/README.md` 手动更新。Renovate 更新 lockfile 时不生成 Atmosphere，只靠仓库中的 `third_party/atmosphere/package.json` 解析这个工作区包。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。
 
 预设不会更新 `package.json` 的 `devEngines`（Node、pnpm 版本）和 Dockerfile 的 `ALPINE_VERSION`，这些需要手动升级。
 
