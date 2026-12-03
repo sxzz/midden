@@ -365,3 +365,46 @@ it('nests a Telegram reply’s own reply; incoming cards never nest', () => {
   expect(replied.nested).toMatchObject({ type: 'replied', text: 'first' })
   expect(cards.find((card) => !card.outgoing)?.nested).toBeUndefined()
 })
+
+it('gives each card its post’s poll, at every level', () => {
+  const choices = [{ label: '山里' }, { label: '海边' }]
+  const counts = { poll_votes_1: 3, poll_votes_2: 1 }
+  const saved_poll = {
+    data: { poll: { choices, question: '周末去哪？' }, ...counts },
+    observed_at: '2026-11-20T00:00:00Z',
+  }
+  const [card] = relationCards(
+    withIncoming(
+      [],
+      [{ source: 'post', target: 'quoted', type: 'quoted' }],
+      [
+        root,
+        entity({
+          key: 'quoted',
+          type: 'x.post',
+          external_id: '5',
+          saved_collection_id: 'saved-quoted',
+          // A Telegram poll without text: its summary is the question.
+          saved_summary: '周末去哪？',
+          saved_poll,
+          saved_reference: {
+            type: 'quoted',
+            entity: entity({
+              key: 'deep',
+              type: 'x.post',
+              external_id: '6',
+              saved_collection_id: 'saved-deep',
+              saved_text: '更里面的一条',
+              saved_poll,
+            }),
+          },
+        }),
+      ],
+    ),
+  )
+  expect(card?.poll?.total).toBe(4)
+  expect(card?.poll?.choices.map((c) => c.share)).toEqual([0.75, 0.25])
+  expect(card?.text).toBe('')
+  expect(card?.nested?.poll?.total).toBe(4)
+  expect(card?.nested?.text).toBe('更里面的一条')
+})

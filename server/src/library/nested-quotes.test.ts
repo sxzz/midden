@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { capture, entity, graph, libraryContext } from '#testing/library.ts'
+import { SYSTEM } from '#users/principal.ts'
 import { listCollections } from './list.ts'
+import { getPublicCollection } from './public.ts'
 import { getCollection } from './read.ts'
+import { createShare } from './shares.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { EntityView } from './views.ts'
 
@@ -122,4 +125,57 @@ describe('nested quotes', () => {
     expect(incoming.map((i) => i.entity.external_id)).toEqual(['1'])
     expect(incoming[0]!.entity.saved_reference).toBeUndefined()
   })
+})
+
+test('a quoted post’s poll reads with its newest counts at every level', async () => {
+  let votes = 3
+  const made = libraryContext((req) => {
+    const id = req.externalId
+    const quoted = ({ 1: '2', 2: '3' } as Record<string, string>)[id]
+    const root = entity('root', 'fake.post', id, {
+      // Post 1 has no poll; those it quotes do.
+      ...(id === '1'
+        ? {}
+        : {
+            poll: { choices: [{ label: 'Tea' }, { label: 'Coffee' }] },
+            poll_votes_1: votes,
+            poll_votes_2: 1,
+          }),
+    })
+    return {
+      text: `text of ${id}`,
+      graph: graph(
+        [root, ...(quoted ? [entity('quote', 'fake.post', quoted)] : [])],
+        ...(quoted
+          ? [['root', 'quoted', 'quote'] as [string, string, string]]
+          : []),
+      ),
+    }
+  })
+  ctx = made.ctx
+  await capture(ctx, post('3'))
+  const second = await capture(ctx, post('2'))
+  const quoting = await capture(ctx, post('1'))
+  // Newer counts alone make no new version, and still show.
+  votes = 8
+  await capture(ctx, { url: post('2'), refreshId: second.collectionId })
+  const quote = quoteOf(ctx, quoting.collectionId)
+  const share = createShare(ctx.db, {
+    target: 'collection',
+    id: quoting.collectionId,
+  }).slug
+  const shared = getPublicCollection(
+    { ...ctx, principal: SYSTEM },
+    share,
+    quoting.collectionId,
+  )
+  expect(
+    shared.graph!.entities.find((e) => e.key === 'quote')!.saved_poll,
+  ).toEqual(quote.saved_poll)
+  expect(quote.saved_poll?.data).toEqual({
+    poll: { choices: [{ label: 'Tea' }, { label: 'Coffee' }] },
+    poll_votes_1: 8,
+    poll_votes_2: 1,
+  })
+  expect(quote.saved_reference!.entity.saved_poll?.data.poll_votes_1).toBe(3)
 })

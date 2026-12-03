@@ -155,3 +155,92 @@ test('the post page shows an ended poll’s result, choices kept as X ordered th
       .evaluate((el) => getComputedStyle(el).fontWeight)
   expect(Number(await weight(0))).toBeGreaterThan(Number(await weight(1)))
 })
+
+for (const width of [390, 1280]) {
+  test(`quote cards show their posts’ polls at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const quoting = pollPost(
+      '66666666-6666-4666-8666-666666666663',
+      '3',
+      '大家投一下。',
+      { text: '大家投一下。' },
+      '2026-11-22T08:00:00Z',
+    )
+    // A saved post with a poll, quoting another with one.
+    const saved = (id: number, label: string, next?: object): object => ({
+      key: `q${id}`,
+      type: 'x.post',
+      external_id: String(id),
+      saved_collection_id: `00000000-0000-4000-8000-000000000${id}`,
+      saved_text: `第${id}条`,
+      saved_poll: {
+        data: {
+          poll: {
+            choices: [{ label }, { label: '都行' }],
+            ends_at: '2026-11-21T08:00:00Z',
+          },
+          poll_votes_1: 3,
+          poll_votes_2: 1,
+          poll_final: true,
+        },
+        observed_at: '2026-11-22T08:00:00Z',
+      },
+      data: {},
+      ...(next ? { saved_reference: { type: 'quoted', entity: next } } : {}),
+    })
+    quoting.graph.entities.push({
+      ...(saved(901, '山里', saved(902, '海边')) as typeof author),
+      key: 'quoted',
+    })
+    quoting.graph.relations.push({
+      source: 'post',
+      target: 'quoted',
+      type: 'quoted',
+    })
+    await page.route('**/v1/collections', (r) =>
+      r.fulfill({ json: { items: [quoting] } }),
+    )
+    await page.route(/\/v1\/collections\?/, (r) =>
+      r.fulfill({ json: { items: [quoting] } }),
+    )
+    await page.route(`**/v1/collections/${quoting.id}`, (r) =>
+      r.fulfill({ json: quoting }),
+    )
+    // The quoted post's own page, which its card opens.
+    const quotedId = '00000000-0000-4000-8000-000000000901'
+    await page.route(`**/v1/collections/${quotedId}`, (r) =>
+      r.fulfill({
+        json: pollPost(quotedId, '901', '第901条', {}, '2026-11-22T08:00:00Z'),
+      }),
+    )
+    for (const [path, scope] of [
+      ['/', '.row'],
+      [`/collection/${quoting.id}`, 'article.post'],
+    ]) {
+      await page.goto(path!)
+      const card = page.locator(`${scope} .quote`)
+      const polls = card.locator('.poll')
+      await expect(polls).toHaveCount(2)
+      await expect(polls.nth(0).locator('.summary')).toHaveText(
+        '4 票 · 已结束 · 最终结果',
+      )
+      await expect(card.locator('.nested-quote .poll')).toContainText('海边')
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true)
+    }
+    // The poll is part of the card: a click on it opens that post.
+    // Forced: the card's link takes the pointer over the choice, as meant.
+    await page
+      .locator('article.post .quote .poll .choice')
+      .first()
+      .click({ force: true })
+    await expect(page).toHaveURL(/\/collection\/0{8}-.*901$/)
+  })
+}

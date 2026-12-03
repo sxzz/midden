@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import MediaThumbs from './MediaThumbs.vue'
+import PostPoll from './PostPoll.vue'
 import QuoteNest from './QuoteNest.vue'
 import LockIcon from './ui/LockIcon.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
@@ -101,9 +102,11 @@ const META = ['text-subtle', props.compact ? 'text-11' : 'text-12']
       :href="card.nested.href"
       :target="card.nested.external ? '_blank' : undefined"
       :rel="card.nested.external ? 'noopener noreferrer' : undefined"
-      :aria-labelledby="`${uid}-text`"
+      :aria-labelledby="card.nested.text ? `${uid}-text` : undefined"
+      :aria-label="card.nested.text ? undefined : card.nested.poll?.question"
     />
     <span
+      v-if="card.nested.text"
       :id="`${uid}-text`"
       class="nested-text whitespace-pre-wrap [overflow-wrap:anywhere] [text-wrap:pretty]"
       :class="
@@ -128,6 +131,12 @@ const META = ['text-subtle', props.compact ? 'text-11' : 'text-12']
       }"
       :show-sensitive="showSensitive"
       :collection-id="card.nested.collectionId"
+    />
+    <PostPoll
+      v-if="card.nested.poll"
+      :poll="card.nested.poll"
+      class="pointer-events-none"
+      compact
     />
     <QuoteNest
       :card="card.nested"

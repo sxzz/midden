@@ -7,6 +7,7 @@ import { previewURL, type Collection } from '../api'
 import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
 import { useEntryState } from '../entry-state'
 import { navigatesHere, openInNewTab } from '../navigation'
+import { pollOf } from '../poll'
 import {
   collectionTime,
   present,
@@ -344,7 +345,7 @@ const storage = computed(() =>
         />
         <PostAttachments :collection="collection" compact />
         <PhotoTags :collection="collection" />
-        <PostPoll :collection="collection" compact />
+        <PostPoll :poll="pollOf(collection)" compact />
         <PostRelations
           :collection="collection"
           :show-sensitive="showSensitive"

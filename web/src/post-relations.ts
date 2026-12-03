@@ -1,5 +1,6 @@
 import { withoutArticleLink } from './article'
 import { platformOf } from './platforms'
+import { pollView, type PollView } from './poll'
 import {
   authoredBy,
   authorIdentity,
@@ -49,6 +50,8 @@ export interface RelationCard {
   /** A profile card's own account, shown inside its link. */
   account?: RelationAuthor
   published: string
+  /** The card's post's poll, shown in the card. */
+  poll?: PollView
   /**
    * The post this card's post quotes (or, on Telegram, replies to) in
    * turn, drawn inside it as X does, down to `MAX_NESTED` cards.
@@ -226,17 +229,29 @@ function buildCards(
     // the author the card already shows.
     const summary = entity.saved_summary?.trim() || ''
     const named = author?.name && summary.startsWith(`${author.name}：`)
+    // A saved post's own capture has the counts; the quoting one has none.
+    const poll = postLink
+      ? pollView(
+          entity.saved_poll?.data ?? entity.data,
+          entity.saved_poll?.observed_at ?? collection.observed_at,
+        )
+      : undefined
+    const written = withoutArticleLink(
+      (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
+        entity.saved_text?.trim() ||
+        '',
+    )
     const text =
-      withoutArticleLink(
-        (typeof entity.data.text === 'string' ? entity.data.text.trim() : '') ||
-          entity.saved_text?.trim() ||
-          '',
-      ) ||
+      written ||
       // The summary ends with a marker per media item (「[图片]」) for
       // text-only places; the card shows the media themselves.
-      (named ? summary.slice(author.name!.length + 1) : summary)
-        .replace(MEDIA_MARKERS, '')
-        .trim()
+      // A Telegram poll without text is summed up by its question, which
+      // the poll itself shows.
+      (poll?.question
+        ? ''
+        : (named ? summary.slice(author.name!.length + 1) : summary)
+            .replace(MEDIA_MARKERS, '')
+            .trim())
     const name =
       typeof entity.data.name === 'string' ? entity.data.name.trim() : ''
     const key = `${outgoing ? 'out' : 'in'}:${type}:${entity.type}:${externalId || entity.saved_collection_id || entity.key}`
@@ -262,8 +277,8 @@ function buildCards(
       continue
     }
     const assets = postLink ? entity.assets || [] : []
-    // A post of media alone shows them, with no stand-in for its text.
-    const body = text || (assets.length ? '' : placeholder)
+    // A post of media or a poll alone shows them, with no stand-in for text.
+    const body = text || (assets.length || poll?.question ? '' : placeholder)
     const below =
       outgoing && postLink
         ? nestedCard(collection, entity, captured, chain, level)
@@ -273,6 +288,7 @@ function buildCards(
       type,
       outgoing,
       assets,
+      poll,
       collectionId: entity.saved_collection_id,
       author: attribution ?? prior?.author,
       account: fillAccount(account, prior?.account),

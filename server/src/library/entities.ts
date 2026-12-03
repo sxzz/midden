@@ -11,6 +11,7 @@ import {
   avatarOf,
   head,
   hydrate,
+  iso,
   list,
   metricsOf,
   parseJson,
@@ -21,6 +22,7 @@ import {
   type GraphView,
   type IncomingRelation,
   type Reader,
+  type SavedPoll,
   type SavedReference,
 } from './views.ts'
 
@@ -319,6 +321,7 @@ function attachSavedSummaries(
     if (post.summary) entity.saved_summary = post.summary
     if (post.text) entity.saved_text = post.text
     if (post.author) entity.saved_author = post.author
+    if (post.poll) entity.saved_poll = post.poll
     if (post.mentions.length) entity.saved_mentions = post.mentions
     if (post.assets.length) (entity.assets ??= []).push(...post.assets)
   }
@@ -430,12 +433,40 @@ export interface SavedPost {
   /** The accounts its root mentions, by handle and name. */
   mentions: EntityView[]
   assets: AssetView[]
+  poll?: SavedPoll
+}
+
+const POLL_KEY = /^poll(?:_votes_\d+|_voters|_final)?$/
+
+/** The root's poll with the counts last read, out of its other data. */
+function savedPoll(row: {
+  poll_data: string | null
+  metrics: string | null
+  type: string | null
+  external: string | null
+  observed_at: number
+}): SavedPoll | undefined {
+  if (!row.poll_data) return
+  const data = overlayMetrics(
+    parseJson<Record<string, unknown>>(row.poll_data),
+    row.metrics
+      ? parseJson<Metrics>(row.metrics)[
+          metricKey({ type: row.type!, external_id: row.external! })
+        ]
+      : undefined,
+  )
+  return {
+    data: Object.fromEntries(
+      Object.entries(data).filter(([key]) => POLL_KEY.test(key)),
+    ),
+    observed_at: iso(row.observed_at),
+  }
 }
 
 /**
  * Saved collections' heads: what a post shown only by reference says, who
- * wrote it and whom it mentions (linked like any graph entity) and its
- * content media.
+ * wrote it and whom it mentions (linked like any graph entity), its
+ * content media and its poll.
  */
 export function savedPosts(
   r: Reader,
@@ -454,13 +485,31 @@ export function savedPosts(
     author_external: string | null
     author_data: string | null
     author_avatar: string | null
+    poll_data: string | null
+    metrics: string | null
+    type: string | null
+    external: string | null
+    observed_at: number
   }>(sql`
     SELECT c.value AS collection, r.payload ->> 'summary' AS summary,
       r.payload ->> 'text' AS text, r.capture_id, ${sql.raw(AUTHOR_COLUMNS)},
-      ${sql.raw(avatarOf('r', 'author_ref.entity_key'))} AS author_avatar
+      ${sql.raw(avatarOf('r', 'author_ref.entity_key'))} AS author_avatar,
+      a.observed_at, subject.kind AS type, subject.external_id AS external,
+      CASE WHEN json_type(subject_version.data, '$.poll') = 'object'
+        THEN subject_version.data END AS poll_data,
+      -- The newest counts, even when that capture reused an older revision.
+      CASE WHEN json_type(subject_version.data, '$.poll') = 'object' THEN
+        (SELECT m.metrics FROM captures cap
+          JOIN capture_metrics m ON m.capture_id = cap.id
+          WHERE cap.collection_id = a.id AND cap.state IN ('complete', 'partial')
+          ORDER BY cap.finished_at DESC, cap.id DESC LIMIT 1) END AS metrics
     FROM json_each(${list(ids)}) c
+    JOIN collections a ON a.id = c.value
     JOIN revisions r ON r.id = ${sql.raw(head('c.value'))}
     LEFT JOIN revision_entities root ON root.revision_id = r.id AND root.is_root = 1
+    LEFT JOIN entity_versions subject_version
+      ON subject_version.id = root.entity_version_id
+    LEFT JOIN entities subject ON subject.id = subject_version.entity_id
     ${sql.raw(authorJoins('r.id', 'root.entity_key'))}`)
   const authors: GraphView = { root: '', entities: [], relations: [] }
   const media = assetsByCapture(
@@ -510,6 +559,8 @@ export function savedPosts(
       mentions: mentions.get(row.collection) ?? [],
       assets: (media.get(row.capture_id) ?? []).filter((a) => !a.purpose),
     }
+    const poll = savedPoll(row)
+    if (poll) post.poll = poll
     if (row.author_id) {
       post.author = {
         id: row.author_id,
@@ -710,6 +761,7 @@ export function attachIncomingRelations(r: Reader, view: CollectionView): void {
     if (assets.length) relation.entity.assets = assets
     else delete relation.entity.assets
     relation.author ??= post.author
+    if (post.poll) relation.entity.saved_poll = post.poll
     if (post.mentions.length) relation.entity.saved_mentions = post.mentions
   }
   view.incoming_relations = incoming

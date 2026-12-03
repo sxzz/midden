@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { previewURL, type Asset, type Collection } from '../api'
 import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
 import { platform } from '../platforms'
+import { pollOf } from '../poll'
 import {
   isRemoved,
   isRestoring,
@@ -395,7 +396,7 @@ const warnings = computed(() =>
     <ExternalCard :collection="collection" :show-sensitive="showSensitive" />
     <PostAttachments :collection="collection" />
     <PhotoTags :collection="collection" />
-    <PostPoll :collection="collection" />
+    <PostPoll :poll="pollOf(collection)" />
     <PostRelations
       :collection="collection"
       :captured="captured"

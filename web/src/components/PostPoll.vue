@@ -1,15 +1,13 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { formatShare, formatVotes, pollOf, pollSummary } from '../poll'
-import type { Collection } from '../api'
+import { formatShare, formatVotes, pollSummary, type PollView } from '../poll'
 
 const props = defineProps<{
-  collection: Collection
-  /** A list row: smaller, closer to the text. */
+  poll?: PollView
+  /** A list row or a quote card: smaller, closer to the text. */
   compact?: boolean
 }>()
-const poll = computed(() => pollOf(props.collection))
-const summary = computed(() => (poll.value ? pollSummary(poll.value) : ''))
+const summary = computed(() => (props.poll ? pollSummary(props.poll) : ''))
 </script>
 
 <template>

@@ -177,6 +177,8 @@ export interface EntityView {
    */
   saved_lang?: string
   saved_author?: EntityView
+  /** For a post kept by reference whose saved version has a poll. */
+  saved_poll?: SavedPoll
   /**
    * For a post kept by reference: the accounts its saved text mentions
    * (handle and name), linked like any graph entity, so its @handles
@@ -197,6 +199,13 @@ export interface EntityView {
   saved_reference?: SavedReference
   /** An author's newest complete version, when it differs from this one. */
   current?: EntityVersionView
+}
+
+export interface SavedPoll {
+  /** `poll`, `poll_votes_<n>`, `poll_voters` and `poll_final` only. */
+  data: Record<string, unknown>
+  /** When the counts were read, as the saved collection's `observed_at`. */
+  observed_at: string
 }
 
 export interface SavedReference {

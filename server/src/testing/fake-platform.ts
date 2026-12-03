@@ -72,7 +72,7 @@ export function fakePlatform(
         {
           name: 'fake.post',
           jsonSchema: Buffer.alloc(0),
-          metricPaths: ['/likes'],
+          metricPaths: ['/likes', '/poll_votes_1', '/poll_votes_2'],
           volatilePaths: ['/facets'],
         },
         {

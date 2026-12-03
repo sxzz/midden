@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { relationCards } from '../post-relations'
 import MediaThumbs from './MediaThumbs.vue'
+import PostPoll from './PostPoll.vue'
 import QuoteNest from './QuoteNest.vue'
 import LockIcon from './ui/LockIcon.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
@@ -183,8 +184,11 @@ const META = computed(() => [
         :target="relation.external ? '_blank' : undefined"
         :rel="relation.external ? 'noopener noreferrer' : undefined"
         :aria-labelledby="
-          relation.account ? undefined : `${uid}-${relation.key}`
+          relation.account || !relation.text
+            ? undefined
+            : `${uid}-${relation.key}`
         "
+        :aria-label="relation.text ? undefined : relation.poll?.question"
       >
         <!-- The account reads like a quoted post's author row. -->
         <span v-if="relation.account" class="account" :class="AUTHOR">
@@ -221,7 +225,7 @@ const META = computed(() => [
         </span>
       </a>
       <span
-        v-if="!relation.account"
+        v-if="!relation.account && relation.text"
         :id="`${uid}-${relation.key}`"
         class="text whitespace-pre-wrap [overflow-wrap:anywhere] [text-wrap:pretty]"
         :class="
@@ -243,6 +247,13 @@ const META = computed(() => [
         }"
         :show-sensitive="showSensitive"
         :collection-id="relation.collectionId"
+      />
+      <!-- Clicks go through to the card's link: there is nothing to press. -->
+      <PostPoll
+        v-if="relation.poll"
+        :poll="relation.poll"
+        class="pointer-events-none"
+        compact
       />
       <QuoteNest
         v-if="relation.nested || relation.more"
