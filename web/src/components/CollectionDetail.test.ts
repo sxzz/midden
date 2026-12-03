@@ -3,7 +3,7 @@ import { createVaporApp } from 'vue'
 import { shareSlug } from '../share'
 import { collection, mockApi, type Request } from '../testing/api'
 import CollectionDetail from './CollectionDetail.vue'
-import type { Collection, HistoryPoint, Watch } from '../api'
+import type { Collection, Entity, HistoryPoint, Watch } from '../api'
 const push = vi.fn()
 vi.mock('vue-router', async () => {
   const { resolve } = await import('../testing/router')
@@ -138,7 +138,7 @@ const corner = (el: HTMLElement) =>
 /** The profile's line under its name, linking to it on its platform. */
 const accountLine = (el: HTMLElement) =>
   [...el.querySelectorAll<HTMLAnchorElement>('.post header a')].find((a) =>
-    a.textContent?.includes('X账号'),
+    a.textContent?.includes('@synthetic'),
   )
 
 it("puts update and overflow in a profile card's corner, its own line links to it on X; update opens the sheet", async () => {
@@ -146,7 +146,10 @@ it("puts update and overflow in a profile card's corner, its own line links to i
   await vi.waitFor(() => expect(corner(el)).toEqual(['更新', '更多操作']))
   // The profile's line under its name opens it on X instead of the corner.
   const line = accountLine(el)!
-  expect(line.textContent).toBe('X账号 · @synthetic↗')
+  expect(line.textContent).toBe('@synthetic↗')
+  expect(line.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+    'X',
+  )
   expect(line.getAttribute('href')).toBe('https://x.com/synthetic')
   expect(line.getAttribute('target')).toBe('_blank')
   // The list keeps scheduled updates and the pages; public share and the
@@ -342,6 +345,70 @@ it('a post has no scheduled updates', async () => {
   const { el } = await mount(post)
   await vi.waitFor(() => expect(corner(el)[0]).toBe('更新'))
   expect(el.textContent).not.toContain('定期更新')
+})
+
+/** A post by an account whose newest profile reads `current`. */
+const authored = (current: Entity['data']): Collection => ({
+  ...post,
+  graph: {
+    root: 'post',
+    relations: [{ source: 'post', target: 'author', type: 'authored_by' }],
+    entities: [
+      ...post.graph!.entities,
+      {
+        key: 'author',
+        type: 'x.profile',
+        external_id: '1',
+        data: { name: '旧名字', username: 'synthetic', metadata: {} },
+        current: { id: 'v2', data: current },
+      },
+    ],
+  },
+})
+
+it('switches the authors between their newest and captured profiles in the menu', async () => {
+  const { el } = await mount(
+    authored({ name: '新名字', username: 'synthetic', metadata: {} }),
+  )
+  const name = () => el.querySelector('.post .author .name')?.textContent
+  expect(name()).toBe('新名字')
+  // Not on the card: in its overflow menu, first.
+  expect(el.querySelector('.post header')?.textContent).not.toContain('资料')
+  const items = () =>
+    [...el.querySelectorAll('.action')].map((b) => b.textContent?.trim())
+  expect(items()[0]).toBe('显示抓取时资料')
+  button(el, '显示抓取时资料').click()
+  await vi.waitFor(() => expect(name()).toBe('旧名字'))
+  expect(items()[0]).toBe('显示最新资料')
+  button(el, '显示最新资料').click()
+  await vi.waitFor(() => expect(name()).toBe('新名字'))
+})
+
+it('offers no profile switch when the newest profile looks the same', async () => {
+  // Only the counts changed.
+  const { el } = await mount(
+    authored({
+      name: '旧名字',
+      username: 'synthetic',
+      metadata: { followers: 2 },
+    }),
+  )
+  await vi.waitFor(() => expect(corner(el)).toContain('更多操作'))
+  expect(el.textContent).not.toContain('抓取时资料')
+  expect(el.textContent).not.toContain('最新资料')
+})
+
+it("keeps a profile's update label on a phone; a post's is a round icon there", async () => {
+  // jsdom has no container queries: what hides the label is its class.
+  const label = (el: HTMLElement) =>
+    el.querySelector('.card-actions .update .label')!
+  let { el } = await mount()
+  await vi.waitFor(() => expect(corner(el)[0]).toBe('更新'))
+  expect(label(el).className).not.toContain('max-rail:hidden')
+  unmount()
+  ;({ el } = await mount(post))
+  await vi.waitFor(() => expect(corner(el)[0]).toBe('更新'))
+  expect(label(el).className).toContain('max-rail:hidden')
 })
 
 it('shows no update behind a public link, only the link to X and copy link on the card', async () => {

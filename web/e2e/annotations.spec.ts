@@ -295,7 +295,7 @@ test('the note and the tags share one save state in the toggle row', async ({
   await expect(state).toHaveText('已保存')
 })
 
-test('on a phone the update button is a round icon and the name stays on one line', async ({
+test("on a phone a post's update button is a round icon and the name stays on one line", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })

@@ -585,10 +585,17 @@ for (const width of [390, 800])
     await mockDesktop(page)
     await page.goto(`/collection/${PROFILE_ID}`)
     await expect.poll(() => corner(page)).toEqual(['更新', '更多操作'])
+    // A profile's corner has room for the label even on a phone.
+    await expect(
+      page
+        .locator('.card-actions')
+        .getByRole('button', { name: '更新', exact: true })
+        .getByText('更新'),
+    ).toBeVisible()
     // The account's line under its name opens it on X instead.
     await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(0)
     await expect(
-      page.getByRole('link', { name: 'X账号 · @mountain_log' }),
+      page.getByRole('link', { name: 'X @mountain_log' }),
     ).toHaveCount(1)
     await page
       .locator('.card-actions')
@@ -612,8 +619,8 @@ test('at 1280px the card has overflow, and the sidebar has update', async ({
       .getByRole('button', { name: '更新', exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('link', { name: '打开原文' })).toHaveCount(0)
-  await expect(
-    page.getByRole('link', { name: 'X账号 · @mountain_log' }),
-  ).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'X @mountain_log' })).toHaveCount(
+    1,
+  )
   await expect(page.getByText('打开原文 ↗')).toHaveCount(0)
 })

@@ -32,7 +32,7 @@ type Mountable = Parameters<typeof createVaporApp>[0]
 function mount(
   component: Mountable,
   collection: Collection,
-  props: { showSensitive?: boolean } = {},
+  props: { showSensitive?: boolean; captured?: boolean } = {},
 ) {
   const el = document.createElement('div')
   document.body.append(el)
@@ -237,7 +237,7 @@ describe('Vapor collection rendering', () => {
       unmount = () => {}
     }
   })
-  it('gives a profile a line saying what it is and where, linking to it there', () => {
+  it("gives a profile a line with its platform's logo and its handle, linking to it there", () => {
     const el = mount(
       CollectionPost,
       collection({
@@ -257,13 +257,15 @@ describe('Vapor collection rendering', () => {
       }),
     )
     const line = [...el.querySelectorAll('header a')].find((a) =>
-      a.textContent?.includes('Telegram频道'),
+      a.textContent?.includes('@synthetic_channel'),
     )!
-    expect(line.textContent).toBe('Telegram频道 · @synthetic_channel↗')
+    // The logo and the handle, no words for the kind of account.
+    expect(line.textContent).toBe('@synthetic_channel↗')
     expect(line.getAttribute('href')).toBe('https://t.me/synthetic_channel')
-    // The logo is the line's own, which names the platform already.
-    expect(line.querySelector('[aria-hidden="true"]')).not.toBeNull()
-    expect(line.querySelector('[role="img"]')).toBeNull()
+    // The logo names the platform for a screen reader.
+    expect(line.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'Telegram',
+    )
     expect(el.querySelector('.handle')).toBeNull()
   })
   it('lists the last capture right after the save date, unless a sidebar has the facts', () => {
@@ -298,56 +300,53 @@ describe('Vapor collection rendering', () => {
     el = post({ lastCaptured: undefined })
     expect(el.textContent).not.toContain('最后抓取')
   })
-  it('offers the captured profile only when it looks different', async () => {
-    const post = (current: Entity['current']) =>
-      mount(CollectionPost, {
-        ...fixture,
-        assets: [],
-        graph: {
-          root: 'post',
-          relations: [
-            { source: 'post', target: 'author', type: 'authored_by' },
-          ],
-          entities: [
-            entity({ key: 'post', type: 'x.post', data: {} }),
-            entity({
-              key: 'author',
-              type: 'x.profile',
-              data: { name: '旧名字', metadata: { followers: 1 } },
-              current,
-            }),
-          ],
+  it('reads the author as last seen, or as captured when the page asks', () => {
+    const post = (current: Entity['current'], captured?: boolean) =>
+      mount(
+        CollectionPost,
+        {
+          ...fixture,
+          assets: [],
+          graph: {
+            root: 'post',
+            relations: [
+              { source: 'post', target: 'author', type: 'authored_by' },
+            ],
+            entities: [
+              entity({ key: 'post', type: 'x.post', data: {} }),
+              entity({
+                key: 'author',
+                type: 'x.profile',
+                data: { name: '旧名字', metadata: { followers: 1 } },
+                current,
+              }),
+            ],
+          },
         },
-      })
-    // Only the counts changed, so switching would show the same header.
-    let el = post({
-      id: 'v2',
-      data: { name: '旧名字', metadata: { followers: 2 } },
-    })
-    expect(el.querySelector('.profile-version')).toBeNull()
-    unmount()
-    el = post({
+        { captured },
+      )
+    const verified = {
       id: 'v2',
       data: {
         name: '旧名字',
         metadata: { verification: { verified: true, type: 'government' } },
       },
-    })
+    }
+    let el = post(verified)
     expect(
       el.querySelector('.author .government[aria-label="已认证"]'),
     ).not.toBeNull()
-    el.querySelector<HTMLButtonElement>('.profile-version')!.click()
-    await nextTick()
+    unmount()
+    el = post(verified, true)
     expect(el.querySelector('[aria-label="已认证"]')).toBeNull()
     unmount()
     el = post({ id: 'v2', data: { name: '新名字' } })
-    const toggle = el.querySelector<HTMLButtonElement>('.profile-version')!
-    expect(toggle.textContent).toContain('抓取时资料')
     expect(el.querySelector('.author .name')?.textContent).toBe('新名字')
-    toggle.click()
-    await nextTick()
+    unmount()
+    el = post({ id: 'v2', data: { name: '新名字' } }, true)
     expect(el.querySelector('.author .name')?.textContent).toBe('旧名字')
-    expect(toggle.textContent).toContain('最新资料')
+    // The switch is the page's, in its menu, not on the card.
+    expect(el.textContent).not.toContain('抓取时资料')
   })
   it('does not invent a profile link when no profile was saved', () => {
     const el = mount(CollectionPost, fixture)

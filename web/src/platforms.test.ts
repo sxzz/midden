@@ -140,18 +140,13 @@ it('a bare handle is an account link where the platform allows it', () => {
   expect(url('telegram', 'abc')).toBeUndefined()
 })
 
-it("draws each platform with its Remix Icon logo and names its accounts' kind", () => {
+it('draws each platform with its Remix Icon logo', () => {
   expect(
-    Object.fromEntries(
-      PLATFORM_IDS.map((id) => [
-        id,
-        [platform(id)!.icon, platform(id)!.accountLabel],
-      ]),
-    ),
+    Object.fromEntries(PLATFORM_IDS.map((id) => [id, platform(id)!.icon])),
   ).toEqual({
-    x: ['i-ri-twitter-line', 'X账号'],
-    instagram: ['i-ri-instagram-line', 'Instagram账号'],
-    telegram: ['i-ri-telegram-2-line', 'Telegram频道'],
+    x: 'i-ri-twitter-line',
+    instagram: 'i-ri-instagram-line',
+    telegram: 'i-ri-telegram-2-line',
   })
   // Each is an icon the collection has, so UnoCSS draws it.
   const { icons } = JSON.parse(

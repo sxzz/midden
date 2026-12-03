@@ -49,20 +49,31 @@ for (const width of [390, 1280])
   })
 
 for (const width of [390, 1280])
-  test(`at ${width}px a profile says it is an X account under its name, linking to it on X`, async ({
+  test(`at ${width}px a profile has X's logo and its handle under its name, on one line, linking to it on X`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
+    await page.addInitScript(() => localStorage.setItem('midden.theme', 'dark'))
     await mockDesktop(page)
     for (const path of [`/collection/${PROFILE_ID}`, `/s/${PROFILE_SLUG}`]) {
       await page.goto(path)
       const header = page.locator('.post .author')
-      const line = header.getByRole('link', { name: 'X账号 · @mountain_log' })
-      await expect(line).toHaveText('X账号 · @mountain_log↗')
+      const line = header.getByRole('link', { name: 'X @mountain_log' })
+      await expect(line).toHaveText('@mountain_log↗')
       await expect(line).toHaveAttribute('href', 'https://x.com/mountain_log')
       await expect(line).toHaveAttribute('target', '_blank')
-      // Its logo is the line's, which names the platform already.
-      await expect(line.getByRole('img')).toHaveCount(0)
+      // Its logo names the platform, which the text no longer does.
+      await expect(line.getByRole('img', { name: 'X' })).toBeVisible()
+      // One line beside the card's buttons (update with its label), also
+      // in dark, whose card is inset and narrower.
+      const oneLine = await line.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const tops = [...range.getClientRects()].map((rect) => rect.top)
+        // The logo sits a little lower than the text, never a line lower.
+        return Math.max(...tops) - Math.min(...tops) < 8
+      })
+      expect(oneLine).toBe(true)
       // Under the name, and the only handle on the card.
       const [name, under] = await boxes([header.locator('.name'), line])
       expect(under!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1)

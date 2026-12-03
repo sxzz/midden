@@ -50,8 +50,6 @@ export interface PlatformInfo {
    * an author's handle (`PlatformIcon`).
    */
   icon: string
-  /** What one of its accounts is called: `X账号`, `Telegram频道`. */
-  accountLabel: string
   /** Whether its accounts' follow lists are captured (relation filters). */
   relations: boolean
   /** The account's own page, where the platform has one for it. */
@@ -109,7 +107,6 @@ const x = {
   id: 'x',
   name: 'X',
   icon: 'i-ri-twitter-line',
-  accountLabel: 'X账号',
   relations: true,
   // Letters, digits and underscores, at most 15.
   handleURL: (handle) =>
@@ -167,7 +164,6 @@ const instagram = {
   id: 'instagram',
   name: 'Instagram',
   icon: 'i-ri-instagram-line',
-  accountLabel: 'Instagram账号',
   relations: true,
   // Letters, digits, underscores and dots, at most 30, no dot at either
   // end nor two together.
@@ -212,8 +208,6 @@ const telegram = {
   id: 'telegram',
   name: 'Telegram',
   icon: 'i-ri-telegram-2-line',
-  // The accounts kept here are channels.
-  accountLabel: 'Telegram频道',
   // A letter, then letters, digits and underscores: 4 to 32 in all, as
   // the server reads a t.me link.
   handleURL: (handle) =>

@@ -616,11 +616,18 @@ test('a post reads its author as last seen and notes when it was deleted', async
   await expect(header.locator('.name')).toHaveText('新名字')
   await expect(page.locator('.post .notice')).toContainText('原帖已删除')
   await page.screenshot({ path: 'test-results/current-profile-detail.png' })
-  await header.getByRole('button', { name: '抓取时资料' }).click()
+  // The switch is in the card's menu, not on the card.
+  await expect(page.locator('.post').getByText('抓取时资料')).toHaveCount(0)
+  const more = page.locator('.card-actions').getByRole('button', {
+    name: '更多操作',
+  })
+  await more.click()
+  await page.getByRole('menuitem', { name: '显示抓取时资料' }).click()
   await expect(header.locator('.name')).toHaveText('旧名字')
   await expect(header.getByRole('img', { name: '私密' })).toHaveCount(0)
   await page.screenshot({ path: 'test-results/captured-profile-detail.png' })
-  await header.getByRole('button', { name: '最新资料' }).click()
+  await more.click()
+  await page.getByRole('menuitem', { name: '显示最新资料' }).click()
   await expect(header.locator('.name')).toHaveText('新名字')
 })
 

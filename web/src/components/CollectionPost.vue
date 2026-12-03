@@ -55,14 +55,15 @@ const props = defineProps<{
    * UID, UUID, size), so the card leaves them out (AsideDetail).
    */
   factsAside?: boolean
+  /**
+   * Authors as captured rather than as last seen: the page's choice (its
+   * menu), so the posts and accounts quoting or reposting it follow it too.
+   */
+  captured?: boolean
 }>()
 const emit = defineEmits<{ restore: [asset: Asset] }>()
-// Authors read as their newest profile unless asked for the captured one.
-// The page may hold the choice (v-model), so the posts and accounts quoting
-// or reposting it below the card follow it too.
-const captured = defineModel<boolean>('captured', { default: false })
 const view = computed(() =>
-  present(props.collection, { captured: captured.value }),
+  present(props.collection, { captured: props.captured }),
 )
 const notice = computed(() =>
   props.history ? '' : sourceStateNotice(props.collection),
@@ -162,22 +163,19 @@ const HANDLE = 'handle flex min-w-0 items-center text-13 text-subtle'
 const AFTER_HANDLE = 'ml-[0.25em] flex-none'
 // Without a handle the platform follows the name, in the handle's size.
 const NAME_PLATFORM = 'ml-1 flex-none text-13 font-normal text-subtle'
-// A profile's line under its name: its platform's logo, what kind of
-// account it is and its handle, linking to it on the platform. It wraps
-// rather than cutting the handle off beside the card's buttons.
+// A profile's line under its name: its platform's logo, named for a screen
+// reader, and its handle, linking to it on the platform. No words for the
+// kind of account, so it stays one line beside the card's buttons; a handle
+// too long still wraps rather than being cut off.
 const ACCOUNT_LINE =
   '-mx-1 block w-fit max-w-[calc(100%+0.5rem)] rounded-sm px-1 text-13 text-link no-underline [overflow-wrap:anywhere]'
-const ACCOUNT_ICON = 'mr-1 align-[-0.125em]'
 const platformInfo = computed(() =>
   view.value.platform ? platform(view.value.platform) : undefined,
 )
+// Without a handle the platform's name is the text, and the logo says
+// nothing more.
 const accountLine = computed(() =>
-  [
-    platformInfo.value?.accountLabel,
-    view.value.handle && `@${view.value.handle}`,
-  ]
-    .filter(Boolean)
-    .join(' · '),
+  view.value.handle ? `@${view.value.handle}` : platformInfo.value?.name,
 )
 const warnings = computed(() =>
   props.history ? [] : warningList(props.collection.warnings),
@@ -326,22 +324,24 @@ const warnings = computed(() =>
             :type="view.platform"
             :class="NAME_PLATFORM"
         /></strong>
-        <!-- A profile says what it is and where, as a link to it there. -->
+        <!-- A profile says where it is, as a link to it there. -->
         <template v-if="view.bio !== undefined && platformInfo">
           <AppLink
             v-if="view.platformURL"
             :class="[ACCOUNT_LINE, 'pressable']"
             :href="view.platformURL"
-            ><span
-              :class="[platformInfo.icon, ACCOUNT_ICON, 'text-subtle']"
-              aria-hidden="true"
+            ><PlatformIcon
+              :type="view.platform"
+              class="text-subtle mr-1"
+              :aria-hidden="view.handle ? undefined : 'true'"
             />{{ accountLine
             }}<span class="ml-1" aria-hidden="true">↗</span></AppLink
           >
           <span v-else :class="[ACCOUNT_LINE, 'text-subtle']"
-            ><span
-              :class="[platformInfo.icon, ACCOUNT_ICON]"
-              aria-hidden="true"
+            ><PlatformIcon
+              :type="view.platform"
+              class="mr-1"
+              :aria-hidden="view.handle ? undefined : 'true'"
             />{{ accountLine }}</span
           >
         </template>
@@ -350,15 +350,6 @@ const warnings = computed(() =>
           ><PlatformIcon :type="view.platform" :class="AFTER_HANDLE"
         /></small>
       </div>
-      <button
-        v-if="view.profileChanged"
-        type="button"
-        class="profile-version text-link p-0 shrink-0 text-13"
-        :aria-pressed="captured"
-        @click="captured = !captured"
-      >
-        {{ captured ? '最新资料' : '抓取时资料' }}
-      </button>
       <!-- The page's buttons for it, in the card's top right corner. -->
       <div
         v-if="$slots.actions"

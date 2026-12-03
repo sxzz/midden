@@ -24,7 +24,10 @@ let unmount = () => {}
 afterEach(() => {
   unmount()
   document.body.replaceChildren()
+  captured.value = false
 })
+/** The page's choice of authors (its menu), for the card and the section. */
+const captured = shallowRef(false)
 function mount(
   graph: NonNullable<Collection['graph']>,
   incoming_relations?: Collection['incoming_relations'],
@@ -40,15 +43,10 @@ function mount(
     incoming_relations,
   })
   // As on the post's page: the card, then the posts quoting or reposting it
-  // in a section of their own, both following the card's choice of authors.
+  // in a section of their own, both following the page's choice of authors.
   const page = defineComponent(() => {
-    const captured = shallowRef(false)
     return () => [
-      h(CollectionPost, {
-        collection,
-        captured: captured.value,
-        'onUpdate:captured': (value: boolean) => (captured.value = value),
-      }),
+      h(CollectionPost, { collection, captured: captured.value }),
       h(PostRelations, {
         collection,
         incoming: true,
@@ -475,7 +473,7 @@ it('shows the reposting account as captured or as last seen, with its lock', asy
   expect(account().querySelector('img')?.getAttribute('src')).toBe(
     '/v1/assets/new-avatar?inline=1',
   )
-  el.querySelector<HTMLButtonElement>('.profile-version')!.click()
+  captured.value = true
   await nextTick()
   expect(account().textContent).toContain('旧名字')
   expect(account().textContent).toContain('@old')

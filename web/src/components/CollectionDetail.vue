@@ -150,15 +150,21 @@ const profileName = computed(() =>
 )
 const link = computed(() => collection.value && safeURL(collection.value.url))
 /**
- * The posts and accounts quoting or reposting this post, in a section of
- * their own under it, headed by their counts alone (「3条引用 · 2次转发」).
+ * Authors as captured or as last seen, for the card and the posts quoting or
+ * reposting it: chosen in the menu, and offered only when the two differ.
  */
-/** Authors as captured or as last seen: the card's choice, for both. */
 const captured = shallowRef(false)
 watch(
   () => props.id,
   () => (captured.value = false),
 )
+const profileChanged = computed(
+  () => !!collection.value && !!present(collection.value).profileChanged,
+)
+/**
+ * The posts and accounts quoting or reposting this post, in a section of
+ * their own under it, headed by their counts alone (「3条引用 · 2次转发」).
+ */
 const quotedBy = computed(() =>
   collection.value ? incomingTitle(relationCards(collection.value)) : '',
 )
@@ -192,9 +198,13 @@ const updatable = computed(() => !shared.value && can.capture)
 const annotatable = computed(() => !shared.value && can.organize)
 const shareable = computed(() => !shared.value && can.share)
 const deletable = computed(() => !shared.value && can.delete)
-/** The card's overflow menu holds copy link, sharing and the deletions: none, no menu. */
+/**
+ * The card's overflow menu holds the profile switch, copy link, sharing and
+ * the deletions: none, no menu.
+ */
 const menuShown = computed(
-  () => !!link.value || shareable.value || deletable.value,
+  () =>
+    profileChanged.value || !!link.value || shareable.value || deletable.value,
 )
 const copyLink = useCopyLink()
 /**
@@ -398,10 +408,13 @@ async function restore(asset: Asset) {
   void reload()
 }
 // The card's corner, as X has its buttons beside a post or a profile. On a
-// phone the update button is a round icon like open original beside it, so
-// the name keeps the room to stay on one line.
+// phone a post's update button is a round icon like open original beside it,
+// so the name keeps the room to stay on one line; a profile has one button
+// fewer there, so its update keeps the label.
 const PILL =
-  'card-pill update h-8.5 inline-flex items-center gap-1.5 rounded-full px-3 text-14 font-bold whitespace-nowrap max-rail:(w-8.5 justify-center border border-solid border-separator p-0)'
+  'card-pill update h-8.5 inline-flex items-center gap-1.5 rounded-full px-3 text-14 font-bold whitespace-nowrap max-rail:(border border-solid border-separator)'
+/** A post's narrow pill: a round icon, its label hidden. */
+const PILL_ROUND = 'max-rail:(w-8.5 justify-center p-0)'
 const PILL_BUTTON =
   'bg-primary-fill text-white rail:hover:not-disabled:bg-[color-mix(in_srgb,var(--primary-fill)_88%,#000)] max-rail:(bg-card text-text not-disabled:active:bg-fill not-disabled:hover:bg-fill)'
 const PILL_LINK =
@@ -440,7 +453,7 @@ const CARD_BUTTON =
       <!-- The collection stays on screen while the timeline fetches a
            point, so what changed between the two reads as a change. -->
       <CollectionPost
-        v-model:captured="captured"
+        :captured="captured"
         :class="
           loadingPoint && 'opacity-60 transition-opacity delay-100 duration-200'
         "
@@ -459,11 +472,13 @@ const CARD_BUTTON =
           <template v-if="updatable && !aside">
             <AppLink
               v-if="updating && record"
-              :class="[PILL, PILL_LINK]"
+              :class="[PILL, PILL_LINK, !isProfile && PILL_ROUND]"
               :to="{ name: 'capture', params: { id: record } }"
               title="更新中，查看进度"
               aria-label="更新中，查看进度"
-              ><Spinner label="正在更新" /><span class="label max-rail:hidden"
+              ><Spinner label="正在更新" /><span
+                class="label"
+                :class="!isProfile && 'max-rail:hidden'"
                 >更新中</span
               ></AppLink
             >
@@ -471,7 +486,7 @@ const CARD_BUTTON =
             <button
               v-else
               type="button"
-              :class="[PILL, PILL_BUTTON]"
+              :class="[PILL, PILL_BUTTON, !isProfile && PILL_ROUND]"
               :aria-label="busy || updating ? '正在更新' : '更新'"
               :title="busy || updating ? '正在更新' : '更新'"
               :disabled="busy || updating || loadingPoint || !available"
@@ -482,9 +497,12 @@ const CARD_BUTTON =
                 class="i-lucide-refresh-cw size-4"
                 aria-hidden="true"
               />
-              <span class="label max-rail:hidden" aria-hidden="true">{{
-                busy || updating ? '正在更新…' : '更新'
-              }}</span>
+              <span
+                class="label"
+                :class="!isProfile && 'max-rail:hidden'"
+                aria-hidden="true"
+                >{{ busy || updating ? '正在更新…' : '更新' }}</span
+              >
             </button>
           </template>
           <AppLink
@@ -607,8 +625,9 @@ const CARD_BUTTON =
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
-    <!-- The card's overflow menu: copy link (the original's), public share (with how it is
-         public), then the deletions, red and last. -->
+    <!-- The card's overflow menu: which profile the authors show, copy link (the
+         original's), public share (with how it is public), then the deletions,
+         red and last. -->
     <ActionMenu
       v-if="menuShown"
       v-slot="{ item }"
@@ -617,6 +636,17 @@ const CARD_BUTTON =
       :label="isProfile ? '账号操作' : '动态操作'"
       @cancel="menuOpen = false"
     >
+      <template v-if="profileChanged">
+        <button
+          type="button"
+          class="action"
+          v-bind="item"
+          @click="choose(() => (captured = !captured))"
+        >
+          {{ captured ? '显示最新资料' : '显示抓取时资料' }}
+        </button>
+        <hr v-if="link || shareable || deletable" class="separator" />
+      </template>
       <button
         v-if="link"
         type="button"
