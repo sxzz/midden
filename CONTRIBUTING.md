@@ -2,7 +2,7 @@
 
 ## 环境
 
-工具链由 mise 按根目录 `mise.toml` 提供（`mise trust && mise install`）：Node.js 与 pnpm 的版本只写在 `package.json` 的 `devEngines` 中，由 mise 读取。不用 mise 时需自备 pnpm，它会按 `devEngines` 自动下载 Node.js。不需要其他程序：缩略图从平台下载，服务端不运行外部程序。
+工具链由 mise 按根目录 `mise.toml` 提供（`mise trust && mise install`）：Node.js 与 pnpm 的版本只写在 `package.json` 的 `devEngines` 中，由 mise 读取。Node.js 写的是范围，同一主版本中不低于它的版本都可以。不用 mise 时需自备 pnpm 和符合范围的 Node.js：版本不符时 pnpm 报错，不会自动下载。不需要其他程序：缩略图从平台下载，服务端不运行外部程序。
 
 ```sh
 pnpm install

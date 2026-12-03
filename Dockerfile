@@ -1,6 +1,6 @@
-# Node's version is written once, in devEngines in package.json; CI reads it
-# from there and passes it in. Without it the image reference is invalid and
-# the build stops. Both stages use the same Alpine release, so the Node binary
+# Node's version is written once, in devEngines in package.json, as a range;
+# CI passes its major in, so the build takes the newest release of that major.
+# Without it the image reference is invalid and the build stops. Both stages use the same Alpine release, so the Node binary
 # copied into the runtime finds the libraries it was built against.
 ARG NODE_VERSION
 ARG ALPINE_VERSION=3.24
