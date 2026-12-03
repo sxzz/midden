@@ -1,7 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { safeURL, type Collection } from '../api'
-import { useCopyLink } from '../composables/useCopyLink'
 import { toast } from '../composables/useToast'
 import { isRemoved, present } from '../presentation'
 import { isProfileEntity } from '../relations'
@@ -9,6 +8,7 @@ import { shareSlug } from '../share'
 import { can } from '../user'
 import CollectionAnnotations from './CollectionAnnotations.vue'
 import DeleteSheet from './DeleteSheet.vue'
+import LinkRows from './LinkRows.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ShareSheet from './ShareSheet.vue'
 import ActionMenu from './ui/ActionMenu.vue'
@@ -80,11 +80,6 @@ function done() {
   sheet.value = ''
   emit('close')
 }
-const copyLink = useCopyLink()
-function copy() {
-  close()
-  void copyLink(link.value!)
-}
 </script>
 
 <template>
@@ -113,15 +108,15 @@ function copy() {
     >
       打开原文
     </AppLink>
-    <button
-      v-if="link"
-      type="button"
-      class="action"
-      v-bind="item"
-      @click="copy"
-    >
-      复制链接
-    </button>
+    <hr v-if="collection" class="separator" />
+    <LinkRows
+      v-if="collection"
+      :collection="collection"
+      :open="open"
+      :item="item"
+      @chose="close"
+    />
+    <hr v-if="annotatable || shareable" class="separator" />
     <button
       v-if="annotatable"
       type="button"

@@ -16,7 +16,8 @@ import { showSheet } from '../../sheet-focus'
  * action sheet with `label` as its title. The default slot holds the
  * actions, each with the class `action` (and `destructive` for red ones)
  * and the slot's `item` bound on it, which makes it a `menuitem` in the
- * dropdown; an `<hr class="separator">` parts groups of them. A choice
+ * dropdown. An `action-row` holds an action and a button at its end
+ * (LinkRows), both taking `item`, which up and down pass as one; an `<hr class="separator">` parts groups of them. A choice
  * closes the dropdown at once, before its own handler runs; the owner
  * closes the sheet.
  */
@@ -143,17 +144,27 @@ function items() {
     ...(menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
   ].filter((item) => !item.matches(':disabled, [aria-disabled="true"]'))
 }
+/** The next item up or down, an `action-row` counting as one. */
+function vertical(list: HTMLElement[], at: number, step: 1 | -1) {
+  const row = (item?: HTMLElement) => item?.closest('.action-row')
+  const from = row(list[at])
+  let next = at < 0 && step < 0 ? 0 : at
+  do next = (next + step + list.length) % list.length
+  while (from && next !== at && row(list[next]) === from)
+  // A row is entered at its first button.
+  const to = row(list[next])
+  return to ? list.find((item) => row(item) === to) : list[next]
+}
 function keydown(event: KeyboardEvent) {
   const list = items()
   const at = list.indexOf(document.activeElement as HTMLElement)
   let next: HTMLElement | undefined
   switch (event.key) {
     case 'ArrowDown':
-      next = list[(at + 1) % list.length]
+      next = vertical(list, at, 1)
       break
     case 'ArrowUp':
-      next =
-        list[at < 0 ? list.length - 1 : (at - 1 + list.length) % list.length]
+      next = vertical(list, at, -1)
       break
     case 'Home':
       next = list[0]
@@ -297,6 +308,27 @@ function chose(event: MouseEvent) {
   outline: 2px solid var(--link);
   outline-offset: -2px;
   border-radius: 0;
+}
+/* An action's leading icon: at the sheet row's start, the text staying
+   centred; in the dropdown it leads the text as any item's icon. */
+.sheet :deep(.action .lead) {
+  position: absolute;
+  top: calc(50% - 0.5625rem);
+  left: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* An action with a button at its end: room for it, on both sides where
+   the text is centred. */
+.sheet :deep(.action-row .action) {
+  padding-inline: 3rem;
+}
+.dropdown :deep(.action-row.sendable .action) {
+  padding-right: 3.25rem;
+}
+.sheet :deep(.action-row .action:disabled),
+.dropdown :deep(.action-row .action:disabled) {
+  color: var(--subtle);
 }
 .sheet :deep(.destructive),
 .dropdown :deep(.destructive) {

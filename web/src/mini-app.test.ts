@@ -74,6 +74,7 @@ const sdk = vi.hoisted(() => {
     downloadFile: supported(8, () => {}),
     safeDownloadFile: vi.fn(),
     openLink: vi.fn(),
+    shareURL: Object.assign(vi.fn(), { isSupported: at(6.1) }),
   }
 })
 vi.mock('@tma.js/sdk', () => sdk)
@@ -137,6 +138,7 @@ it('leaves out what an older client lacks, and its buttons do nothing', async ()
   expect(tg.haptics).toBeUndefined()
   expect(tg.downloadFile).toBeUndefined()
   expect(tg.requestFullscreen).toBeUndefined()
+  expect(tg.shareURL).toBeUndefined()
   tg.backButton.show()
   tg.start()
   expect(sdk.calls).not.toContain('show back')
@@ -163,5 +165,14 @@ it('downloads through Telegram, a declined download being no failure', async () 
   sdk.safeDownloadFile.mockResolvedValueOnce({ ok: false, error: failure })
   await expect(download('https://example.org/a.png', 'a.png')).rejects.toBe(
     failure,
+  )
+})
+
+it('shares a link through Telegram, with its text', async () => {
+  const { connect } = await import('./mini-app')
+  connect()!.shareURL!('https://example.org/s/abc', '山野记录')
+  expect(sdk.shareURL).toHaveBeenCalledWith(
+    'https://example.org/s/abc',
+    '山野记录',
   )
 })

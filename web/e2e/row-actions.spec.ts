@@ -315,7 +315,8 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await expect(menu.getByRole('menuitem')).toHaveText([
     '更新',
     '打开原文',
-    '复制链接',
+    '复制X链接',
+    '复制本站链接',
     '我的整理',
     '公开分享',
     '删除这条动态的所有媒体',
@@ -340,7 +341,8 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await row(page, '四张照片').getByRole('button', { name: '更多操作' }).click()
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
     '打开原文',
-    '复制链接',
+    '复制X链接',
+    '复制本站链接',
   ])
 })
 
@@ -420,10 +422,10 @@ test('copy link copies the original’s address, from a row and from the post’
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await mock(page)
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
-  const copied = page.getByRole('status').filter({ hasText: '已复制链接' })
+  const copied = page.getByRole('status').filter({ hasText: '已复制X链接' })
   await page.goto('/')
   await row(page, '一张照片').getByRole('button', { name: '更多操作' }).click()
-  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await page.getByRole('menuitem', { name: '复制X链接' }).click()
   await expect(copied).toBeVisible()
   await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/2')
 
@@ -432,10 +434,19 @@ test('copy link copies the original’s address, from a row and from the post’
     .locator('.card-actions')
     .getByRole('button', { name: '更多操作' })
     .click()
-  await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveText(
-    '复制链接',
-  )
-  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  // Up and down go from row to row; a browser's rows have no second button.
+  const menu = page.getByRole('menu')
+  const item = (name: string) => menu.getByRole('menuitem', { name })
+  await expect(menu.getByRole('menuitem').first()).toHaveText('复制X链接')
+  await item('复制X链接').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('复制本站链接')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('公开分享')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(item('复制X链接')).toBeFocused()
+  await page.getByRole('menuitem', { name: '复制X链接' }).click()
   await expect(copied).toBeVisible()
   await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/1')
 })
@@ -450,7 +461,7 @@ test('without a clipboard, copy link says to copy by hand', async ({
   await mock(page)
   await page.goto('/')
   await row(page, '一张照片').getByRole('button', { name: '更多操作' }).click()
-  await page.getByRole('menuitem', { name: '复制链接' }).click()
+  await page.getByRole('menuitem', { name: '复制X链接' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: '请手动复制链接' }),
   ).toBeVisible()

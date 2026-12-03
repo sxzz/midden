@@ -8,8 +8,9 @@ import { toast } from './useToast'
  */
 export function useCopyLink() {
   const { copy, copied } = useClipboard()
-  return async (url: string) => {
+  /** `name` says which link was copied (「本站链接」). */
+  return async (url: string, name: string) => {
     await copy(url).catch(() => {})
-    toast(copied.value ? '已复制链接' : '请手动复制链接')
+    toast(copied.value ? `已复制${name}` : '请手动复制链接')
   }
 }

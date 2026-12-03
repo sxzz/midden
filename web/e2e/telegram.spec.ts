@@ -1,6 +1,6 @@
 import { mockDesktop, POST_ID } from './desktop-mock'
-import { INIT_DATA, miniApp } from './mini-app'
-import { expect, test } from './test'
+import { INIT_DATA, miniApp, telegramState } from './mini-app'
+import { expect, test, type Page } from './test'
 
 // Telegram on the web: a viewer binds their Telegram account in Settings -> Login Methods,
 // the admin's invites have a Telegram link too, and the Mini App opens what
@@ -397,5 +397,100 @@ test.describe('a Mini App link', () => {
     )
     await page.goto('/')
     await expect(page.getByRole('alert')).toHaveText('绑定链接已失效')
+  })
+})
+
+test.describe('a post’s links', () => {
+  const SLUG = 'my-picks'
+  const OWN = [
+    { id: 's1', target: 'collection', target_id: POST_ID, slug: SLUG },
+  ]
+  const DEEP = `https://t.me/MiddenBot?startapp=c_${POST_ID}`
+  async function open(page: Page, shares: unknown[] = []) {
+    await mockDesktop(page)
+    await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
+    await page.route('**/v1/auth/telegram', (r) =>
+      r.fulfill({
+        json: r.request().method() === 'GET' ? { bot: 'MiddenBot' } : {},
+      }),
+    )
+    await page.route('**/v1/shares?*', (r) => r.fulfill({ json: shares }))
+    await page.goto(`/collection/${POST_ID}`)
+    await page.getByRole('button', { name: '更多操作' }).first().click()
+  }
+  const entry = (page: Page, name: string) =>
+    page
+      .getByRole('menuitem', { name, exact: true })
+      .or(page.getByRole('dialog').getByRole('button', { name, exact: true }))
+  const shared = async (page: Page) => {
+    await expect
+      .poll(async () => (await telegramState(page)).telegramLinks.length)
+      .toBe(1)
+    const link = new URL(
+      (await telegramState(page)).telegramLinks[0]!,
+      'https://t.me',
+    )
+    expect(link.pathname).toBe('/share/url')
+    return Object.fromEntries(link.searchParams)
+  }
+  const clipboard = (page: Page) =>
+    page.evaluate(() => navigator.clipboard.readText())
+  test.beforeEach(({ context }) =>
+    context.grantPermissions(['clipboard-read', 'clipboard-write']),
+  )
+
+  test('sends the Mini App link, and copies it too', async ({ page }) => {
+    await miniApp(page)
+    await open(page)
+    await expect(entry(page, '分享公开链接到Telegram')).toHaveCount(0)
+    // From a row, right goes to its send button and down to the next row.
+    const item = (name: string) => entry(page, name)
+    await item('复制本站链接').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(item('分享本站链接到Telegram')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(item('复制本站链接')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    const link = await shared(page)
+    expect(link.url).toBe(DEEP)
+    expect(link.text).toBeTruthy()
+    await page.getByRole('button', { name: '更多操作' }).first().click()
+    await entry(page, '复制本站链接').click()
+    await expect(
+      page.getByRole('status').filter({ hasText: '已复制本站链接' }),
+    ).toBeVisible()
+    expect(await clipboard(page)).toBe(DEEP)
+  })
+
+  test('sends the public link of a post that has one', async ({ page }) => {
+    await miniApp(page)
+    await open(page, OWN)
+    await entry(page, '分享公开链接到Telegram').click()
+    expect((await shared(page)).url).toBe(
+      new URL(`/s/${SLUG}`, page.url()).href,
+    )
+  })
+
+  test('are copied in a browser, which cannot send them', async ({ page }) => {
+    await open(page, OWN)
+    await expect(entry(page, '复制本站链接')).toBeVisible()
+    await expect(
+      page.getByRole('menuitem', { name: /到Telegram/ }),
+    ).toHaveCount(0)
+    const copy = async (name: string) => {
+      await entry(page, `复制${name}`).click()
+      await expect(
+        page.getByRole('status').filter({ hasText: `已复制${name}` }),
+      ).toBeVisible()
+      return clipboard(page)
+    }
+    expect(await copy('本站链接')).toBe(
+      new URL(`/collection/${POST_ID}`, page.url()).href,
+    )
+    await page.getByRole('button', { name: '更多操作' }).first().click()
+    expect(await copy('公开链接')).toBe(new URL(`/s/${SLUG}`, page.url()).href)
+    await page.getByRole('button', { name: '更多操作' }).first().click()
+    expect(await copy('X链接')).toMatch(/^https:\/\/x\.com\//)
   })
 })

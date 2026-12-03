@@ -16,7 +16,6 @@ import {
 import { useAside } from '../aside'
 import { profileHandle } from '../captures'
 import { useCollectionDetail } from '../composables/useCollectionDetail'
-import { useCopyLink } from '../composables/useCopyLink'
 import { toast, toastFailure } from '../composables/useToast'
 import { useVideoRemoval } from '../composables/useVideoRemoval'
 import { useWatch } from '../composables/useWatch'
@@ -37,6 +36,7 @@ import { can } from '../user'
 import CollectionAnnotations from './CollectionAnnotations.vue'
 import CollectionPost from './CollectionPost.vue'
 import DeleteSheet from './DeleteSheet.vue'
+import LinkRows from './LinkRows.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import PostRelations from './PostRelations.vue'
 import ProfileCollections from './ProfileCollections.vue'
@@ -198,15 +198,6 @@ const updatable = computed(() => !shared.value && can.capture)
 const annotatable = computed(() => !shared.value && can.organize)
 const shareable = computed(() => !shared.value && can.share)
 const deletable = computed(() => !shared.value && can.delete)
-/**
- * The card's overflow menu holds the profile switch, copy link, sharing and
- * the deletions: none, no menu.
- */
-const menuShown = computed(
-  () =>
-    profileChanged.value || !!link.value || shareable.value || deletable.value,
-)
-const copyLink = useCopyLink()
 /**
  * From 1000px the sidebar beside the page (AsideDetail) holds the update,
  * the follows and the pages of records, so the column keeps the content;
@@ -514,7 +505,6 @@ const CARD_BUTTON =
             ><span class="i-lucide-external-link size-4.5" aria-hidden="true"
           /></AppLink>
           <button
-            v-if="menuShown"
             type="button"
             :class="CARD_BUTTON"
             aria-label="更多操作"
@@ -625,11 +615,11 @@ const CARD_BUTTON =
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
-    <!-- The card's overflow menu: which profile the authors show, copy link (the
-         original's), public share (with how it is public), then the deletions,
+    <!-- The card's overflow menu: which profile the authors show, copy link and
+         share links (LinkRows), public share (with how it is public), then the deletions,
          red and last. -->
     <ActionMenu
-      v-if="menuShown"
+      v-if="collection"
       v-slot="{ item }"
       :open="menuOpen"
       :opener="menu"
@@ -645,18 +635,15 @@ const CARD_BUTTON =
         >
           {{ captured ? '显示最新资料' : '显示抓取时资料' }}
         </button>
-        <hr v-if="link || shareable || deletable" class="separator" />
+        <hr class="separator" />
       </template>
-      <button
-        v-if="link"
-        type="button"
-        class="action"
-        v-bind="item"
-        @click="choose(() => void copyLink(link!))"
-      >
-        复制链接
-      </button>
-      <hr v-if="link && !shareable && deletable" class="separator" />
+      <LinkRows
+        :collection="collection"
+        :open="menuOpen"
+        :item="item"
+        @chose="menuOpen = false"
+      />
+      <hr v-if="shareable || deletable" class="separator" />
       <template v-if="shareable">
         <button
           type="button"

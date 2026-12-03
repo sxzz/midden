@@ -10,6 +10,7 @@ import {
   safeDownloadFile,
   safeRetrieveLaunchParams,
   settingsButton,
+  shareURL,
   swipeBehavior,
   themeParams,
   viewport,
@@ -117,5 +118,8 @@ export function connect(): Host | undefined {
         }
       : undefined,
     openLink: (url) => openLink(url),
+    shareURL: shareURL.isSupported()
+      ? (url, text) => shareURL(url, text)
+      : undefined,
   }
 }

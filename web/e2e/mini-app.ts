@@ -43,6 +43,8 @@ export interface TelegramState {
   haptics: string[]
   downloads: { url: string; file_name: string }[]
   opened: string[]
+  /** `t.me` links opened inside Telegram, as their path and query. */
+  telegramLinks: string[]
   /** Every method the page called, by name. */
   methods: string[]
 }
@@ -81,6 +83,7 @@ export async function miniApp(page: Page, options: MiniAppOptions = {}) {
         haptics: [],
         downloads: [],
         opened: [],
+        telegramLinks: [],
         methods: [],
       }
       /** Telegram's apps call this to tell the page something. */
@@ -131,6 +134,8 @@ export async function miniApp(page: Page, options: MiniAppOptions = {}) {
           answer('file_download_requested', { status: 'downloading' })
         },
         web_app_open_link: ({ url }) => state.opened.push(url),
+        web_app_open_tg_link: ({ path_full }) =>
+          state.telegramLinks.push(path_full),
       }
       Object.assign(globalThis, {
         TelegramWebviewProxy: {
