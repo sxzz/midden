@@ -13,6 +13,8 @@ test('adapter owns cookie normalization and opaque credentials', () => {
   for (const text of [
     input,
     input.replace(/=+$/, ''),
+    // As the browser shows it, pasted as is.
+    `other=ignored; auth_token=${authToken}; ct0=${csrfToken};`,
     JSON.stringify({ auth_token: authToken, csrf_token: csrfToken }),
   ]) {
     assert.deepEqual(decodeCredential(prepareCredential(Buffer.from(text))), {

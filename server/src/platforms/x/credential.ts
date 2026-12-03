@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { pastedCookie } from '../cookie.ts'
 import { status } from '../rpc.ts'
 import { ProviderError } from './provider.ts'
 import type { Credential } from '../protocol.ts'
@@ -35,15 +36,7 @@ export function prepareCredential(input: Uint8Array): Credential {
     if (text.startsWith('{')) {
       c = decodeCredential({ data: Buffer.from(text) })
     } else {
-      if (!/^[A-Z0-9+/]+={0,2}$/i.test(text)) throw new Error()
-      const decoded = Buffer.from(text, 'base64')
-      if (
-        decoded.toString('base64').replace(/=+$/, '') !==
-        text.replace(/=+$/, '')
-      )
-        throw new Error()
-      const cookie = new TextDecoder('utf-8', { fatal: true }).decode(decoded)
-      if (/[\r\n\0]/.test(cookie)) throw new Error()
+      const cookie = pastedCookie(text)
       const values = new Map<string, string>()
       for (const part of cookie.split(';')) {
         if (!part.trim()) continue

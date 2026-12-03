@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { pastedCookie } from '../cookie.ts'
 import { status } from '../rpc.ts'
 import { ProviderError } from './errors.ts'
 import type { Credential } from '../protocol.ts'
@@ -57,20 +58,8 @@ export function decodeCredential(credential?: Credential): SessionCredential {
 
 export function prepareCredential(input: Uint8Array): Credential {
   try {
-    const encoded = Buffer.from(input).toString('utf8').trim()
-    if (
-      !input.length ||
-      input.length > 16384 ||
-      !/^[A-Z0-9+/]+={0,2}$/i.test(encoded)
-    )
-      throw new Error()
-    const bytes = Buffer.from(encoded, 'base64')
-    if (
-      bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')
-    )
-      throw new Error()
-    const cookie = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    if (/[\r\n\0]/.test(cookie)) throw new Error()
+    if (!input.length || input.length > 16384) throw new Error()
+    const cookie = pastedCookie(Buffer.from(input).toString('utf8').trim())
     const value: Partial<SessionCredential> = {}
     const seen = new Set<string>()
     for (const part of cookie.split(';')) {
@@ -89,7 +78,7 @@ export function prepareCredential(input: Uint8Array): Credential {
   } catch {
     throw new ProviderError(
       status.INVALID_ARGUMENT,
-      'Instagram Cookie 无效，请提供包含 sessionid 的 Base64 浏览器 Cookie',
+      'Instagram Cookie 无效，请粘贴包含 sessionid 的浏览器 Cookie',
     )
   }
 }

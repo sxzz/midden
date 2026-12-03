@@ -163,6 +163,23 @@ test('imports only the allowed browser cookies, including encoded session ids', 
     mid: 'mid',
     deviceId: 'device',
   })
+  // As the browser shows it, pasted as is.
+  assert.deepEqual(
+    decodeCredential(
+      prepareCredential(
+        Buffer.from(
+          'datr=other; sessionid=77%3Afixture%3Atoken; csrftoken=csrf; ds_user_id=77; mid=mid; ig_did=device; rur=EAG%2C77',
+        ),
+      ),
+    ),
+    {
+      sessionId: '77%3Afixture%3Atoken',
+      csrfToken: 'csrf',
+      userId: '77',
+      mid: 'mid',
+      deviceId: 'device',
+    },
+  )
   for (const value of [
     'sessionid=x; sessionid=y',
     'csrftoken=csrf',

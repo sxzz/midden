@@ -483,7 +483,7 @@ node:sqlite 是同步的：查询在网页进程的事件循环上运行时整�
 
 ## 采集账号
 
-- 采集账号是平台上的一个账号（`connections`：平台、来源、名称、平台上的账号 id 与用户名、状态 `ready` / `reauth_required` / `revoked`、凭据的引用、`revision`），凭据用 `SECRET_KEY` 派生的密钥以 AES-256-GCM 加密存在 `account_credentials`（`accounts/vault.ts`，密文绑定所在的行）。X 与 Instagram 的账号由导出的 Cookie 添加（`POST /v1/accounts`），Telegram 的账号扫码登录（见「Telegram 频道」）。
+- 采集账号是平台上的一个账号（`connections`：平台、来源、名称、平台上的账号 id 与用户名、状态 `ready` / `reauth_required` / `revoked`、凭据的引用、`revision`），凭据用 `SECRET_KEY` 派生的密钥以 AES-256-GCM 加密存在 `account_credentials`（`accounts/vault.ts`，密文绑定所在的行）。X 与 Instagram 的账号由浏览器的 Cookie 添加（`POST /v1/accounts`）：照浏览器里的样子粘贴（`name=value; …`），或它的 Base64（旧版 Go 的格式）都可以（`platforms/cookie.ts` 的 `pastedCookie`；粘贴的 Cookie 在末尾之前总有 `=`，Base64 没有，两者不会混淆），Telegram 的账号扫码登录（见「Telegram 频道」）。
 - 范围（`connections.user_id`，迁移 `account_scopes`）：账号有两种。**共享**（`user_id` 为空）：管理员添加，全体用户的采集都可以用它；**个人**（`user_id` 为某个用户）：只用于这个用户自己的采集，别的用户看不到也用不了，比如只有他的账号能读的私有内容。同一个平台账号可以两种各有一行，各有各的凭据（唯一索引 `connections_scoped_account` 含 `user_id`）。范围在添加时给出（`scope: 'shared' | 'personal'`，默认 `shared`），之后不改，换范围就重新添加。所有平台相同。
 - 选择（`account_selections`，主键是平台加用户）：每个平台用哪个账号采集。`user_id` 为空串的一行是给所有人的选择，只能是共享账号；用户自己的一行是他自己的选择，只能是他的个人账号，对他的采集优先（`capture/records.ts` 的 `selectedConnection(db, 平台, 用户)`：先看自己的，没有再看共享的，都没有就是不用账号）。选一个共享账号时写共享的那一行，并删去自己的选择（否则选了也不生效）；选个人账号只写自己的一行。撤销账号时清除指向它的选择。
 - 现在只有管理员能采集，采集的各个入口（网页、Bot、更新、定期更新、Agent API）都按管理员解析账号（`selectedConnection` 的用户默认是管理员）。以后其他用户能采集时，开始采集的地方把提交者传进这个函数即可，表结构不用再改。
