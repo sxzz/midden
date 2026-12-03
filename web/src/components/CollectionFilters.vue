@@ -1094,7 +1094,7 @@ const MODE_INPUT =
       <!-- Filter summary and sort share one line; the sort pickers are named
          by their own values, so they need no visible label. -->
       <div
-        class="toggles flex gap-2 min-h-10 whitespace-nowrap items-center text-14"
+        class="toggles mt-2 flex gap-2 min-h-10 whitespace-nowrap items-center text-14"
       >
         <button
           type="button"
@@ -1142,23 +1142,23 @@ const MODE_INPUT =
          word or two of it. -->
       <p
         v-if="advanced && active"
-        class="filter-summary text-subtle leading-[1.5] mb-1.5 px-1 [overflow-wrap:anywhere] text-13 -mt-1"
+        class="filter-summary text-subtle leading-[1.5] mb-1.5 mt-1 px-1 [overflow-wrap:anywhere] text-13"
       >
         {{ active }}
       </p>
       <template v-if="!advanced">
         <ConditionChips
           v-if="conditions.length"
-          class="mb-1.5 -mt-0.5"
+          class="mb-1.5 mt-2"
           :conditions="conditions"
         />
-        <p v-if="conflict" :class="CONFLICT" class="mb-1.5" role="status">
+        <p v-if="conflict" :class="CONFLICT" class="mb-1.5 mt-1" role="status">
           {{ conflict }}
         </p>
       </template>
       <div
         v-show="open"
-        class="panel mt-0.5 card-surface overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
+        class="panel mt-2 card-surface overflow-hidden [&>*]:relative [&>*+*]:before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
       >
         <div :class="OPTION">
           模式<SegmentedControl

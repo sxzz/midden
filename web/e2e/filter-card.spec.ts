@@ -356,3 +356,21 @@ test.describe('at 800px', () => {
     await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
   })
 })
+
+test('in the column, the sort row keeps clear of what is around it', async ({
+  page,
+}) => {
+  await mockDesktop(page)
+  await page.goto('/')
+  const order = page.getByRole('button', { name: /^排序方向：/ })
+  const gap = async () => {
+    const above = (await page.locator('main .query .bar').boundingBox())!
+    return (await order.boundingBox())!.y - (above.y + above.height)
+  }
+  // Its shade under a pointer or a finger is the button's whole box.
+  await expect.poll(gap).toBeGreaterThanOrEqual(8)
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  const box = (await order.boundingBox())!
+  const panel = (await page.locator('main .filters .panel').boundingBox())!
+  expect(panel.y - (box.y + box.height)).toBeGreaterThanOrEqual(8)
+})
