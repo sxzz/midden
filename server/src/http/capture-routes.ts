@@ -113,6 +113,7 @@ function updateJson(u: UpdateInfo) {
     older: u.older,
     queued: u.queued,
     skipped: u.skipped,
+    skip_problems: u.skipProblems,
     ...(u.watch ? { watch: true } : {}),
   }
 }

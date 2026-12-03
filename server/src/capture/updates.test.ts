@@ -420,9 +420,10 @@ describe('updates', () => {
     ctx.db.delete(library).where(eq(library.collectionId, removed)).run()
     await ctx.queue.drain()
     expect(updateRecord(ctx.db, update)).toMatchObject({
-      state: 'partial',
+      // Expected, with nothing to do: no problem.
+      state: 'complete',
       retryable: 0,
-      update: { skipped: 1 },
+      update: { skipped: 1, skipProblems: 0 },
     })
     const skipped = {
       jobId: 'skipped:1',
@@ -432,7 +433,8 @@ describe('updates', () => {
       saved: false,
       retryable: false,
     }
-    expect(updateMembers(ctx.db, update, 'problem').items).toEqual([
+    expect(updateMembers(ctx.db, update, 'problem').items).toEqual([])
+    expect(updateMembers(ctx.db, update, 'skipped').items).toEqual([
       expect.objectContaining({ ...skipped, error: '已移出收藏库' }),
     ])
     expect(updateMembers(ctx.db, update, '').items.map((m) => m.state)).toEqual(
@@ -453,6 +455,12 @@ describe('updates', () => {
       'utf8',
     ).split('--> statement-breakpoint', 2)[1]!
     ctx.db.$client.exec(backfill)
+    // No reason known: it may need looking into.
+    expect(updateMembers(ctx.db, update, 'skipped').items).toEqual([])
+    expect(updateRecord(ctx.db, update)).toMatchObject({
+      state: 'partial',
+      update: { skipped: 1, skipProblems: 1 },
+    })
     expect(updateMembers(ctx.db, update, 'problem').items).toEqual([
       expect.objectContaining({ ...skipped, saved: true, error: '无法更新' }),
     ])

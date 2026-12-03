@@ -164,18 +164,31 @@ export function recordProgress(r: CaptureRecord) {
     return (r.media.ready + r.media.failed) / r.media.total
 }
 
+/**
+ * An update's skipped items: those that need looking into, counted among its
+ * problems, and those expected, with nothing to do.
+ */
+export function recordSkips(r: CaptureRecord) {
+  const problems = r.update?.skip_problems ?? 0
+  return { problems, skipped: (r.update?.skipped ?? 0) - problems }
+}
+
 /** Counts worth a line under the title; empty when there is nothing to count. */
 export function recordCounts(r: CaptureRecord) {
   const m = r.members
-  if (r.update && m)
+  if (r.update && m) {
+    const { problems, skipped } = recordSkips(r)
+    const failed = m.failed + m.partial + problems
     return [
       m.added && `新增${m.added}`,
       m.updated && `更新${m.updated}`,
-      m.failed + m.partial && `异常${m.failed + m.partial}`,
+      failed && `异常${failed}`,
+      skipped && `跳过${skipped}`,
       m.pending + r.update.queued && `进行中${m.pending + r.update.queued}`,
     ]
       .filter(Boolean)
       .join(' · ')
+  }
   if (m) {
     if (!m.total) return r.done ? '没有动态' : ''
     return [

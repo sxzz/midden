@@ -254,6 +254,7 @@ it('an update: its target as the title, its profiles part by part, its lists as 
       options: { posts: 'latest', relations: true },
       queued: 1,
       skipped: 0,
+      skip_problems: 0,
     },
     profiles: [
       {
@@ -320,6 +321,7 @@ it('continues a profile the post cap stopped, inside the same record', async () 
       older: false,
       queued: 0,
       skipped: 0,
+      skip_problems: 0,
     },
     options: {
       posts: 'until_existing',
@@ -551,7 +553,7 @@ it('says why a protected account has no posts, as a note rather than a failure, 
   expect(labels).toContain('重新采集')
 })
 
-it("lists an update's skipped items one by one, each with why, among the problems", async () => {
+it("lists an update's skipped items one by one, each with why, those needing a look among the problems", async () => {
   const skipped = (id: string, error: string, saved: boolean) => ({
     ...member(id, 'skipped'),
     job_id: `skipped:${id}`,
@@ -570,37 +572,52 @@ it("lists an update's skipped items one by one, each with why, among the problem
         older: false,
         queued: 0,
         skipped: 2,
+        skip_problems: 1,
       },
     }),
     {
       updated: [member('1')],
-      problem: [
-        skipped('2', '已移出收藏库', false),
-        skipped('3', '没有可用的采集账号', true),
-      ],
+      problem: [skipped('3', '没有可用的采集账号', true)],
+      skipped: [skipped('2', '已移出收藏库', false)],
     },
   )
   await vi.waitFor(() => expect(el.textContent).toContain('status/1'))
   expect(tabs()).toEqual([
     { name: '更新记录 1', selected: true },
-    { name: '异常记录 2', selected: false },
+    { name: '异常记录 1', selected: false },
+    { name: '跳过 1', selected: false },
   ])
-  // Only a count up top: no summary of reasons.
-  expect(el.textContent).toContain('跳过2项')
+  // Only counts up top: no summary of reasons.
+  expect(el.querySelector('.state')?.textContent).toContain('异常1 · 跳过1')
   expect(el.textContent).not.toContain('已移出收藏库')
-  ;[...el.querySelectorAll<HTMLElement>('[role=tab]')].at(-1)!.click()
-  await vi.waitFor(() => expect(el.textContent).toContain('status/3'))
-  const rows = [...el.querySelectorAll('.member')].map((row) => ({
-    text: row.textContent,
-    link: !!row.querySelector('a'),
-    retry: !!row.querySelector('button'),
-  }))
-  expect(rows).toEqual([
+  const tab = (name: string) =>
+    [...el.querySelectorAll<HTMLElement>('[role=tab]')].find((t) =>
+      t.textContent!.includes(name),
+    )!
+  const rows = () =>
+    [...el.querySelectorAll('.member')].map((row) => ({
+      text: row.textContent,
+      link: !!row.querySelector('a'),
+      retry: !!row.querySelector('button'),
+    }))
+  tab('跳过').click()
+  await vi.waitFor(() => expect(el.textContent).toContain('status/2'))
+  expect(rows()).toEqual([
     {
       text: expect.stringContaining('已移出收藏库已跳过'),
       link: false,
       retry: false,
     },
+  ])
+  // Arrows move between the tabs, choosing as they go.
+  tab('跳过').dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+  )
+  await vi.waitFor(() => expect(el.textContent).toContain('status/3'))
+  expect(tab('异常').getAttribute('aria-selected')).toBe('true')
+  expect(tab('异常').tabIndex).toBe(0)
+  expect(tab('跳过').tabIndex).toBe(-1)
+  expect(rows()).toEqual([
     {
       text: expect.stringContaining('没有可用的采集账号已跳过'),
       link: true,

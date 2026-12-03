@@ -815,6 +815,7 @@ test("an update's failed parts are retried one at a time or all at once", async 
         older: false,
         queued: 0,
         skipped: 1,
+        skip_problems: 0,
       },
       profiles: [
         {
@@ -882,19 +883,22 @@ test("an update's failed parts are retried one at a time or all at once", async 
                         },
                       ]
                     : []),
-                  // Taken out of the library before its turn came.
-                  {
-                    job_id: 'skipped:2',
-                    collection_id: post,
-                    saved: false,
-                    url: 'https://x.com/fixture/status/8',
-                    state: 'skipped',
-                    error: '已移出收藏库',
-                    reasons: [],
-                    created_at: '2026-10-14T08:00:02Z',
-                  },
                 ]
-              : [],
+              : url.searchParams.get('state') === 'skipped'
+                ? [
+                    // Taken out of the library before its turn came.
+                    {
+                      job_id: 'skipped:2',
+                      collection_id: post,
+                      saved: false,
+                      url: 'https://x.com/fixture/status/8',
+                      state: 'skipped',
+                      error: '已移出收藏库',
+                      reasons: [],
+                      created_at: '2026-10-14T08:00:02Z',
+                    },
+                  ]
+                : [],
         },
       })
     if (path === `/v1/captures/${retried}`) return r.fulfill({ json: update() })
@@ -916,7 +920,7 @@ test("an update's failed parts are retried one at a time or all at once", async 
   expect(sent).toEqual([{ id: 'page-2' }, { id: 'following' }, {}])
 
   // A skipped item is its own row with its own reason, and no retry.
-  await page.getByRole('tab', { name: /^异常记录/ }).click()
+  await page.getByRole('tab', { name: '跳过 1' }).click()
   const skippedRow = page.locator('.member', {
     hasText: 'x.com/fixture/status/8',
   })
@@ -1251,6 +1255,96 @@ test("an update's profile whose posts were cut short is retried from the record"
   expect(sent).toEqual([{ id: 'profile-job' }])
   await expect(page.locator('p[role=status]')).toContainText('正在更新')
   await expect(page.getByText(reason)).toHaveCount(0)
+})
+
+test('skipped items have their own tab, and the tabs scroll on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 640 })
+  const member = (id: string, error: string, state = 'skipped') => ({
+    job_id: `skipped:${id}`,
+    collection_id: collection,
+    saved: false,
+    url: `https://x.com/fixture/status/${id}`,
+    state,
+    error,
+    reasons: [],
+    created_at: '2026-10-14T08:00:00Z',
+  })
+  const members: Record<string, unknown[]> = {
+    skipped: [member('7', '10 分钟内已更新')],
+    problem: [member('8', '没有可用的采集账号')],
+  }
+  await page.route('**/v1/**', (r) => {
+    const url = new URL(r.request().url())
+    if (url.pathname === '/v1/session') return r.fulfill({ json: {} })
+    if (url.pathname === `/v1/captures/${retried}/members`)
+      return r.fulfill({
+        json: { items: members[url.searchParams.get('state')!] ?? [] },
+      })
+    if (url.pathname === `/v1/captures/${retried}`)
+      return r.fulfill({
+        json: detail({
+          id: retried,
+          state: 'partial',
+          done: true,
+          members: {
+            total: 3000,
+            complete: 2000,
+            partial: 0,
+            failed: 1000,
+            pending: 0,
+            done: true,
+            added: 1000,
+            updated: 1000,
+          },
+          profiles: [
+            {
+              collection_id: profile,
+              url: 'https://x.com/fixture',
+              state: 'complete',
+            },
+          ],
+          update: {
+            target: 'many',
+            posts: 3000,
+            profiles: 1,
+            older: false,
+            queued: 0,
+            skipped: 1001,
+            skip_problems: 1,
+          },
+        }),
+      })
+    return r.fulfill({ json: { items: [] } })
+  })
+  await page.goto(`/captures/${retried}`)
+  await expect(page.getByRole('status').first()).toContainText(
+    '异常1001 · 跳过1000',
+  )
+  const list = page.getByRole('tablist', { name: '记录明细' })
+  const skipped = page.getByRole('tab', { name: '跳过 1000' })
+  await expect(skipped).not.toBeInViewport({ ratio: 1 })
+  // One line, scrolled sideways, the page itself no wider.
+  expect(
+    await list.evaluate((el) => ({
+      scrolls: el.scrollWidth > el.clientWidth,
+      rows: new Set(
+        [...el.children].map((tab) => tab.getBoundingClientRect().top),
+      ).size,
+      page: document.documentElement.scrollWidth,
+    })),
+  ).toEqual({ scrolls: true, rows: 1, page: 390 })
+  // The tab chosen by keyboard is brought into view.
+  await page.getByRole('tab', { selected: true }).focus()
+  await page.keyboard.press('End')
+  await expect(skipped).toBeFocused()
+  await expect(skipped).toHaveAttribute('aria-selected', 'true')
+  await expect(skipped).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('tabpanel')).toContainText('10 分钟内已更新')
+  await page.keyboard.press('Home')
+  await expect(page.getByRole('tab').first()).toBeInViewport({ ratio: 1 })
+  expect(await list.evaluate((el) => el.scrollLeft)).toBeLessThanOrEqual(2)
 })
 
 test('Mini App submits from the form, gives feedback and opens settings', async ({

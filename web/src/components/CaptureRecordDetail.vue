@@ -5,6 +5,8 @@ import {
   onDeactivated,
   onUnmounted,
   shallowRef,
+  useId,
+  useTemplateRef,
   watch,
 } from 'vue'
 import { useRouter } from 'vue-router'
@@ -28,6 +30,7 @@ import {
   recordAdditions,
   recordCounts,
   recordProgress,
+  recordSkips,
   recordStatus,
   recordTitle,
   retryParts,
@@ -76,7 +79,7 @@ const members = shallowRef<CaptureMember[]>([])
 const membersNext = shallowRef('')
 const membersLoading = shallowRef(false)
 const membersError = shallowRef('')
-type MemberFilter = 'added' | 'updated' | 'problem' | 'pending' | ''
+type MemberFilter = 'added' | 'updated' | 'problem' | 'skipped' | 'pending' | ''
 /** A tab: members by state, or `profiles`, each profile part by part. */
 type Filter = MemberFilter | 'profiles'
 interface FilterOption {
@@ -110,7 +113,7 @@ const filters = computed((): FilterOption[] => {
     count: (r.profiles?.length ?? 0) + (r.more_profiles ?? 0),
   }
   if (!m) return profiles.count ? [profiles] : []
-  const skipped = r.update?.skipped ?? 0
+  const skips = recordSkips(r)
   const options: FilterOption[] =
     m.added !== undefined && m.updated !== undefined
       ? [
@@ -135,7 +138,7 @@ const filters = computed((): FilterOption[] => {
               m.partial +
               m.failed +
               m.pending +
-              skipped +
+              (r.update?.skipped ?? 0) +
               (m.known ?? 0),
           },
           profiles,
@@ -143,9 +146,10 @@ const filters = computed((): FilterOption[] => {
   options.push({
     value: 'problem',
     label: '异常记录',
-    // An update's skipped items are listed here, each with why.
-    count: m.failed + m.partial + skipped,
+    // With them the skipped items that need looking into, each with why.
+    count: m.failed + m.partial + skips.problems,
   })
+  options.push({ value: 'skipped', label: '跳过', count: skips.skipped })
   // Last, so the other tabs stay put when it goes away.
   options.push({ value: 'pending', label: '进行中', count: m.pending })
   return options.filter((option) => option.count)
@@ -321,6 +325,42 @@ function setFilter(value: Filter) {
   members.value = []
   membersNext.value = ''
   void loadMembers()
+}
+const tablist = useTemplateRef<HTMLElement>('tablist')
+const panelID = useId()
+const tabID = (value: Filter) => `${panelID}-${value || 'all'}`
+/**
+ * Scroll the tabs, never the page, so the chosen one is in view:
+ * `scrollIntoView` would also bring the page to them.
+ */
+function revealTab() {
+  const list = tablist.value
+  const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!list || !tab) return
+  const outer = list.getBoundingClientRect()
+  const inner = tab.getBoundingClientRect()
+  if (inner.left < outer.left) list.scrollLeft += inner.left - outer.left
+  else if (inner.right > outer.right)
+    list.scrollLeft += inner.right - outer.right
+}
+watch([filter, tablist, () => filters.value.length], revealTab, {
+  flush: 'post',
+})
+/** Arrows, Home and End move between the tabs, choosing as they go. */
+function tabKey(event: KeyboardEvent) {
+  const options = filters.value
+  const at = options.findIndex((option) => option.value === filter.value)
+  const to = {
+    ArrowLeft: (at + options.length - 1) % options.length,
+    ArrowRight: (at + 1) % options.length,
+    Home: 0,
+    End: options.length - 1,
+  }[event.key]
+  if (to === undefined) return
+  event.preventDefault()
+  const { value } = options[to]!
+  setFilter(value)
+  document.getElementById(tabID(value))?.focus()
 }
 watch(
   () => props.id,
@@ -577,10 +617,6 @@ useRetry(() => !!error.value || stalled, load)
             <dt>关系网</dt>
             <dd>{{ relationsText(record.relations) }}</dd>
           </div>
-          <div v-if="record.update?.skipped">
-            <dt>跳过</dt>
-            <dd>{{ record.update.skipped }}项</dd>
-          </div>
           <div v-if="additions">
             <dt>收藏</dt>
             <dd>{{ additions }}</dd>
@@ -687,19 +723,25 @@ useRetry(() => !!error.value || stalled, load)
       />
     </ListSection>
     <template v-if="filters.length">
+      <!-- Tabs that do not fit scroll, rather than wrap or squeeze. -->
       <div
         v-if="!heading"
-        class="tabs mx-gutter mb-3 p-0.5 rounded-2.5 bg-fill flex gap-0.5"
+        ref="tablist"
+        class="tabs mx-gutter mb-3 p-0.5 overscroll-x-contain rounded-2.5 bg-fill flex gap-0.5 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden"
         role="tablist"
         aria-label="记录明细"
+        @keydown="tabKey"
       >
         <button
           v-for="option in filters"
+          :id="tabID(option.value)"
           :key="option.value"
           type="button"
           role="tab"
-          class="record-tab text-subtle font-medium p-1 text-center rounded-lg flex-1 min-h-8 min-w-0 [transition:background_160ms_ease,color_160ms_ease] text-14 aria-[selected=true]:(text-text bg-card) focus-visible:outline-offset-1"
+          class="record-tab text-subtle font-medium px-2 py-1 text-center rounded-lg flex-[1_0_auto] min-h-8 whitespace-nowrap [transition:background_160ms_ease,color_160ms_ease] text-14 aria-[selected=true]:(text-text bg-card) focus-visible:outline-offset--2"
           :aria-selected="filter === option.value"
+          :aria-controls="panelID"
+          :tabindex="filter === option.value ? 0 : -1"
           @click="setFilter(option.value)"
         >
           {{ option.label }}
@@ -708,136 +750,147 @@ useRetry(() => !!error.value || stalled, load)
           }}</span>
         </button>
       </div>
-      <!-- The profiles, each with how its parts went. -->
-      <ListSection
-        v-if="filter === 'profiles'"
-        :title="heading"
-        :footnote="
-          record.more_profiles ? `另有${record.more_profiles}个账号` : undefined
-        "
+      <div
+        :id="panelID"
+        :role="heading ? undefined : 'tabpanel'"
+        :aria-labelledby="heading ? undefined : tabID(filter ?? '')"
       >
-        <template v-for="p in record.profiles" :key="p.collection_id">
-          <div
-            :class="`${LINE} profile opens cursor-pointer`"
-            @pointerdown="press"
-            @click="open"
-            @auxclick="open"
-          >
-            <span :class="LINE_TEXT"
-              ><span class="row-title block relative"
-                ><span :lang="p.name ? p.lang : undefined" aria-hidden="true">{{
-                  accountTitle(p.url, p.handle, p.name)
-                }}</span
-                ><AppLink
-                  class="row-link rounded-sm pointer-events-none inset-0 absolute"
-                  :to="collectionPage(p.collection_id)"
-                  :aria-label="accountTitle(p.url, p.handle, p.name)" /></span
-              ><small :class="HINT">{{ profilePartText(p) }}</small
-              ><small v-if="p.error" :class="HINT">{{ p.error }}</small></span
-            >
-            <span class="text-subtle flex-shrink-0" aria-hidden="true">›</span>
-          </div>
-          <div v-for="part in retryParts(p)" :key="part.id" :class="MEMBER">
-            <span
-              class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
-              ><span :class="LINE_TEXT"
-                >{{ part.label
-                }}<small :class="HINT">{{ part.detail }}</small></span
-              ></span
-            >
-            <button
-              type="button"
-              :class="RETRY"
-              :aria-label="`重试 ${profileHandle(p.url, p.handle)} ${part.label}`"
-              :disabled="busy"
-              @click="retryFailed(part.id)"
-            >
-              重试
-            </button>
-          </div>
-          <ListButton
-            v-if="canContinue(p)"
-            label="继续抓取"
-            :disabled="busy"
-            @select="continueTimeline(p.collection_id)"
-          />
-        </template>
-      </ListSection>
-      <template v-else>
-        <ListSection :title="heading">
-          <div
-            v-for="m in members"
-            :key="m.job_id"
-            :class="[MEMBER, memberLink(m) ? 'opens cursor-pointer' : '']"
-            @pointerdown="press"
-            @click="open"
-            @auxclick="open"
-          >
-            <span
-              class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
+        <!-- The profiles, each with how its parts went. -->
+        <ListSection
+          v-if="filter === 'profiles'"
+          :title="heading"
+          :footnote="
+            record.more_profiles
+              ? `另有${record.more_profiles}个账号`
+              : undefined
+          "
+        >
+          <template v-for="p in record.profiles" :key="p.collection_id">
+            <div
+              :class="`${LINE} profile opens cursor-pointer`"
+              @pointerdown="press"
+              @click="open"
+              @auxclick="open"
             >
               <span :class="LINE_TEXT"
                 ><span class="row-title block relative"
                   ><span
-                    :lang="titleLang(m)"
-                    :aria-hidden="memberLink(m) ? 'true' : undefined"
-                    >{{ memberTitle(m) }}</span
+                    :lang="p.name ? p.lang : undefined"
+                    aria-hidden="true"
+                    >{{ accountTitle(p.url, p.handle, p.name) }}</span
                   ><AppLink
-                    v-if="memberLink(m)"
                     class="row-link rounded-sm pointer-events-none inset-0 absolute"
-                    v-bind="memberLink(m)"
-                    :aria-label="memberTitle(m)" /></span
-                ><small
-                  v-for="reason in m.source_state
-                    ? []
-                    : m.error
-                      ? [m.error]
-                      : m.reasons"
-                  :key="reason"
-                  :class="HINT"
-                  >{{ reason }}</small
+                    :to="collectionPage(p.collection_id)"
+                    :aria-label="accountTitle(p.url, p.handle, p.name)" /></span
+                ><small :class="HINT">{{ profilePartText(p) }}</small
+                ><small v-if="p.error" :class="HINT">{{ p.error }}</small></span
+              >
+              <span class="text-subtle flex-shrink-0" aria-hidden="true"
+                >›</span
+              >
+            </div>
+            <div v-for="part in retryParts(p)" :key="part.id" :class="MEMBER">
+              <span
+                class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
+                ><span :class="LINE_TEXT"
+                  >{{ part.label
+                  }}<small :class="HINT">{{ part.detail }}</small></span
                 ></span
               >
-              <span
-                :class="`${TRAILING} ${TONES[stateStatus(m.state, m.waiting, m.source_state).tone]}`"
-                >{{
-                  stateStatus(m.state, m.waiting, m.source_state).label
-                }}</span
+              <button
+                type="button"
+                :class="RETRY"
+                :aria-label="`重试 ${profileHandle(p.url, p.handle)} ${part.label}`"
+                :disabled="busy"
+                @click="retryFailed(part.id)"
               >
-            </span>
-            <button
-              v-if="m.retryable"
-              type="button"
-              :class="RETRY"
-              :aria-label="`重试 ${memberTitle(m)}`"
+                重试
+              </button>
+            </div>
+            <ListButton
+              v-if="canContinue(p)"
+              label="继续抓取"
               :disabled="busy"
-              @click="retryFailed(m.job_id)"
-            >
-              重试
-            </button>
-          </div>
-          <div
-            v-if="!members.length && membersLoading"
-            class="px-inset py-4 gap-5.5 grid"
-            role="status"
-            aria-busy="true"
-            aria-label="正在读取成员"
-          >
-            <SkeletonBox
-              v-for="i in 3"
-              :key="i"
-              height="0.8125rem"
-              :width="['58%', '44%', '52%'][i - 1]"
+              @select="continueTimeline(p.collection_id)"
             />
-          </div>
+          </template>
         </ListSection>
-        <InfiniteLoader
-          v-if="membersNext || membersError"
-          :loading="membersLoading"
-          :error="membersError"
-          @more="loadMembers(!!membersNext)"
-        />
-      </template>
+        <template v-else>
+          <ListSection :title="heading">
+            <div
+              v-for="m in members"
+              :key="m.job_id"
+              :class="[MEMBER, memberLink(m) ? 'opens cursor-pointer' : '']"
+              @pointerdown="press"
+              @click="open"
+              @auxclick="open"
+            >
+              <span
+                class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
+              >
+                <span :class="LINE_TEXT"
+                  ><span class="row-title block relative"
+                    ><span
+                      :lang="titleLang(m)"
+                      :aria-hidden="memberLink(m) ? 'true' : undefined"
+                      >{{ memberTitle(m) }}</span
+                    ><AppLink
+                      v-if="memberLink(m)"
+                      class="row-link rounded-sm pointer-events-none inset-0 absolute"
+                      v-bind="memberLink(m)"
+                      :aria-label="memberTitle(m)" /></span
+                  ><small
+                    v-for="reason in m.source_state
+                      ? []
+                      : m.error
+                        ? [m.error]
+                        : m.reasons"
+                    :key="reason"
+                    :class="HINT"
+                    >{{ reason }}</small
+                  ></span
+                >
+                <span
+                  :class="`${TRAILING} ${TONES[stateStatus(m.state, m.waiting, m.source_state).tone]}`"
+                  >{{
+                    stateStatus(m.state, m.waiting, m.source_state).label
+                  }}</span
+                >
+              </span>
+              <button
+                v-if="m.retryable"
+                type="button"
+                :class="RETRY"
+                :aria-label="`重试 ${memberTitle(m)}`"
+                :disabled="busy"
+                @click="retryFailed(m.job_id)"
+              >
+                重试
+              </button>
+            </div>
+            <div
+              v-if="!members.length && membersLoading"
+              class="px-inset py-4 gap-5.5 grid"
+              role="status"
+              aria-busy="true"
+              aria-label="正在读取成员"
+            >
+              <SkeletonBox
+                v-for="i in 3"
+                :key="i"
+                height="0.8125rem"
+                :width="['58%', '44%', '52%'][i - 1]"
+              />
+            </div>
+          </ListSection>
+          <InfiniteLoader
+            v-if="membersNext || membersError"
+            :loading="membersLoading"
+            :error="membersError"
+            @more="loadMembers(!!membersNext)"
+          />
+        </template>
+      </div>
     </template>
   </template>
 </template>

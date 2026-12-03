@@ -288,8 +288,8 @@ describe('folder updates, planned on a read thread', () => {
     expect(row(c, update).collectionIds).toEqual(plan.collectionIds)
     await c.queue.drain()
     expect(updateRecord(c.db, update)).toMatchObject({
-      state: 'partial',
-      update: { posts: 1, skipped: 1 },
+      state: 'complete',
+      update: { posts: 1, skipped: 1, skipProblems: 0 },
     })
   })
 

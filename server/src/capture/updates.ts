@@ -225,6 +225,38 @@ export const SKIP_TEXT: Record<UpdateSkipReason, string> = {
   unknown: '无法更新',
 }
 
+/**
+ * The reasons that leave something to look into: an account to add or fix,
+ * or none known. The other skips are expected, with nothing to do.
+ */
+const SKIP_PROBLEMS: ReadonlySet<UpdateSkipReason> = new Set([
+  'account',
+  'unknown',
+])
+
+/** How many of each update's skipped items need looking into, by update. */
+function skipProblems(db: Executor, rows: Update[]): Map<string, number> {
+  const ids = rows.filter((row) => row.skipped).map((row) => row.id)
+  if (!ids.length) return new Map()
+  return new Map(
+    db
+      .select({
+        id: updateSkips.updateId,
+        n: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(updateSkips)
+      .where(
+        and(
+          inJson(updateSkips.updateId, ids),
+          inArray(updateSkips.reason, [...SKIP_PROBLEMS]),
+        ),
+      )
+      .groupBy(updateSkips.updateId)
+      .all()
+      .map((row) => [row.id, row.n]),
+  )
+}
+
 /** An update's skipped items, in update order. */
 function skipRows(db: Executor, id: string) {
   return db
@@ -563,6 +595,8 @@ export interface UpdateInfo {
   queued: number
   /** Items that could not be captured when their turn came. */
   skipped: number
+  /** Those of them that need looking into (`SKIP_PROBLEMS`). */
+  skipProblems: number
   /** Started by a watch (scheduled update) rather than by hand. */
   watch: boolean
 }
@@ -657,6 +691,7 @@ interface Gathered {
   roots: string[]
   pages: Map<string, Page[]>
   relations: Map<string, RelationProgress[]>
+  skipProblems: number
 }
 
 /** Items, timeline pages and lists of several updates at once. */
@@ -675,6 +710,7 @@ function gather(db: Executor, rows: Update[]): Gathered[] {
     db,
     items.map((i) => i.submission.id),
   )
+  const skips = skipProblems(db, rows)
   return rows.map((update) => {
     const own = items
       .filter((i) => i.submission.updateId === update.id)
@@ -688,6 +724,7 @@ function gather(db: Executor, rows: Update[]): Gathered[] {
       relations: new Map(
         [...relations].filter(([submission]) => ownRoots.has(submission)),
       ),
+      skipProblems: skips.get(update.id) ?? 0,
     }
   })
 }
@@ -900,7 +937,7 @@ function toUpdateRecord(db: Executor, g: Gathered): UpdateRecord {
       (g.items.length && failedItems === g.items.length)
     )
       state = 'failed'
-    else if (members.failed + members.partial > 0 || update.skipped)
+    else if (members.failed + members.partial > 0 || g.skipProblems)
       state = 'partial'
     else state = 'complete'
   const target =
@@ -978,6 +1015,7 @@ function toUpdateRecord(db: Executor, g: Gathered): UpdateRecord {
       older: update.older,
       queued,
       skipped: update.skipped,
+      skipProblems: g.skipProblems,
       watch: update.origin === 'watch',
     },
   }
@@ -997,6 +1035,8 @@ export const updateStamp = (
     row.state,
     ...(running ? [] : [row.position]),
     row.skipped,
+    // Recounts records with skips written down before they were told apart.
+    ...(row.skipped ? ['skip-problems'] : []),
     row.error,
     row.pausedAt?.getTime(),
     saved,
@@ -1440,6 +1480,7 @@ export function updateMembers(
     gone: false,
     reasons: [],
     retryable: false,
+    expectedSkip: !SKIP_PROBLEMS.has(skip.reason),
   }))
   return memberPage(
     db,

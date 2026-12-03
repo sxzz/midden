@@ -269,7 +269,34 @@ const update = (patch: Partial<UpdateInfo>): UpdateInfo => ({
   older: false,
   queued: 0,
   skipped: 0,
+  skip_problems: 0,
   ...patch,
+})
+
+test("an update's expected skips are counted apart from its problems", () => {
+  const members = {
+    total: 3,
+    complete: 1,
+    partial: 0,
+    failed: 1,
+    pending: 0,
+    done: true,
+    added: 0,
+    updated: 1,
+  }
+  expect(
+    recordCounts(
+      record({ members, update: update({ skipped: 4, skip_problems: 1 }) }),
+    ),
+  ).toBe('更新1 · 异常2 · 跳过3')
+  expect(
+    recordCounts(
+      record({
+        members: { ...members, failed: 0 },
+        update: update({ skipped: 2 }),
+      }),
+    ),
+  ).toBe('更新1 · 跳过2')
 })
 
 test('an update is titled by what it covers', () => {

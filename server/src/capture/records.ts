@@ -1028,8 +1028,11 @@ const MEMBER_FILTERS: Record<string, MemberFilter> = {
     (isFinished(state) || state === 'known') && added === true,
   updated: (state, added) =>
     (isFinished(state) || state === 'known') && added === false,
+  // `skipped` here is an item skipped that needs looking into; an expected
+  // one is only under `skipped` (see `expectedSkip`).
   problem: (state) =>
     state === 'failed' || state === 'partial' || state === 'skipped',
+  skipped: (state) => state === 'expected_skip',
   pending: isPending,
   failed: (state) => state === 'failed',
   partial: (state) => state === 'partial',
@@ -1051,6 +1054,8 @@ export interface CaptureMember {
   reasons: string[]
   /** Whether a retry would fetch it again (or its missing media). */
   retryable: boolean
+  /** An update's item skipped with nothing to do about it. */
+  expectedSkip?: boolean
   /** A profile's following or followers list rather than a capture. */
   list?: RelationList
   /** The collection's kind: `post` or `profile`. */
@@ -1160,7 +1165,7 @@ export function memberPage(
         capture: m.capture,
       })),
     ...extra
-      .filter((m) => wanted(m.state, null))
+      .filter((m) => wanted(m.expectedSkip ? 'expected_skip' : m.state, null))
       .map((m): Entry => ({ id: m.jobId, createdAt: m.createdAt, view: m })),
   ]
     .toSorted(
