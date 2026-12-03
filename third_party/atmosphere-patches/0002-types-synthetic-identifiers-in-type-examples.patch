@@ -10,10 +10,10 @@ only; runtime endpoints are unchanged.
  1 file changed, 23 insertions(+), 23 deletions(-)
 
 diff --git a/src/raw/vendor/twitter.d.ts b/src/raw/vendor/twitter.d.ts
-index 4dbb7c4..f98fdbd 100644
+index bcd9230..b91ed0f 100644
 --- a/src/raw/vendor/twitter.d.ts
 +++ b/src/raw/vendor/twitter.d.ts
-@@ -245,7 +245,7 @@ type GraphQLUser = {
+@@ -250,7 +250,7 @@ type GraphQLUser = {
    affiliates_highlighted_label: {
      label?: {
        badge?: {
@@ -22,7 +22,7 @@ index 4dbb7c4..f98fdbd 100644
        };
        description?: string; // "United States government organization"
        url?: {
-@@ -255,10 +255,10 @@ type GraphQLUser = {
+@@ -260,10 +260,10 @@ type GraphQLUser = {
      };
    };
    avatar?: {
@@ -35,7 +35,7 @@ index 4dbb7c4..f98fdbd 100644
    };
    business_account?: {
      affiliates_count: number; // 9
-@@ -285,7 +285,7 @@ type GraphQLUser = {
+@@ -290,7 +290,7 @@ type GraphQLUser = {
          urls?: {
            display_url: string; // "about.twitter.com",
            expanded_url: string; // "https://about.twitter.com/",
@@ -44,7 +44,7 @@ index 4dbb7c4..f98fdbd 100644
            indices: [0, 23];
          }[];
        };
-@@ -303,8 +303,8 @@ type GraphQLUser = {
+@@ -308,8 +308,8 @@ type GraphQLUser = {
      normal_followers_count: number; // 65669107,
      pinned_tweet_ids_str: string[]; // Array of tweet ids, usually one. Empty if no pinned tweet
      possibly_sensitive: boolean; // false,
@@ -55,7 +55,7 @@ index 4dbb7c4..f98fdbd 100644
      profile_interstitial_type: string; // "",
      protected?: boolean; // false
      screen_name: string; // "Twitter",
-@@ -343,7 +343,7 @@ type GraphQLUser = {
+@@ -348,7 +348,7 @@ type GraphQLUser = {
      protected: boolean; // false
    };
    professional: {
@@ -64,7 +64,7 @@ index 4dbb7c4..f98fdbd 100644
      professional_type: string; // "Creator",
      category: [
        {
-@@ -400,24 +400,24 @@ type GraphQLUser = {
+@@ -405,24 +405,24 @@ type GraphQLUser = {
  };
  
  type GraphQLTwitterStatusLegacy = {
@@ -95,7 +95,7 @@ index 4dbb7c4..f98fdbd 100644
      display: string; // "twitter.com/username/statu…"
    };
    reply_count: number; // 1
-@@ -438,10 +438,10 @@ type GraphQLTwitterStatusLegacy = {
+@@ -443,10 +443,10 @@ type GraphQLTwitterStatusLegacy = {
    entities: {
      media: {
        display_url: string; // "pic.twitter.com/1X2X3X4X5X"
@@ -109,7 +109,7 @@ index 4dbb7c4..f98fdbd 100644
        type: string; // "photo" Seems to be photo even with videos
      }[];
      user_mentions: MentionEntity[];
-@@ -476,7 +476,7 @@ type BirdwatchEntity = {
+@@ -481,7 +481,7 @@ type BirdwatchEntity = {
    toIndex: number; // 154
    ref: {
      type: 'TimelineUrl';
@@ -118,7 +118,7 @@ index 4dbb7c4..f98fdbd 100644
      urlType: 'ExternalUrl';
    };
  };
-@@ -498,12 +498,12 @@ type GraphQLTwitterStatus = {
+@@ -503,12 +503,12 @@ type GraphQLTwitterStatus = {
    result: GraphQLTwitterStatus;
    __typename: 'Tweet' | 'TweetWithVisibilityResults' | 'TweetUnavailable';
    reason: string; // used for errors
@@ -134,7 +134,7 @@ index 4dbb7c4..f98fdbd 100644
      };
      subtitle: {
        text: string; // "This screenshot is from Sonic 1\n\ninfo.sonicretro.org/Sonic_the_Hedg…"
-@@ -649,7 +649,7 @@ type GraphQLTweetWithVisibilityResults = {
+@@ -654,7 +654,7 @@ type GraphQLTweetWithVisibilityResults = {
  };
  
  type GraphQLTwitterCard = {
@@ -143,7 +143,7 @@ index 4dbb7c4..f98fdbd 100644
    /** Present on TweetDetail / TweetResultByRestId for link preview cards (e.g. `summary_large_image`). */
    name?: string;
    url?: string;
-@@ -753,7 +753,7 @@ type GraphQLTimelineModule = GraphQLBaseTimeline & {
+@@ -758,7 +758,7 @@ type GraphQLTimelineModule = GraphQLBaseTimeline & {
  
  type GraphQLTimelineTweetEntry = {
    /** The entryID contains the tweet ID */
@@ -152,7 +152,7 @@ index 4dbb7c4..f98fdbd 100644
    sortIndex: string;
    content: GraphQLTimelineItem;
  };
-@@ -765,7 +765,7 @@ type GraphQLModuleTweetEntry = {
+@@ -770,7 +770,7 @@ type GraphQLModuleTweetEntry = {
  };
  
  type GraphQLConversationThread = {

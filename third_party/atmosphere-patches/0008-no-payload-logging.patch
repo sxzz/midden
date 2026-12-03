@@ -5,16 +5,18 @@ Subject: [PATCH] no payload logging
 Remove console output from the providers and helpers: it printed
 request variables, response bodies, account names and tokens. Each
 statement becomes `void 0;` so the surrounding code, and the diff
-against upstream, stay as they are.
+against upstream, stay as they are. This is a rule, not a hand edit:
+`node scripts/vendor-atmosphere.ts strip-logging` redoes it.
 ---
  src/helpers/detokenize.ts                     |  4 +-
  src/helpers/media.ts                          |  4 +-
- src/helpers/translate-grok.ts                 |  2 +-
+ src/helpers/private-api-request.ts            | 22 +----
+ src/helpers/translate-grok.ts                 |  4 +-
  src/providers/bluesky/client.ts               | 54 ++++------
  src/providers/bluesky/home-feed.ts            |  2 +-
  src/providers/bluesky/profileStatuses.ts      |  2 +-
  src/providers/bluesky/search.ts               |  2 +-
- src/providers/instagram/account-proxy.ts      | 26 +----
+ src/providers/instagram/account-proxy.ts      |  4 +-
  src/providers/instagram/client.ts             | 45 ++-------
  src/providers/instagram/conversation.ts       | 11 +--
  .../instagram/fetch-shortcode-page.ts         |  7 +-
@@ -22,7 +24,6 @@ against upstream, stay as they are.
  src/providers/mastodon/profile.ts             | 21 +---
  src/providers/mastodon/profileStatuses.ts     |  4 +-
  src/providers/mastodon/search.ts              |  2 +-
- src/providers/threads/account-proxy.ts        | 22 +----
  src/providers/threads/client.ts               | 14 +--
  src/providers/tiktok/client.ts                | 20 ++--
  src/providers/tiktok/conversation.ts          | 20 ++--
@@ -42,7 +43,7 @@ against upstream, stay as they are.
  src/providers/twitter/tcoResolver.ts          |  6 +-
  src/providers/twitter/trends.ts               |  2 +-
  src/providers/twitter/userStatuses.ts         | 20 ++--
- 35 files changed, 184 insertions(+), 328 deletions(-)
+ 35 files changed, 181 insertions(+), 311 deletions(-)
 
 diff --git a/src/helpers/detokenize.ts b/src/helpers/detokenize.ts
 index 40e45f6..3f0a832 100644
@@ -60,10 +61,10 @@ index 40e45f6..3f0a832 100644
  
  export const detokenize = (text: string, log: DetokenizeLogger = defaultLog): unknown => {
 diff --git a/src/helpers/media.ts b/src/helpers/media.ts
-index 9e20fb8..d9fde4a 100644
+index c2d94d1..15b5528 100644
 --- a/src/helpers/media.ts
 +++ b/src/helpers/media.ts
-@@ -98,9 +98,7 @@ export const processMedia = (
+@@ -96,9 +96,7 @@ export const processMedia = (
            const fileSizeBytes: number = (bitrate * length) / 8;
            const fileSizeMB: number = fileSizeBytes / (1024 * 1024);
  
@@ -74,18 +75,75 @@ index 9e20fb8..d9fde4a 100644
            return fileSizeMB < 30;
          }
          return !format.url.includes('hevc');
+diff --git a/src/helpers/private-api-request.ts b/src/helpers/private-api-request.ts
+index 74d288f..59b4442 100644
+--- a/src/helpers/private-api-request.ts
++++ b/src/helpers/private-api-request.ts
+@@ -80,21 +80,13 @@ export async function privateApiRequest(options: {
+       parsed = timed.parsed;
+       parseFailed = timed.parseFailed;
+     } catch (err) {
+-      console.error(`[${logTag}] private API request threw`, {
+-        path: logPath,
+-        account: account.username,
+-        message: err instanceof Error ? err.message : String(err)
+-      });
++      void 0;
+       last = { ok: false, status: 500, json: null, accountUsed: account.username };
+       continue;
+     }
+ 
+     if (!res.ok) {
+-      console.error(`[${logTag}] private API request failed`, {
+-        path: logPath,
+-        account: account.username,
+-        status: res.status
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       if (ROTATE_STATUSES.has(res.status)) continue;
+       return last;
+@@ -103,10 +95,7 @@ export async function privateApiRequest(options: {
+     const trimmed = text.trim();
+     // A logged-out or checkpointed session gets an HTML login page rather than JSON.
+     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+-      console.error(`[${logTag}] private API returned non-JSON (session likely invalid)`, {
+-        path: logPath,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
+       continue;
+     }
+@@ -121,10 +110,7 @@ export async function privateApiRequest(options: {
+       typeof parsed === 'object' &&
+       (parsed as { status?: unknown }).status === 'fail'
+     ) {
+-      console.error(`[${logTag}] private API returned status=fail`, {
+-        path: logPath,
+-        account: account.username
+-      });
++      void 0;
+       last = { ok: false, status: 502, json: parsed, accountUsed: account.username };
+       continue;
+     }
 diff --git a/src/helpers/translate-grok.ts b/src/helpers/translate-grok.ts
-index a4f9696..48dcebe 100644
+index 19b6e1b..1741a30 100644
 --- a/src/helpers/translate-grok.ts
 +++ b/src/helpers/translate-grok.ts
-@@ -33,6 +33,6 @@ export const translateStatusGrok = async (
+@@ -33,10 +33,10 @@ export const translateStatusGrok = async (
        'Content-Type': 'application/json'
      }
    });
 -  console.log('Grok translation response:', response);
 +  void 0;
+   const text = (response as GrokTranslation | null)?.result?.text;
+   if (typeof text !== 'string' || text.trim().length === 0) {
+-    console.warn('Grok returned no usable translation; allowing translation fallback');
++    void 0;
+     return null;
+   }
    return response as GrokTranslation | null;
- };
 diff --git a/src/providers/bluesky/client.ts b/src/providers/bluesky/client.ts
 index b74f5d9..70d4d91 100644
 --- a/src/providers/bluesky/client.ts
@@ -291,7 +349,7 @@ index 85a2ffc..d52c077 100644
          }
        })
 diff --git a/src/providers/bluesky/profileStatuses.ts b/src/providers/bluesky/profileStatuses.ts
-index 1427da6..ea14891 100644
+index 1f21d4c..caf2f61 100644
 --- a/src/providers/bluesky/profileStatuses.ts
 +++ b/src/providers/bluesky/profileStatuses.ts
 @@ -52,7 +52,7 @@ async function buildStatusFromFeedItem(
@@ -317,10 +375,10 @@ index 56ab330..b5c9550 100644
        }
      })
 diff --git a/src/providers/instagram/account-proxy.ts b/src/providers/instagram/account-proxy.ts
-index 2cedfc9..a8d6bc1 100644
+index 0f740e4..5aa14fe 100644
 --- a/src/providers/instagram/account-proxy.ts
 +++ b/src/providers/instagram/account-proxy.ts
-@@ -49,9 +49,7 @@ export async function resolveInstagramAccounts(
+@@ -52,9 +52,7 @@ export async function resolveInstagramAccounts(
    try {
      await rt.initCredentials(ctx?.credentialKey);
    } catch (err) {
@@ -331,54 +389,6 @@ index 2cedfc9..a8d6bc1 100644
      return [];
    }
    if (!rt.hasInstagramProxyAccounts()) {
-@@ -183,21 +181,13 @@ export async function instagramPrivateApiRequest(
-       parsed = timed.parsed;
-       parseFailed = timed.parseFailed;
-     } catch (err) {
--      console.error('[instagram] private API request threw', {
--        path,
--        account: account.username,
--        message: err instanceof Error ? err.message : String(err)
--      });
-+      void 0;
-       last = { ok: false, status: 500, json: null, accountUsed: account.username };
-       continue;
-     }
- 
-     if (!res.ok) {
--      console.error('[instagram] private API request failed', {
--        path,
--        account: account.username,
--        status: res.status
--      });
-+      void 0;
-       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
-       if (ROTATE_STATUSES.has(res.status)) continue;
-       return last;
-@@ -206,10 +196,7 @@ export async function instagramPrivateApiRequest(
-     const trimmed = text.trim();
-     // A logged-out or checkpointed session gets an HTML login page rather than JSON.
-     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
--      console.error('[instagram] private API returned non-JSON (session likely invalid)', {
--        path,
--        account: account.username
--      });
-+      void 0;
-       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
-       continue;
-     }
-@@ -224,10 +211,7 @@ export async function instagramPrivateApiRequest(
-       typeof parsed === 'object' &&
-       (parsed as { status?: unknown }).status === 'fail'
-     ) {
--      console.error('[instagram] private API returned status=fail', {
--        path,
--        account: account.username
--      });
-+      void 0;
-       last = { ok: false, status: 502, json: parsed, accountUsed: account.username };
-       continue;
-     }
 diff --git a/src/providers/instagram/client.ts b/src/providers/instagram/client.ts
 index 83245ac..03df828 100644
 --- a/src/providers/instagram/client.ts
@@ -633,58 +643,6 @@ index 9cc66a5..6375e5c 100644
          return null;
        }
      })
-diff --git a/src/providers/threads/account-proxy.ts b/src/providers/threads/account-proxy.ts
-index 59db383..7501d2c 100644
---- a/src/providers/threads/account-proxy.ts
-+++ b/src/providers/threads/account-proxy.ts
-@@ -178,21 +178,13 @@ export async function threadsPrivateApiRequest(
-       parsed = timed.parsed;
-       parseFailed = timed.parseFailed;
-     } catch (err) {
--      console.error('[threads] private API request threw', {
--        path: resolvedPath,
--        account: account.username,
--        message: err instanceof Error ? err.message : String(err)
--      });
-+      void 0;
-       last = { ok: false, status: 500, json: null, accountUsed: account.username };
-       continue;
-     }
- 
-     if (!res.ok) {
--      console.error('[threads] private API request failed', {
--        path: resolvedPath,
--        account: account.username,
--        status: res.status
--      });
-+      void 0;
-       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
-       if (ROTATE_STATUSES.has(res.status)) continue;
-       return last;
-@@ -201,10 +193,7 @@ export async function threadsPrivateApiRequest(
-     const trimmed = text.trim();
-     // A logged-out or checkpointed session gets an HTML login page rather than JSON.
-     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
--      console.error('[threads] private API returned non-JSON (session likely invalid)', {
--        path: resolvedPath,
--        account: account.username
--      });
-+      void 0;
-       last = { ok: false, status: res.status, json: null, accountUsed: account.username };
-       continue;
-     }
-@@ -219,10 +208,7 @@ export async function threadsPrivateApiRequest(
-       typeof parsed === 'object' &&
-       (parsed as { status?: unknown }).status === 'fail'
-     ) {
--      console.error('[threads] private API returned status=fail', {
--        path: resolvedPath,
--        account: account.username
--      });
-+      void 0;
-       last = { ok: false, status: 502, json: parsed, accountUsed: account.username };
-       continue;
-     }
 diff --git a/src/providers/threads/client.ts b/src/providers/threads/client.ts
 index cf6b71a..dee80ec 100644
 --- a/src/providers/threads/client.ts
@@ -948,7 +906,7 @@ index 99098b5..10ccb0a 100644
    }
  
 diff --git a/src/providers/twitter/conversation.ts b/src/providers/twitter/conversation.ts
-index ef9ad35..43f73ce 100644
+index ac116f0..23683a6 100644
 --- a/src/providers/twitter/conversation.ts
 +++ b/src/providers/twitter/conversation.ts
 @@ -145,14 +145,14 @@ const writeDataPoint = (
@@ -1415,10 +1373,10 @@ index 2bf1a4a..7c2d37e 100644
 +  void 0;
  }
 diff --git a/src/providers/twitter/proxy/errors.ts b/src/providers/twitter/proxy/errors.ts
-index fa14ed4..b950ab5 100644
+index 1e7ec00..b1cacda 100644
 --- a/src/providers/twitter/proxy/errors.ts
 +++ b/src/providers/twitter/proxy/errors.ts
-@@ -242,15 +242,15 @@ export function classifyAPIErrors(
+@@ -247,15 +247,15 @@ export function classifyAPIErrors(
  
    if (hasNsfw) {
      applyNsfwViewerErrorPatch(json);
@@ -1438,10 +1396,10 @@ index fa14ed4..b950ab5 100644
          return {
            action: 'respond',
 diff --git a/src/providers/twitter/proxy/handler.ts b/src/providers/twitter/proxy/handler.ts
-index fe1b3b4..6d60a85 100644
+index 4348a2a..3741794 100644
 --- a/src/providers/twitter/proxy/handler.ts
 +++ b/src/providers/twitter/proxy/handler.ts
-@@ -66,11 +66,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -67,11 +67,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
      const csrfValid = !graphql || (typeof csrfToken === 'string' && csrfToken.trim().length > 0);
  
      if (!authValid || !csrfValid) {
@@ -1454,7 +1412,7 @@ index fe1b3b4..6d60a85 100644
        errors = true;
      } else {
        let newCookies = `auth_token=${authToken}`;
-@@ -92,11 +88,11 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -93,11 +89,11 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
              request.method,
              requestPath
            );
@@ -1468,7 +1426,7 @@ index fe1b3b4..6d60a85 100644
          }
        }
  
-@@ -106,22 +102,20 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -107,22 +103,20 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
        const startTime = performance.now();
        response = await fetch(newRequest);
        const endTime = performance.now();
@@ -1496,7 +1454,7 @@ index fe1b3b4..6d60a85 100644
          json = JSON.parse(decodedBody) as unknown;
  
          if (
-@@ -161,28 +155,21 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -162,28 +156,21 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
                variablesDisplay
              );
            } catch (alertErr) {
@@ -1529,20 +1487,20 @@ index fe1b3b4..6d60a85 100644
          errors = true;
        }
  
-@@ -192,10 +179,10 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -193,10 +180,10 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
      }
  
      if (errors) {
 -      console.log(`Account is not working, trying another one...`);
 +      void 0;
        attempts++;
-       if (attempts > 4) {
+       if (attempts > maxAttempts) {
 -        console.log('Maximum failed attempts reached');
 +        void 0;
          return jsonError('Maximum failed attempts reached', 502);
        }
      }
-@@ -207,7 +194,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
+@@ -208,7 +195,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
      headers: response.headers
    });
  
@@ -1552,7 +1510,7 @@ index fe1b3b4..6d60a85 100644
    return decodedResponse;
  }
 diff --git a/src/providers/twitter/proxy/transaction/transaction.ts b/src/providers/twitter/proxy/transaction/transaction.ts
-index 5166b15..6f0dee9 100644
+index afa0edd..23d8408 100644
 --- a/src/providers/twitter/proxy/transaction/transaction.ts
 +++ b/src/providers/twitter/proxy/transaction/transaction.ts
 @@ -17,14 +17,14 @@ async function cachedFetch(
@@ -1572,7 +1530,7 @@ index 5166b15..6f0dee9 100644
      const clonedResponse = response.clone();
      const cacheHeaders = new Headers();
      cacheHeaders.set('cache-control', `public, max-age=300`);
-@@ -128,7 +128,7 @@ export class ClientTransaction {
+@@ -131,7 +131,7 @@ export class ClientTransaction {
  
    static async create(fetchNewHomePage = false): Promise<ClientTransaction> {
      if (fetchNewHomePage) {
@@ -1581,7 +1539,7 @@ index 5166b15..6f0dee9 100644
      }
      const page = await handleXMigration(fetchNewHomePage);
      const tx = new ClientTransaction(page);
-@@ -151,7 +151,7 @@ export class ClientTransaction {
+@@ -154,7 +154,7 @@ export class ClientTransaction {
      this.key = this.getKey();
      this.keyBytes = this.getKeyBytes(this.key);
      this.animationKey = this.getAnimationKey();
@@ -1590,16 +1548,16 @@ index 5166b15..6f0dee9 100644
    }
  
    private async getIndices(): Promise<[number, number[]]> {
-@@ -177,7 +177,7 @@ export class ClientTransaction {
-     if (indices.length < 2) {
-       throw new Error("Couldn't get KEY_BYTE indices");
+@@ -174,7 +174,7 @@ export class ClientTransaction {
+       indices.push(parseInt(match[1], 10));
      }
+     if (indices.length < 2) return null;
 -    console.log(`Indices: ${indices}`);
 +    void 0;
      return [indices[0], indices.slice(1)];
    }
  
-@@ -187,7 +187,7 @@ export class ClientTransaction {
+@@ -254,7 +254,7 @@ export class ClientTransaction {
      if (!content) {
        throw new Error("Couldn't get key from the page source");
      }
@@ -1609,7 +1567,7 @@ index 5166b15..6f0dee9 100644
    }
  
 diff --git a/src/providers/twitter/search.ts b/src/providers/twitter/search.ts
-index 7a2c092..a5eaa37 100644
+index 4a6b825..3b0ffd6 100644
 --- a/src/providers/twitter/search.ts
 +++ b/src/providers/twitter/search.ts
 @@ -471,7 +471,7 @@ export const searchAPI = async (
@@ -1689,7 +1647,7 @@ index 80c2cbf..d677a2d 100644
        code: 500,
        timeline_type: kind,
 diff --git a/src/providers/twitter/userStatuses.ts b/src/providers/twitter/userStatuses.ts
-index 2e8ff3c..a15cc33 100644
+index b379160..23f2ba3 100644
 --- a/src/providers/twitter/userStatuses.ts
 +++ b/src/providers/twitter/userStatuses.ts
 @@ -109,7 +109,7 @@ export const profileStatusesAPI = async (
@@ -1728,7 +1686,7 @@ index 2e8ff3c..a15cc33 100644
            return null;
          })
        )
-@@ -353,7 +353,7 @@ export const profileArticlesAPI = async (
+@@ -363,7 +363,7 @@ export const profileArticlesAPI = async (
    ]);
  
    if (!results.articles?.success) {
@@ -1737,7 +1695,7 @@ index 2e8ff3c..a15cc33 100644
      return { code: 500, results: [], cursor: { top: null, bottom: null } };
    }
  
-@@ -370,7 +370,7 @@ export const profileArticlesAPI = async (
+@@ -380,7 +380,7 @@ export const profileArticlesAPI = async (
      await Promise.all(
        statuses.map(status =>
          buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
@@ -1746,7 +1704,7 @@ index 2e8ff3c..a15cc33 100644
            return null;
          })
        )
-@@ -420,7 +420,7 @@ export const profileMediaAPI = async (
+@@ -436,7 +436,7 @@ export const profileMediaAPI = async (
    ]);
  
    if (!results.media?.success) {
@@ -1755,16 +1713,16 @@ index 2e8ff3c..a15cc33 100644
      return { code: 500, results: [], cursor: { top: null, bottom: null } };
    }
  
-@@ -437,7 +437,7 @@ export const profileMediaAPI = async (
+@@ -456,7 +456,7 @@ export const profileMediaAPI = async (
      await Promise.all(
-       statuses.map(status =>
+       included.map(status =>
          buildAPITwitterStatus(host, status, language, null, false, false).catch(err => {
 -          console.error('Error building status', err);
 +          void 0;
            return null;
          })
        )
-@@ -545,7 +545,7 @@ const profileRelationshipListAPI = async (
+@@ -576,7 +576,7 @@ const profileRelationshipListAPI = async (
    ]);
  
    if (!results.list?.success) {
@@ -1773,7 +1731,7 @@ index 2e8ff3c..a15cc33 100644
      return {
        code: 500,
        results: [],
-@@ -567,7 +567,7 @@ const profileRelationshipListAPI = async (
+@@ -598,7 +598,7 @@ const profileRelationshipListAPI = async (
        try {
          return convertToApiUser(u, false);
        } catch (err) {

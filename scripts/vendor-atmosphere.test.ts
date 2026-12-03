@@ -19,6 +19,7 @@ import {
   exportSeries,
   PATCHES,
   rebase,
+  stripLogging,
   TARGET,
   WORKDIR,
   write,
@@ -171,5 +172,30 @@ describe('vendor-atmosphere', () => {
     exportSeries(options)
     assert.match(target('src/index.ts'), /b = 201/)
     assert.deepEqual(check(options), [])
+  })
+
+  test('strip-logging replaces console calls outside comments', () => {
+    const source = [
+      "  console.log('a)', { b: `${f(1)})` });",
+      '  console.error(',
+      "    'multi',",
+      '    line',
+      '  );',
+      '  // console.log(kept)',
+      '   * console.warn(kept in JSDoc)',
+      "  p.catch(err => console.error('x', err));",
+      '  return console.info(x) || y;',
+    ].join('\n')
+    assert.equal(
+      stripLogging(source),
+      [
+        '  void 0;',
+        '  void 0;',
+        '  // console.log(kept)',
+        '   * console.warn(kept in JSDoc)',
+        '  p.catch(err => void 0);',
+        '  return void 0 || y;',
+      ].join('\n'),
+    )
   })
 })

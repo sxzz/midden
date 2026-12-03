@@ -19,10 +19,13 @@ why.
 | 0003 twitter: require a request-bound account transport | +10 −292 | `twitterFetch` goes only through `host.twitterProxy` (one account; it owns credentials, deadlines, error classification); no guest token, retries or account pool |
 | 0004 twitter: transaction ids from a given page, metadata within 10 s | +9 −1 | `ClientTransaction.fromHTML` for the account's own x.com page; 10 s timeout on the public metadata requests |
 | 0005 twitter: leave out media X marks unavailable | +95 −0 | `ext_media_availability.status === 'Unavailable'` media dropped from a status; `processor.test.ts` |
-| 0006 twitter: accounts tagged in photos | +15 −2 | `APIPhoto.tagged_users` from `features.all.tags` |
-| 0007 twitter: read verified_type from legacy too, keep unknown unknown | +5 −8 | `legacy.verified_type` fallback; no `verified: false` unless X says so |
-| 0008 instagram: request-bound authenticated web session | +582 −0 | `InstagramSessionProvider` (`session.ts`, `session.test.ts`); with a session the private API helpers never use the account pool or fall back anonymously |
-| 0009 no payload logging | +184 −328 | every `console.*` in providers and helpers becomes `void 0;` |
+| 0006 twitter: read verified_type from legacy too, keep unknown unknown | +5 −8 | `legacy.verified_type` fallback; no `verified: false` unless X says so |
+| 0007 instagram: request-bound authenticated web session | +582 −0 | `InstagramSessionProvider` (`session.ts`, `session.test.ts`); with a session the private API helpers never use the account pool or fall back anonymously |
+| 0008 no payload logging | +181 −311 | every `console.*` call outside comments becomes `void 0`; a rule, redone by `strip-logging` |
+
+Dropped when moving to 0d2bc141: midden's own photo-tag patch, since upstream
+now converts `features.all.tags` to `APIPhoto.tagged_users` with the same
+fields (`id`, `name`, `screen_name`, only when there are tags).
 
 midden's X adapter (`server/src/platforms/x/session.ts`) copies the public
 application bearer from upstream's `src/constants.ts` at the pinned commit;
@@ -35,6 +38,7 @@ node scripts/vendor-atmosphere.ts           # rewrite third_party/atmosphere fro
 node scripts/vendor-atmosphere.ts --check   # fail if it differs (CI runs this)
 node scripts/vendor-atmosphere.ts edit      # series as commits in .local/atmosphere-patches
 node scripts/vendor-atmosphere.ts export    # write that series back as patches, then the copy
+node scripts/vendor-atmosphere.ts strip-logging  # redo the no-logging rule in .local/atmosphere-patches
 node scripts/vendor-atmosphere.ts rebase <commit or ref>
 ```
 
@@ -61,6 +65,9 @@ only the package's files.
    exports at once. On a conflict, resolve it in `.local/atmosphere-patches`
    (`git add`, `git rebase --continue`; `git rebase --skip` drops a patch
    upstream now covers), then `node scripts/vendor-atmosphere.ts export`.
+   For the no-logging patch, do not resolve hunks: `git reset --hard HEAD`,
+   `node scripts/vendor-atmosphere.ts strip-logging`, `git add -A`,
+   `git commit -C REBASE_HEAD`, `git rebase --continue`.
 3. Compare the bearer in upstream's `src/constants.ts` with the adapter's.
 4. `pnpm install` (the package's dependencies may have moved), `pnpm build`,
    `pnpm typecheck`, `pnpm test` (includes Atmosphere's own tests), the X and

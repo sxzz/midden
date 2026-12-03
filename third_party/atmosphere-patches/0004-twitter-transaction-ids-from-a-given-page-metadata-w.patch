@@ -6,14 +6,15 @@ Subject: [PATCH] twitter: transaction ids from a given page, metadata within
 ClientTransaction.fromHTML initialises the x-client-transaction-id
 generator from an authenticated x.com page the caller fetched for its
 account; that HTML never goes into the shared cache. Requests for the
-public transaction metadata (home page, ondemand.s scripts) give up
-after 10 seconds instead of waiting indefinitely.
+public transaction metadata (home page, ondemand.s or x-web generator
+scripts, all through cachedFetch) give up after 10 seconds instead of
+waiting indefinitely.
 ---
  src/providers/twitter/proxy/transaction/transaction.ts | 10 +++++++++-
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/src/providers/twitter/proxy/transaction/transaction.ts b/src/providers/twitter/proxy/transaction/transaction.ts
-index e5206e2..5166b15 100644
+index 331c521..afa0edd 100644
 --- a/src/providers/twitter/proxy/transaction/transaction.ts
 +++ b/src/providers/twitter/proxy/transaction/transaction.ts
 @@ -21,7 +21,7 @@ async function cachedFetch(
@@ -25,7 +26,7 @@ index e5206e2..5166b15 100644
    if (request.method === 'GET' && response.ok) {
      const endTime = performance.now();
      console.log(`Cache miss for ${input} in ${endTime - startTime}ms`);
-@@ -136,6 +136,14 @@ export class ClientTransaction {
+@@ -139,6 +139,14 @@ export class ClientTransaction {
      return tx;
    }
  

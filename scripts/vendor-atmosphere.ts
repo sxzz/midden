@@ -10,6 +10,8 @@
 //                                                 move the series onto another upstream commit
 //   node scripts/vendor-atmosphere.ts edit       check the series out to change it
 //   node scripts/vendor-atmosphere.ts export     write the changed series back, then the copy
+//   node scripts/vendor-atmosphere.ts strip-logging
+//                                                 redo the no-logging patch in the checked-out series
 //
 // `--repo <url or path>` fetches from another clone of FxEmbed than the one
 // recorded in upstream.json, e.g. a local one when offline.
@@ -310,6 +312,76 @@ export function exportSeries(options: Options) {
   return commit
 }
 
+const CONSOLE_CALL = /console\.(?:log|error|warn|info|debug)\s*\(/g
+
+/** The index just past the string or template literal starting at `i`. */
+function skipString(source: string, i: number): number {
+  const quote = source[i]
+  for (let j = i + 1; j < source.length; j++) {
+    const c = source[j]
+    if (c === '\\') j++
+    else if (quote === '`' && c === '$' && source[j + 1] === '{')
+      j = skipNested(source, j + 1, '{', '}') - 1
+    else if (c === quote) return j + 1
+  }
+  throw new Error('Unterminated string')
+}
+
+/** The index just past the bracket closing the one at `i`. */
+function skipNested(source: string, i: number, open: string, close: string) {
+  let depth = 0
+  for (let j = i; j < source.length; j++) {
+    const c = source[j]!
+    if (`'"\``.includes(c)) j = skipString(source, j) - 1
+    else if (c === open) depth++
+    else if (c === close && --depth === 0) return j + 1
+  }
+  throw new Error(`Unbalanced ${open}`)
+}
+
+/**
+ * The no-logging patch as a rule: every `console.*` call outside comments
+ * becomes `void 0` (a whole statement `void 0;`), so the code around it and
+ * the diff against upstream stay as they are. Upstream adds and moves log
+ * lines often; redoing the rule is easier than resolving its conflicts.
+ * Lines, not tokens: a string containing a console call would be rewritten
+ * too (upstream has none), but regex literals with quotes cannot mislead it.
+ */
+export function stripLogging(source: string): string {
+  let out = ''
+  let pos = 0
+  for (const match of source.matchAll(CONSOLE_CALL)) {
+    const start = match.index
+    if (start < pos) continue
+    const lineStart = source.lastIndexOf('\n', start - 1) + 1
+    const before = source.slice(lineStart, start)
+    // Line comments and the lines of block comments (JSDoc style).
+    if (before.includes('//') || /^\s*\/?\*/.test(before)) continue
+    const end = skipNested(source, start + match[0].length - 1, '(', ')')
+    const statement = before.trim() === '' && source[end] === ';'
+    out += source.slice(pos, start) + (statement ? 'void 0;' : 'void 0')
+    pos = statement ? end + 1 : end
+  }
+  return out + source.slice(pos)
+}
+
+/** Applies stripLogging to the package sources in WORKDIR, but not tests. */
+export function stripLoggingInWorkdir(options: Options): number {
+  const src = path.join(options.root, WORKDIR, 'src')
+  let changed = 0
+  for (const name of listFiles(src)) {
+    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
+    const file = path.join(src, name)
+    const source = readFileSync(file, 'utf8')
+    const stripped = stripLogging(source)
+    if (stripped !== source) {
+      writeFileSync(file, stripped)
+      changed++
+    }
+  }
+  return changed
+}
+
 function sizes(root: string) {
   return patchFiles(root).map((file) => {
     const text = readFileSync(file, 'utf8')
@@ -368,6 +440,11 @@ if (import.meta.main) {
           )
           process.exitCode = 1
         }
+        break
+      }
+      case 'strip-logging': {
+        const changed = stripLoggingInWorkdir(options)
+        console.info(`Rewrote console calls in ${changed} files of ${WORKDIR}.`)
         break
       }
       case 'export': {

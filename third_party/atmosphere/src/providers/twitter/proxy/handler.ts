@@ -14,6 +14,7 @@ import { sendDiscordAlert } from './discord.js';
 import type { ProxyEnv } from '../../../types/proxy-credentials.js';
 
 const redactUsername = false;
+const maxAttempts = 9;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value !== null && typeof value === 'object') {
@@ -181,7 +182,7 @@ export async function proxyTwitterRequest(request: Request, env: ProxyEnv): Prom
     if (errors) {
       void 0;
       attempts++;
-      if (attempts > 4) {
+      if (attempts > maxAttempts) {
         void 0;
         return jsonError('Maximum failed attempts reached', 502);
       }

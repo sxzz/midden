@@ -22,18 +22,18 @@ only that session: no worker account pool, no anonymous fallback.
  create mode 100644 src/providers/instagram/session.ts
 
 diff --git a/src/providers/instagram/account-proxy.ts b/src/providers/instagram/account-proxy.ts
-index 979dea9..2cedfc9 100644
+index 9928ae8..0f740e4 100644
 --- a/src/providers/instagram/account-proxy.ts
 +++ b/src/providers/instagram/account-proxy.ts
-@@ -2,6 +2,7 @@ import { fetchSameOriginHttps } from '../../helpers/same-origin-https-fetch.js';
- import { withTimeout } from '../../helpers/with-timeout.js';
+@@ -5,6 +5,7 @@ import {
+ } from '../../helpers/private-api-request.js';
  import { getInstagramProviderEnv, getInstagramProxyRuntime } from '../instagram-runtime.js';
  import type { InstagramCredentials } from '../../types/proxy-credentials.js';
 +import type { InstagramSessionProvider } from './session.js';
  import {
    INSTAGRAM_ANDROID_APP_ID,
    INSTAGRAM_ANDROID_CAPABILITIES,
-@@ -22,6 +23,8 @@ const WEB_USER_AGENT =
+@@ -25,6 +26,8 @@ const WEB_USER_AGENT =
  export type InstagramRequestContext = {
    userAgent?: string;
    credentialKey?: string;
@@ -42,7 +42,7 @@ index 979dea9..2cedfc9 100644
  };
  
  /**
-@@ -30,6 +33,7 @@ export type InstagramRequestContext = {
+@@ -33,6 +36,7 @@ export type InstagramRequestContext = {
   * contains Instagram accounts is only known after decryption — see {@link resolveInstagramAccounts}.
   */
  export function hasInstagramAccountProxy(ctx: InstagramRequestContext | undefined): boolean {
@@ -50,7 +50,7 @@ index 979dea9..2cedfc9 100644
    return Boolean(
      ctx?.credentialKey?.trim() && getInstagramProxyRuntime().hasBundledEncryptedCredentials()
    );
-@@ -39,6 +43,7 @@ export function hasInstagramAccountProxy(ctx: InstagramRequestContext | undefine
+@@ -42,6 +46,7 @@ export function hasInstagramAccountProxy(ctx: InstagramRequestContext | undefine
  export async function resolveInstagramAccounts(
    ctx: InstagramRequestContext | undefined
  ): Promise<InstagramCredentials[]> {

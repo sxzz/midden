@@ -100,7 +100,13 @@ export const APIPhotoSchema = z.object({
   transcode_url: z.string().optional().nullable(),
   altText: z.string().optional(),
   tagged_users: z
-    .array(z.object({ id: z.string(), name: z.string(), screen_name: z.string() }))
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        screen_name: z.string()
+      })
+    )
     .optional()
 });
 
@@ -1413,6 +1419,14 @@ export const ApiQueryErrorSchema = z
     message: z.string()
   })
   .openapi('ApiQueryError');
+
+/** Returned when an endpoint is turned off on this deployment (e.g. its upstream is broken). */
+export const ApiFeatureUnavailableSchema = z
+  .object({
+    code: z.literal(503),
+    message: z.string()
+  })
+  .openapi('ApiFeatureUnavailable');
 
 export type APIFacet = z.infer<typeof APIFacetSchema>;
 export type APITranslate = z.infer<typeof APITranslateSchema>;

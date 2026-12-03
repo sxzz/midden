@@ -125,13 +125,13 @@ index 7057904..ba5a1d7 100644
      if (mediaObject) {
        apiStatus.media.all = apiStatus.media?.all ?? [];
 diff --git a/src/raw/vendor/twitter.d.ts b/src/raw/vendor/twitter.d.ts
-index f98fdbd..ba23b0b 100644
+index b91ed0f..5d07fdc 100644
 --- a/src/raw/vendor/twitter.d.ts
 +++ b/src/raw/vendor/twitter.d.ts
-@@ -79,6 +79,8 @@ type TweetMedia = {
-     palette?: MediaPlaceholderColor[];
+@@ -84,6 +84,8 @@ type TweetMedia = {
+       tags?: { name: string; screen_name: string; type: string; user_id: string }[];
+     };
    };
-   ext_alt_text?: string;
 +  /** X's clients hide media whose `status` is `Unavailable` (`reason` e.g. `Deleted`). */
 +  ext_media_availability?: { status?: string; reason?: string };
    id_str: string;

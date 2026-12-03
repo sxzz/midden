@@ -34,5 +34,10 @@ export const translateStatusGrok = async (
     }
   });
   void 0;
+  const text = (response as GrokTranslation | null)?.result?.text;
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    void 0;
+    return null;
+  }
   return response as GrokTranslation | null;
 };
