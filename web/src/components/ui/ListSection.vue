@@ -15,7 +15,7 @@ const slots = useSlots()
     </h2>
     <div
       class="section-body mx-gutter"
-      :class="plain ? 'plain' : 'card overflow-hidden rounded bg-card'"
+      :class="plain ? 'plain' : 'card card-surface overflow-hidden'"
     >
       <slot />
     </div>
@@ -29,17 +29,6 @@ const slots = useSlots()
 </template>
 
 <style scoped>
-/* Light is one white surface (style.css): a group is a plain list from
-   edge to edge between hairlines, as iOS's plain lists and X's settings,
-   rather than a card. Dark keeps the lighter cards on the darker page, and
-   so does the media viewer, dark whatever the page's theme. */
-:root:not(.dark) .section:not(.dark-theme *) > .card {
-  /* Its rows start where its heading and footnote do. */
-  --inset: calc(var(--gutter) + 0.25rem);
-  margin: 0;
-  border-radius: 0;
-  border-block: 1px solid var(--separator);
-}
 /* The card clips its rows to its round corners, and so the ring a row
    draws around itself: a row's ring is drawn inside it instead, as round
    as the card, so it meets the card's corners on the first and last row. */

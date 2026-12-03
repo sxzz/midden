@@ -337,7 +337,7 @@ test('a plain confirmation is an action sheet above the bottom, with cancel and 
   await expect(confirm).toBeHidden()
 })
 
-test('Capture Accounts is a card on the page’s grey, closed by a swipe down', async ({
+test('Capture Accounts is a card on the sheet’s grey, closed by a swipe down', async ({
   page,
 }) => {
   test.skip(!!process.env.E2E_WEBKIT, 'The swipes go through CDP.')
@@ -346,11 +346,8 @@ test('Capture Accounts is a card on the page’s grey, closed by a swipe down', 
   const dialog = page.getByRole('dialog', { name: '采集账号' })
   await expect(dialog).toContainText('X 采集来源')
   await expectCard(page, dialog)
-  // Light, where a sheet's grey is the page's own.
-  const grey = await page.evaluate(
-    () => getComputedStyle(document.body).backgroundColor,
-  )
-  await expect(dialog).toHaveCSS('background-color', grey)
+  // Light: a grey of its own, not the page's white (theme-shapes.spec.ts).
+  await expect(dialog).toHaveCSS('background-color', 'rgb(242, 242, 247)')
   await swipeDown(page, dialog, 300)
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(/\/captures$/)

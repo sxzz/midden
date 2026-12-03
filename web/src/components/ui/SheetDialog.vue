@@ -61,7 +61,7 @@ const props = defineProps<{
   /** On a phone an action sheet rather than a card (see above). */
   actionSheet?: boolean
   /**
-   * A page in a panel (Capture Accounts): on the page's grey, for the grouped
+   * A page in a panel (Capture Accounts): on the sheet's grey, for the grouped
    * cards in it, and wider from 700px.
    */
   page?: boolean
@@ -480,12 +480,16 @@ dialog.sheet-dialog:not([open]) {
 dialog.sheet-dialog::backdrop {
   background: var(--backdrop);
 }
-/* Raised over the page in the dark (style.css's --sheet-*). */
+/* Its own colours, light grey or raised in the dark, under white or
+   lighter groups (style.css's --sheet-*); the grey sets the groups apart,
+   so they need no edge. */
 @container app (width < 43.75em) {
   dialog.sheet-dialog {
     --page: var(--sheet-page);
     --card: var(--sheet-card);
     --fill: var(--sheet-fill);
+    --subtle: var(--sheet-subtle);
+    --card-edge: transparent;
   }
   .sheet-group {
     box-shadow: inset 0 0.5px 0 var(--sheet-edge);
@@ -621,7 +625,7 @@ dialog.sheet-dialog::backdrop {
     flex-direction: column;
     animation: sheet-rise 340ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  /* Capture Accounts: on the page's grey, under its grouped cards. */
+  /* Capture Accounts: on the sheet's grey, under its grouped cards. */
   dialog.sheet-card.sheet-page {
     background: var(--page);
   }
@@ -917,7 +921,9 @@ dialog.sheet-dialog::backdrop {
     padding-bottom: 0.5rem;
   }
   dialog.sheet-page {
-    background: var(--page);
+    --subtle: var(--sheet-subtle);
+    --card-edge: transparent;
+    background: var(--raised-page);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -229,7 +229,8 @@ export default defineConfig({
       // A bar that floats over the page: translucent, blurring what passes
       // under it (the bottom bar, the column's header, Telegram's chip).
       frosted: 'backdrop-saturate-180 backdrop-blur-[1.25rem]',
-      // The white card of a grouped list or chart, edged by a 1px ring.
+      // The card of a grouped list or chart, edged by a 1px ring (a hairline
+      // on light's white page, none in the dark or on a sheet).
       'card-surface': 'rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]',
       // A history entry under its day: a rail down the left joins the day's
       // entries and a dot marks each one (ProfileChanges, FollowChanges).

@@ -28,6 +28,15 @@ are container queries in em and do (see Breakpoints).
 light, dark, the viewer's `dark-theme`, Telegram and the sheets all swap its
 variables, and the theme only points at them.
 
+Light and dark differ only in colour. A card, a group or a row has the same
+place, size, corners, padding and borders in both; only colour tokens
+(backgrounds, text, the colour of a border, ring or shadow) switch. Never
+change a shape for one theme (`dark:` with anything but a colour, or a
+`.dark` / `:root:not(.dark)` rule that sets a margin, padding, radius,
+border width, display or size): give the theme a colour instead, as
+`--card-edge` is a hairline on light's white page and transparent in the
+dark. `e2e/theme-shapes.spec.ts` compares the main screens' boxes in both.
+
 ## Converting a component
 
 1. Move each rule of `<style scoped>` onto the element it styles, as
@@ -110,10 +119,10 @@ not have stays an arbitrary value, as in the CSS before.
 ### Page spacing
 
 `inset`, `gutter` and `heading` (= `calc(var(--gutter) + 0.25rem)`, where a
-section's heading, footnote and light rows start) work with the padding,
+section's heading and footnote start) work with the padding,
 margin, gap and position utilities: `px-inset`, `mx-gutter`, `-mx-gutter`,
 `px-heading`, `left-inset`. The config rewrites them to `var()` at the
-class, so a list that sets its own `--inset` (ListSection in light) or the
+class, so a list that sets its own `--inset` (FilterCard's rows) or the
 narrow phone's `--gutter` reaches them. Do not add a theme value that reads
 a variable a component may override: presetWind4 turns theme values into
 variables of the root, where `var(--inset)` is resolved once.
@@ -162,7 +171,7 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 | `pressable`        | `not-disabled:active:bg-fill not-disabled:hover:bg-fill`; every clickable list row has it (States)                                                                 |
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                             |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                     |
-| `card-surface`     | the card of a grouped list or chart: `rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]`                                                                         |
+| `card-surface`     | the card of a grouped list (ListSection) or chart: `rounded bg-card shadow-[0_0_0_1px_var(--card-edge)]`                                                           |
 | `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                      |
 | `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton) |
 | `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                            |
@@ -246,9 +255,8 @@ the text size. At 20px text the rail needs 875px and the sidebar 1250px.
 ## What stays in scoped CSS
 
 - Selectors a class cannot say, or says much worse: `:has()`
-  (CollectionRow's press), theme or ancestor conditions
-  (`:root:not(.dark) .section:not(.dark-theme *) > .card`), siblings across
-  components (`.entry + :deep(.row)::before`).
+  (CollectionRow's press), ancestor conditions (`.feed :deep(.section-body)`),
+  siblings across components (`.entry + :deep(.row)::before`).
 - Styling content a caller passes in by class (ActionMenu's `.action`,
   `.separator`, `.destructive`, with a look per mode), and anything
   `:deep()`.
@@ -365,8 +373,9 @@ The rail's labels, from a `@media (min-width: 1280px)` block to
 `class="hidden xl:inline"`; App's shell, from `@media (min-width: 700px) {
 .shell { display: flex; … } }` to `rail:(flex items-start justify-center)`.
 
-ListSection keeps one scoped rule, the light theme's flat list, which no
-utility can condition on `:root:not(.dark)` outside the viewer.
+ListSection's card is `card-surface`, in light and dark alike: white on
+light's white page with a hairline ring, lighter than the dark page with
+none, and on a sheet's grey without one (SheetDialog sets `--card-edge`).
 
 ## Verifying
 

@@ -31,10 +31,7 @@ const WIDTHS = ['62%', '44%', '54%', '36%']
       class="skeleton mx-heading mb-2.75 mt-0.75 rounded-sm h-3.25 w-18 block"
       aria-hidden="true"
     />
-    <div
-      class="card mx-gutter rounded bg-card overflow-hidden"
-      aria-hidden="true"
-    >
+    <div class="card mx-gutter card-surface overflow-hidden" aria-hidden="true">
       <div
         v-for="i in rows"
         :key="i"
@@ -53,13 +50,3 @@ const WIDTHS = ['62%', '44%', '54%', '36%']
     </div>
   </section>
 </template>
-
-<style scoped>
-/* In light a plain list between hairlines, as ListSection's. */
-:root:not(.dark) .card:not(.dark-theme *) {
-  --inset: calc(var(--gutter) + 0.25rem);
-  margin: 0;
-  border-radius: 0;
-  border-block: 1px solid var(--separator);
-}
-</style>

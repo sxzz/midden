@@ -3,10 +3,12 @@
    class `dark` (theme.ts, host.ts); its palette is neutral grey (no blue
    tint), lighter cards on a darker page. */
 :root {
-  /* Light is one white surface: rows and areas part by hairlines and
-     spacing, not by a grey page under white cards (Telegram's header and
-     edges take the page's colour, host.ts). index.html repeats this page
-     colour and the dark one for the first paint. */
+  /* Light is a white page (Telegram's header and edges take the page's
+     colour, host.ts, and a grey one looks dirty there): its cards are
+     white too, set apart by a faint edge (--card-edge) rather than by a
+     grey page under them. Only colours differ between light and dark,
+     never shapes or spacing. index.html repeats this page colour and the
+     dark one for the first paint. */
   --page: #ffffff;
   --card: #ffffff;
   --fill: #ececf1;
@@ -15,26 +17,32 @@
   --link: #3390ec;
   --destructive: #df3f40;
   --separator: rgba(0, 0, 0, 0.11);
-  /* The edge of a card on the page (a banner, a chart, the graph's stage):
-     a hairline on light's white page, none in the dark, where the card is
-     lighter than the page. */
+  /* The edge of a card on the page (a grouped list, a banner, a chart,
+     the graph's stage): a hairline on light's white page, none in the
+     dark, where the card is lighter than the page, nor on a sheet, whose
+     grey already sets its cards apart. */
   --card-edge: var(--separator);
   /* Dialogs from 700px (ui/SheetDialog.vue): a surface raised over the page
      without dimming it, and the filled buttons in them. */
   --raised: #ffffff;
   --raised-fill: #ececf1;
   --raised-border: rgba(0, 0, 0, 0.14);
+  /* Under the grouped cards of a page in a dialog (Capture Accounts). */
+  --raised-page: var(--sheet-page);
   --raised-shadow:
     0 1.5rem 4rem rgba(0, 0, 0, 0.18), 0 0.25rem 0.875rem rgba(0, 0, 0, 0.1);
   --primary-fill: #2f80e4;
   --destructive-fill: #d9363e;
   /* The edge of a media tile (see MediaGallery). */
   --media-edge: rgba(0, 0, 0, 0.1);
-  /* A sheet on a phone, and what dims the page under it; the dark theme
-     raises it (below). */
-  --sheet-page: var(--page);
-  --sheet-card: var(--card);
-  --sheet-fill: var(--fill);
+  /* A sheet on a phone, and what dims the page under it: as iOS's light
+     grouped sheets, white groups on a light grey (the dark's below). */
+  --sheet-page: #f2f2f7;
+  --sheet-card: #ffffff;
+  --sheet-fill: #e5e5ea;
+  /* Grey text a little darker than the page's, so a group's heading on the
+     sheet's grey keeps 4.5:1 (#707579 there has 4.2). */
+  --sheet-subtle: #686c71;
   --sheet-edge: transparent;
   --backdrop: rgba(0, 0, 0, 0.4);
   --radius: 0.625rem;
@@ -75,6 +83,7 @@
   --raised: #2a2a2d;
   --raised-fill: #3a3a3e;
   --raised-border: rgba(255, 255, 255, 0.16);
+  --raised-page: var(--page);
   --raised-shadow:
     0 1.5rem 4rem rgba(0, 0, 0, 0.7), 0 0.25rem 0.875rem rgba(0, 0, 0, 0.5);
   --media-edge: rgba(255, 255, 255, 0.14);
@@ -83,6 +92,7 @@
   --sheet-page: color-mix(in srgb, var(--card) 60%, var(--page));
   --sheet-card: color-mix(in srgb, var(--card), #fff 6%);
   --sheet-fill: color-mix(in srgb, var(--fill), #fff 6%);
+  --sheet-subtle: var(--subtle);
   --sheet-edge: rgba(255, 255, 255, 0.12);
   --backdrop: rgba(0, 0, 0, 0.6);
   color-scheme: dark;

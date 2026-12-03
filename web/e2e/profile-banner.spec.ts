@@ -134,8 +134,8 @@ const box = async (locator: ReturnType<Page['locator']>) =>
   (await locator.boundingBox())!
 
 /**
- * The banner is 3:1, spans its card (below the hairline a light group has
- * at its top), and the avatar sits half on it.
+ * The banner is 3:1, spans its card (below any border at its top), and the
+ * avatar sits half on it.
  */
 async function expectCover(page: Page) {
   const body = page.locator('.section-body').first()
