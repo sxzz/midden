@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import {
   computed,
+  nextTick,
   onActivated,
   onDeactivated,
   onUnmounted,
@@ -333,19 +334,21 @@ const tabID = (value: Filter) => `${panelID}-${value || 'all'}`
  * Scroll the tabs, never the page, so the chosen one is in view:
  * `scrollIntoView` would also bring the page to them.
  */
-function revealTab() {
+async function revealTab() {
+  // In Vapor a post-flush watcher can run before the tabs themselves have
+  // updated: none may be marked selected yet, and a new one may be missing.
+  await nextTick()
   const list = tablist.value
-  const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]')
-  if (!list || !tab) return
+  if (!list || filter.value === undefined) return
+  const tab = document.getElementById(tabID(filter.value))
+  if (!tab) return
   const outer = list.getBoundingClientRect()
   const inner = tab.getBoundingClientRect()
   if (inner.left < outer.left) list.scrollLeft += inner.left - outer.left
   else if (inner.right > outer.right)
     list.scrollLeft += inner.right - outer.right
 }
-watch([filter, tablist, () => filters.value.length], revealTab, {
-  flush: 'post',
-})
+watch([filter, tablist, () => filters.value.length], revealTab)
 /** Arrows, Home and End move between the tabs, choosing as they go. */
 function tabKey(event: KeyboardEvent) {
   const options = filters.value
@@ -360,7 +363,9 @@ function tabKey(event: KeyboardEvent) {
   event.preventDefault()
   const { value } = options[to]!
   setFilter(value)
-  document.getElementById(tabID(value))?.focus()
+  // Focusing scrolls differently from one browser to the next (a tab barely
+  // in view may stay there), so revealTab alone does the scrolling.
+  document.getElementById(tabID(value))?.focus({ preventScroll: true })
 }
 watch(
   () => props.id,
