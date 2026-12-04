@@ -765,6 +765,87 @@ describe('the bot', () => {
     expect(sent()[0]).not.toHaveProperty('ephemeral_message_parameters')
   })
 
+  test('/usage in private: a dashboard widget, its caption the text; text where Telegram refuses it', async () => {
+    await start()
+    send(VIEWER, privateChat(VIEWER), '/usage', true)
+    await until('sendWidget', 1)
+    const [widget] = calls('sendWidget')
+    expect(widget!.body).toMatchObject({
+      chat_id: String(VIEWER),
+      allow_queries: true,
+      caption: expect.stringMatching(/^动态：0\n账号：\d+\n/),
+    })
+    expect(JSON.parse(widget!.body.chat_data as string)).toMatchObject({
+      p: '0',
+    })
+    expect(sent()).toEqual([])
+
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'sendWidget'
+          ? { error_code: 400, description: 'Bad Request: refused' }
+          : defaultReply(call)
+    send(VIEWER, privateChat(VIEWER), '/usage', true)
+    await untilSent(1)
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(VIEWER),
+      text: expect.stringMatching(/^动态：0\n/),
+    })
+  })
+
+  test('a widget’s requests: answered for bound people in their own chat, refused otherwise', async () => {
+    await start()
+    const ask = (from: number, chat: object, data: string) => {
+      const id = nextId++
+      pending.push({
+        update_id: id,
+        widget_query: {
+          id: `w${id}`,
+          from: person(from),
+          chat,
+          message_id: 5,
+          chat_instance: 'c',
+          type: { type: 'data' },
+          data,
+        },
+      })
+      return `w${id}`
+    }
+    const answer = async (id: string) => {
+      await expect
+        .poll(() =>
+          calls('answerWidgetQuery').find(
+            (call) => call.body.widget_query_id === id,
+          ),
+        )
+        .toBeDefined()
+      return JSON.parse(
+        calls('answerWidgetQuery').find(
+          (call) => call.body.widget_query_id === id,
+        )!.body.data as string,
+      ) as Record<string, unknown>
+    }
+    await until('getUpdates', 1)
+    expect(
+      calls('getUpdates').some((call) =>
+        JSON.stringify(call.body.allowed_updates).includes('widget_query'),
+      ),
+    ).toBe(true)
+    expect(
+      await answer(ask(VIEWER, privateChat(VIEWER), 'u:-480')),
+    ).toMatchObject({ p: '0', d: expect.any(Array) })
+    const refused = { e: '操作失败。' }
+    expect(await answer(ask(STRANGER, privateChat(STRANGER), 'u:0'))).toEqual(
+      refused,
+    )
+    expect(await answer(ask(VIEWER, groupChat, 'u:0'))).toEqual(refused)
+    // A panel that is no capture's.
+    expect(await answer(ask(OWNER, privateChat(OWNER), 'stop'))).toEqual(
+      refused,
+    )
+  })
+
   test('binding and unbinding an account sets and clears its commands', async () => {
     await start()
     await until('setMyCommands', 2)

@@ -1916,6 +1916,10 @@ export const telegramDeliveries = sqliteTable(
     // messageId is an ephemeral message's id (the receiver's), not a
     // message everyone sees.
     ephemeral: bool().notNull().default(false),
+    // In a private chat, a paging capture's progress is a widget panel
+    // (messageId), edited in place: true once sent, false when Telegram
+    // refused it (text messages then), null before trying.
+    widget: bool(),
     progress: integer().notNull().default(0),
     state: text({ enum: ['pending', 'done', 'failed'] })
       .notNull()

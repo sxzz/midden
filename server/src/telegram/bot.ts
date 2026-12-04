@@ -39,6 +39,8 @@ import {
   messageLinks,
   threadLinks,
 } from './text.ts'
+import { widgetAnswer } from './widget-queries.ts'
+import { caption } from './widgets.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
 
@@ -335,6 +337,26 @@ export async function startBot(
   async function reply(trigger: Trigger, result: Reply) {
     if (!result.text) return
     const { group } = trigger
+    if (result.widget && !group)
+      try {
+        await bot.api.sendWidget(trigger.chatId, result.widget.html, {
+          chat_data: result.widget.data,
+          caption: caption(result.text),
+          caption_entities: clipEntities(
+            result.entities ?? [],
+            0,
+            caption(result.text).length,
+          ),
+          allow_queries: true,
+        })
+        return
+      } catch (error) {
+        if (!isRefused(error)) throw error
+        logger.warn(
+          { description: description(error) },
+          'telegram refused a widget; sending text',
+        )
+      }
     const shared: TextTarget = {
       chatId: trigger.chatId,
       // Nobody else sees an ephemeral message, so it is no reply's target.
@@ -551,12 +573,41 @@ export async function startBot(
     }
   })
 
+  // A widget's request: a progress panel's stop or retry, or the /usage
+  // panel's fresh figures. Answered always, within Telegram's 15 seconds.
+  bot.on('widget_query', async (update) => {
+    const query = update.widgetQuery!
+    const sender = senderOf(ctx, query.from.id, owner)
+    let data = JSON.stringify({ e: '操作失败。' })
+    try {
+      if (
+        sender &&
+        query.type.type === 'data' &&
+        query.chat?.type === 'private' &&
+        query.chat.id === query.from.id &&
+        query.message_id
+      )
+        data = widgetAnswer(commandContext, sender, {
+          chatId: String(query.chat.id),
+          messageId: query.message_id,
+          data: query.data,
+        })
+    } finally {
+      await bot.api.answerWidgetQuery(query.id, { data }).catch(() => {})
+    }
+  })
+
   bot.catch((error) =>
     logger.error(loggedFailure(error.error), 'telegram update failed'),
   )
   bot
     .start({
-      allowed_updates: ['message', 'callback_query', 'inline_query'],
+      allowed_updates: [
+        'message',
+        'callback_query',
+        'inline_query',
+        'widget_query',
+      ],
     })
     .catch((error) => logger.error({ err: error }, 'telegram polling stopped'))
   worker.start()

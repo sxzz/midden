@@ -26,6 +26,8 @@ import {
   type Keyboard,
 } from './presentation.ts'
 import { formatBytes } from './text.ts'
+import { USAGE_HTML } from './widget-html.ts'
+import { usageData } from './widgets.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Principal } from '#users/principal.ts'
 import type { MessageEntity } from 'grammy/types'
@@ -67,6 +69,12 @@ export interface Reply {
   text?: string
   entities?: MessageEntity[]
   keyboard?: Keyboard
+  /**
+   * In a private chat, shown as this widget (Bot API 10.4) with the text as
+   * its caption, which clients without widgets show; the text alone where
+   * Telegram refuses the widget.
+   */
+  widget?: { html: string; data: string }
   /**
    * What to take back when the reply could not be sent: the links it made
    * for nobody to open. The bot calls it; failing, it only leaves them to
@@ -264,8 +272,9 @@ function login(c: CommandContext, sender: Sender, start: LoginStart): Reply {
  * by time: the same site-wide totals for the admin and every bound user,
  * read-only, in private and in groups.
  */
-function usage(c: CommandContext): Reply {
-  const stats = libraryStats(c.ctx.db, {}, (c.now ?? Date.now)())
+function usage(c: CommandContext, request: Request): Reply {
+  const now = (c.now ?? Date.now)()
+  const stats = libraryStats(c.ctx.db, {}, now)
   const number = (n: number) => n.toLocaleString('en-US')
   return {
     // A result, as a capture's is: the group sees it.
@@ -277,6 +286,11 @@ function usage(c: CommandContext): Reply {
       `含视频的动态：${number(stats.with_videos)}`,
       `已用空间：${formatBytes(stats.used_bytes)}`,
     ].join('\n'),
+    // In private, a dashboard: these, captures per day and the jobs now,
+    // which it asks for afresh in the reader's own days when shown.
+    ...(request.group
+      ? {}
+      : { widget: { html: USAGE_HTML, data: usageData(c.ctx.db, 0, now) } }),
   }
 }
 
@@ -310,7 +324,7 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
     case 'login':
       return login(c, sender, 'unsaid')
     case 'usage':
-      return usage(c)
+      return usage(c, request)
     // Stop button on a running profile capture's message: a button, no command.
     // One's own capture, as on the web (Q141).
     case 'collection_stop':

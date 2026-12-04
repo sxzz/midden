@@ -15,6 +15,7 @@ import { handle, type Request, type Sender } from './commands.ts'
 import { DeliveryWorker, enqueueDelivery } from './delivery.ts'
 import { loginStartParam } from './login-start.ts'
 import { Media } from './media.ts'
+import { USAGE_HTML } from './widget-html.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
@@ -495,12 +496,15 @@ describe('telegram commands', () => {
     // Site-wide and read-only: a user sees the same, in a group too, where
     // everyone does (a result, not the asker's alone).
     const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
-    for (const group of [false, true])
-      expect(handle(c, request(viewer, { command: 'usage', group }))).toEqual({
-        ...usage,
-        public: true,
-      })
+    const { widget, ...text } = usage
+    expect(handle(c, request(viewer, { command: 'usage' }))).toEqual(usage)
+    expect(
+      handle(c, request(viewer, { command: 'usage', group: true })),
+    ).toEqual(text)
     expect(usage.public).toBe(true)
+    // In private, the same as a dashboard; its caption is the text.
+    expect(widget!.html).toBe(USAGE_HTML)
+    expect(JSON.parse(widget!.data)).toMatchObject({ p: '1', i: '0', v: '0' })
   })
 
   test('the commands that viewed or managed the library are gone', () => {

@@ -24,6 +24,7 @@ import {
   miniAppButton,
   progressMessage,
   waitLabel,
+  type ProgressInput,
   type Rendered,
 } from './presentation.ts'
 import { richMessage } from './rich.ts'
@@ -41,11 +42,15 @@ import {
   type Sent,
   type TextTarget,
 } from './send.ts'
+import { PROGRESS_HTML } from './widget-html.ts'
+import { caption, progressData, progressEnded } from './widgets.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Media } from './media.ts'
 import type { MessageEntity } from 'grammy/types'
 
 const POLL = 5000
+/** A progress panel is edited at most this often while it runs. */
+export const WIDGET_EVERY = 3000
 const MIN_BACKOFF = 5000
 const MAX_BACKOFF = 600_000
 
@@ -108,10 +113,24 @@ export function enqueueDelivery(
     .run()
 }
 
+/** An edit that changed nothing is done. */
+async function quietly(edit: Promise<unknown>): Promise<void> {
+  try {
+    await edit
+  } catch (error) {
+    if (!unchanged(error)) throw error
+  }
+}
+
 export class DeliveryWorker {
   readonly #d: Deliverer
   #timer: NodeJS.Timeout | undefined
   #running = false
+  /** Each panel's last edit: when, and what it showed. */
+  readonly #panels = new Map<
+    string,
+    { at: number; data: string; heading: string; caption: string }
+  >()
   #stopped = false
 
   constructor(deliverer: Deliverer) {
@@ -187,6 +206,7 @@ export class DeliveryWorker {
   async #runOne(delivery: Delivery): Promise<void> {
     try {
       const again = await this.#deliver(delivery)
+      if (!again) this.#panels.delete(delivery.id)
       this.#update(delivery.id, {
         failures: 0,
         ...(again
@@ -357,6 +377,44 @@ export class DeliveryWorker {
     if (capture.isCollection && submission.relatedState !== 'none') {
       const progress = collectionProgress(db, submission.id)
       const first = progress.pages[0]?.capture ?? capture
+      const input: ProgressInput = {
+        submissionId: submission.id,
+        collectionId: first.collectionId,
+        url: row.url,
+        input: submission.input,
+        rootState: first.state,
+        rootError: first.error,
+        total: progress.total,
+        complete: progress.complete,
+        partial: progress.partial,
+        failed: progress.failed,
+        known: progress.known,
+        added: progress.added,
+        updated: progress.updated,
+        done: progress.done,
+        stopped: progress.stopped,
+        paused: readJobControl(db).paused,
+        limited: rateLimitedMembers(
+          db,
+          progress.pages.map((page) => page.submission.id),
+        ),
+        pageError: progress.error === 'partial_pages',
+        reasons: collectionReasons(db, progress.pages),
+      }
+      const options = {
+        miniApp,
+        platform: this.#d.ctx.platforms.nameOf(row.url),
+      }
+      const rendered = progressMessage(input, options)
+      // In a private chat, one panel shows it all, edited in place.
+      if (
+        !delivery.group &&
+        (await this.#panel(delivery, input, rendered, {
+          ...options,
+          pages: progress.pages.length,
+        }))
+      )
+        return !progress.done
       // Its end, stopped or done, is the result; a failed first page is an
       // error, the asker's.
       const finished =
@@ -364,33 +422,7 @@ export class DeliveryWorker {
       await (finished ? this.#publish : this.#status).call(
         this,
         delivery,
-        progressMessage(
-          {
-            submissionId: submission.id,
-            collectionId: first.collectionId,
-            url: row.url,
-            input: submission.input,
-            rootState: first.state,
-            rootError: first.error,
-            total: progress.total,
-            complete: progress.complete,
-            partial: progress.partial,
-            failed: progress.failed,
-            known: progress.known,
-            added: progress.added,
-            updated: progress.updated,
-            done: progress.done,
-            stopped: progress.stopped,
-            paused: readJobControl(db).paused,
-            limited: rateLimitedMembers(
-              db,
-              progress.pages.map((page) => page.submission.id),
-            ),
-            pageError: progress.error === 'partial_pages',
-            reasons: collectionReasons(db, progress.pages),
-          },
-          { miniApp, platform: this.#d.ctx.platforms.nameOf(row.url) },
-        ),
+        rendered,
       )
       return !progress.done
     }
@@ -421,6 +453,87 @@ export class DeliveryWorker {
       capture.state,
     )
     return false
+  }
+
+  /**
+   * A paging capture's progress as one widget panel (private chats; Bot
+   * API 10.4): sent once, in place of a text status message, then its chat
+   * data edited at most every `WIDGET_EVERY` ms, at once when it ends. The
+   * caption is the text clients without widgets show: edited when the
+   * heading changes and at the end. False when there is no panel: Telegram
+   * refused one (the text messages go on), or it is gone.
+   */
+  async #panel(
+    delivery: Delivery,
+    input: ProgressInput,
+    rendered: Rendered,
+    options: { miniApp?: string; platform?: string; pages: number },
+  ): Promise<boolean> {
+    if (delivery.widget === false) return false
+    const { api } = this.#d
+    const data = progressData(input, options)
+    const text = caption(rendered.text)
+    const heading = text.split('\n', 1)[0]!
+    const ended = progressEnded(input)
+    const now = this.#now()
+    if (delivery.widget && delivery.messageId) {
+      const last = this.#panels.get(delivery.id)
+      if (!ended && last && now - last.at < WIDGET_EVERY) return true
+      try {
+        if (last?.data !== data)
+          await quietly(
+            api.editMessageWidgetData(delivery.chatId, delivery.messageId, {
+              chat_data: data,
+            }),
+          )
+        if (last?.heading !== heading || (ended && last.caption !== text))
+          await quietly(
+            api.editMessageCaption(delivery.chatId, delivery.messageId, {
+              caption: text,
+            }),
+          )
+      } catch (error) {
+        // Deleted by its reader: a new panel below.
+        if (!isRefused(error)) throw error
+        this.#d.ctx.logger.info(
+          { delivery: delivery.id, description: description(error) },
+          'telegram widget panel gone; sending a new one',
+        )
+        this.#sent(delivery, undefined)
+        return this.#panel(delivery, input, rendered, options)
+      }
+      this.#panels.set(delivery.id, { at: now, data, heading, caption: text })
+      return true
+    }
+    let sent: { message_id: number }
+    try {
+      sent = await api.sendWidget(delivery.chatId, PROGRESS_HTML, {
+        chat_data: data,
+        caption: text,
+        allow_queries: true,
+      })
+    } catch (error) {
+      if (!isRefused(error)) throw error
+      this.#d.ctx.logger.warn(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused a widget panel; sending text progress',
+      )
+      this.#update(delivery.id, { widget: false })
+      delivery.widget = false
+      return false
+    }
+    // The panel takes the place of a status message sent before it (a
+    // profile named by handle is first identified).
+    const status = this.#current(delivery)
+    if (status)
+      await deleteSent(api, this.#target(delivery, 'sender'), status).catch(
+        () => {},
+      )
+    this.#update(delivery.id, { widget: true })
+    delivery.widget = true
+    this.#sent(delivery, { id: sent.message_id, ephemeral: false })
+    this.#panels.set(delivery.id, { at: now, data, heading, caption: text })
+    return true
   }
 
   /**
