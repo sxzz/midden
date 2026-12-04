@@ -126,4 +126,24 @@ describe('launching the bot', () => {
       'telegram bot start failed; retrying',
     )
   })
+
+  test('the menu button opens the Mini App, labelled App', async () => {
+    const { handle } = launch({ webAppUrl: 'https://midden.example' })
+    await handle.settled
+    const buttons = telegram.calls
+      .filter((call) => call.method === 'setChatMenuButton')
+      .map((call) => call.body.menu_button)
+    expect(buttons).toEqual([
+      {
+        type: 'web_app',
+        text: 'App',
+        web_app: { url: 'https://midden.example' },
+      },
+      {
+        type: 'web_app',
+        text: 'App',
+        web_app: { url: 'https://midden.example' },
+      },
+    ])
+  })
 })

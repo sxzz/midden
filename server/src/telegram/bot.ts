@@ -227,10 +227,12 @@ export async function startBot(
     await request('deleteMyCommands', (s) =>
       bot.api.deleteMyCommands({ scope: { type } }, s),
     )
+  // The menu button sits beside the input, where a short label leaves
+  // room to type.
   const menuButton = options.webAppUrl
     ? ({
         type: 'web_app',
-        text: '打开',
+        text: 'App',
         web_app: { url: options.webAppUrl },
       } as const)
     : ({ type: 'commands' } as const)

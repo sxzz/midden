@@ -536,14 +536,14 @@ describe('rich messages', () => {
       richMessage(sections, [
         [
           { text: '中止', callback_data: '/collection_stop s' },
-          { text: '打开', url: 'https://t.me/MiddenBot?startapp' },
+          { text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' },
         ],
       ]).blocks.at(-1),
     ).toEqual({
       type: 'buttons',
       buttons: [
         { text: '中止', callback_data: '/collection_stop s' },
-        { text: '打开', url: 'https://t.me/MiddenBot?startapp' },
+        { text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' },
       ],
     })
   })

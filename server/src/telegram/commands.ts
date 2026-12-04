@@ -123,9 +123,12 @@ function requireId(arg: string): string {
   return arg
 }
 
-/** The Open button: the Mini App's start. */
+/**
+ * The Mini App's start. Buttons name what they open: 「打开小程序」 the
+ * Mini App itself, 「在小程序中打开」 a post or an account in it.
+ */
 const openButton = (c: CommandContext): Keyboard =>
-  c.miniApp ? [[{ text: '打开', url: miniAppLink(c.miniApp) }]] : []
+  c.miniApp ? [[{ text: '打开小程序', url: miniAppLink(c.miniApp) }]] : []
 
 /**
  * For anyone neither the admin nor bound, in private: where to bind their

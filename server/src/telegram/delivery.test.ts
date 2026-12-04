@@ -430,7 +430,9 @@ describe('telegram commands', () => {
     const { ctx, admin } = setup(0)
     const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
     const c = { ctx, version: 'abc', miniApp: 'MiddenBot' }
-    const open = [[{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }]]
+    const open = [
+      [{ text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' }],
+    ]
     const start = handle(c, request(admin, { command: 'start' }))
     expect(start).toEqual({
       text: [
