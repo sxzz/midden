@@ -1,7 +1,7 @@
 import { usernamePattern as TELEGRAM_HANDLE } from '#platforms/telegram/resolve.ts'
 import { miniAppLink, startParam } from './links.ts'
 import { joinSections, type Section } from './rich.ts'
-import type { CollectionView, EntityView } from '#library/views.ts'
+import type { AssetView, CollectionView, EntityView } from '#library/views.ts'
 import type { InlineKeyboardButton, MessageEntity } from 'grammy/types'
 
 export type Keyboard = InlineKeyboardButton[][]
@@ -108,7 +108,7 @@ const INSTAGRAM_HANDLE = /^\w(?:[\w.]{0,28}\w)?$/
 const X_HANDLE = /^\w{1,15}$/
 const NUMERIC = /^\d+$/
 
-function root(collection: CollectionView): EntityView | undefined {
+export function root(collection: CollectionView): EntityView | undefined {
   return collection.graph?.entities.find(
     (e) => e.key === collection.graph!.root,
   )
@@ -163,14 +163,32 @@ export function profileURL(entity: EntityView | undefined): string | undefined {
   return undefined
 }
 
+/** An account's name, username and bio, as far as it has them. */
+export function profileHead(collection: CollectionView): {
+  name: string
+  username: string
+  bio: string
+} {
+  const values = data(root(collection))
+  return {
+    name: text(values.name).trim() || collection.author_name?.trim() || '',
+    username: text(values.username),
+    bio: text(
+      (values.metadata as Record<string, unknown> | undefined)?.description,
+    ).trim(),
+  }
+}
+
+/** The account's avatar a collection is about (profiles) or by (posts). */
+export function avatarOf(
+  entity: EntityView | undefined,
+): AssetView | undefined {
+  return entity?.assets?.find((a) => a.purpose === 'avatar')
+}
+
 function profileSections(collection: CollectionView): Section[] {
   const entity = root(collection)
-  const values = data(entity)
-  const name = text(values.name).trim() || collection.author_name?.trim() || ''
-  const username = text(values.username)
-  const bio = text(
-    (values.metadata as Record<string, unknown> | undefined)?.description,
-  ).trim()
+  const { name, username, bio } = profileHead(collection)
   // Only what the profile has; the link stands in when it has nothing.
   const head = [name, username && `@${username}`].filter(Boolean).join('\n')
   if (!head && !bio) return [{ text: collection.url }]
@@ -269,7 +287,7 @@ export function collectionMessage(
 /** For a profile, Telegram shows only its avatar. */
 export function messageAssets(collection: CollectionView) {
   if (!isProfile(collection)) return collection.assets
-  const avatar = root(collection)?.assets?.find((a) => a.purpose === 'avatar')
+  const avatar = avatarOf(root(collection))
   return avatar ? [avatar] : []
 }
 

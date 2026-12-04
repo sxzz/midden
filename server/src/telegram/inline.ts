@@ -1,10 +1,24 @@
+import { eq } from 'drizzle-orm'
+import { assets } from '#db/schema.ts'
 import { isAppError } from '#errors.ts'
 import { listCollections } from '#library/list.ts'
 import { getCollection } from '#library/read.ts'
+import {
+  REMOTE_IMAGES,
+  type AssetView,
+  type CollectionView,
+} from '#library/views.ts'
 import { OWNER_LIMITS, QueryError } from '#query/ast.ts'
 import { compileQuery } from '#query/compile.ts'
 import { sendableAssets } from './parts.ts'
-import { messageAssets } from './presentation.ts'
+import {
+  authorEntity,
+  avatarOf,
+  isProfile,
+  messageAssets,
+  profileHead,
+  root,
+} from './presentation.ts'
 import {
   collectionOfURL,
   linkedCollection,
@@ -37,8 +51,6 @@ export const BIND_BUTTON = { text: '先绑定Telegram', start_parameter: 'bind' 
 
 /** A query that is one link and nothing else. */
 const LINK = /^https?:\/\/\S+$/i
-/** A post's first line is its author's name and a colon. */
-const HEAD_COLON = /：$/
 const TITLE = 64
 const DESCRIPTION = 100
 /** A plain message's limit, for when Telegram refuses the rich one. */
@@ -98,6 +110,129 @@ function cut(value: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : value
 }
 
+/** A post's date in its list entry, in the server's time zone (`TZ`). */
+const DAY = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+})
+
+/** What a post without text has: 「3张图片、1个视频」. */
+function mediaSummary(view: CollectionView): string {
+  const media = view.assets.filter((a) => !a.purpose)
+  const images = media.filter((a) => a.kind === 'image').length
+  const videos = media.filter((a) => a.kind === 'video').length
+  return [images && `${images}张图片`, videos && `${videos}个视频`]
+    .filter(Boolean)
+    .join('、')
+}
+
+/**
+ * How a collection reads in Telegram's list of inline results, where an
+ * account and a post must tell apart at a glance: an account is
+ * 「名称 @用户名 · X账号」 over its bio; a post 「作者：第一行」 over its
+ * date and the rest of its text (or what media it has).
+ */
+export function inlineListing(
+  view: CollectionView,
+  platform: string | undefined,
+): { title: string; description?: string } {
+  if (isProfile(view)) {
+    const { name, username, bio } = profileHead(view)
+    const who = [name, username && `@${username}`].filter(Boolean).join(' ')
+    const kind = `${platform ?? ''}账号`
+    return {
+      title: cut(who ? `${who} · ${kind}` : kind, TITLE),
+      ...(bio
+        ? { description: cut(bio.replaceAll(/\s+/g, ' '), DESCRIPTION) }
+        : {}),
+    }
+  }
+  const author = view.author_name?.trim() ?? ''
+  const [first = '', ...rest] = view.text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const line = first || mediaSummary(view)
+  const title = author && line ? `${author}：${line}` : author || line || '动态'
+  const date = view.published_at ? DAY.format(new Date(view.published_at)) : ''
+  const more = first ? rest.join(' ') : ''
+  const description = [date, more].filter(Boolean).join(' · ')
+  return {
+    title: cut(title, TITLE),
+    ...(description ? { description: cut(description, DESCRIPTION) } : {}),
+  }
+}
+
+/**
+ * An address Telegram's servers can fetch: absolute and https. This
+ * server's own media links (`/media/…`) are relative, signed to expire, and
+ * may sit on a network Telegram cannot reach, so they are never one.
+ */
+function fetchable(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * An image of the media Telegram can fetch: the platform's own (a
+ * video's still), the public media domain's thumbnail or image (R2), or
+ * an account image's address on a platform whose addresses keep working
+ * (`REMOTE_IMAGES`), which a saved one keeps in the database.
+ */
+function imageURL(
+  p: PreviewContext,
+  asset: AssetView,
+  platform: string,
+): string | undefined {
+  const image = asset.kind === 'image'
+  const own = () =>
+    p.ctx.db
+      .select({ url: assets.sourceUrl })
+      .from(assets)
+      .where(eq(assets.id, asset.id))
+      .get()?.url
+  return (
+    fetchable(asset.platform?.poster) ??
+    (image ? fetchable(asset.platform?.url) : undefined) ??
+    fetchable(asset.thumbnail_url) ??
+    (image ? fetchable(asset.url) : undefined) ??
+    fetchable(asset.remote_url) ??
+    (image && asset.purpose === 'avatar' && REMOTE_IMAGES.has(platform)
+      ? fetchable(own())
+      : undefined)
+  )
+}
+
+/**
+ * The picture by a result: an account's avatar; a post's first image (a
+ * video's still), else its author's avatar. None where Telegram could not
+ * fetch one.
+ */
+export function inlineThumbnail(
+  p: PreviewContext,
+  view: CollectionView,
+): string | undefined {
+  const platform = root(view)?.type.split('.', 1)[0] ?? ''
+  if (isProfile(view)) {
+    const avatar = avatarOf(root(view))
+    return avatar && imageURL(p, avatar, platform)
+  }
+  for (const asset of view.assets) {
+    if (asset.purpose || asset.state === 'unavailable') continue
+    if (asset.kind !== 'image' && asset.kind !== 'video') continue
+    const url = imageURL(p, asset, platform)
+    if (url) return url
+  }
+  const avatar = avatarOf(authorEntity(view))
+  return avatar && imageURL(p, avatar, platform)
+}
+
 /**
  * The results for these collections: each one's message, rich (with the
  * media Telegram already has, as an inline result uploads nothing) or, once
@@ -112,18 +247,13 @@ export function inlineResults(
   return ids.map((id): InlineQueryResult => {
     const view = getCollection(p.ctx, id)
     const message = previewMessage(p, view)
-    const lines = message.text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-    const title = cut(lines[0]?.replace(HEAD_COLON, '') || '动态', TITLE)
-    const rest = lines.slice(1).join(' ')
+    const thumbnail = inlineThumbnail(p, view)
     const common = {
       type: 'article' as const,
       // Never shown; Telegram's handle on the result.
       id,
-      title,
-      ...(rest ? { description: cut(rest, DESCRIPTION) } : {}),
+      ...inlineListing(view, p.ctx.platforms.nameOf(view.url)),
+      ...(thumbnail ? { thumbnail_url: thumbnail } : {}),
     }
     if (rich && message.text.length <= RICH_TEXT) {
       const shown = media.richMedia(

@@ -883,11 +883,8 @@ describe('the library in other chats', () => {
     expect(newest).toMatchObject({ cache_time: 30, is_personal: true })
     expect(newest.results.map((r) => r.id)).toEqual([second, first])
     const [result] = newest.results
-    expect(result).toMatchObject({
-      type: 'article',
-      title: 'Author',
-      description: 'hello',
-    })
+    // A post reads as its author and first line.
+    expect(result).toMatchObject({ type: 'article', title: 'Author：hello' })
     const message = shown(result!)
     expect(message).toMatchObject({ rich: true, text: 'Author：\nhello' })
     expect(message.text).not.toMatch(ID)

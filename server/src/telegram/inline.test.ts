@@ -1,0 +1,137 @@
+import { afterEach, expect, test } from 'vitest'
+import { testContext } from '#testing/context.ts'
+import { inlineListing, inlineThumbnail } from './inline.ts'
+import type { AccountsContext } from '#accounts/accounts.ts'
+import type { AssetView, CollectionView, EntityView } from '#library/views.ts'
+
+let ctx: AccountsContext | undefined
+afterEach(async () => {
+  await ctx?.queue.stop()
+  ctx = undefined
+})
+
+const asset = (extra: Partial<AssetView>): AssetView => ({
+  id: 'a',
+  position: 0,
+  state: 'ready',
+  sensitive: false,
+  size: 1,
+  kind: 'image',
+  ...extra,
+})
+const AVATAR = 'https://pbs.twimg.com/profile_images/1/a_normal.jpg'
+const account = (extra: Partial<EntityView> = {}): EntityView => ({
+  key: 'author',
+  type: 'x.profile',
+  external_id: '1',
+  data: {
+    name: '山野记录',
+    username: 'mountain_log',
+    metadata: { description: '记录山里的\n日子' },
+  },
+  assets: [asset({ purpose: 'avatar', remote_url: AVATAR })],
+  ...extra,
+})
+const profile = (extra: Partial<EntityView> = {}) =>
+  ({
+    id: 'p',
+    url: 'https://x.com/mountain_log',
+    text: '',
+    assets: [],
+    graph: {
+      root: 'author',
+      entities: [account(extra)],
+      relations: [],
+    },
+  }) as unknown as CollectionView
+const post = (extra: Partial<CollectionView> = {}, author = account()) =>
+  ({
+    id: 'c',
+    url: 'https://x.com/mountain_log/status/1',
+    text: '今天在山顶看到了云海\n风很大\n\n但很值得',
+    author_name: '山野记录',
+    published_at: '2026-11-24T12:00:00Z',
+    assets: [],
+    graph: {
+      root: 'post',
+      entities: [
+        { key: 'post', type: 'x.post', external_id: '1', data: {} },
+        author,
+      ],
+      relations: [{ source: 'post', type: 'authored_by', target: 'author' }],
+    },
+    ...extra,
+  }) as unknown as CollectionView
+
+test('an account and a post read apart in the list', () => {
+  expect(inlineListing(profile(), 'X')).toEqual({
+    title: '山野记录 @mountain_log · X账号',
+    description: '记录山里的 日子',
+  })
+  expect(
+    inlineListing(profile({ data: { username: 'mountain_log' } }), 'X'),
+  ).toEqual({ title: '@mountain_log · X账号' })
+  expect(inlineListing(post(), 'X')).toEqual({
+    title: '山野记录：今天在山顶看到了云海',
+    description: '2026年11月24日 · 风很大 但很值得',
+  })
+  // No text: what media it has.
+  const photos = [
+    asset({}),
+    asset({ id: 'b' }),
+    asset({ id: 'v', kind: 'video' }),
+  ]
+  expect(inlineListing(post({ text: '', assets: photos }), 'X')).toEqual({
+    title: '山野记录：2张图片、1个视频',
+    description: '2026年11月24日',
+  })
+  expect(
+    inlineListing(
+      post({ text: '', author_name: '', published_at: undefined }),
+      'X',
+    ),
+  ).toEqual({ title: '动态' })
+})
+
+test('a result’s picture is one Telegram can fetch', () => {
+  ctx = testContext()
+  const p = { ctx }
+  // An account: its avatar.
+  expect(inlineThumbnail(p, profile())).toBe(AVATAR)
+  // A post: its first image, on the platform's CDN or the public media
+  // domain; a video by its still.
+  const image = 'https://pbs.twimg.com/media/one.jpg'
+  expect(
+    inlineThumbnail(p, post({ assets: [asset({ platform: { url: image } })] })),
+  ).toBe(image)
+  const r2 = 'https://media.example.com/ab/cd/thumb'
+  expect(
+    inlineThumbnail(p, post({ assets: [asset({ thumbnail_url: r2 })] })),
+  ).toBe(r2)
+  const still = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg'
+  expect(
+    inlineThumbnail(
+      p,
+      post({
+        assets: [
+          asset({
+            kind: 'video',
+            platform: { url: 'https://video.twimg.com/v.mp4', poster: still },
+          }),
+        ],
+      }),
+    ),
+  ).toBe(still)
+  // This server's own links are relative and expire: the author's avatar
+  // stands in, as for a post without media.
+  const local = asset({
+    url: '/media/ab?s=1',
+    thumbnail_url: '/media/cd?s=1',
+  })
+  expect(inlineThumbnail(p, post({ assets: [local] }))).toBe(AVATAR)
+  expect(inlineThumbnail(p, post())).toBe(AVATAR)
+  // Nothing fetchable at all: none.
+  expect(
+    inlineThumbnail(p, post({ assets: [local] }, account({ assets: [] }))),
+  ).toBeUndefined()
+})
