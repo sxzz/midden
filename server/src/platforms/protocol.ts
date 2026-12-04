@@ -185,7 +185,11 @@ export interface RelatedTarget {
   publishedAt: string
   /** image or video, excluding quoted media. */
   mediaTypes: string[]
-  /** post, quote or repost; empty for non-post references. */
+  /**
+   * post, quote or repost; empty for non-post references. A post's own
+   * thread (its author's posts around it, Threads) is `thread`: captured
+   * with the post whatever the options say of references.
+   */
   postType: string
   url: string
   /** Zero reuses any existing collection; positive refreshes stale data. */

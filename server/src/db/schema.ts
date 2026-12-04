@@ -90,7 +90,7 @@ export const jobs = sqliteTable(
  */
 export const rateLimits = sqliteTable('rate_limits', {
   // `fxtwitter:public`, `x:session:<connection>:<endpoint>`,
-  // `instagram:session:<connection>`.
+  // `instagram:session:<connection>`, `threads:public`.
   scope: text().primaryKey(),
   until: timestamp().notNull(),
   // What the platform said, e.g. `HTTP 429`.

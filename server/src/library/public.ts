@@ -164,6 +164,7 @@ function savedLinks(view: CollectionView): string[] {
     add(relation.entity)
     add(relation.author)
   }
+  add(view.linked_account)
   return ids
 }
 
@@ -214,6 +215,7 @@ function publicViews(
     delete view.storage_bytes
     for (const entity of view.graph?.entities ?? [])
       linkWithin(entity, linkable)
+    if (view.linked_account) linkWithin(view.linked_account, linkable)
     if (view.incoming_relations) {
       const kept = incomingWithin(view.incoming_relations, linkable)
       if (kept.length) view.incoming_relations = kept

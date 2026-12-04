@@ -48,6 +48,14 @@ export class Platforms {
     }
   }
 
+  /**
+   * The platform whose accounts and account choice a platform's captures
+   * use: its own, or the one it reads through (`Platform.accountsOf`).
+   */
+  accountAdapter(adapterId: string): string {
+    return this.#byId.get(adapterId)?.accountsOf ?? adapterId
+  }
+
   countPointers(): CountPointers {
     return this.#counts
   }

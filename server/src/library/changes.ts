@@ -419,6 +419,7 @@ type RawFieldChange =
 const postURLs: Record<string, (id: string) => string> = {
   x: (id) => postURL(id),
   instagram: (id) => `https://www.instagram.com/p/${shortcodeFromPk(id)}/`,
+  threads: (id) => `https://www.threads.com/t/${shortcodeFromPk(id)}`,
 }
 
 /** Pinned posts by id, with their saved collection where there is one. */

@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
 import { AppError } from '#errors.ts'
 import { attachIncomingRelations, linkSavedEntities } from './entities.ts'
+import { attachLinkedAccount } from './linked-accounts.ts'
 import { attachPhotoTags } from './photo-tags.ts'
 import {
   applyMetrics,
@@ -170,6 +171,7 @@ export function getCollection(ctx: Reader, id: string): CollectionView {
   const collection = collectionsById(ctx, [id]).get(id)
   if (!collection) throw new AppError('not_found')
   attachIncomingRelations(ctx, collection)
+  attachLinkedAccount(ctx, collection)
   collection.storage_bytes = collectionStorage(ctx, id)
   return collection
 }
@@ -349,6 +351,7 @@ export function getHistoryPoint(
   linkSavedEntities(ctx, collection)
   attachPhotoTags(ctx, [collection])
   attachIncomingRelations(ctx, collection)
+  attachLinkedAccount(ctx, collection)
   collection.storage_bytes = collectionStorage(ctx, id)
   return collection
 }

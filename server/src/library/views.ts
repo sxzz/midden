@@ -261,6 +261,11 @@ export interface CollectionView {
   storage_bytes?: number
   relation_types?: string[]
   incoming_relations?: IncomingRelation[]
+  /**
+   * A profile's account on another platform that the platforms say is the
+   * same person's (Threads and Instagram, `linked-accounts.ts`).
+   */
+  linked_account?: EntityView
 }
 
 export interface Page<T> {

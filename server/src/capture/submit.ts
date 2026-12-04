@@ -221,7 +221,15 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
     input.url = saved.url
     Object.assign(
       input,
-      sourceFor(db, saved, requester(db, input), input.refreshId),
+      sourceFor(
+        db,
+        {
+          ...saved,
+          adapterId: ctx.platforms.accountAdapter(saved.adapterId),
+        },
+        requester(db, input),
+        input.refreshId,
+      ),
     )
   }
   if (!input.url) throw new AppError('invalid_target')
@@ -236,7 +244,10 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       .from(connections)
       .where(eq(connections.id, input.connectionId))
       .get()
-    if (!connection || connection.adapterId !== adapterId)
+    if (
+      !connection ||
+      connection.adapterId !== ctx.platforms.accountAdapter(adapterId)
+    )
       throw new AppError('connection')
     if (input.providerId && input.providerId !== connection.providerId)
       throw new AppError('connection')

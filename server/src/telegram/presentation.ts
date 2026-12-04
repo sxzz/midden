@@ -91,6 +91,7 @@ const PROFILE_TYPES = new Set([
   'telegram.profile',
 ])
 const INSTAGRAM_HANDLE = /^\w(?:[\w.]{0,28}\w)?$/
+const THREADS_HOST = /^(?:www\.)?threads\.(?:com|net)$/
 const X_HANDLE = /^\w{1,15}$/
 const NUMERIC = /^\d+$/
 
@@ -131,6 +132,11 @@ export function profileURL(entity: EntityView | undefined): string | undefined {
   if (entity.type === 'instagram.profile')
     return INSTAGRAM_HANDLE.test(username) && !username.includes('..')
       ? `https://www.instagram.com/${username}/`
+      : undefined
+  // Threads usernames are Instagram's.
+  if (entity.type === 'threads.profile')
+    return INSTAGRAM_HANDLE.test(username) && !username.includes('..')
+      ? `https://www.threads.com/@${username}`
       : undefined
   if (entity.type === 'x.profile') {
     if (X_HANDLE.test(username)) return `https://x.com/${username}`
@@ -295,11 +301,10 @@ export function hostLabel(url: string): string {
   try {
     host = new URL(url).hostname
   } catch {}
-  return ['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(
-    host,
-  )
-    ? '在 Instagram 查看'
-    : '在 X 查看'
+  if (['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(host))
+    return '在 Instagram 查看'
+  if (THREADS_HOST.test(host)) return '在 Threads 查看'
+  return '在 X 查看'
 }
 
 /** The message tracking a profile (timeline) capture and its members. */

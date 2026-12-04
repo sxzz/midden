@@ -113,6 +113,35 @@ test('saves verification on the profile and the post author when supplied', () =
   }
 })
 
+test('records the Threads account the profile’s badge names, and only that', () => {
+  const metadata = (extra: Record<string, unknown>) =>
+    JSON.parse(
+      Buffer.from(
+        profileResult(
+          { ...user, ...extra },
+          user.pk,
+          Visibility.VISIBILITY_PRIVATE,
+        ).graph!.entities[0]!.dataJson,
+      ).toString(),
+    ).metadata
+  assert.equal(
+    metadata({
+      show_text_post_app_badge: true,
+      text_post_app_badge_label: 'fixture.name',
+    }).threads_username,
+    'fixture.name',
+  )
+  for (const extra of [
+    {
+      show_text_post_app_badge: false,
+      text_post_app_badge_label: 'fixture.name',
+    },
+    { show_text_post_app_badge: true },
+    { show_text_post_app_badge: true, text_post_app_badge_label: 'not a name' },
+  ])
+    assert.equal(metadata(extra).threads_username, undefined)
+})
+
 test('keeps photo tags with their carousel item and drops unrelated user fields', () => {
   const tagged = {
     pk: '38',

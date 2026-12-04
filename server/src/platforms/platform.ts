@@ -46,6 +46,13 @@ export interface Platform {
    * (`ResolveResponse.handle`) is identified before anything is saved.
    */
   identity?: Identity
+  /**
+   * The platform whose capture accounts this one reads through, chosen
+   * there (Threads: Instagram's, the same login). Its session provider has
+   * that platform's provider id, so a connection fits both; it has no
+   * accounts or selection of its own.
+   */
+  accountsOf?: string
 }
 
 /** One of a platform's own media files, to open. */

@@ -312,6 +312,9 @@ describe('presentation', () => {
     ).toEqual([
       { text: '在 Instagram 查看', url: 'https://www.instagram.com/a/' },
     ])
+    expect(keyboard({ ...base, url: 'https://www.threads.com/@a' })[0]).toEqual(
+      [{ text: '在 Threads 查看', url: 'https://www.threads.com/@a' }],
+    )
     expect(progressMessage(base).text).toContain(
       '内容不完整 2 · 失败 1 · 进行中 0',
     )

@@ -98,7 +98,7 @@ export class RateGate {
 export const FALLBACK_LIMIT_MS = {
   /** X's windows are 15 minutes; Instagram names none. */
   session: 15 * 60_000,
-  /** The public FxTwitter instance limits only against abuse. */
+  /** The public FxTwitter instance limits only against abuse; Threads' web too. */
   public: 5 * 60_000,
 }
 const MAX_LIMIT_MS = 86_400_000
@@ -179,6 +179,8 @@ export function describe(raw: string): { provider: string; operation: string } {
   }
   if (/(?:^|\.)instagram\.com$/.test(host))
     return { provider: 'instagram', operation: template(path) }
+  if (/(?:^|\.)threads\.(?:com|net)$/.test(host))
+    return { provider: 'threads-web', operation: template(path) }
   return { provider: host, operation: template(path) }
 }
 
@@ -190,6 +192,10 @@ export function describe(raw: string): { provider: string; operation: string } {
  * - X: each endpoint for each account, as its `x-rate-limit-*` headers
  *   count, and one GraphQL query still answers while another is limited;
  * - Instagram: the account as a whole; it names neither endpoint nor end.
+ *   Threads read through an account is the same account and the same API
+ *   (i.instagram.com), so it counts there too;
+ * - Threads' web pages and queries: one limit for all our requests, which
+ *   never carry an account, even in a call that has one to fall back on.
  */
 export function rateScope(
   raw: string,
@@ -201,6 +207,7 @@ export function rateScope(
   if (provider === 'x-graphql' || provider === 'x-web')
     return `x:${account}:${operation}`
   if (provider === 'instagram') return `instagram:${account}`
+  if (provider === 'threads-web') return 'threads:public'
 }
 
 /**
@@ -217,7 +224,7 @@ export function limitEnd(headers: Headers, scope: string, now: number): number {
     end = reset * 1000
   end ??=
     now +
-    (scope.startsWith('fxtwitter:')
+    (scope.endsWith(':public')
       ? FALLBACK_LIMIT_MS.public
       : FALLBACK_LIMIT_MS.session)
   return Math.min(Math.max(end, now + 1000), now + MAX_LIMIT_MS)

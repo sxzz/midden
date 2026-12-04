@@ -360,6 +360,8 @@ export function selectAccount(
   userId: string = adminId(ctx.db),
 ): void {
   const platform = ctx.platforms.byId(adapterId)
+  // Its captures follow the choice made for the platform it reads through.
+  if (platform.accountsOf) throw new AppError('unsupported')
   const forget = (tx: Transaction) =>
     tx
       .delete(accountSelections)
@@ -412,32 +414,41 @@ export function listAccounts(
   ctx: CaptureContext,
   userId: string = adminId(ctx.db),
 ) {
-  const platforms = ctx.platforms.all().map((platform) => {
-    const { adapterId, displayName, providers } = platform.description
-    const session = providers.find(
-      (p) => p.defaultProvider && p.authentication === 'session',
-    )
-    let canAdd = true
-    try {
-      accountProvider(platform)
-    } catch {
-      canAdd = false
-    }
-    return {
-      id: adapterId,
-      name: displayName || adapterId,
-      help: session?.credentialHelp ?? '',
-      public: providers.some(
-        (p) => p.defaultProvider && p.authentication === 'none',
-      ),
-      canAdd,
-      /** Signs accounts in itself instead of taking a pasted credential. */
-      login: session && supports(session, 'credential.login') ? 'qr' : '',
-      selected: selectedConnection(ctx.db, adapterId, userId),
-      /** Everyone's choice, the admin's to change: '' is anonymous. */
-      everyones: selectedConnection(ctx.db, adapterId, null),
-    }
-  })
+  const all = ctx.platforms.all()
+  // A platform that reads through another's accounts has none to list:
+  // that one's section names it (`readsFor`).
+  const platforms = all
+    .filter((platform) => !platform.accountsOf)
+    .map((platform) => {
+      const { adapterId, displayName, providers } = platform.description
+      const session = providers.find(
+        (p) => p.defaultProvider && p.authentication === 'session',
+      )
+      let canAdd = true
+      try {
+        accountProvider(platform)
+      } catch {
+        canAdd = false
+      }
+      return {
+        id: adapterId,
+        name: displayName || adapterId,
+        help: session?.credentialHelp ?? '',
+        public: providers.some(
+          (p) => p.defaultProvider && p.authentication === 'none',
+        ),
+        canAdd,
+        /** Signs accounts in itself instead of taking a pasted credential. */
+        login: session && supports(session, 'credential.login') ? 'qr' : '',
+        selected: selectedConnection(ctx.db, adapterId, userId),
+        /** Everyone's choice, the admin's to change: '' is anonymous. */
+        everyones: selectedConnection(ctx.db, adapterId, null),
+        /** The platforms whose captures also go through these accounts. */
+        readsFor: all
+          .filter((p) => p.accountsOf === adapterId)
+          .map((p) => p.description.displayName || p.description.adapterId),
+      }
+    })
   const selected = new Set(platforms.map((p) => p.selected).filter(Boolean))
   const accounts = ctx.db
     .select()

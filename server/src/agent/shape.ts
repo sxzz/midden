@@ -197,6 +197,9 @@ function postURL(e: EntityView): string | undefined {
   const shortcode = text(e.data.shortcode)
   if (e.type === 'instagram.post' && shortcode)
     return `https://www.instagram.com/p/${shortcode}/`
+  // Threads sends a short link on to the post's page under its author.
+  if (e.type === 'threads.post' && shortcode)
+    return `https://www.threads.com/t/${shortcode}`
   return undefined
 }
 

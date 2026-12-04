@@ -224,7 +224,9 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
         listed++
         if (!matchesOptions(options, target)) continue
         kept++
-      } else if (!options.captureReferences) continue
+        // The author's own thread around a post is part of the post.
+      } else if (!options.captureReferences && target.postType !== 'thread')
+        continue
     }
     const submitted = submitChild({
       url: target.url,

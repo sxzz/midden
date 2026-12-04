@@ -70,7 +70,7 @@ function byInitiator(db: Database) {
 /**
  * APIs that rate-limited us and have not reset yet, each with what it is
  * (`fxtwitter:public`, `x:session:<account>:<endpoint>`,
- * `instagram:session:<account>`) and the account by name.
+ * `instagram:session:<account>`, `threads:public`) and the account by name.
  */
 function rateLimitsView(db: Database, now: number) {
   const limits = activeRateLimits(db, now).map((limit) => {

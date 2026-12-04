@@ -16,6 +16,7 @@ import { Platforms } from '#platforms/registry.ts'
 import { checkSessionProxy, useSessionProxy } from '#platforms/session-proxy.ts'
 import { createTelegramPlatform } from '#platforms/telegram/index.ts'
 import { MtprotoConnector } from '#platforms/telegram/mtproto.ts'
+import { createThreadsPlatform } from '#platforms/threads/index.ts'
 import { createXPlatform } from '#platforms/x/index.ts'
 import { openRawStore, type RawStore } from '#raw/store.ts'
 import { TELEGRAM_APP_MISSING, telegramApp } from '#settings.ts'
@@ -142,6 +143,7 @@ export async function openRuntime(
       new Platforms([
         createXPlatform(),
         createInstagramPlatform(),
+        createThreadsPlatform(),
         createTelegramPlatform({
           connector: telegram,
           peers: databasePeers(db),

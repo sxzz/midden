@@ -134,8 +134,11 @@ export function captureURL(
     url: target.url,
     input: raw,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
-      undefined,
+      selectedConnection(
+        ctx.db,
+        ctx.platforms.accountAdapter(platform.description.adapterId),
+        userId,
+      ) || undefined,
     refetch,
     key,
     options,
@@ -1366,8 +1369,11 @@ export function recapture(
     url: collection.url,
     input: collection.url,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
-      undefined,
+      selectedConnection(
+        ctx.db,
+        ctx.platforms.accountAdapter(platform.description.adapterId),
+        userId,
+      ) || undefined,
     refetch: true,
     key: options.key,
     options: options.options,

@@ -105,6 +105,15 @@ export function attachProfile(
     )
       metadata[name] = value
   }
+  // The Threads account the profile shows a badge for, by the username
+  // Instagram names (Threads accounts are kept apart, `threads.profile`).
+  const threads = user.text_post_app_badge_label
+  if (
+    user.show_text_post_app_badge === true &&
+    typeof threads === 'string' &&
+    handlePattern.test(threads)
+  )
+    metadata.threads_username = threads
   const avatar =
     user.hd_profile_pic_url_info?.url ??
     user.profile_pic_url_hd ??

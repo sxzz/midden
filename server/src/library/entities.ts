@@ -57,8 +57,9 @@ function graphEntities(views: readonly WithGraph[]): EntityView[] {
 }
 
 /**
- * What the graph's root quotes, reposts, embeds in its article or replies
- * to (a Telegram post).
+ * What the graph's root quotes, reposts, embeds in its article, replies
+ * to (a Telegram post) or has around it in its author's own thread (a
+ * Threads post).
  */
 function referencedPosts(graph: GraphView): Set<string> {
   return new Set(
@@ -69,7 +70,8 @@ function referencedPosts(graph: GraphView): Set<string> {
           (r.type === 'quoted' ||
             r.type === 'reposted' ||
             r.type === 'embedded' ||
-            r.type === 'replied'),
+            r.type === 'replied' ||
+            r.type === 'thread'),
       )
       .map((r) => r.target),
   )
