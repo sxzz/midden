@@ -17,7 +17,7 @@ import {
 import { readJobControl } from '#jobs/control.ts'
 import { getCaptureCollection } from '#library/read.ts'
 import { startParam } from './links.ts'
-import { deliveryParts, type Part } from './parts.ts'
+import { deliveryParts, OVERSIZED, sendableAssets, type Part } from './parts.ts'
 import {
   collectionMessage,
   messageAssets,
@@ -26,9 +26,23 @@ import {
   waitLabel,
   type Rendered,
 } from './presentation.ts'
-import { validEntities } from './text.ts'
+import { richMessage } from './rich.ts'
+import {
+  deleteSent,
+  description,
+  editText,
+  gone,
+  isRefused,
+  replyParameters,
+  RICH_TEXT,
+  sendText,
+  unchanged,
+  type SendOptions,
+  type Sent,
+  type TextTarget,
+} from './send.ts'
 import type { CaptureContext } from '#capture/context.ts'
-import type { Media, Target } from './media.ts'
+import type { Media } from './media.ts'
 import type { MessageEntity } from 'grammy/types'
 
 const POLL = 5000
@@ -46,7 +60,11 @@ export interface Deliverer {
   now?: () => number
 }
 
-/** Queue a submission's message to the admin; one per chat. */
+/**
+ * Queue a submission's messages to a chat; one delivery per chat. In a
+ * group, `receiverId` is who asked: its progress and errors are theirs
+ * alone.
+ */
 export function enqueueDelivery(
   ctx: CaptureContext,
   input: {
@@ -54,6 +72,7 @@ export function enqueueDelivery(
     chatId: string
     group?: boolean
     replyTo?: number
+    receiverId?: string
   },
 ): void {
   const existing = ctx.db
@@ -83,65 +102,10 @@ export function enqueueDelivery(
       chatId: input.chatId,
       group: input.group ?? false,
       replyTo: input.replyTo,
+      receiverId: input.group ? input.receiverId : undefined,
       nextAt: new Date(ctx.now?.() ?? Date.now()),
     })
     .run()
-}
-
-const description = (error: unknown) =>
-  error instanceof GrammyError ? error.description.toLowerCase() : ''
-
-/** Send text, honoring the reply target; link previews are always off. */
-export async function sendText(
-  api: Api,
-  target: Target,
-  rendered: Rendered,
-): Promise<number> {
-  const message = await api.sendMessage(target.chatId, rendered.text, {
-    entities: validEntities(rendered.text, rendered.entities),
-    link_preview_options: { is_disabled: true },
-    reply_markup: rendered.keyboard?.length
-      ? { inline_keyboard: rendered.keyboard }
-      : undefined,
-    ...(target.replyTo
-      ? { reply_parameters: { message_id: target.replyTo } }
-      : {}),
-  })
-  return message.message_id
-}
-
-/** Edit a message in place; one that is gone is sent anew. */
-export async function editText(
-  api: Api,
-  target: Target,
-  messageId: number,
-  rendered: Rendered,
-): Promise<number> {
-  try {
-    await api.editMessageText(target.chatId, messageId, rendered.text, {
-      entities: validEntities(rendered.text, rendered.entities),
-      link_preview_options: { is_disabled: true },
-      reply_markup: { inline_keyboard: rendered.keyboard ?? [] },
-    })
-    return messageId
-  } catch (error) {
-    const text = description(error)
-    if (text.includes('message is not modified')) return messageId
-    if (
-      text.includes('message to edit not found') ||
-      text.includes("message can't be edited")
-    )
-      return sendText(api, target, rendered)
-    throw error
-  }
-}
-
-async function deleteMessage(api: Api, chatId: string, messageId: number) {
-  try {
-    await api.deleteMessage(chatId, messageId)
-  } catch (error) {
-    if (!description(error).includes('message to delete not found')) throw error
-  }
 }
 
 export class DeliveryWorker {
@@ -262,17 +226,97 @@ export class DeliveryWorker {
     }
   }
 
-  #target(delivery: Delivery): Target {
-    return { chatId: delivery.chatId, replyTo: delivery.replyTo ?? undefined }
+  /**
+   * Where a delivery's messages go: to the chat, replying to the message
+   * that asked; progress and errors (`sender`) in a group to the asker
+   * alone.
+   */
+  #target(delivery: Delivery, audience: 'sender' | 'chat'): TextTarget {
+    const target = {
+      chatId: delivery.chatId,
+      replyTo: delivery.replyTo ?? undefined,
+    }
+    return audience === 'sender' && delivery.group && delivery.receiverId
+      ? { ...target, ephemeral: { receiverId: Number(delivery.receiverId) } }
+      : target
   }
 
-  /** Show or update a single message; returns its id. */
+  /** The status or header message sent so far. */
+  #current(delivery: Delivery): Sent | undefined {
+    return delivery.messageId
+      ? { id: delivery.messageId, ephemeral: delivery.ephemeral }
+      : undefined
+  }
+
+  #sent(delivery: Delivery, sent: Sent | undefined) {
+    const values = {
+      messageId: sent?.id ?? null,
+      ephemeral: sent?.ephemeral ?? false,
+    }
+    if (
+      values.messageId === delivery.messageId &&
+      values.ephemeral === delivery.ephemeral
+    )
+      return
+    this.#update(delivery.id, values)
+    Object.assign(delivery, values)
+  }
+
+  get #options(): SendOptions {
+    return { logger: this.#d.ctx.logger }
+  }
+
+  /**
+   * Show or update the status message: progress and errors, which in a
+   * group only the asker sees. A bot that is not the group's admin may send
+   * ephemeral messages only right after a button press or an ephemeral
+   * command (Bot API 10.4); when Telegram refuses one, the asker's messages
+   * of this delivery are dropped from then on, never shown to the group.
+   */
   async #status(delivery: Delivery, rendered: Rendered): Promise<void> {
-    const target = this.#target(delivery)
-    const id = delivery.messageId
-      ? await editText(this.#d.api, target, delivery.messageId, rendered)
-      : await sendText(this.#d.api, target, rendered)
-    if (id !== delivery.messageId) this.#update(delivery.id, { messageId: id })
+    if (delivery.group && (!delivery.receiverId || delivery.receiverRefused))
+      return
+    const { api } = this.#d
+    const current = this.#current(delivery)
+    const target = this.#target(delivery, 'sender')
+    try {
+      this.#sent(
+        delivery,
+        current
+          ? await editText(api, target, current, rendered, this.#options)
+          : await sendText(api, target, rendered, this.#options),
+      )
+    } catch (error) {
+      if (!target.ephemeral || !isRefused(error)) throw error
+      this.#d.ctx.logger.info(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused an ephemeral message; the asker’s messages are dropped',
+      )
+      this.#update(delivery.id, { receiverRefused: true })
+      delivery.receiverRefused = true
+    }
+  }
+
+  /**
+   * A result everyone in the chat sees: it takes the place of a status
+   * message the chat saw, or follows one only the asker saw.
+   */
+  async #publish(delivery: Delivery, rendered: Rendered): Promise<void> {
+    const { api } = this.#d
+    const current = this.#current(delivery)
+    const target = this.#target(delivery, 'chat')
+    if (current && !current.ephemeral) {
+      this.#sent(
+        delivery,
+        await editText(api, target, current, rendered, this.#options),
+      )
+      return
+    }
+    if (current) {
+      await deleteSent(api, this.#target(delivery, 'sender'), current)
+      this.#sent(delivery, undefined)
+    }
+    this.#sent(delivery, await sendText(api, target, rendered, this.#options))
   }
 
   /** A submission's message. Returns whether to come back later. */
@@ -313,7 +357,12 @@ export class DeliveryWorker {
     if (capture.isCollection && submission.relatedState !== 'none') {
       const progress = collectionProgress(db, submission.id)
       const first = progress.pages[0]?.capture ?? capture
-      await this.#status(
+      // Its end, stopped or done, is the result; a failed first page is an
+      // error, the asker's.
+      const finished =
+        (progress.done || progress.stopped) && first.state !== 'failed'
+      await (finished ? this.#publish : this.#status).call(
+        this,
         delivery,
         progressMessage(
           {
@@ -374,7 +423,11 @@ export class DeliveryWorker {
     return false
   }
 
-  /** The collection itself: media first, then text, resumable by part. */
+  /**
+   * The collection itself, which everyone in the chat sees: one rich
+   * message (media, text and buttons) where Telegram takes it; otherwise
+   * media first, then the text, resumable by part.
+   */
   async #final(
     delivery: Delivery,
     collection: Parameters<typeof collectionMessage>[0],
@@ -385,21 +438,34 @@ export class DeliveryWorker {
       platform: this.#d.ctx.platforms.nameOf(collection.url),
     })
     const { keyboard } = message
+    const assets = messageAssets(collection)
     const parts: Part[] = deliveryParts(
       message.text,
       message.entities as MessageEntity[],
-      messageAssets(collection),
+      assets,
     )
-    const target = this.#target(delivery)
+    const target = this.#target(delivery, 'chat')
     const api = this.#d.api
+    const options = this.#options
+    const status = this.#current(delivery)
     let header = delivery.messageId
-    let progress = delivery.progress
+    const progress = delivery.progress
+    if (progress === 0 && status?.ephemeral) {
+      // The asker's progress goes; the result is everyone's.
+      await deleteSent(api, this.#target(delivery, 'sender'), status)
+      this.#sent(delivery, undefined)
+      header = null
+    }
+    const rich = progress === 0 && (await this.#rich(delivery, message, assets))
+    if (rich === 'sent') return
     if (progress === 0 && parts[0]?.kind === 'media' && header) {
       // The album goes below the user's link, so the status message goes.
-      await deleteMessage(api, delivery.chatId, header)
+      await deleteSent(api, target, { id: header, ephemeral: false })
+      this.#sent(delivery, undefined)
       header = null
-      this.#update(delivery.id, { messageId: null })
     }
+    // Telegram refused the rich message: plain from here on.
+    if (rich === 'refused') options.rich = false
     // The header is the first part with text; its message gets the keyboard.
     const headerIndex = parts.findIndex(
       (p) =>
@@ -430,18 +496,108 @@ export class DeliveryWorker {
           }
       } else if (i === headerIndex) {
         const rendered = { text: part.text, entities: part.entities, keyboard }
-        header =
+        header = (
           header && i === 0
-            ? await editText(api, target, header, rendered)
-            : await sendText(api, target, rendered)
+            ? await editText(
+                api,
+                target,
+                { id: header, ephemeral: false },
+                rendered,
+                options,
+              )
+            : await sendText(api, target, rendered, options)
+        ).id
       } else {
-        await sendText(api, target, {
-          text: part.text,
-          entities: part.entities,
-        })
+        await sendText(
+          api,
+          target,
+          { text: part.text, entities: part.entities },
+          options,
+        )
       }
-      progress = i + 1
-      this.#update(delivery.id, { progress, messageId: header })
+      this.#update(delivery.id, {
+        progress: i + 1,
+        messageId: header,
+        ephemeral: false,
+      })
     }
+  }
+
+  /**
+   * The whole result as one rich message: its media (one, or a collage of
+   * up to ten photos and videos), text and buttons. A text-only one takes
+   * the place of the status message the chat saw. `unfit` when it does not
+   * fit one, `refused` when Telegram refused it: the parts follow then.
+   */
+  async #rich(
+    delivery: Delivery,
+    message: ReturnType<typeof collectionMessage>,
+    assets: ReturnType<typeof messageAssets>,
+  ): Promise<'sent' | 'unfit' | 'refused'> {
+    const { api } = this.#d
+    const sendable = sendableAssets(assets)
+    const media = sendable.assets.length
+      ? this.#d.media.richMedia(sendable.assets)
+      : undefined
+    if ((sendable.assets.length && !media) || message.text.length > RICH_TEXT)
+      return 'unfit'
+    const sections = [
+      ...message.sections!,
+      ...Array.from({ length: sendable.oversized }, () => ({
+        text: OVERSIZED,
+      })),
+    ]
+    const rich = richMessage(sections, message.keyboard, media?.block)
+    const target = this.#target(delivery, 'chat')
+    const status = this.#current(delivery)
+    try {
+      if (status && !media && (await this.#editRich(delivery, status, rich)))
+        return this.#richDone(delivery)
+      if (status) {
+        // The media go below the user's link, so the status message goes.
+        await deleteSent(api, target, status)
+        this.#sent(delivery, undefined)
+      }
+      const sent = await api.sendRichMessage(
+        delivery.chatId,
+        rich,
+        replyParameters(target),
+      )
+      media?.learn(sent)
+      this.#sent(delivery, { id: sent.message_id, ephemeral: false })
+      return this.#richDone(delivery)
+    } catch (error) {
+      if (!isRefused(error)) throw error
+      this.#d.ctx.logger.warn(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused a rich result; sending it in parts',
+      )
+      return 'refused'
+    }
+  }
+
+  /** Edit the status message into the result; false if it is gone. */
+  async #editRich(
+    delivery: Delivery,
+    status: Sent,
+    rich: ReturnType<typeof richMessage>,
+  ): Promise<boolean> {
+    try {
+      await this.#d.api.editMessageText(delivery.chatId, status.id, rich, {
+        reply_markup: { inline_keyboard: [] },
+      })
+      return true
+    } catch (error) {
+      if (unchanged(error)) return true
+      if (!gone(error)) throw error
+      this.#sent(delivery, undefined)
+      return false
+    }
+  }
+
+  #richDone(delivery: Delivery): 'sent' {
+    // Nothing left to send, should the delivery run again.
+    this.#update(delivery.id, { progress: Number.MAX_SAFE_INTEGER })
+    return 'sent'
   }
 }

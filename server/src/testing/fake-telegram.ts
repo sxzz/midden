@@ -26,20 +26,85 @@ const ME = {
   username: 'MiddenBot',
 }
 
+let ephemeralIds = 0
+
 /** The default: setup succeeds, polling finds no updates. */
 export function defaultReply(call: TelegramCall): TelegramReply {
   if (call.method === 'getMe') return { result: ME }
   if (call.method === 'getUpdates') return { result: [] }
-  if (call.method === 'sendMessage')
+  if (call.method === 'sendMessage' || call.method === 'sendRichMessage') {
+    // An ephemeral message has no id everyone knows, but its own.
+    const ephemeral = call.body.ephemeral_message_parameters as
+      { receiver_user_id?: number } | undefined
     return {
       result: {
-        message_id: 1,
+        message_id: ephemeral ? 0 : 1,
+        ...(ephemeral ? { ephemeral_message_id: ++ephemeralIds } : {}),
         date: 0,
         chat: { id: Number(call.body.chat_id), type: 'private' },
-        text: call.body.text,
+        ...(call.method === 'sendMessage'
+          ? { text: call.body.text }
+          : { rich_message: { blocks: [] } }),
       },
     }
+  }
   return { result: true }
+}
+
+interface RichBlockLike {
+  type: string
+  text?: unknown
+  summary?: unknown
+  blocks?: RichBlockLike[]
+  buttons?: { text: string; url?: string; callback_data?: string }[]
+}
+
+/** Rich text as the plain text it shows. */
+export function richPlain(text: unknown): string {
+  if (typeof text === 'string') return text
+  if (Array.isArray(text)) return text.map(richPlain).join('')
+  if (text && typeof text === 'object' && 'text' in text)
+    return richPlain(text.text)
+  return ''
+}
+
+/**
+ * A message as a person reads it, rich or plain: its text (a rich
+ * message's paragraphs, a collapsed one under its summary, as the plain
+ * message has them) and its buttons, in the message or under it.
+ */
+export function readMessage(body: Record<string, unknown>): {
+  text: string
+  buttons: { text: string; url?: string; callback_data?: string }[][]
+  rich: boolean
+} {
+  const rich = body.rich_message as { blocks: RichBlockLike[] } | undefined
+  if (!rich)
+    return {
+      text: String(body.text ?? body.caption ?? ''),
+      buttons:
+        (body.reply_markup as { inline_keyboard?: [] } | undefined)
+          ?.inline_keyboard ?? [],
+      rich: false,
+    }
+  const paragraphs: string[] = []
+  const buttons: NonNullable<RichBlockLike['buttons']>[] = []
+  for (const block of rich.blocks) {
+    switch (block.type) {
+      case 'paragraph':
+        paragraphs.push(richPlain(block.text))
+        break
+      case 'details': {
+        const inner = (block.blocks ?? []).map((b) => richPlain(b.text))
+        paragraphs.push(`${richPlain(block.summary)}：\n${inner.join('\n\n')}`)
+        break
+      }
+      case 'buttons':
+        buttons.push(block.buttons ?? [])
+        break
+    }
+  }
+  return { text: paragraphs.join('\n\n'), buttons, rich: true }
 }
 
 async function readBody(

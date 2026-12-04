@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { GrammyError, type Api } from 'grammy'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
 import { submit } from '#capture/submit.ts'
@@ -7,6 +8,7 @@ import { addOrigin } from '#http/origins.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import { FakeFailure, fakePlatform, postGraph } from '#testing/fake-platform.ts'
+import { readMessage } from '#testing/fake-telegram.ts'
 import { addUser } from '#testing/users.ts'
 import { adminId } from '#users/users.ts'
 import { handle, type Request, type Sender } from './commands.ts'
@@ -14,7 +16,6 @@ import { DeliveryWorker, enqueueDelivery } from './delivery.ts'
 import { loginStartParam } from './login-start.ts'
 import { Media } from './media.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
-import type { Api } from 'grammy'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
 const WEB = 'https://midden.test/'
@@ -24,8 +25,34 @@ afterEach(async () => {
   ctx = undefined
 })
 
+/**
+ * The blocks Telegram would answer a rich message with: its photos with
+ * file ids of their own.
+ */
+function richBlocks(rich: unknown): unknown[] {
+  const photo = (b: { type: string; blocks?: unknown[] }): unknown =>
+    b.type === 'photo'
+      ? {
+          type: 'photo',
+          photo: [{ file_id: 'rich-photo', width: 1, height: 1 }],
+        }
+      : b.type === 'collage'
+        ? { ...b, blocks: (b.blocks as (typeof b)[]).map(photo) }
+        : b
+  return (rich as { blocks: { type: string }[] }).blocks.map(photo)
+}
+
+/** Telegram refusing a request, as it does a rich message it won't take. */
+const refusal = (method: string) =>
+  new GrammyError(
+    `Call to ${method} failed!`,
+    { ok: false, error_code: 400, description: 'Bad Request: refused' },
+    method,
+    {},
+  )
+
 /** A Telegram API that records calls and hands out message ids. */
-function fakeApi() {
+function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
   const calls: { method: string; args: unknown[] }[] = []
   let next = 100
   const record =
@@ -37,9 +64,30 @@ function fakeApi() {
       calls.push({ method, args })
       return result(args)
     }
+  // An ephemeral message has no id everyone knows, but its own; a bot
+  // that is not the group's admin may not send one.
+  const sentId = (args: unknown[]) => {
+    const ephemeral = (
+      args[2] as { ephemeral_message_parameters?: unknown } | undefined
+    )?.ephemeral_message_parameters
+    if (ephemeral && refuseEphemeral) throw refusal('sendMessage')
+    return ephemeral
+      ? { message_id: 0, ephemeral_message_id: next++ }
+      : { message_id: next++ }
+  }
   const api = {
-    sendMessage: record('sendMessage'),
+    sendMessage: record('sendMessage', sentId),
+    sendRichMessage: record('sendRichMessage', (args) => {
+      if (refuseRich.size && refuseRich.has('sendRichMessage'))
+        throw refusal('sendRichMessage')
+      return {
+        ...sentId(args),
+        rich_message: { blocks: richBlocks(args[1]) },
+      }
+    }),
     editMessageText: record('editMessageText', () => true),
+    editEphemeralMessageText: record('editEphemeralMessageText', () => true),
+    deleteEphemeralMessage: record('deleteEphemeralMessage', () => true),
     deleteMessage: record('deleteMessage', () => true),
     editMessageReplyMarkup: record('editMessageReplyMarkup', () => true),
     sendPhoto: record('sendPhoto', () => ({
@@ -53,7 +101,14 @@ function fakeApi() {
   return { api: api as unknown as Api, calls }
 }
 
-function setup(images: number, options: { fail?: boolean } = {}) {
+function setup(
+  images: number,
+  options: {
+    fail?: boolean
+    refuseRich?: boolean
+    refuseEphemeral?: boolean
+  } = {},
+) {
   ctx = testContext({
     platforms: [
       fakePlatform({
@@ -83,7 +138,10 @@ function setup(images: number, options: { fail?: boolean } = {}) {
       new Response(Buffer.concat([JPEG, Buffer.from(String(input))])),
   })
   ctx.queue.start()
-  const { api, calls } = fakeApi()
+  const { api, calls } = fakeApi(
+    new Set(options.refuseRich ? ['sendRichMessage'] : []),
+    options.refuseEphemeral,
+  )
   const worker = new DeliveryWorker({
     ctx,
     api,
@@ -112,12 +170,40 @@ const request = (sender: Sender | undefined, patch: Partial<Request>) =>
     ...patch,
   }) satisfies Request
 
+/** Where a method takes the message's content, text or rich. */
+const CONTENT: Record<string, number> = {
+  sendMessage: 1,
+  sendRichMessage: 1,
+  editMessageText: 2,
+  editEphemeralMessageText: 3,
+}
+
+/** A call as people read it: its text, rich or plain, and buttons. */
+function read(call: {
+  method: string
+  args: unknown[]
+}): Record<string, unknown> & ReturnType<typeof readMessage> {
+  const at = CONTENT[call.method]
+  const content = at === undefined ? undefined : call.args[at]
+  const other = (call.args.at(-1) ?? {}) as Record<string, unknown>
+  return {
+    ...other,
+    ...readMessage({
+      ...other,
+      ...(typeof content === 'string'
+        ? { text: content }
+        : content
+          ? { rich_message: content }
+          : {}),
+    }),
+  }
+}
+
 /** The buttons of a call: their labels, and where they go. */
-const buttons = (call: { args: unknown[] }) =>
-  (
-    (call.args.at(-1) as { reply_markup?: { inline_keyboard: unknown[][] } })
-      .reply_markup?.inline_keyboard ?? []
-  ).flat()
+const buttons = (call: { method: string; args: unknown[] }) =>
+  read(call).buttons.flat()
+
+const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
 
 describe('telegram delivery', () => {
   test('a text post: status message, then edited into the result', async () => {
@@ -130,16 +216,18 @@ describe('telegram delivery', () => {
     // The queue claims the capture job once the submitting task yields.
     await Promise.resolve()
     await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual(['sendMessage'])
-    expect(calls[0]!.args[1]).toBe('正在采集…\nhttps://fake.test/p/1')
+    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    expect(read(calls[0]!).text).toBe('正在采集…\nhttps://fake.test/p/1')
     const submission = ctx.db.select().from(telegramDeliveries).get()!.ref
-    // Its progress is in the Mini App, and nothing else to press.
+    // Its progress is in the Mini App, and nothing else to press; the
+    // button is in the message.
     expect(buttons(calls[0]!)).toEqual([
       {
         text: '在小程序查看进度',
         url: `https://t.me/MiddenBot?startapp=r_${submission}`,
       },
     ])
+    expect(read(calls[0]!).reply_markup).toBeUndefined()
     await ctx.queue.drain()
     ctx.db
       .update(telegramDeliveries)
@@ -148,11 +236,12 @@ describe('telegram delivery', () => {
     await worker.runDue()
     const edit = calls.at(-1)!
     expect(edit.method).toBe('editMessageText')
-    expect(edit.args[2]).toContain('Author：\nhello')
-    expect(buttons(edit).map((b) => (b as { text: string }).text)).toEqual([
-      '原帖',
-      '在小程序中打开',
-    ])
+    // The post as it is: no id, no quote; the buttons in it, none under.
+    expect(read(edit).text).toBe('Author：\nhello')
+    expect(JSON.stringify(edit.args[2])).not.toContain('blockquote')
+    expect(read(edit).reply_markup).toEqual({ inline_keyboard: [] })
+    expect(buttons(edit).map((b) => b.text)).toEqual(['原帖', '在小程序中打开'])
+    for (const call of calls) expect(read(call).text).not.toMatch(UUID)
     expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
   })
 
@@ -165,7 +254,7 @@ describe('telegram delivery', () => {
     await ctx.queue.drain()
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
-    expect(calls.at(-1)!.args[1]).toMatch(/^收藏失败\n/)
+    expect(read(calls.at(-1)!).text).toMatch(/^收藏失败\n/)
     expect(buttons(calls.at(-1)!)).toEqual([
       {
         text: '在小程序查看详情',
@@ -174,7 +263,83 @@ describe('telegram delivery', () => {
     ])
   })
 
-  test('one photo replaces the status message, then gets the buttons', async () => {
+  test('in a group, progress and errors go to the asker alone', async () => {
+    const { ctx, worker, calls } = setup(0, { fail: true })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    enqueueDelivery(ctx, {
+      ref: job.submissionId,
+      chatId: '-100',
+      group: true,
+      replyTo: 3,
+      receiverId: '8',
+    })
+    await worker.runDue()
+    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    expect(read(calls[0]!)).toMatchObject({
+      reply_parameters: { message_id: 3 },
+      ephemeral_message_parameters: { receiver_user_id: 8 },
+    })
+    const delivery = ctx.db.select().from(telegramDeliveries).get()!
+    expect(delivery).toMatchObject({ ephemeral: true, receiverId: '8' })
+    // Failed: the asker's message says so, edited as theirs.
+    await ctx.queue.drain()
+    ctx.db
+      .update(telegramDeliveries)
+      .set({ nextAt: new Date(0) })
+      .run()
+    await worker.runDue()
+    expect(calls.map((c) => c.method)).toEqual([
+      'sendRichMessage',
+      'editEphemeralMessageText',
+    ])
+    expect(calls[1]!.args.slice(0, 3)).toEqual(['-100', 8, delivery.messageId])
+    expect(read(calls[1]!).text).toMatch(/^收藏失败\n/)
+  })
+
+  test('in a group whose bot may not send ephemeral messages, the asker’s progress and errors are dropped, never shown to all', async () => {
+    const { ctx, worker, calls } = setup(0, {
+      fail: true,
+      refuseEphemeral: true,
+    })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    enqueueDelivery(ctx, {
+      ref: job.submissionId,
+      chatId: '-100',
+      group: true,
+      replyTo: 3,
+      receiverId: '8',
+    })
+    await worker.runDue()
+    // Tried for the asker alone, rich and plain; nothing for the group.
+    expect(
+      calls.map((c) => [c.method, read(c).ephemeral_message_parameters]),
+    ).toEqual([
+      ['sendRichMessage', { receiver_user_id: 8 }],
+      ['sendMessage', { receiver_user_id: 8 }],
+    ])
+    expect(ctx.db.select().from(telegramDeliveries).get()).toMatchObject({
+      receiverRefused: true,
+      messageId: null,
+    })
+    // Failed: an error is the asker's too, so nobody is told; and no more
+    // tries.
+    await ctx.queue.drain()
+    ctx.db
+      .update(telegramDeliveries)
+      .set({ nextAt: new Date(0) })
+      .run()
+    await worker.runDue()
+    expect(calls).toHaveLength(2)
+    expect(ctx.db.select().from(telegramDeliveries).get()!.state).toBe('done')
+  })
+
+  test('one photo: one rich message with it, the text and the buttons', async () => {
     const { ctx, worker, calls } = setup(1)
     submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
     await ctx.queue.drain()
@@ -184,17 +349,23 @@ describe('telegram delivery', () => {
     })
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual([
-      'sendPhoto',
-      'editMessageReplyMarkup',
+    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    const rich = calls[0]!.args[1] as { blocks: { type: string }[] }
+    expect(rich.blocks.map((b) => b.type)).toEqual([
+      'photo',
+      'paragraph',
+      'buttons',
+      'buttons',
     ])
-    expect((calls[0]!.args[2] as { caption: string }).caption).toContain(
-      'hello',
-    )
+    expect(read(calls[0]!).text).toBe('Author：\nhello')
+    // Its file id is kept, for the next time.
+    expect(
+      ctx.db.$client.prepare('SELECT file_id FROM telegram_media').all(),
+    ).toEqual([{ file_id: 'rich-photo' }])
   })
 
-  test('an album goes first, the text follows with the buttons', async () => {
-    const { ctx, worker, calls } = setup(3)
+  test('a rich message Telegram refuses: one photo with its caption, then the buttons under it', async () => {
+    const { ctx, worker, calls } = setup(1, { refuseRich: true })
     const job = submit(ctx, {
       userId: adminId(ctx.db),
       url: 'https://fake.test/p/1',
@@ -203,10 +374,50 @@ describe('telegram delivery', () => {
     enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
     await worker.runDue()
     expect(calls.map((c) => c.method)).toEqual([
+      'sendRichMessage',
+      'sendPhoto',
+      'editMessageReplyMarkup',
+    ])
+    expect((calls[1]!.args[2] as { caption: string }).caption).toBe(
+      'Author：\nhello',
+    )
+    expect(buttons(calls[2]!).map((b) => b.text)).toEqual([
+      '原帖',
+      '在小程序中打开',
+    ])
+  })
+
+  test('an album is a collage in the rich message; refused, it goes first and the text follows with the buttons', async () => {
+    const { ctx, worker, calls } = setup(3)
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    await ctx.queue.drain()
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
+    await worker.runDue()
+    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    const [collage] = (
+      calls[0]!.args[1] as { blocks: { type: string; blocks?: unknown[] }[] }
+    ).blocks
+    expect(collage).toMatchObject({ type: 'collage' })
+    expect(collage!.blocks).toHaveLength(3)
+
+    const refused = setup(3, { refuseRich: true })
+    const again = submit(refused.ctx, {
+      userId: adminId(refused.ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    await refused.ctx.queue.drain()
+    enqueueDelivery(refused.ctx, { ref: again.submissionId, chatId: '42' })
+    await refused.worker.runDue()
+    // Plain from there on: no second rich try for the text.
+    expect(refused.calls.map((c) => c.method)).toEqual([
+      'sendRichMessage',
       'sendMediaGroup',
       'sendMessage',
     ])
-    expect(calls[1]!.args[2]).toMatchObject({
+    expect(refused.calls[2]!.args[2]).toMatchObject({
       reply_markup: { inline_keyboard: expect.any(Array) },
     })
   })
@@ -237,7 +448,7 @@ describe('telegram commands', () => {
       keyboard: open,
     })
     expect(handle(c, request(viewer, { command: 'help' }))).toEqual({
-      text: '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+      text: '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/usage — 查看收藏库统计\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
       entities: [],
       keyboard: open,
     })
@@ -245,7 +456,7 @@ describe('telegram commands', () => {
     expect(
       handle(c, request(admin, { command: 'help', group: true })).text,
     ).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
     )
     // Without the Mini App, no button.
     expect(
@@ -272,7 +483,7 @@ describe('telegram commands', () => {
     }
   })
 
-  test('/usage: the library’s totals, nothing by time; the admin’s, in private', async () => {
+  test('/usage: the library’s totals, nothing by time; the same for every bound user, in private and in groups', async () => {
     const { ctx, admin } = setup(0)
     const c = { ctx, version: 'dev' }
     submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
@@ -281,13 +492,15 @@ describe('telegram commands', () => {
     expect(usage.text).toMatch(
       /^动态：1\n账号：\d+\n含图片的动态：0\n含视频的动态：0\n已用空间：\d+\.\d MiB$/,
     )
-    expect(
-      handle(c, request(admin, { command: 'usage', group: true })).text,
-    ).toBe('请在私聊中使用此命令。')
+    // Site-wide and read-only: a user sees the same, in a group too, where
+    // everyone does (a result, not the asker's alone).
     const viewer: Sender = { role: 'user', userId: addUser(ctx.db) }
-    expect(handle(c, request(viewer, { command: 'usage' })).text).toBe(
-      '操作失败，使用 /help 查看用法。',
-    )
+    for (const group of [false, true])
+      expect(handle(c, request(viewer, { command: 'usage', group }))).toEqual({
+        ...usage,
+        public: true,
+      })
+    expect(usage.public).toBe(true)
   })
 
   test('the commands that viewed or managed the library are gone', () => {
