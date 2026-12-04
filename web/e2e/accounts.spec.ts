@@ -498,6 +498,106 @@ test("the panel's rows are in the text colour: only delete is red", async ({
 })
 
 /** Captures, through the bottom bar, then its Capture Accounts dialog. */
+test('choosing an account shows at once, without greying the panel', async ({
+  page,
+}) => {
+  const other = '55555555-5555-4555-8555-555555555555'
+  let state = {
+    platforms: [
+      {
+        id: 'x',
+        name: 'X',
+        public: true,
+        can_add: true,
+        selected_account_id: main,
+      },
+    ],
+    accounts: [main, other].map((id, i) => ({
+      id,
+      platform: 'x',
+      username: `x_fixture_${i + 1}`,
+      name: '',
+      state: 'ready',
+      scope: 'shared',
+      selected: id === main,
+    })),
+  }
+  let answer: (() => void) | undefined
+  let fail = false
+  await page.route('**/v1/**', async (r) => {
+    const request = r.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/v1/accounts/selection') {
+      const body = request.postDataJSON()
+      // Held until the test lets it go.
+      const held = Promise.withResolvers<void>()
+      answer = held.resolve
+      await held.promise
+      if (fail) return r.fulfill({ status: 500, json: { error: '保存失败' } })
+      state = {
+        ...state,
+        platforms: state.platforms.map((p) => ({
+          ...p,
+          selected_account_id: body.account_id,
+        })),
+        accounts: state.accounts.map((a) => ({
+          ...a,
+          selected: a.id === body.account_id,
+        })),
+      }
+      return r.fulfill({ json: state })
+    }
+    return r.fulfill({ json: path === '/v1/accounts' ? state : { items: [] } })
+  })
+  await page.goto('/')
+  await openAccounts(page)
+  const dialog = page.getByRole('dialog', { name: '采集账号' })
+  const first = dialog.getByRole('button', {
+    name: '@x_fixture_1',
+    exact: true,
+  })
+  const second = dialog.getByRole('button', {
+    name: '@x_fixture_2',
+    exact: true,
+  })
+  // Whether a button shown in the panel became disabled, from now on (the
+  // closed sheets inside it follow the save too, unseen).
+  const watchDisabled = () =>
+    dialog.evaluate((el: HTMLElement) => {
+      const before = new Set(el.querySelectorAll('button:disabled'))
+      new MutationObserver(() => {
+        for (const button of el.querySelectorAll('button:disabled'))
+          if (!before.has(button) && button.checkVisibility())
+            el.dataset.greyed = 'true'
+      }).observe(el, { subtree: true, attributes: true, childList: true })
+    })
+  const greyed = () => dialog.evaluate((el: HTMLElement) => el.dataset.greyed)
+  // Soon: well before a save counts as slow (300 ms) and greys the panel.
+  const released = async () => {
+    while (!answer) await page.waitForTimeout(10)
+    answer()
+    answer = undefined
+  }
+
+  await watchDisabled()
+  await second.click()
+  // Chosen before the answer comes, and nothing greys out meanwhile.
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await expect(first).toHaveAttribute('aria-pressed', 'false')
+  await released()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  expect(await greyed()).toBeUndefined()
+
+  // A save that fails puts the choice back.
+  fail = true
+  await first.click()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await released()
+  await expect(page.getByText('保存失败')).toBeVisible()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await expect(first).toHaveAttribute('aria-pressed', 'false')
+})
+
 async function openAccounts(page: Page) {
   await page
     .getByRole('navigation', { name: '主导航' })

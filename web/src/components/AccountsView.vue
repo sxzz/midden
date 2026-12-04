@@ -8,6 +8,7 @@ import {
   type AccountPlatform,
   type Accounts,
 } from '../api'
+import { useDelayedFlag } from '../composables/useDelayedFlag'
 import { toast, toastFailure } from '../composables/useToast'
 import { DEFAULT_PLATFORM } from '../platforms'
 import { can } from '../user'
@@ -25,6 +26,12 @@ const data = shallowRef<Accounts>()
 const loading = shallowRef(true)
 const error = shallowRef('')
 const busy = shallowRef(false)
+/**
+ * The rows show a save as disabled only once it is slow: a quick one, most
+ * of them, would grey everything out and back, a flicker (`busy` alone
+ * keeps a second request from starting meanwhile).
+ */
+const saving = useDelayedFlag(() => busy.value)
 /** The platform whose add-account sheet is open. */
 const adding = shallowRef<AccountPlatform>()
 const addError = shallowRef('')
@@ -78,9 +85,25 @@ function openAdd(platform: AccountPlatform) {
   adding.value = platform
 }
 
+/** The accounts as they are once `account` is chosen for `platform`. */
+function chosen(accounts: Accounts, platform: string, account: string) {
+  return {
+    ...accounts,
+    platforms: accounts.platforms.map((p) =>
+      p.id === platform ? { ...p, selected_account_id: account } : p,
+    ),
+    accounts: accounts.accounts.map((a) =>
+      a.platform === platform ? { ...a, selected: a.id === account } : a,
+    ),
+  }
+}
+
 async function select(platform: string, account = '') {
-  if (busy.value) return
+  if (busy.value || !data.value) return
   busy.value = true
+  const before = data.value
+  // Shown chosen at once; the answer, or the failure, settles it.
+  data.value = chosen(before, platform, account)
   try {
     data.value = await call(
       client.accounts.selection.$put({
@@ -88,6 +111,7 @@ async function select(platform: string, account = '') {
       }),
     )
   } catch (e) {
+    data.value = before
     toastFailure(e)
   } finally {
     busy.value = false
@@ -171,7 +195,7 @@ async function remove() {
           v-if="p.public"
           label="公共来源"
           :trailing="p.selected_account_id ? '' : '✓'"
-          :disabled="busy || !choosable(p)"
+          :disabled="saving || !choosable(p)"
           @select="select(p.id)"
         />
         <div
@@ -183,7 +207,7 @@ async function remove() {
             type="button"
             class="text-text py-2.75 pl-inset flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 focus-visible:outline-offset--2 not-disabled:pressable disabled:opacity-100"
             :class="removable(a) ? 'pr-18' : 'pr-inset'"
-            :disabled="busy || a.state !== 'ready' || !choosable(p, a)"
+            :disabled="saving || a.state !== 'ready' || !choosable(p, a)"
             :aria-pressed="a.selected"
             @click="select(p.id, a.id)"
           >
@@ -214,7 +238,7 @@ async function remove() {
             type="button"
             class="row-action text-destructive right-0 top-1/2 absolute -translate-y-1/2"
             :aria-label="`删除 ${label(a)}`"
-            :disabled="busy"
+            :disabled="saving"
             @click="removing = a"
           >
             删除
@@ -223,13 +247,13 @@ async function remove() {
         <ListButton
           v-if="p.can_add"
           label="添加账号"
-          :disabled="busy"
+          :disabled="saving"
           @select="openAdd(p)"
         />
         <ListButton
           v-if="p.login === 'qr'"
           label="扫码登录"
-          :disabled="busy"
+          :disabled="saving"
           @select="signingIn = true"
         />
       </ListSection>
