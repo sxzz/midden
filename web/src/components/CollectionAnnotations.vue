@@ -20,6 +20,8 @@ const props = defineProps<{
   id: string
   /** In a sheet of its own (a list row's ⋯): open, with no fold. */
   unfolded?: boolean
+  /** Start folded: everywhere but under a post on its own page. */
+  folded?: boolean
 }>()
 const emit = defineEmits<{ saved: [] }>()
 /** Matches the server's note limit; the counter appears near it. */
@@ -55,11 +57,11 @@ const patch = (json: { note?: string; tag_names?: string[] }) =>
 // read, so a quick one does not flash.
 const busy = useDelayedFlag(() => noteSaving.value || tagsSaving.value)
 /**
- * Open by default, so the note and tags are there to read and edit; folded,
- * the toggle still says what it holds. The page of history keeps how it was
- * left.
+ * Open under a post, so the note and tags are there to read and edit, and
+ * folded elsewhere; folded, the toggle still says what it holds. The page of
+ * history keeps how it was left.
  */
-const open = useEntryState(`annotations:${props.id}`, true)
+const open = useEntryState(`annotations:${props.id}`, !props.folded)
 const summary = computed(() => {
   if (loading.value) return ''
   if (!ready.value) return '加载失败'

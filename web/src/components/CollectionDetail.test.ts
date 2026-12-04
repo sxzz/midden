@@ -495,3 +495,12 @@ it("moves a profile's timeline to the profile tab of its history; a post keeps i
   expect(shown.el.textContent).toContain('内容变化')
   expect(shown.el.textContent).not.toContain('历史')
 })
+
+it.each([
+  ['a post', post, 'true'],
+  ['an account', profile, 'false'],
+] as const)('starts the notes under %s accordingly', async (_, shown, open) => {
+  const { el } = await mount(shown)
+  const toggle = el.querySelector('.annotations-block > button')!
+  expect(toggle.getAttribute('aria-expanded')).toBe(open)
+})

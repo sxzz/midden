@@ -325,3 +325,41 @@ test('a wide window keeps the update label', async ({ page }) => {
   const update = page.getByRole('button', { name: '更新', exact: true })
   await expect(update.getByText('更新')).toBeVisible()
 })
+
+for (const width of [390, 1280]) {
+  test(`under an account the notes start folded, and the page remembers them open (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serve(page, { note: '账号备注', tags: [] })
+    const account = {
+      ...post,
+      text: undefined,
+      graph: {
+        root: 'profile',
+        relations: [],
+        entities: [
+          {
+            key: 'profile',
+            type: 'x.profile',
+            external_id: '1',
+            data: { name: '合成账号', username: 'synthetic', metadata: {} },
+          },
+        ],
+      },
+    }
+    await page.route(`**/v1/collections/${id}`, (r) =>
+      r.fulfill({ json: account }),
+    )
+    await page.goto(`/collection/${id}`)
+    const toggle = page.getByRole('button', { name: /我的整理/ })
+    const note = page.getByRole('textbox', { name: '备注' })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toContainText('有备注')
+    await expect(note).toBeHidden()
+    await toggle.click()
+    await expect(note).toHaveValue('账号备注')
+    await page.reload()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+}

@@ -667,11 +667,12 @@ const CARD_BUTTON =
         />
       </ListSection>
     </template>
-    <!-- The reader's own notes, folded. -->
+    <!-- The reader's own notes: open under a post, folded under an account. -->
     <ListSection v-if="annotatable">
       <CollectionAnnotations
         :id="id"
         :key="id"
+        :folded="isProfile"
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
