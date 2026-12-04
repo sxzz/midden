@@ -7,19 +7,32 @@ import { getCollection } from '#library/read.ts'
 import { listShares, openShare } from '#library/shares.ts'
 import { sees, type Principal } from '#users/principal.ts'
 import { appURL, startParam } from './links.ts'
+import { sendableAssets } from './parts.ts'
 import {
   collectionMessage,
+  messageAssets,
   miniAppButton,
   rendered,
   type Rendered,
 } from './presentation.ts'
+import { richMessage } from './rich.ts'
+import {
+  description,
+  isRefused,
+  replyParameters,
+  sendText,
+  type TextTarget,
+} from './send.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { CollectionView } from '#library/views.ts'
+import type { Media } from './media.ts'
+import type { Api } from 'grammy'
 
 // A post or account of the library as a Telegram message, outside of a
-// capture: an inline result (inline.ts). What it shows is the capture
-// result's message; its way back to midden is the public link when there
-// is one, which anyone may open, else the Mini App.
+// capture: an inline result (inline.ts), and the preview of a midden link
+// someone posts in a group. What it shows is the capture result's message;
+// its way back to midden is the public link when there is one, which
+// anyone may open, else the Mini App.
 
 export interface PreviewContext {
   ctx: AccountsContext
@@ -203,4 +216,78 @@ export function previewMessage(
         )),
   ]
   return { ...rendered(message.sections!, keyboard), keyboard }
+}
+
+/** At most this many previews for one message. */
+export const PREVIEWS = 3
+
+/** What the poster alone is told of a link nobody can be shown. */
+export const UNSEEN = '这个链接的内容不存在、已不再公开，或你没有权限查看。'
+
+export interface GroupPreview {
+  api: Api
+  media: Media
+  chatId: string
+  /** The message with the links, which the previews reply to. */
+  messageId: number
+  /** Who posted it. */
+  from: number
+  principal: Principal
+}
+
+/**
+ * Preview midden links posted in a group: each collection the poster may
+ * see, as a reply everyone sees (media too, where one rich message holds
+ * them); the others get one note for the poster alone, which Telegram
+ * takes from a bot that is the group's admin, else nobody sees it.
+ */
+export async function previewInGroup(
+  p: PreviewContext,
+  g: GroupPreview,
+  links: readonly MiddenLink[],
+): Promise<void> {
+  const { logger } = p.ctx
+  const ids = new Set<string>()
+  let unseen = false
+  for (const link of links) {
+    const id = linkedCollection(p, link, g.principal)
+    if (id) ids.add(id)
+    else unseen = true
+  }
+  const target: TextTarget = { chatId: g.chatId, replyTo: g.messageId }
+  for (const id of [...ids].slice(0, PREVIEWS)) {
+    const view = getCollection(p.ctx, id)
+    const message = previewMessage(p, view)
+    const media = g.media.richMedia(sendableAssets(messageAssets(view)).assets)
+    if (media)
+      try {
+        const sent = await g.api.sendRichMessage(
+          g.chatId,
+          richMessage(message.sections!, message.keyboard, media.block),
+          replyParameters(target),
+        )
+        media.learn(sent)
+        continue
+      } catch (error) {
+        if (!isRefused(error)) throw error
+        logger.warn(
+          { description: description(error) },
+          'telegram refused a preview with media; sending its text',
+        )
+      }
+    await sendText(g.api, target, message, { logger })
+  }
+  if (unseen)
+    await sendText(
+      g.api,
+      { ...target, ephemeral: { receiverId: g.from } },
+      { text: UNSEEN, entities: [] },
+      { logger },
+    ).catch((error: unknown) => {
+      if (!isRefused(error)) throw error
+      logger.debug(
+        { description: description(error) },
+        'telegram refused an ephemeral note on a link; nobody is told',
+      )
+    })
 }

@@ -24,6 +24,7 @@ import {
 } from './inline.ts'
 import { Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
+import { middenLink, middenOrigins, previewInGroup } from './previews.ts'
 import {
   description,
   isRefused,
@@ -31,7 +32,13 @@ import {
   type Ephemeral,
   type TextTarget,
 } from './send.ts'
-import { addressedText, chunks, clipEntities, threadLinks } from './text.ts'
+import {
+  addressedText,
+  chunks,
+  clipEntities,
+  messageLinks,
+  threadLinks,
+} from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
 
@@ -398,6 +405,29 @@ export async function startBot(
     // Only the bot sees an ephemeral message (an ephemeral command): it is
     // addressed to it.
     const ephemeralId = message.ephemeral_message_id
+    // Links to midden are shown, not captured.
+    const origins = middenOrigins(previews)
+    const isMidden = (link: string) => !!middenLink(link, origins, username)
+    if (group && !ephemeralId && !text.trimStart().startsWith('/')) {
+      // A bound person's post in a group, addressed or not: each of its
+      // midden links, previewed for everyone.
+      const midden = messageLinks(message)
+        .filter(validLink)
+        .flatMap((link) => middenLink(link, origins, username) ?? [])
+      if (midden.length)
+        await previewInGroup(
+          previews,
+          {
+            api: bot.api,
+            media,
+            chatId: String(message.chat.id),
+            messageId: message.message_id,
+            from: update.from!.id,
+            principal: principalOf(sender!),
+          },
+          midden,
+        )
+    }
     if (group) {
       const addressed = addressedText(message, username)
       if (!addressed.addressed && !ephemeralId) return
@@ -413,7 +443,9 @@ export async function startBot(
       command = name
       arg = rest.join(' ').trim()
     }
-    const links = threadLinks(message).filter(validLink)
+    const links = threadLinks(message).filter(
+      (link) => validLink(link) && !isMidden(link),
+    )
     // A message forwarded in private is about where it came from.
     const forward = group ? undefined : forwardOf(message)
     if (
