@@ -451,6 +451,44 @@ test('copy link copies the original’s address, from a row and from the post’
   await expect.poll(clipboard).toBe('https://x.com/mountain_log/status/1')
 })
 
+test('in a browser, someone with Telegram bound copies the Mini App’s link too', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await mock(page)
+  await page.route('**/v1/login-methods', (route) =>
+    route.fulfill({
+      json: {
+        passkeys: [],
+        telegram: {
+          bot: 'ExampleBot',
+          owner: false,
+          binding: {
+            name: '山野',
+            username: null,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+          pending: null,
+        },
+        can: { remove_passkey: false, unbind_telegram: true },
+      },
+    }),
+  )
+  await page.goto('/')
+  await row(page, '一张照片').getByRole('button', { name: '更多操作' }).click()
+  const item = page.getByRole('menuitem', { name: '复制Telegram链接' })
+  await expect(
+    page.getByRole('menu').getByRole('menuitem').filter({ hasText: '链接' }),
+  ).toHaveText(['复制X链接', '复制本站链接', '复制Telegram链接'])
+  await item.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '已复制Telegram链接' }),
+  ).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`https://t.me/ExampleBot?startapp=c_${singleId}`)
+})
+
 test('without a clipboard, copy link says to copy by hand', async ({
   page,
 }) => {

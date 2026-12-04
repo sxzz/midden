@@ -1,5 +1,5 @@
 import { shallowReactive, shallowRef } from 'vue'
-import { call, client, type SessionInfo } from './api'
+import { call, client, type LoginMethods, type SessionInfo } from './api'
 
 /** What the signed-in user may do, as `GET /v1/session` says (`can`). */
 export type Abilities = SessionInfo['can']
@@ -33,9 +33,35 @@ export const can: Readonly<Abilities> = shallowReactive({
 })
 const user = shallowRef<SessionInfo['user']>()
 
+let telegramAsked: Promise<string | undefined> | undefined
+/**
+ * The bot's username when the signed-in person has Telegram bound (the
+ * admin's by `OWNER_TELEGRAM_ID`): asked once a session, and undefined
+ * whenever it cannot be said.
+ */
+export function telegramBot(): Promise<string | undefined> {
+  telegramAsked ??= call(client['login-methods'].$get()).then(
+    (methods) => telegramOf(methods ?? undefined),
+    () => undefined,
+  )
+  return telegramAsked
+}
+
+/** What login methods say of Telegram: the bot's username, when bound. */
+function telegramOf(methods: LoginMethods | undefined): string | undefined {
+  const t = methods?.telegram
+  return t?.bot && (t.owner || t.binding) ? t.bot : undefined
+}
+
+/** Login methods read afresh (Settings): Telegram may be bound since. */
+export function knowLoginMethods(methods: LoginMethods) {
+  telegramAsked = Promise.resolve(telegramOf(methods))
+}
+
 /** Take what the server said of the session. */
 export function setSession(info: Partial<SessionInfo> | undefined) {
   user.value = info?.user
+  telegramAsked = undefined
   Object.assign(can, info?.can ?? (import.meta.env.DEV ? ALL : NONE))
 }
 

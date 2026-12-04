@@ -6,7 +6,7 @@ import { toastFailure } from '../composables/useToast'
 import { host } from '../host'
 import { linkChoices, shareText, type LinkChoice } from '../link-choices'
 import { shareSlug } from '../share'
-import { can } from '../user'
+import { can, telegramBot } from '../user'
 
 /**
  * The links of a post's or an account's ⋯ (ActionMenu), a row each: the
@@ -29,6 +29,7 @@ const tg = host()?.initData ? host() : undefined
 const send = computed(() => (shareSlug.value ? undefined : tg?.shareURL))
 const slug = shallowRef<string>()
 const bot = shallowRef<string | null>()
+const telegram = shallowRef<string>()
 
 // Read ahead of the choice: a clipboard may refuse a write that waited for
 // the network after the press.
@@ -54,6 +55,12 @@ watch(
           toastFailure(error)
         }
       })()
+    // In a browser, the Mini App's link for someone with Telegram bound;
+    // asked once a page, and nothing to say if it can't be.
+    if (!tg)
+      void telegramBot().then((name) => {
+        if (current()) telegram.value = name
+      })
     if (tg && !bot.value)
       void (async () => {
         try {
@@ -71,6 +78,7 @@ const choices = computed(() =>
   linkChoices(props.collection, {
     slug: slug.value,
     bot: tg && !shareSlug.value ? bot.value : false,
+    telegram: shareSlug.value ? undefined : telegram.value,
   }),
 )
 const copyLink = useCopyLink()
