@@ -3,6 +3,7 @@ import { shallowRef } from 'vue'
 import { call, client, errorText, type LoginMethods } from '../api'
 import { useRetry } from '../composables/useRetry'
 import { onShown } from '../composables/useShown'
+import { knowLoginMethods } from '../user'
 import PasskeyList from './PasskeyList.vue'
 import TelegramAccount from './TelegramAccount.vue'
 import ListButton from './ui/ListButton.vue'
@@ -19,6 +20,7 @@ const error = shallowRef('')
 async function load() {
   try {
     methods.value = await call(client['login-methods'].$get())
+    knowLoginMethods(methods.value)
     error.value = ''
   } catch (e) {
     error.value = errorText(e)

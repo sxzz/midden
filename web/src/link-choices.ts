@@ -9,7 +9,7 @@ import { collectionHref, shareURL } from './share'
 // @unocss-include: the icons' classes are written here.
 
 export interface LinkChoice {
-  key: 'origin' | 'site' | 'public'
+  key: 'origin' | 'site' | 'telegram' | 'public'
   label: string
   icon: string
   /** What the link is called, as in 「复制X链接」. */
@@ -28,6 +28,11 @@ export interface LinkContext {
    * undefined until the server said); false in a browser.
    */
   bot: string | null | undefined | false
+  /**
+   * In a browser, the bot's username for someone with Telegram bound: the
+   * Mini App's link, to open the collection there.
+   */
+  telegram?: string
 }
 
 const root = (collection: Collection) =>
@@ -42,7 +47,7 @@ function gone(collection: Collection): string | undefined {
 
 export function linkChoices(
   collection: Collection,
-  { slug, bot }: LinkContext,
+  { slug, bot, telegram }: LinkContext,
 ): LinkChoice[] {
   const choices: LinkChoice[] = []
   const original = safeURL(collection.url)
@@ -75,6 +80,14 @@ export function linkChoices(
           : undefined,
     reason: bot === null ? 'Bot未运行' : undefined,
   })
+  if (telegram && bot === false)
+    choices.push({
+      key: 'telegram',
+      label: 'Telegram',
+      icon: 'i-ri-telegram-2-line',
+      name: 'Telegram链接',
+      url: `https://t.me/${telegram}?startapp=c_${collection.id}`,
+    })
   if (slug)
     choices.push({
       key: 'public',

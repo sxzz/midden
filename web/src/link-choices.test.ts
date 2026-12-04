@@ -53,6 +53,25 @@ it('links this site to the Mini App inside Telegram', () => {
   expect(site(null)).toMatchObject({ url: undefined, reason: 'Bot未运行' })
 })
 
+it('offers the Mini App’s link in a browser to someone with Telegram bound', () => {
+  const post = collection('x.post')
+  const choices = linkChoices(post, {
+    bot: false,
+    telegram: 'ExampleBot',
+    slug: 'own',
+  })
+  expect(choices.map((c) => [c.key, c.name, c.url])).toEqual([
+    ['origin', 'X链接', 'https://x.com/example'],
+    ['site', '本站链接', new URL(`/collection/${ID}`, location.origin).href],
+    ['telegram', 'Telegram链接', `https://t.me/ExampleBot?startapp=c_${ID}`],
+    ['public', '公开链接', 'https://midden.example.com/s/own'],
+  ])
+  // In the Mini App this site's link is that one already.
+  expect(
+    keys(linkChoices(post, { bot: 'ExampleBot', telegram: 'ExampleBot' })),
+  ).toEqual(['origin', 'site'])
+})
+
 it('keeps a gone original, unusable, saying why', () => {
   const origin = (type: string, source_state: 'deleted' | 'suspended') =>
     linkChoices(collection(type, { source_state }), { bot: false })[0]!
