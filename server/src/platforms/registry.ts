@@ -73,6 +73,21 @@ export class Platforms {
     }
   }
 
+  /**
+   * The user-facing name of the platform a link is on, by its host; none
+   * for a link no platform here takes.
+   */
+  nameOf(raw: string): string | undefined {
+    let host: string
+    try {
+      host = new URL(raw).hostname.toLowerCase()
+    } catch {
+      return undefined
+    }
+    const description = this.#byHost.get(host)?.description
+    return description && (description.displayName || description.adapterId)
+  }
+
   all(): Platform[] {
     return [...this.#byId.values()]
   }

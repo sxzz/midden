@@ -209,7 +209,10 @@ describe('presentation', () => {
       },
     })
     expect(
-      collectionMessage(profile, 'complete', { miniApp: 'MiddenBot' }).keyboard,
+      collectionMessage(profile, 'complete', {
+        miniApp: 'MiddenBot',
+        platform: 'Instagram',
+      }).keyboard,
     ).toEqual([
       [
         {
@@ -223,6 +226,50 @@ describe('presentation', () => {
           url: `https://t.me/MiddenBot?startapp=c_${profile.id}`,
         },
       ],
+    ])
+  })
+
+  test('a channel or Threads profile is a profile too, on its own platform', () => {
+    const profileOf = (type: string, url: string, username: string) =>
+      collection({
+        url,
+        graph: {
+          root: 'p',
+          entities: [
+            {
+              key: 'p',
+              type,
+              external_id: '9',
+              data: { username, name: 'Harbor Notes' },
+            },
+          ],
+          relations: [],
+        },
+      })
+    const channel = collectionMessage(
+      profileOf('telegram.profile', 'https://t.me/harbor', 'harbor'),
+      'complete',
+      { platform: 'Telegram' },
+    )
+    expect(channel.keyboard).toEqual([
+      [{ text: '在 Telegram 查看', url: 'https://t.me/harbor' }],
+    ])
+    expect(channel.text).toBe('Harbor Notes\n@harbor')
+    expect(channel.entities).toEqual([
+      {
+        type: 'text_link',
+        offset: 0,
+        length: 12,
+        url: 'https://t.me/harbor',
+      },
+    ])
+    const threads = collectionMessage(
+      profileOf('threads.profile', 'https://www.threads.com/@orla', 'orla'),
+      'complete',
+      { platform: 'Threads' },
+    )
+    expect(threads.keyboard[0]).toEqual([
+      { text: '在 Threads 查看', url: 'https://www.threads.com/@orla' },
     ])
   })
 
@@ -287,8 +334,8 @@ describe('presentation', () => {
       pageError: false,
       reasons: [{ reason: '存储空间不足', count: 2 }],
     }
-    const keyboard = (p: typeof base, miniApp?: string) =>
-      progressMessage(p, { miniApp }).keyboard!
+    const keyboard = (p: typeof base, miniApp?: string, platform = 'X') =>
+      progressMessage(p, { miniApp, platform }).keyboard!
     expect(keyboard(base, 'MiddenBot')).toEqual([
       [{ text: '在 X 查看', url: 'https://x.com/a' }],
       [{ text: '中止', callback_data: '/collection_stop s' }],
@@ -307,14 +354,19 @@ describe('presentation', () => {
     expect(keyboard({ ...base, stopped: true }).map((r) => r[0]!.text)).toEqual(
       ['在 X 查看'],
     )
-    expect(
-      keyboard({ ...base, url: 'https://www.instagram.com/a/' })[0],
-    ).toEqual([
-      { text: '在 Instagram 查看', url: 'https://www.instagram.com/a/' },
+    // The button names the link's platform, whichever it is.
+    for (const [url, name] of [
+      ['https://www.instagram.com/a/', 'Instagram'],
+      ['https://www.threads.com/@a', 'Threads'],
+      ['https://t.me/harbor', 'Telegram'],
     ])
-    expect(keyboard({ ...base, url: 'https://www.threads.com/@a' })[0]).toEqual(
-      [{ text: '在 Threads 查看', url: 'https://www.threads.com/@a' }],
-    )
+      expect(keyboard({ ...base, url }, undefined, name)[0]).toEqual([
+        { text: `在 ${name} 查看`, url },
+      ])
+    // A link no platform here names: no platform's name on it.
+    expect(
+      keyboard({ ...base, url: 'https://example.com/a' }, undefined, '')[0],
+    ).toEqual([{ text: '查看原链接', url: 'https://example.com/a' }])
     expect(progressMessage(base).text).toContain(
       '内容不完整 2 · 失败 1 · 进行中 0',
     )

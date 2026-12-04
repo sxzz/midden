@@ -1,3 +1,4 @@
+import { usernamePattern as TELEGRAM_HANDLE } from '#platforms/telegram/resolve.ts'
 import { miniAppLink, startParam } from './links.ts'
 import type { CollectionView, EntityView } from '#library/views.ts'
 import type { InlineKeyboardButton, MessageEntity } from 'grammy/types'
@@ -85,13 +86,7 @@ export function waitLabel(waiting: string | undefined): string {
 
 // --- Collections -----------------------------------------------------------
 
-const PROFILE_TYPES = new Set([
-  'x.profile',
-  'instagram.profile',
-  'telegram.profile',
-])
 const INSTAGRAM_HANDLE = /^\w(?:[\w.]{0,28}\w)?$/
-const THREADS_HOST = /^(?:www\.)?threads\.(?:com|net)$/
 const X_HANDLE = /^\w{1,15}$/
 const NUMERIC = /^\d+$/
 
@@ -103,7 +98,7 @@ function root(collection: CollectionView): EntityView | undefined {
 
 export function isProfile(collection: CollectionView): boolean {
   const entity = root(collection)
-  return !!entity && PROFILE_TYPES.has(entity.type)
+  return !!entity && entity.type.endsWith('.profile')
 }
 
 function data(entity: EntityView | undefined): Record<string, unknown> {
@@ -137,6 +132,10 @@ export function profileURL(entity: EntityView | undefined): string | undefined {
   if (entity.type === 'threads.profile')
     return INSTAGRAM_HANDLE.test(username) && !username.includes('..')
       ? `https://www.threads.com/@${username}`
+      : undefined
+  if (entity.type === 'telegram.profile')
+    return TELEGRAM_HANDLE.test(username)
+      ? `https://t.me/${username}`
       : undefined
   if (entity.type === 'x.profile') {
     if (X_HANDLE.test(username)) return `https://x.com/${username}`
@@ -187,7 +186,7 @@ export function miniAppButton(
 export function collectionMessage(
   collection: CollectionView,
   state: string,
-  options: { miniApp?: string; reasons?: string[] } = {},
+  options: { miniApp?: string; reasons?: string[]; platform?: string } = {},
 ): CollectionMessage {
   const blocks: string[] = []
   let entities: MessageEntity[] = []
@@ -238,7 +237,7 @@ export function collectionMessage(
     reasons.add(reason)
   for (const reason of reasons) blocks.push(`未完整保存原因：${reason}`)
 
-  const source = isProfile(collection) ? hostLabel(collection.url) : '原帖'
+  const source = isProfile(collection) ? hostLabel(options.platform) : '原帖'
   const keyboard: Keyboard = [
     [{ text: source, url: collection.url }],
     ...miniAppButton(
@@ -296,21 +295,18 @@ function cut(value: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : value
 }
 
-export function hostLabel(url: string): string {
-  let host = ''
-  try {
-    host = new URL(url).hostname
-  } catch {}
-  if (['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(host))
-    return '在 Instagram 查看'
-  if (THREADS_HOST.test(host)) return '在 Threads 查看'
-  return '在 X 查看'
+/**
+ * The button to a link's page on its platform, named after it (`platform`
+ * is its user-facing name, as `Platforms.nameOf` gives it).
+ */
+export function hostLabel(platform: string | undefined): string {
+  return platform ? `在 ${platform} 查看` : '查看原链接'
 }
 
 /** The message tracking a profile (timeline) capture and its members. */
 export function progressMessage(
   p: ProgressInput,
-  options: { miniApp?: string } = {},
+  options: { miniApp?: string; platform?: string } = {},
 ): Rendered {
   let body: string
   if (p.rootState === 'failed') {
@@ -343,7 +339,9 @@ export function progressMessage(
     if (p.reasons.length > MAX_REASONS)
       body += `\n另有 ${p.reasons.length - MAX_REASONS} 类原因。`
   }
-  const keyboard: Keyboard = [[{ text: hostLabel(p.url), url: p.url }]]
+  const keyboard: Keyboard = [
+    [{ text: hostLabel(options.platform), url: p.url }],
+  ]
   if (!p.done && !p.stopped)
     keyboard.push([{ text: '中止', callback_data: stopData(p.submissionId) }])
   keyboard.push(

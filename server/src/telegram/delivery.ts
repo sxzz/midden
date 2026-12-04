@@ -340,7 +340,7 @@ export class DeliveryWorker {
             pageError: progress.error === 'partial_pages',
             reasons: collectionReasons(db, progress.pages),
           },
-          { miniApp },
+          { miniApp, platform: this.#d.ctx.platforms.nameOf(row.url) },
         ),
       )
       return !progress.done
@@ -382,6 +382,7 @@ export class DeliveryWorker {
   ): Promise<void> {
     const message = collectionMessage(collection, state, {
       miniApp: this.#d.miniApp,
+      platform: this.#d.ctx.platforms.nameOf(collection.url),
     })
     const { keyboard } = message
     const parts: Part[] = deliveryParts(
