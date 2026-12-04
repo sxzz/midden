@@ -267,7 +267,7 @@ function manageable(
   const connection = visible(tx, id, userId)
   if (!connection) throw new AppError('not_found')
   if (connection.userId === null && !isAdmin(tx, userId))
-    throw new AppError('forbidden', '共享账号由管理员管理')
+    throw new AppError('forbidden', '公共账号由管理员管理')
   return connection
 }
 
@@ -282,18 +282,17 @@ function isAdmin(db: Executor, userId: string): boolean {
 }
 
 /**
- * The scope a user adds an account in: the admin's default is shared,
- * anyone else's personal; only the admin adds shared ones (Q119).
+ * The scope a user adds an account in: their own unless the admin
+ * asks for a shared one; only the admin adds shared ones (Q119).
  */
 export function addScope(
   db: Executor,
   userId: string,
   asked: AccountScope | undefined,
 ): AccountScope {
-  if (isAdmin(db, userId)) return asked ?? 'shared'
-  if (asked === 'shared')
-    throw new AppError('forbidden', '只有管理员能添加共享账号')
-  return 'personal'
+  if (asked === 'shared' && !isAdmin(db, userId))
+    throw new AppError('forbidden', '只有管理员能添加公共账号')
+  return asked ?? 'personal'
 }
 
 /** The account, when this user may see and use it. */
@@ -434,7 +433,7 @@ export function selectAccount(
         )
         .get()?.id
       if ((now ?? null) !== id)
-        throw new AppError('forbidden', '共享账号的选择由管理员决定')
+        throw new AppError('forbidden', '公共账号的选择由管理员决定')
     }
     forget(tx)
     select(tx, adapterId, id, '')

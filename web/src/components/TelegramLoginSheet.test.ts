@@ -64,7 +64,10 @@ it('shows the code to scan, then asks for the password, then is done', async () 
   open.value = true
   await nextTick()
   expect(primary()?.textContent?.trim()).toBe('显示二维码')
-  el.querySelector<HTMLInputElement>('input[role="switch"]')!.click()
+  // Off by default: a new account is the admin's own.
+  expect(
+    el.querySelector<HTMLInputElement>('input[role="switch"]')!.checked,
+  ).toBe(false)
   primary()!.click()
   await vi.advanceTimersByTimeAsync(0)
   expect(sent[0]).toEqual({

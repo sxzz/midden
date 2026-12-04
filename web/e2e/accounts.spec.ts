@@ -111,6 +111,7 @@ test('Instagram, Threads and X choose their accounts independently', async ({
   const form = page.getByRole('dialog', { name: '添加 Instagram 账号' })
   await expect(form).toContainText('sessionid')
   await form.getByLabel('凭据').fill('fixture-cookie')
+  await form.getByRole('switch', { name: '公共账号' }).check()
   await form.getByRole('button', { name: '验证并添加' }).click()
   await expect(form).toBeHidden()
   const x = page.getByRole('button', {
@@ -279,7 +280,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
     platform: 'x',
     credential: 'opaque-cookie',
     name: '主号',
-    scope: 'shared',
+    scope: 'personal',
   })
   const account = page.getByRole('button', {
     name: '@synthetic · 主号',
@@ -518,7 +519,7 @@ test('choosing an account shows at once, without greying the panel', async ({
       username: `x_fixture_${i + 1}`,
       name: '',
       state: 'ready',
-      scope: 'shared',
+      scope: 'personal',
       selected: id === main,
     })),
   }

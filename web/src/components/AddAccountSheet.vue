@@ -12,27 +12,27 @@ const props = defineProps<{
 }>()
 const LABEL = 'block mb-2 text-13 font-semibold text-subtle'
 const emit = defineEmits<{
-  /** `personal`: for the captures of whoever adds it alone. */
-  submit: [credential: string, name: string, personal: boolean]
+  /** `shared`: every user's captures may use it, not the adder's alone. */
+  submit: [credential: string, name: string, shared: boolean]
   cancel: []
 }>()
 const credential = shallowRef('')
 const label = shallowRef('')
-const personal = shallowRef(false)
+const shared = shallowRef(false)
 watch(
   () => props.open,
   (open) => {
     if (open) {
       credential.value = ''
       label.value = ''
-      personal.value = false
+      shared.value = false
     }
   },
 )
 function submit() {
   const value = credential.value.trim()
   if (value && !props.busy)
-    emit('submit', value, label.value.trim(), personal.value || !can.admin)
+    emit('submit', value, label.value.trim(), shared.value && can.admin)
 }
 </script>
 
@@ -78,15 +78,15 @@ function submit() {
       class="px-4 pt-3 flex gap-3 min-h-12 items-center justify-between"
     >
       <span class="text-15"
-        >仅自己使用<small class="text-subtle block text-13"
-          >关闭时所有用户的采集都可以用它</small
+        >公共账号<small class="text-subtle block text-13"
+          >开启后所有用户的采集都可以用它</small
         ></span
       ><input
-        v-model="personal"
+        v-model="shared"
         class="switch-control"
         type="checkbox"
         role="switch"
-        aria-label="仅自己使用"
+        aria-label="公共账号"
       />
     </label>
     <p v-else class="own text-subtle leading-[1.5] m-0 px-4 pt-3 text-13">

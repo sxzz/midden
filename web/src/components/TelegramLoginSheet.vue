@@ -24,7 +24,7 @@ const FIELD =
 const login = shallowRef<AccountLogin>()
 const error = shallowRef('')
 const busy = shallowRef(false)
-const personal = shallowRef(false)
+const shared = shallowRef(false)
 const name = shallowRef('')
 const password = shallowRef('')
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -86,7 +86,7 @@ async function start() {
       client['account-logins'].$post({
         json: {
           platform: 'telegram',
-          scope: personal.value || !can.admin ? 'personal' : 'shared',
+          scope: shared.value && can.admin ? 'shared' : 'personal',
           ...(name.value.trim() ? { name: name.value.trim() } : {}),
         },
       }),
@@ -144,7 +144,7 @@ watch(
       error.value = ''
       password.value = ''
       name.value = ''
-      personal.value = false
+      shared.value = false
     } else abandon()
   },
 )
@@ -181,15 +181,15 @@ onBeforeUnmount(abandon)
         class="px-4 pt-3 flex gap-3 min-h-12 items-center justify-between"
       >
         <span class="text-15"
-          >仅自己使用<small class="text-subtle block text-13"
-            >关闭时所有用户的采集都可以用它</small
+          >公共账号<small class="text-subtle block text-13"
+            >开启后所有用户的采集都可以用它</small
           ></span
         ><input
-          v-model="personal"
+          v-model="shared"
           class="switch-control"
           type="checkbox"
           role="switch"
-          aria-label="仅自己使用"
+          aria-label="公共账号"
         />
       </label>
       <p v-else class="own text-subtle leading-[1.5] m-0 px-4 pt-3 text-13">

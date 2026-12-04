@@ -40,8 +40,8 @@ const accountJson = (
 })
 
 /**
- * Whose captures an account is for: `shared` (the default) for every
- * user's, `personal` for those of the user adding it alone.
+ * Whose captures an account is for: `shared` for every user's,
+ * `personal` (the default) for those of the user adding it alone.
  */
 const Scope = v.picklist(['shared', 'personal'])
 

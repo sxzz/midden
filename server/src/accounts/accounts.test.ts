@@ -179,10 +179,12 @@ describe('accounts', () => {
     const admin = adminId(ctx.db)
     const friend = addUser(ctx.db)
     const shared = await addAccount(ctx, 'fake', credential('alice'))
-    expect(addScope(ctx.db, admin, undefined)).toBe('shared')
+    // The admin's too is their own unless they ask for a shared one.
+    expect(addScope(ctx.db, admin, undefined)).toBe('personal')
+    expect(addScope(ctx.db, admin, 'shared')).toBe('shared')
     expect(addScope(ctx.db, friend, undefined)).toBe('personal')
     expect(() => addScope(ctx.db, friend, 'shared')).toThrow(
-      '只有管理员能添加共享账号',
+      '只有管理员能添加公共账号',
     )
     const own = await addAccount(ctx, 'fake', credential('bob'), {
       userId: friend,
@@ -196,16 +198,16 @@ describe('accounts', () => {
       ['采集账号', 'personal'],
     ])
     expect(() => revokeAccount(ctx, shared.id, friend)).toThrow(
-      '共享账号由管理员管理',
+      '公共账号由管理员管理',
     )
     await expect(checkAccount(ctx, shared.id, friend)).rejects.toThrow(
-      '共享账号由管理员管理',
+      '公共账号由管理员管理',
     )
     await checkAccount(ctx, own.id, friend)
     // Going back to everyone's choice is theirs; changing it is not.
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(own.id)
     expect(() => selectAccount(ctx, 'fake', '', friend)).toThrow(
-      '共享账号的选择由管理员决定',
+      '公共账号的选择由管理员决定',
     )
     selectAccount(ctx, 'fake', shared.id, friend)
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(shared.id)
@@ -216,7 +218,7 @@ describe('accounts', () => {
     expect(selectedConnection(ctx.db, 'fake', admin)).toBe('')
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe(own.id)
     expect(() => selectAccount(ctx, 'fake', shared.id, friend)).toThrow(
-      '共享账号的选择由管理员决定',
+      '公共账号的选择由管理员决定',
     )
     revokeAccount(ctx, own.id, friend)
     expect(selectedConnection(ctx.db, 'fake', friend)).toBe('')

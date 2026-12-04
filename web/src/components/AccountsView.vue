@@ -117,7 +117,7 @@ async function select(platform: string, account = '') {
     busy.value = false
   }
 }
-async function add(credential: string, name: string, personal: boolean) {
+async function add(credential: string, name: string, shared: boolean) {
   const platform = adding.value?.id
   if (!platform || busy.value) return
   busy.value = true
@@ -129,7 +129,7 @@ async function add(credential: string, name: string, personal: boolean) {
           platform,
           credential,
           name,
-          scope: personal ? 'personal' : 'shared',
+          scope: shared ? 'shared' : 'personal',
         },
       }),
     )
@@ -218,13 +218,9 @@ async function remove() {
                 class="text-destructive block text-13"
                 >需重新授权</small
               ><small
-                v-else-if="a.scope === 'personal'"
+                v-else-if="a.scope === 'shared'"
                 class="scope text-subtle block text-13"
-                >仅自己使用</small
-              ><small
-                v-else-if="!can.admin"
-                class="scope text-subtle block text-13"
-                >共享账号{{ choosable(p, a) ? '' : '，由管理员选择' }}</small
+                >公共账号{{ choosable(p, a) ? '' : '，由管理员选择' }}</small
               ></span
             ><span
               v-if="a.selected"

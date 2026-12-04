@@ -167,7 +167,7 @@ async function signedIn(page: Page, session = USER) {
           accounts: [
             {
               id: 'shared',
-              name: '共享号',
+              name: '公共号',
               username: 'midden_shared',
               state: 'ready',
               platform: 'x',
@@ -362,7 +362,7 @@ test.describe('a user', () => {
     await expect(
       dialog.getByRole('button', { name: /@midden_spare/ }),
     ).toBeDisabled()
-    await expect(dialog.getByText('共享账号，由管理员选择')).toBeVisible()
+    await expect(dialog.getByText('公共账号，由管理员选择')).toBeVisible()
     await expect(dialog.getByRole('button', { name: /^删除/ })).toHaveText([
       '删除',
     ])
@@ -371,7 +371,7 @@ test.describe('a user', () => {
     ).toBeVisible()
     await dialog.getByRole('button', { name: '添加账号' }).click()
     const add = page.getByRole('dialog', { name: /添加/ })
-    await expect(add.getByRole('switch', { name: '仅自己使用' })).toHaveCount(0)
+    await expect(add.getByRole('switch', { name: '公共账号' })).toHaveCount(0)
     await expect(
       add.getByText('只用于你自己的采集。用它采集到的内容，所有用户都能看到。'),
     ).toBeVisible()
