@@ -312,19 +312,24 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await page.goto('/')
   await row(page, '四张照片').getByRole('button', { name: '更多操作' }).click()
   const menu = page.getByRole('menu')
-  await expect(menu.getByRole('menuitem')).toHaveText([
-    '更新',
-    '打开原文',
-    '复制X链接',
-    '复制本站链接',
-    '我的整理',
-    '公开分享',
-    '删除这条动态的所有媒体',
-    '删除这条收藏',
-  ])
-  await expect(
-    menu.getByRole('menuitem', { name: '打开原文' }),
-  ).toHaveAttribute('href', 'https://x.com/mountain_log/status/1')
+  // The original opens from its link's row, an icon at its end.
+  await expect(menu.getByRole('menuitem').filter({ hasText: /\S/ })).toHaveText(
+    [
+      '更新',
+      '复制X链接',
+      '复制本站链接',
+      '我的整理',
+      '公开分享',
+      '删除这条动态的所有媒体',
+      '删除这条收藏',
+    ],
+  )
+  const original = menu.getByRole('menuitem', { name: '打开X原帖' })
+  await expect(original).toHaveAttribute(
+    'href',
+    'https://x.com/mountain_log/status/1',
+  )
+  await expect(original).toHaveAttribute('target', '_blank')
   await menu.getByRole('menuitem', { name: '我的整理' }).click()
   const sheet = page.getByRole('dialog', { name: '我的整理' })
   await expect(sheet).toBeVisible()
@@ -339,11 +344,12 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await mock(page, VIEWER)
   await page.goto('/')
   await row(page, '四张照片').getByRole('button', { name: '更多操作' }).click()
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
-    '打开原文',
-    '复制X链接',
-    '复制本站链接',
-  ])
+  await expect(
+    page.getByRole('menu').getByRole('menuitem').filter({ hasText: /\S/ }),
+  ).toHaveText(['复制X链接', '复制本站链接'])
+  await expect(
+    page.getByRole('menu').getByRole('menuitem', { name: '打开X原帖' }),
+  ).toBeVisible()
 })
 
 test('a mention in a row links to the saved account', async ({ page }) => {
@@ -487,6 +493,115 @@ test('in a browser, someone with Telegram bound copies the Mini App’s link too
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(`https://t.me/ExampleBot?startapp=c_${singleId}`)
+})
+
+test('a link’s row opens the original and shares the link alone through the system', async ({
+  page,
+}) => {
+  // Linux Chromium has no share sheet: a stand-in records what it is given,
+  // and is closed without sharing when asked.
+  await page.addInitScript(() => {
+    const shared: ShareData[] = []
+    let cancel = false
+    Object.assign(globalThis, {
+      shared,
+      cancelShare: () => (cancel = true),
+    })
+    navigator.share = (data?: ShareData) => {
+      shared.push(data!)
+      return cancel
+        ? Promise.reject(new DOMException('Share canceled', 'AbortError'))
+        : Promise.resolve()
+    }
+  })
+  await mock(page)
+  await page.goto('/')
+  const more = row(page, '一张照片').getByRole('button', { name: '更多操作' })
+  await more.click()
+  const menu = page.getByRole('menu')
+  const item = (name: string) => menu.getByRole('menuitem', { name })
+  await expect(item('打开X原帖')).toHaveAttribute(
+    'href',
+    'https://x.com/mountain_log/status/2',
+  )
+  // This site's link is the page already: it shares, and does not open.
+  await expect(item('分享本站链接')).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /^打开/ })).toHaveCount(1)
+  // Left and right go along a row: copy, open, share.
+  await item('复制X链接').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(item('打开X原帖')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(item('分享X链接')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(item('分享X链接')).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(item('打开X原帖')).toBeFocused()
+  // The row's buttons pass as one going down.
+  await page.keyboard.press('ArrowDown')
+  await expect(item('复制本站链接')).toBeFocused()
+  await item('分享本站链接').click()
+  await expect(menu).toBeHidden()
+  const shared = () =>
+    page.evaluate(() => (globalThis as unknown as { shared: unknown[] }).shared)
+  await expect
+    .poll(shared)
+    .toEqual([{ url: new URL(`/collection/${singleId}`, page.url()).href }])
+  // Closing the share sheet is no failure.
+  await page.evaluate(() =>
+    (globalThis as unknown as { cancelShare: () => void }).cancelShare(),
+  )
+  await more.click()
+  await item('分享X链接').click()
+  await expect.poll(async () => (await shared()).length).toBe(2)
+  await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(
+    0,
+  )
+})
+
+test.describe('with touch', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('the link rows’ icons fit a narrow phone’s sheet, rows as tall as before', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      navigator.share = async () => {}
+    })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mock(page)
+    await page.goto('/')
+    await row(page, '一张照片').getByRole('button', { name: '更多操作' }).tap()
+    const rows = page.getByRole('dialog').locator('.action-row')
+    await expect(rows).toHaveCount(2)
+    for (const one of await rows.all()) {
+      const box = (await one.boundingBox())!
+      // An action's own height (3.25rem).
+      expect(box.height).toBe(52)
+      const [copy, ...ends] = await one
+        .locator('button, a')
+        .evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+        )
+      // The label on one line, clear of the icons.
+      const label = await one
+        .locator('.action > span:last-child')
+        .evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return [
+            range.getClientRects().length,
+            el.getBoundingClientRect().right,
+          ]
+        })
+      expect(label[0]).toBe(1)
+      expect(ends.length).toBeGreaterThan(0)
+      for (const end of ends) {
+        expect(end.right).toBeLessThanOrEqual(copy!.right)
+        expect(end.left).toBeGreaterThanOrEqual(label[1]!)
+      }
+    }
+  })
 })
 
 test('without a clipboard, copy link says to copy by hand', async ({

@@ -439,7 +439,7 @@ test.describe('a post’s links', () => {
     context.grantPermissions(['clipboard-read', 'clipboard-write']),
   )
 
-  test('sends the Mini App link, and copies it too', async ({ page }) => {
+  test('sends the Mini App link alone, and copies it too', async ({ page }) => {
     await miniApp(page)
     await open(page)
     await expect(entry(page, '分享公开链接到Telegram')).toHaveCount(0)
@@ -454,7 +454,8 @@ test.describe('a post’s links', () => {
     await page.keyboard.press('Enter')
     const link = await shared(page)
     expect(link.url).toBe(DEEP)
-    expect(link.text).toBeTruthy()
+    // No text goes with it: the link's own preview says what it is.
+    expect(link.text ?? '').toBe('')
     await page.getByRole('button', { name: '更多操作' }).first().click()
     await entry(page, '复制本站链接').click()
     await expect(
@@ -470,6 +471,20 @@ test.describe('a post’s links', () => {
     expect((await shared(page)).url).toBe(
       new URL(`/s/${SLUG}`, page.url()).href,
     )
+  })
+
+  test('open the original in the device’s browser', async ({ page }) => {
+    await miniApp(page)
+    await open(page, OWN)
+    // The public link opens; this site's, the Mini App itself, does not.
+    await expect(entry(page, '打开公开页面')).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /^打开/ })).toHaveCount(2)
+    await entry(page, '打开X原帖').click()
+    await expect
+      .poll(async () => (await telegramState(page)).opened)
+      .toEqual([expect.stringMatching(/^https:\/\/x\.com\//)])
+    // Left Telegram's Mini App alone, not navigated in it.
+    await expect(page).toHaveURL(new RegExp(`/collection/${POST_ID}$`))
   })
 
   test('are copied in a browser, which cannot send them', async ({ page }) => {

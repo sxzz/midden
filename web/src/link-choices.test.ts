@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { linkChoices, shareText } from './link-choices'
+import { linkChoices } from './link-choices'
 import type { Collection } from './api'
 
 vi.mock('./share', () => ({
@@ -83,13 +83,24 @@ it('keeps a gone original, unusable, saying why', () => {
   expect(origin('x.post', 'suspended').reason).toBe('已封禁')
 })
 
-it('sends a post’s author and first line, shortened; an account’s name', () => {
-  const text = (type: string, body?: string) =>
-    shareText(collection(type, {}, body))
-  expect(text('x.post', '第一行\n第二行')).toBe('山野记录：第一行')
-  expect(text('x.post', '😀'.repeat(101))).toBe(
-    `山野记录：${'😀'.repeat(100)}…`,
+it('opens the original and the public link, not this site’s or Telegram’s', () => {
+  const opens = (type: string) =>
+    linkChoices(collection(type), {
+      bot: false,
+      telegram: 'ExampleBot',
+      slug: 'own',
+    }).map((c) => [c.key, c.open])
+  expect(opens('x.post')).toEqual([
+    ['origin', '打开X原帖'],
+    ['site', undefined],
+    ['telegram', undefined],
+    ['public', '打开公开页面'],
+  ])
+  expect(opens('x.profile')[0]).toEqual(['origin', '打开X主页'])
+  // A gone original opens no more than it copies.
+  const [gone] = linkChoices(
+    collection('x.post', { source_state: 'deleted' }),
+    { bot: false },
   )
-  expect(text('x.post')).toBe('山野记录')
-  expect(text('x.profile', '简介')).toBe('山野记录')
+  expect(gone).toMatchObject({ open: '打开X原帖', url: undefined })
 })

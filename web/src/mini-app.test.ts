@@ -168,11 +168,8 @@ it('downloads through Telegram, a declined download being no failure', async () 
   )
 })
 
-it('shares a link through Telegram, with its text', async () => {
+it('shares a link through Telegram, with no text', async () => {
   const { connect } = await import('./mini-app')
-  connect()!.shareURL!('https://example.org/s/abc', '山野记录')
-  expect(sdk.shareURL).toHaveBeenCalledWith(
-    'https://example.org/s/abc',
-    '山野记录',
-  )
+  connect()!.shareURL!('https://example.org/s/abc')
+  expect(sdk.shareURL).toHaveBeenCalledWith('https://example.org/s/abc')
 })

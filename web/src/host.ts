@@ -71,8 +71,8 @@ export interface Host {
   downloadFile?: (url: string, fileName: string) => Promise<void>
   /** Opens another site's address in the device's browser. */
   openLink: (url: string) => void
-  /** Bot API 6.1: the user picks chats to send a link and its text to. */
-  shareURL?: (url: string, text: string) => void
+  /** Bot API 6.1: the user picks chats to send a link to, the link alone. */
+  shareURL?: (url: string) => void
 }
 
 let current: Host | undefined

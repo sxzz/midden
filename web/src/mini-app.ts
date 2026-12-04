@@ -118,8 +118,6 @@ export function connect(): Host | undefined {
         }
       : undefined,
     openLink: (url) => openLink(url),
-    shareURL: shareURL.isSupported()
-      ? (url, text) => shareURL(url, text)
-      : undefined,
+    shareURL: shareURL.isSupported() ? (url) => shareURL(url) : undefined,
   }
 }

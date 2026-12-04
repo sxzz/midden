@@ -1,6 +1,5 @@
 <script setup vapor lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue'
-import { safeURL, type Collection } from '../api'
 import { toast } from '../composables/useToast'
 import { isRemoved, isUnavailable, present } from '../presentation'
 import { isProfileEntity } from '../relations'
@@ -12,11 +11,11 @@ import LinkRows from './LinkRows.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import ShareSheet from './ShareSheet.vue'
 import ActionMenu from './ui/ActionMenu.vue'
-import AppLink from './ui/AppLink.vue'
 import SheetDialog from './ui/SheetDialog.vue'
 import UpdateSheet from './UpdateSheet.vue'
 import VideoRemovalSheet from './VideoRemovalSheet.vue'
 import type { MenuOpener } from '../action-menu'
+import type { Collection } from '../api'
 /**
  * A list row's ⋯ (CollectionRow): what the collection's own page offers,
  * with the same sheets, as far as the user may (user.ts). One for the whole
@@ -52,9 +51,6 @@ const handle = computed(() =>
   props.collection && isProfile.value
     ? present(props.collection).handle
     : undefined,
-)
-const link = computed(() =>
-  props.collection ? safeURL(props.collection.url) : undefined,
 )
 // Behind a public link a row only reads, as its page does.
 const shared = computed(() => !!shareSlug.value)
@@ -101,15 +97,6 @@ function done() {
     >
       更新
     </button>
-    <AppLink
-      v-if="link"
-      class="action"
-      v-bind="item"
-      :href="link"
-      @click="close"
-    >
-      打开原文
-    </AppLink>
     <hr v-if="collection" class="separator" />
     <LinkRows
       v-if="collection"
