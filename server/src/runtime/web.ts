@@ -145,6 +145,7 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
             username: () => bot?.username(),
             accountChanged: (telegramId: string) =>
               bot?.accountChanged(telegramId),
+            checkStorageChat: (input: string) => bot?.checkStorageChat(input),
           },
         }
       : {}),

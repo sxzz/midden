@@ -242,6 +242,35 @@ export function inlineThumbnail(
   return avatar && imageURL(p, avatar, platform)
 }
 
+/** A collection as an inline result: its message, and its media. */
+export interface InlineEntry {
+  view: CollectionView
+  message: ReturnType<typeof previewMessage>
+  /** What Telegram can take of its media. */
+  media: AssetView[]
+}
+
+export function inlineEntries(
+  p: PreviewContext,
+  ids: readonly string[],
+): InlineEntry[] {
+  return ids.map((id) => {
+    const view = getCollection(p.ctx, id)
+    return {
+      view,
+      message: previewMessage(p, view),
+      media: sendableAssets(messageAssets(view)).assets,
+    }
+  })
+}
+
+/** The media of the results that go as rich messages. */
+export function richEntryMedia(entries: readonly InlineEntry[]): AssetView[][] {
+  return entries
+    .filter((e) => e.message.text.length <= RICH_TEXT)
+    .map((e) => e.media)
+}
+
 /**
  * The results for these collections: each one's message, rich (with the
  * media Telegram already has, as an inline result uploads nothing) or, once
@@ -250,25 +279,20 @@ export function inlineThumbnail(
 export function inlineResults(
   p: PreviewContext,
   media: Media,
-  ids: readonly string[],
+  entries: readonly InlineEntry[],
   rich: boolean,
 ): InlineQueryResult[] {
-  return ids.map((id): InlineQueryResult => {
-    const view = getCollection(p.ctx, id)
-    const message = previewMessage(p, view)
+  return entries.map(({ view, message, media: assets }): InlineQueryResult => {
     const thumbnail = inlineThumbnail(p, view)
     const common = {
       type: 'article' as const,
       // Never shown; Telegram's handle on the result.
-      id,
+      id: view.id,
       ...inlineListing(view, p.ctx.platforms.nameOf(view.url)),
       ...(thumbnail ? { thumbnail_url: thumbnail } : {}),
     }
     if (rich && message.text.length <= RICH_TEXT) {
-      const shown = media.richMedia(
-        sendableAssets(messageAssets(view)).assets,
-        { uploaded: true },
-      )
+      const shown = media.richMedia(assets, { uploaded: true })
       return {
         ...common,
         input_message_content: {

@@ -12,7 +12,7 @@ import type {
   RichBlock,
 } from 'grammy/types'
 
-type Representation = 'photo' | 'video' | 'document'
+export type Representation = 'photo' | 'video' | 'document'
 
 export interface MediaSender {
   api: Api
@@ -60,7 +60,7 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': '.gif',
 }
 
-function representation(asset: AssetView): Representation {
+export function representation(asset: AssetView): Representation {
   // A file that is neither image nor video goes as it is.
   if (asset.kind === 'file') return 'document'
   if (asset.mime === 'video/mp4') return 'video'
@@ -79,7 +79,7 @@ const INVALID_FILE_ID = [
   'file_id not found',
 ]
 
-function isInvalidFileId(error: unknown): boolean {
+export function isInvalidFileId(error: unknown): boolean {
   return (
     error instanceof GrammyError &&
     error.error_code === 400 &&
@@ -277,6 +277,73 @@ export class Media {
           this.#remember(assets[i]!.sha256!, kinds[i]!, id)
       },
     }
+  }
+
+  /**
+   * What a rich message of these media lacks: the photos and videos
+   * Telegram has no file id of yet, with how each goes. Undefined when they
+   * are no rich message's media at all, or too much to upload for one
+   * (`richMedia`).
+   */
+  missing(
+    assets: readonly AssetView[],
+  ): { asset: AssetView; kind: Representation }[] | undefined {
+    if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
+    const kinds = assets.map(representation)
+    if (kinds.includes('document')) return undefined
+    const missing = assets
+      .map((asset, i) => ({ asset, kind: kinds[i]! }))
+      .filter(({ asset, kind }) => !this.#cached(asset.sha256!, kind))
+    const size = missing.reduce((sum, { asset }) => sum + asset.size, 0)
+    return size > RICH_UPLOAD ? undefined : missing
+  }
+
+  /** Drop these media's file ids, as Telegram refused one of them. */
+  forget(assets: readonly AssetView[]): void {
+    for (const asset of assets) {
+      const kind = representation(asset)
+      const cached = this.#cached(asset.sha256!, kind)
+      if (cached) this.#forget(asset.sha256!, kind, cached)
+    }
+  }
+
+  /**
+   * Upload photos and videos to the storage chat, silently, only to learn
+   * their file ids: one as itself, several as an album.
+   */
+  async store(
+    chatId: string,
+    items: readonly { asset: AssetView; kind: 'photo' | 'video' }[],
+  ): Promise<void> {
+    const api = this.#s.api
+    const silent = { disable_notification: true }
+    const assets = items.map((i) => i.asset)
+    const kinds = items.map((i) => i.kind)
+    if (items.length === 1) {
+      const [{ asset, kind }] = items as [(typeof items)[number]]
+      const file = this.#file(asset)
+      const size = kind === 'video' ? videoSize(asset) : undefined
+      const message =
+        kind === 'video'
+          ? await api.sendVideo(chatId, file, {
+              ...silent,
+              supports_streaming: true,
+              ...size,
+            })
+          : await api.sendPhoto(chatId, file, silent)
+      this.#learn(assets, kinds, [message])
+      return
+    }
+    const media = items.map(({ asset, kind }) => {
+      const { cached: _, ...input } = this.#input(asset, kind, false)
+      return input
+    })
+    const messages = await api.sendMediaGroup(
+      chatId,
+      media as Parameters<Api['sendMediaGroup']>[1],
+      silent,
+    )
+    this.#learn(assets, kinds, messages)
   }
 
   /** Send one media item; photos and videos Telegram refuses go as files. */

@@ -1,6 +1,7 @@
 // The bot against a fake Telegram: whom it answers, in which chats, with
 // which commands and buttons. It captures, helps sign in and notifies;
 // viewing and managing the library is the web app's.
+import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
 import { GrammyError, HttpError } from 'grammy'
 import { pino } from 'pino'
@@ -15,7 +16,9 @@ import {
   loginTokens,
   passkeyTokens,
   telegramDeliveries,
+  telegramMedia,
 } from '#db/schema.ts'
+import { getCollection } from '#library/read.ts'
 import { createShare } from '#library/shares.ts'
 import { encodeCredential } from '#platforms/telegram/credential.ts'
 import {
@@ -41,11 +44,14 @@ import { adminId } from '#users/users.ts'
 import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import { loginStartParam } from './login-start.ts'
+import { setStorageChat, trackedChats } from './storage-chat.ts'
 
 const OWNER = 7
 const VIEWER = 8
 const STRANGER = 9
 const GROUP = -100
+/** A made-up storage channel. */
+const STORE = '-1001234567890'
 const WEB = 'https://midden.test/'
 
 let telegram: FakeTelegram
@@ -84,9 +90,29 @@ function closeGate() {
 /** What the bot logged, one JSON line each. */
 let logged: string[] = []
 
-async function start(options: { telegram?: boolean; capture?: boolean } = {}) {
+async function start(
+  options: {
+    telegram?: boolean
+    capture?: boolean
+    /** Each captured post's images. */
+    images?: number
+  } = {},
+) {
   logged = []
+  const images = Array.from({ length: options.images ?? 0 }, (_, i) => i)
   ctx = testContext({
+    ...(images.length
+      ? {
+          fetch: async (input: string | URL | Request) =>
+            // A JPEG's first bytes, and something of each image's own.
+            new Response(
+              Buffer.concat([
+                Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+                Buffer.from(String(input)),
+              ]),
+            ),
+        }
+      : {}),
     logger: pino({ level: 'debug' }, { write: (line) => logged.push(line) }),
     // Telegram channels to capture, read through a made-up account.
     ...(options.telegram
@@ -103,8 +129,17 @@ async function start(options: { telegram?: boolean; capture?: boolean } = {}) {
                 ...(await gate),
                 text: 'hello',
                 authorName: 'Author',
-                resources: [],
-                graph: postGraph(req.externalId, {}),
+                resources: images.map((i) => ({
+                  url: `https://m.test/${req.externalId}/${i}.jpg`,
+                  kind: 'image',
+                  immutableKey: '',
+                  altText: '',
+                  sensitive: false,
+                  purpose: '',
+                })),
+                graph: postGraph(req.externalId, {}, undefined, {
+                  resourceIndices: images,
+                }),
               }),
             }),
           ],
@@ -132,6 +167,7 @@ async function start(options: { telegram?: boolean; capture?: boolean } = {}) {
     client: { apiRoot: telegram.apiRoot },
     requestTimeoutMs: 1000,
     stopTimeoutMs: 200,
+    inlineBudgetMs: 500,
   })
   await bot.settled
   expect(bot.state()).toBe('running')
@@ -790,8 +826,8 @@ describe('the library in other chats', () => {
   const ID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
 
   /** Two posts saved, `hello` by Author; their ids, newest last. */
-  async function saved() {
-    await start({ capture: true })
+  async function saved(images = 0) {
+    await start({ capture: true, images })
     for (const n of [1, 2])
       submit(ctx!, {
         userId: adminId(ctx!.db),
@@ -960,6 +996,129 @@ describe('the library in other chats', () => {
       '原帖',
       '在小程序中打开',
     ])
+  })
+
+  test('inline: media nobody sent yet go to the storage chat first, silently; late ones next time', async () => {
+    const [, second] = await saved(2)
+    // Without a storage chat: the post without its pictures.
+    const before = await answer(inline(OWNER, ''))
+    expect(JSON.stringify(before.results[0])).not.toContain('"photo"')
+    expect(calls('sendMediaGroup')).toEqual([])
+
+    setStorageChat(ctx!.db, { id: STORE, type: 'channel', title: '存图' })
+    let hang = false
+    let next = 500
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'sendMediaGroup'
+          ? hang
+            ? 'hang'
+            : {
+                result: (JSON.parse(String(call.body.media)) as []).map(() => ({
+                  message_id: next,
+                  date: 0,
+                  chat: { id: Number(STORE), type: 'channel' },
+                  photo: [{ file_id: `stored-${next++}`, width: 1, height: 1 }],
+                })),
+              }
+          : defaultReply(call)
+    const [result] = (await answer(inline(OWNER, 'https://fake.test/p/2')))
+      .results
+    expect(calls('sendMediaGroup')).toHaveLength(1)
+    const [upload] = calls('sendMediaGroup')
+    expect(upload!.body).toMatchObject({
+      chat_id: STORE,
+      disable_notification: 'true',
+    })
+    expect(JSON.parse(String(upload!.body.media))).toHaveLength(2)
+    // The answer's pictures are the files just stored.
+    expect(result!.id).toBe(second)
+    expect(JSON.stringify(result!.input_message_content.rich_message)).toMatch(
+      /"collage".*"stored-\d+".*"stored-\d+"/,
+    )
+
+    // Telegram too slow for the other post: answered in time without its
+    // pictures, and not kept; the one stored keeps its own.
+    hang = true
+    const asked = inline(OWNER, 'hello')
+    // Meanwhile the bot answers other updates.
+    send(OWNER, privateChat(OWNER), '/help')
+    await expect
+      .poll(() => sent().some((m) => String(m.text).includes('/help')))
+      .toBe(true)
+    expect(
+      calls('answerInlineQuery').some((c) => c.body.inline_query_id === asked),
+    ).toBe(false)
+    const late = await answer(asked)
+    expect(late.cache_time).toBe(0)
+    const [stored, other] = late.results
+    expect(stored!.id).toBe(second)
+    expect(JSON.stringify(stored)).toContain('stored-')
+    expect(JSON.stringify(other)).not.toContain('"photo"')
+    expect(calls('sendMediaGroup')).toHaveLength(2)
+  })
+
+  test('inline: a file id Telegram no longer takes is forgotten, and the answer goes without it', async () => {
+    const [first] = await saved(1)
+    // Known from an earlier message, and no longer good.
+    const asset = getCollection(ctx!, first!).assets[0]!
+    ctx!.db
+      .insert(telegramMedia)
+      .values({
+        botId: '42',
+        hash: asset.sha256!,
+        representation: 'photo',
+        fileId: 'stale',
+      })
+      .run()
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'answerInlineQuery' &&
+            JSON.stringify(call.body).includes('stale')
+          ? {
+              error_code: 400,
+              description:
+                'Bad Request: wrong file identifier/HTTP URL specified',
+            }
+          : defaultReply(call)
+    const id = inline(OWNER, `https://fake.test/p/1`)
+    await expect
+      .poll(() =>
+        calls('answerInlineQuery').filter((c) => c.body.inline_query_id === id),
+      )
+      .toHaveLength(2)
+    const answered = await answer(id)
+    expect(shown(answered.results[0]!).rich).toBe(true)
+    expect(JSON.stringify(answered)).not.toContain('"photo"')
+    expect(ctx!.db.select().from(telegramMedia).all()).toEqual([])
+  })
+
+  test('chats the admin makes the bot an administrator of are tracked', async () => {
+    await start()
+    await until('getUpdates', 1)
+    expect(calls('getUpdates')[0]!.body.allowed_updates).toContain(
+      'my_chat_member',
+    )
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      my_chat_member: {
+        chat: { id: Number(STORE), type: 'channel', title: '存图' },
+        from: person(OWNER),
+        date: 0,
+        old_chat_member: { status: 'left', user: person(42) },
+        new_chat_member: {
+          status: 'administrator',
+          user: person(42),
+          can_post_messages: true,
+        },
+      },
+    })
+    await expect
+      .poll(() => trackedChats(ctx!.db, '42'))
+      .toEqual([{ id: STORE, type: 'channel', title: '存图', can_post: true }])
   })
 
   test('a midden link in a group: previewed for everyone when its poster is bound; a note to them alone when it shows nothing', async () => {

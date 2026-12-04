@@ -20,9 +20,11 @@ import {
   INLINE_CACHE,
   INLINE_PLACEHOLDER,
   inlineCollections,
+  inlineEntries,
   inlineResults,
+  richEntryMedia,
 } from './inline.ts'
-import { Media } from './media.ts'
+import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
 import { middenLink, middenOrigins, previewInGroup } from './previews.ts'
 import {
@@ -32,6 +34,9 @@ import {
   type Ephemeral,
   type TextTarget,
 } from './send.ts'
+import { chatMemberChanged, type StorageChat } from './storage-chat.ts'
+import { checkStorageChat } from './storage-check.ts'
+import { INLINE_BUDGET, StorageUploads } from './storage-uploads.ts'
 import {
   addressedText,
   chunks,
@@ -40,7 +45,12 @@ import {
   threadLinks,
 } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
-import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
+import type {
+  BotCommand,
+  BotCommandScope,
+  InlineQuery,
+  Message,
+} from 'grammy/types'
 
 export interface BotOptions {
   ctx: AccountsContext
@@ -52,6 +62,8 @@ export interface BotOptions {
   client?: ApiClientOptions
   /** After each message or button handled, which may have written. */
   onWrite?: () => void
+  /** How long an inline answer waits for uploads; tests shorten it. */
+  inlineBudgetMs?: number
 }
 
 // grammY types its signals with an AbortSignal shim of its own.
@@ -156,6 +168,8 @@ export interface RunningBot {
   username: string
   /** A Telegram account was bound or unbound: its commands follow it. */
   accountChanged: (telegramId: string) => void
+  /** The chat the admin names, once the bot can store media there. */
+  checkStorageChat: (input: string) => Promise<StorageChat>
 }
 
 /**
@@ -201,12 +215,14 @@ export async function startBot(
   // Its buttons open the Main Mini App, which signs in only with the web
   // app set up.
   const miniApp = options.webAppUrl && username ? username : undefined
+  const botId = String(bot.botInfo.id)
   const media = new Media({
     api: bot.api,
     db: ctx.db,
     blobs: ctx.blobs,
-    botId: String(bot.botInfo.id),
+    botId,
   })
+  const uploads = new StorageUploads({ db: ctx.db, logger, media })
   const worker = new DeliveryWorker({ ctx, api: bot.api, media, miniApp })
 
   // Each person sees the commands they may use (commandsFor): the admin and
@@ -523,8 +539,7 @@ export async function startBot(
 
   // Inline mode: a bound person's library, in any chat. Anyone else is
   // pointed to their chat with the bot, where it says how to bind.
-  bot.on('inline_query', async (update) => {
-    const query = update.inlineQuery!
+  async function answerInline(query: InlineQuery) {
     const sender = senderOf(ctx, query.from.id, owner)
     if (!sender) {
       await bot.api.answerInlineQuery(query.id, [], {
@@ -535,14 +550,36 @@ export async function startBot(
       return
     }
     const ids = inlineCollections(previews, principalOf(sender), query.query)
+    const entries = inlineEntries(previews, ids)
+    const lists = richEntryMedia(entries)
+    // Media Telegram has no file id of go to the storage chat first, for a
+    // few seconds at most; an answer missing some is not kept, so asking
+    // again soon finds them.
+    let done = await uploads.prepare(
+      lists,
+      options.inlineBudgetMs ?? INLINE_BUDGET,
+    )
     const answer = (rich: boolean) =>
       bot.api.answerInlineQuery(
         query.id,
-        inlineResults(previews, media, ids, rich),
-        { cache_time: INLINE_CACHE, is_personal: true },
+        inlineResults(previews, media, entries, rich),
+        { cache_time: done ? INLINE_CACHE : 0, is_personal: true },
       )
     try {
-      await answer(true)
+      try {
+        await answer(true)
+      } catch (error) {
+        if (!isInvalidFileId(error)) throw error
+        // Which file id Telegram no longer takes, it doesn't say: all of
+        // the answer's go, and are uploaded again for the next query.
+        logger.warn(
+          { description: description(error) },
+          'telegram refused a file id of inline results; answering without their media',
+        )
+        for (const list of lists) media.forget(list)
+        done = await uploads.prepare(lists, 0)
+        await answer(true)
+      }
     } catch (error) {
       if (!isRefused(error) || !ids.length) throw error
       logger.warn(
@@ -551,6 +588,25 @@ export async function startBot(
       )
       await answer(false)
     }
+  }
+  // Apart from the update loop, which handles one update at a time:
+  // waiting for uploads must not hold up everyone else's messages.
+  bot.on('inline_query', (update) => {
+    answerInline(update.inlineQuery).catch((error: unknown) =>
+      logger.error(loggedFailure(error), 'telegram update failed'),
+    )
+  })
+
+  // The bot made an administrator of a channel or group, or removed: what
+  // the admin panel offers as the storage chat, and whether the one chosen
+  // still works.
+  bot.on('my_chat_member', (update) => {
+    const change = update.myChatMember
+    logger.debug(
+      { type: change.chat.type, status: change.new_chat_member.status },
+      'telegram bot membership changed',
+    )
+    chatMemberChanged(ctx.db, botId, owner, change)
   })
 
   bot.catch((error) =>
@@ -558,7 +614,12 @@ export async function startBot(
   )
   bot
     .start({
-      allowed_updates: ['message', 'callback_query', 'inline_query'],
+      allowed_updates: [
+        'message',
+        'callback_query',
+        'inline_query',
+        'my_chat_member',
+      ],
     })
     .catch((error) => logger.error({ err: error }, 'telegram polling stopped'))
   worker.start()
@@ -566,6 +627,7 @@ export async function startBot(
   return {
     stop: async () => {
       worker.stop()
+      uploads.close()
       await bot.stop()
     },
     notify: (text) => {
@@ -577,5 +639,6 @@ export async function startBot(
     },
     username,
     accountChanged,
+    checkStorageChat: (input) => checkStorageChat(bot.api, botId, input),
   }
 }

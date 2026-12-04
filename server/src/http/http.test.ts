@@ -9,6 +9,11 @@ import { status } from '#platforms/rpc.ts'
 import { createTelegramPlatform } from '#platforms/telegram/index.ts'
 import { FakeTelegram } from '#platforms/telegram/test-fixtures.ts'
 import { setTelegramApp, telegramApp } from '#settings.ts'
+import {
+  chatMemberChanged,
+  storageChat,
+  StorageChatError,
+} from '#telegram/storage-chat.ts'
 import { testContext } from '#testing/context.ts'
 import {
   FakeFailure,
@@ -22,6 +27,8 @@ import { createApi, SESSION_COOKIE } from './app.ts'
 import { createSession } from './sessions.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Platform } from '#platforms/platform.ts'
+import type { BotLink } from '#telegram/links.ts'
+import type { ChatMemberUpdated } from 'grammy/types'
 
 const BOT = '123:secret-token'
 const OWNER = '42'
@@ -60,11 +67,13 @@ function setup({
   dev = false,
   litestream,
   telegram,
+  bot,
 }: {
   dev?: boolean
   litestream?: boolean
   /** Telegram alone, signed in to through this. */
   telegram?: FakeTelegram
+  bot?: BotLink
 } = {}) {
   ctx = testContext({
     platforms: [
@@ -98,6 +107,7 @@ function setup({
     webAppUrl: WEB,
     dev,
     litestream: watch,
+    bot,
     ...(telegram ? { accountLogins: telegramLogins(ctx, telegram) } : {}),
   })
   // The owner in the web app, signed in: what most of the API is for.
@@ -547,6 +557,67 @@ describe('api', () => {
     expect(telegramApp(ctx!.db)).toBeUndefined()
   })
 
+  test('the storage chat for inline media is saved once the bot can post there', async () => {
+    let running = true
+    const checked: string[] = []
+    const chat = {
+      id: '-1001234567890',
+      type: 'channel' as const,
+      title: '存图',
+    }
+    const { call } = setup({
+      bot: {
+        username: () => 'MiddenBot',
+        accountChanged: () => {},
+        checkStorageChat: (input) => {
+          if (!running) return
+          checked.push(input)
+          if (input === '@nope')
+            return Promise.reject(new StorageChatError('机器人不在这里'))
+          if (input === '@down') return Promise.reject(new Error('timeout'))
+          return Promise.resolve(chat)
+        },
+      },
+    })
+    // A group the admin made the bot an administrator of, to choose from;
+    // the bot's id is the token's first part.
+    const self = { id: 123, is_bot: true, first_name: 'B' }
+    chatMemberChanged(ctx!.db, '123', OWNER, {
+      chat: { id: -55, type: 'supergroup', title: '备份群' },
+      from: { id: Number(OWNER), is_bot: false, first_name: 'K' },
+      date: 0,
+      old_chat_member: { status: 'left', user: self },
+      new_chat_member: { status: 'administrator', user: self },
+    } as ChatMemberUpdated)
+    const chats = [
+      { id: '-55', type: 'supergroup', title: '备份群', can_post: true },
+    ]
+    const put = (value: string | null) =>
+      call('/instance/telegram-storage', {
+        method: 'PUT',
+        body: JSON.stringify({ chat: value }),
+      })
+    expect(await (await call('/instance')).json()).toMatchObject({
+      telegram_storage: { chat: null, chats },
+    })
+    const saved = await put('https://t.me/c/1234567890/3')
+    expect(await saved.json()).toEqual({ chat, chats })
+    expect(checked).toEqual(['https://t.me/c/1234567890/3'])
+    expect(storageChat(ctx!.db)).toEqual(chat)
+    // Refused, or Telegram unreachable: what was saved stays.
+    const refused = await put('@nope')
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: '机器人不在这里' })
+    expect((await put('@down')).status).toBe(502)
+    running = false
+    expect((await put('@store')).status).toBe(503)
+    expect(storageChat(ctx!.db)).toEqual(chat)
+    // Off.
+    expect(await (await put(null)).json()).toMatchObject({ chat: null })
+    expect(storageChat(ctx!.db)).toBeUndefined()
+    expect((await put('x'.repeat(300))).status).toBe(400)
+  })
+
   test('shows Litestream and edits its heartbeat timeout only when configured', async () => {
     const put = (call: ReturnType<typeof setup>['call'], body: unknown) =>
       call('/instance/litestream', {
@@ -602,6 +673,7 @@ describe('api', () => {
       bot: 'off',
       litestream: NO_LITESTREAM,
       telegram_app: { api_id: null, api_hash: null },
+      telegram_storage: { chat: null, chats: [] },
     })
     const refused = await clear(production.call)
     expect(refused.status).toBe(403)
@@ -618,6 +690,7 @@ describe('api', () => {
       bot: 'off',
       litestream: NO_LITESTREAM,
       telegram_app: { api_id: null, api_hash: null },
+      telegram_storage: { chat: null, chats: [] },
     })
     expect(await (await clear(dev.call)).json()).toMatchObject({
       collections: 1,

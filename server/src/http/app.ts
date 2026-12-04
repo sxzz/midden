@@ -12,6 +12,13 @@ import {
   TELEGRAM_API_ID_MAX,
   telegramAppSettings,
 } from '#settings.ts'
+import {
+  botIdOf,
+  setStorageChat,
+  storageChat,
+  StorageChatError,
+  trackedChats,
+} from '#telegram/storage-chat.ts'
 import { authenticate, bearer } from '#tokens/tokens.ts'
 import { TokenUsage } from '#tokens/usage.ts'
 import { abilities } from '#users/principal.ts'
@@ -144,6 +151,13 @@ export function createApi(options: HttpOptions) {
     const app = telegramAppSettings(ctx.db)
     return { api_id: app.apiId, api_hash: app.apiHash }
   }
+  // Where inline results' media are uploaded first, and the chats the
+  // admin made the bot an administrator of, to choose from. Only with a
+  // bot.
+  const telegramStorageJson = (token: string) => ({
+    chat: storageChat(ctx.db) ?? null,
+    chats: trackedChats(ctx.db, botIdOf(token)),
+  })
   const { webAppUrl } = options
   const origins = () => allowedOrigins(ctx.db, webAppUrl)
   const fromWeb = (origin: string | undefined) =>
@@ -369,7 +383,48 @@ export function createApi(options: HttpOptions) {
             stale_after_minutes: null,
           },
           telegram_app: telegramAppJson(),
+          telegram_storage: options.telegram
+            ? telegramStorageJson(options.telegram.token)
+            : null,
         }),
+      )
+      // The storage chat for inline media: what the admin picked or typed
+      // (an id, @username or link), saved once the bot can post there;
+      // null turns it off.
+      .put(
+        '/instance/telegram-storage',
+        json(
+          v.strictObject({
+            chat: v.nullable(v.pipe(v.string(), v.maxLength(256))),
+          }),
+        ),
+        async (c) => {
+          const { telegram: bot } = options
+          if (!bot) return c.json({ error: '服务器未配置Telegram机器人' }, 404)
+          const input = c.req.valid('json').chat
+          if (input === null) {
+            setStorageChat(ctx.db, null)
+            return c.json(telegramStorageJson(bot.token))
+          }
+          const checking = options.bot?.checkStorageChat?.(input)
+          if (!checking)
+            return c.json(
+              { error: 'Telegram机器人还没有运行，请稍后再试' },
+              503,
+            )
+          try {
+            setStorageChat(ctx.db, await checking)
+          } catch (error) {
+            if (error instanceof StorageChatError)
+              return c.json({ error: error.message }, 400)
+            ctx.logger.warn(
+              { err: error instanceof Error ? error.message : error },
+              'telegram storage chat not checked',
+            )
+            return c.json({ error: '无法连接Telegram，请稍后再试' }, 502)
+          }
+          return c.json(telegramStorageJson(bot.token))
+        },
       )
       // The application Telegram capture accounts sign in as: public
       // values the admin enters, each by itself; null clears one.

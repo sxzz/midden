@@ -1,3 +1,5 @@
+import type { StorageChat } from './storage-chat.ts'
+
 // Links into the web app and the Mini App. Every Mini App button is a plain
 // link to the bot's Main Mini App (`t.me/<bot>?startapp=<param>`), so it
 // shows in groups too; the web app reads the parameter (`start_param`) and
@@ -33,6 +35,12 @@ export interface BotLink {
   username: () => string | undefined
   /** A Telegram account was bound or unbound: its commands follow it. */
   accountChanged: (telegramId: string) => void
+  /**
+   * The chat the admin names as the storage chat, once the bot can post
+   * there (a `StorageChatError` otherwise); undefined while it isn't
+   * running.
+   */
+  checkStorageChat?: (input: string) => Promise<StorageChat> | undefined
 }
 
 /**

@@ -112,6 +112,19 @@ async function readBody(
 ): Promise<Record<string, unknown>> {
   const chunks: Uint8Array[] = []
   for await (const chunk of req) chunks.push(chunk as Uint8Array)
+  const type = req.headers['content-type'] ?? ''
+  // An upload: its fields, and each file by its name.
+  if (type.startsWith('multipart/form-data')) {
+    const form = await new Response(Buffer.concat(chunks), {
+      headers: { 'content-type': type },
+    }).formData()
+    return Object.fromEntries(
+      [...form].map(([key, value]) => [
+        key,
+        typeof value === 'string' ? value : { file: value.name },
+      ]),
+    )
+  }
   const text = Buffer.concat(chunks).toString('utf8')
   try {
     return text ? (JSON.parse(text) as Record<string, unknown>) : {}

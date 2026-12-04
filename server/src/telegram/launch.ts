@@ -7,6 +7,7 @@ export type BotState = 'starting' | 'running' | 'failed' | 'stopped'
 
 export interface BotHandle extends BotLink {
   state: () => BotState
+  checkStorageChat: NonNullable<BotLink['checkStorageChat']>
   /**
    * A short message to the owner. Until the bot runs the latest few are
    * held and sent once it does; failures are only logged.
@@ -107,6 +108,8 @@ export function launchBot(options: LaunchOptions): BotHandle {
     accountChanged: (telegramId) => {
       if (state === 'running') running!.accountChanged(telegramId)
     },
+    checkStorageChat: (input) =>
+      state === 'running' ? running!.checkStorageChat(input) : undefined,
     notify: (text) => {
       if (state === 'running') running!.notify(text)
       else if (state !== 'starting') dropped(text, `bot ${state}`)

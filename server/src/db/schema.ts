@@ -1941,3 +1941,24 @@ export const telegramMedia = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.botId, t.hash, t.representation] })],
 )
+
+/**
+ * Channels and groups where the admin made the bot an administrator
+ * (`my_chat_member` updates), per bot: what the admin panel offers as the
+ * storage chat for inline media (`#telegram/storage-chat.ts`). A row goes
+ * once the bot is no longer an administrator there.
+ */
+export const telegramChats = sqliteTable(
+  'telegram_chats',
+  {
+    botId: text().notNull(),
+    chatId: text().notNull(),
+    type: text({ enum: ['channel', 'group', 'supergroup'] }).notNull(),
+    title: text().notNull(),
+    username: text(),
+    // Whether the bot may post photos and videos there.
+    canPost: bool().notNull(),
+    updatedAt: timestamp().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.botId, t.chatId] })],
+)
