@@ -370,7 +370,9 @@ test.describe('captures tab', () => {
     // Over the tab it was opened from, which stays.
     await expect(page).toHaveURL(/\/captures\/watches\?dialog=accounts$/)
     const dialog = page.getByRole('dialog', { name: '采集账号' })
-    await expect(dialog).toContainText('X 采集来源')
+    await expect(
+      dialog.getByRole('heading', { name: 'X', exact: true }),
+    ).toBeVisible()
     await expect(tabs.getByRole('link', { name: '定期更新' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -428,7 +430,9 @@ test.describe('captures tab', () => {
     await mockDesktop(page)
     await page.goto('/captures?dialog=accounts')
     const dialog = page.getByRole('dialog', { name: '采集账号' })
-    await expect(dialog).toContainText('X 采集来源')
+    await expect(
+      dialog.getByRole('heading', { name: 'X', exact: true }),
+    ).toBeVisible()
     const box = (await dialog.boundingBox())!
     expect(Math.round(box.y + box.height)).toBeGreaterThan(844 - 20)
     await dialog.getByRole('button', { name: '关闭' }).click()

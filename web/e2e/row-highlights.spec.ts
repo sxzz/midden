@@ -127,7 +127,9 @@ for (const width of [390, 1280]) {
       )
       await page.goto('/captures?dialog=accounts')
       const dialog = page.getByRole('dialog', { name: '采集账号' })
-      await expect(dialog).toContainText('X 采集来源')
+      await expect(
+        dialog.getByRole('heading', { name: 'X', exact: true }),
+      ).toBeVisible()
       const add = page.getByRole('button', { name: '添加账号' })
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished)),

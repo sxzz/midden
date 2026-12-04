@@ -2,7 +2,7 @@ import { expect, test, type Page } from './test'
 
 const main = '33333333-3333-4333-8333-333333333333'
 
-test('Instagram and X choose their accounts independently', async ({
+test('Instagram, Threads and X choose their accounts independently', async ({
   page,
 }) => {
   const instagram = '44444444-4444-4444-8444-444444444444'
@@ -23,8 +23,14 @@ test('Instagram and X choose their accounts independently', async ({
         can_add: true,
         selected_account_id: '',
         help: 'Base64 Cookie，需包含 sessionid。',
-        // Threads reads through the account chosen here.
-        reads_for: ['Threads'],
+      },
+      {
+        id: 'threads',
+        name: 'Threads',
+        public: false,
+        can_add: true,
+        selected_account_id: '',
+        help: '复制 threads.com 的 Cookie，需包含 sessionid 与 csrftoken。',
       },
     ],
     accounts: [
@@ -96,7 +102,7 @@ test('Instagram and X choose their accounts independently', async ({
     .locator('section')
     .filter({
       has: page.getByRole('heading', {
-        name: 'Instagram 采集来源',
+        name: 'Instagram',
         exact: true,
       }),
     })
@@ -116,20 +122,30 @@ test('Instagram and X choose their accounts independently', async ({
   await expect(x).toHaveAttribute('aria-pressed', 'true')
   const source = page.locator('section').filter({
     has: page.getByRole('heading', {
-      name: 'Instagram 采集来源',
+      name: 'Instagram',
       exact: true,
     }),
   })
   await expect(
     source.getByRole('button', { name: '公共来源', exact: true }),
   ).toHaveCount(0)
-  await expect(source.locator('.section-footnote')).toHaveText(
-    'Threads不登录读不到的内容，也用这里选择的账号读取。',
-  )
-  // Threads has no section of its own.
+  await expect(source.locator('.section-footnote')).toHaveCount(0)
+  // Threads has its own accounts, added by a threads.com cookie, and no
+  // public source either: the Instagram account chosen above is not its.
+  const threads = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'Threads', exact: true }),
+  })
   await expect(
-    page.getByRole('heading', { name: 'Threads 采集来源' }),
+    threads.getByText('Threads 需要先添加并选择一个账号才能采集。'),
+  ).toBeVisible()
+  await expect(
+    threads.getByRole('button', { name: '公共来源', exact: true }),
   ).toHaveCount(0)
+  await threads.getByRole('button', { name: '添加账号' }).click()
+  const threadsForm = page.getByRole('dialog', { name: '添加 Threads 账号' })
+  await expect(threadsForm).toContainText('threads.com')
+  await threadsForm.getByRole('button', { name: '关闭' }).click()
+  await expect(threadsForm).toBeHidden()
   await expect(x).toHaveAttribute('aria-pressed', 'true')
   await ig.click()
   await expect(ig).toHaveAttribute('aria-pressed', 'true')

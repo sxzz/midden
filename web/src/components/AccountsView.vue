@@ -159,12 +159,7 @@ async function remove() {
     <template v-for="p in data.platforms" :key="p.id">
       <ListSection
         v-if="p.public || p.can_add || p.login || accountsOf(p.id).length"
-        :title="`${p.name} 采集来源`"
-        :footnote="
-          p.reads_for
-            ? `${p.reads_for.join('、')}不登录读不到的内容，也用这里选择的账号读取。`
-            : undefined
-        "
+        :title="p.name"
       >
         <p
           v-if="!p.public && !p.selected_account_id"

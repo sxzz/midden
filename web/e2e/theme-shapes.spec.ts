@@ -51,9 +51,11 @@ const screens: Screen[] = [
     name: 'Capture Accounts',
     path: '/captures?dialog=accounts',
     ready: (page) =>
-      expect(page.getByRole('dialog', { name: '采集账号' })).toContainText(
-        'X 采集来源',
-      ),
+      expect(
+        page
+          .getByRole('dialog', { name: '采集账号' })
+          .getByRole('heading', { name: 'X', exact: true }),
+      ).toBeVisible(),
     selector: `dialog[open], dialog[open] :is(${CARDS})`,
   },
   {
@@ -120,7 +122,9 @@ for (const width of [390, 1280]) {
     await mockDesktop(page)
     await page.goto('/captures?dialog=accounts')
     const dialog = page.getByRole('dialog', { name: '采集账号' })
-    await expect(dialog).toContainText('X 采集来源')
+    await expect(
+      dialog.getByRole('heading', { name: 'X', exact: true }),
+    ).toBeVisible()
     await page.evaluate(() =>
       Promise.all(document.getAnimations().map((a) => a.finished)),
     )

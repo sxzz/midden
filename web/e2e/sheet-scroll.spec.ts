@@ -355,7 +355,9 @@ async function openAddAccount(page: Page) {
   await mockDesktop(page)
   await page.goto('/captures?dialog=accounts')
   const accounts = page.getByRole('dialog', { name: '采集账号' })
-  await expect(accounts).toContainText('X 采集来源')
+  await expect(
+    accounts.getByRole('heading', { name: 'X', exact: true }),
+  ).toBeVisible()
   await expectCard(page, accounts)
   const before = (await accounts.boundingBox())!
   await expect(accounts).toHaveCSS('scale', 'none')
@@ -538,7 +540,9 @@ test('Capture Accounts is a card on the sheet’s grey, closed by a swipe down',
   await mockDesktop(page)
   await page.goto('/captures?dialog=accounts')
   const dialog = page.getByRole('dialog', { name: '采集账号' })
-  await expect(dialog).toContainText('X 采集来源')
+  await expect(
+    dialog.getByRole('heading', { name: 'X', exact: true }),
+  ).toBeVisible()
   await expectCard(page, dialog)
   // Light: a grey of its own, not the page's white (theme-shapes.spec.ts).
   await expect(dialog).toHaveCSS('background-color', 'rgb(242, 242, 247)')
