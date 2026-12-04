@@ -18,7 +18,7 @@ import { createLoginToken, LOGIN_TTL } from '#users/login-links.ts'
 import { adminId, revokeUser } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { addOrigin } from './origins.ts'
-import { createPasskeyTokens } from './passkeys.ts'
+import { createPasskeyToken } from './passkeys.ts'
 import { createSession } from './sessions.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
@@ -377,7 +377,7 @@ describe('login methods', () => {
     const s = setup()
     addPasskey(s.db, s.viewer)
     await s.bind(99)
-    createPasskeyTokens(s.db, s.viewer, [MAIN], s.clock.now())
+    createPasskeyToken(s.db, s.viewer, MAIN, s.clock.now())
     const link = createLoginToken(s.db, s.viewer, MAIN, s.clock.now())
     // The admin's are their own.
     createLoginToken(s.db, s.admin, MAIN, s.clock.now())
@@ -494,7 +494,7 @@ describe('removing a domain', () => {
     const s = setup({ telegram: false })
     const passkey = addPasskey(s.db, s.admin, HOST)
     const viewers = addPasskey(s.db, s.viewer, HOST)
-    createPasskeyTokens(s.db, s.admin, [OTHER], s.clock.now())
+    createPasskeyToken(s.db, s.admin, OTHER, s.clock.now())
     expect((await listed(s))!.blocked).toBe(true)
     const refused = await remove(s)
     expect([refused.status, await refused.json()]).toEqual([409, BLOCKED])

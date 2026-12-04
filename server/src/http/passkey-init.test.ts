@@ -10,7 +10,7 @@ import { adminId, createUser, newHandle } from '#users/users.ts'
 import { createApi } from './app.ts'
 import { addOrigin } from './origins.ts'
 import { logInitLink } from './passkey-init.ts'
-import { createPasskeyTokens } from './passkeys.ts'
+import { createPasskeyToken } from './passkeys.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/server'
 
@@ -152,8 +152,8 @@ describe('the init link', () => {
   test('ends once the admin has a passkey made another way, before any restart', async () => {
     const { db, start, post, registerWith, tokenOf } = setup()
     const token = tokenOf(start())
-    const [link] = createPasskeyTokens(db, adminId(db), [MAIN])
-    expect((await registerWith(link!.token)).response.status).toBe(200)
+    const link = createPasskeyToken(db, adminId(db), MAIN)
+    expect((await registerWith(link)).response.status).toBe(200)
     expect(
       await (await post('/auth/passkey/register/options', { token })).json(),
     ).toEqual(GONE)
@@ -208,9 +208,9 @@ describe('the init link', () => {
     const options = (await (
       await post('/auth/passkey/register/options', { token })
     ).json()) as PublicKeyCredentialCreationOptionsJSON
-    const [link] = createPasskeyTokens(db, adminId(db), [MAIN])
+    const link = createPasskeyToken(db, adminId(db), MAIN)
     const crossed = await post('/auth/passkey/register', {
-      token: link!.token,
+      token: link,
       name: 'x',
       response: softAuthenticator().create(options, MAIN),
     })

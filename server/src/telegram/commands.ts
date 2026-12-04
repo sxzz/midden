@@ -5,7 +5,7 @@ import { captureURL } from '#capture/records.ts'
 import { stopCollection } from '#capture/related.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
-import { createPasskeyTokens, dropPasskeyTokens } from '#http/passkeys.ts'
+import { createPasskeyToken, dropPasskeyTokens } from '#http/passkeys.ts'
 import { libraryStats } from '#library/stats.ts'
 import { createLoginToken, dropLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
@@ -195,40 +195,41 @@ function deliverSubmission(
 }
 
 /**
- * Links that register a passkey of the sender's without signing in, one
- * per domain: a passkey works only on the domain it was made on. The token
- * sits in the address's fragment, which browsers never send to a server.
+ * A link that registers a passkey of the sender's without signing in, on
+ * the web app's primary domain (`primaryOrigin`): a passkey works only on
+ * the domain it was made on, and nobody is asked to pick one. The web's
+ * Settings -> Login Methods adds one on any other domain, signed in there.
+ * The token sits in the address's fragment, which browsers never send to
+ * a server.
  */
 function passkey(c: CommandContext, sender: Sender): Reply {
-  const origins = linkOrigins(c)
-  if (typeof origins === 'string') return { text: origins }
+  const origin = primaryOrigin(c)
+  if (!origin.startsWith('https://')) return { text: origin }
   const { db } = c.ctx
-  const links = createPasskeyTokens(
+  const token = createPasskeyToken(
     db,
     sender.userId,
-    origins,
+    origin,
     (c.now ?? Date.now)(),
   )
   return {
-    text: '添加通行密钥，10 分钟内有效。',
-    keyboard: links.map(({ origin, token }) => [
-      { text: new URL(origin).host, url: `${origin}/passkey#${token}` },
-    ]),
+    text: `为 ${new URL(origin).host} 添加通行密钥，10 分钟内有效。`,
+    keyboard: [[{ text: '在浏览器中添加', url: `${origin}/passkey#${token}` }]],
     unsent: () => dropPasskeyTokens(db, sender.userId),
   }
 }
 
 /**
- * The domains a link command makes links for, or what to say when there
- * is none. Only https ones: Telegram takes no button to a plain http or
- * local address and refuses the whole message, whose text, tokens and all,
- * would then be an error's to carry around.
+ * The web app's primary domain, WEB_APP_URL's, which comes first among the
+ * origins (or the first https one when that is not https), or what to say
+ * when there is none. Only https: Telegram takes no button to a plain http
+ * or local address and refuses the whole message, whose text, tokens and
+ * all, would then be an error's to carry around.
  */
-function linkOrigins(c: CommandContext): string[] | string {
+function primaryOrigin(c: CommandContext): string {
   const all = allowedOrigins(c.ctx.db, c.webAppUrl)
   if (all.length === 0) return '服务器未配置网页地址。'
-  const secure = all.filter((origin) => origin.startsWith('https://'))
-  return secure.length ? secure : NOT_HTTPS
+  return all.find((origin) => origin.startsWith('https://')) ?? NOT_HTTPS
 }
 
 /**
@@ -236,18 +237,16 @@ function linkOrigins(c: CommandContext): string[] | string {
  * with no passkey: Telegram is their login method there too. One domain's,
  * good once; the token sits in the fragment, as a /passkey link's does.
  * The login page's link names its own origin (`start`); a bare /login
- * gets the web app's primary one, WEB_APP_URL's, which comes first among
- * the origins (or the first https one when that is not https).
+ * gets the primary one (`primaryOrigin`).
  */
 function login(c: CommandContext, sender: Sender, start: LoginStart): Reply {
-  const all = allowedOrigins(c.ctx.db, c.webAppUrl)
-  if (all.length === 0) return { text: '服务器未配置网页地址。' }
+  if (allowedOrigins(c.ctx.db, c.webAppUrl).length === 0)
+    return { text: '服务器未配置网页地址。' }
   if (start === 'unknown')
     return { text: '无法识别要登录的网页地址，请从网页的登录页重新打开。' }
+  const origin = start === 'unsaid' ? primaryOrigin(c) : start.origin
   // Telegram takes no button to a plain http or local address.
-  const https = (origin: string) => origin.startsWith('https://')
-  const origin = start === 'unsaid' ? all.find(https) : start.origin
-  if (!origin || !https(origin)) return { text: NOT_HTTPS }
+  if (!origin.startsWith('https://')) return { text: NOT_HTTPS }
   const { db } = c.ctx
   const token = createLoginToken(
     db,

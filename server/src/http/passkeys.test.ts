@@ -10,7 +10,7 @@ import { tokenSecret } from '#testing/tokens.ts'
 import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { addOrigin } from './origins.ts'
-import { TOKEN_TTL } from './passkeys.ts'
+import { createPasskeyToken, TOKEN_TTL } from './passkeys.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type {
   PublicKeyCredentialCreationOptionsJSON,
@@ -61,7 +61,13 @@ function setup() {
       },
       body: JSON.stringify(body),
     })
-  /** /passkey from the owner's chat: the link token for each origin. */
+  /**
+   * A link on another domain than the primary one, which /passkey never
+   * makes, for the rules of a token on its domain.
+   */
+  const linkOn = (origin: string) =>
+    createPasskeyToken(ctx!.db, adminId(ctx!.db), origin, clock.now())
+  /** /passkey from the owner's chat: its link's token, by origin. */
   const links = () => {
     const reply = handle(
       {
@@ -135,6 +141,7 @@ function setup() {
     notices,
     post,
     links,
+    linkOn,
     registerWithLink,
     signIn,
     cookieOf,
@@ -142,14 +149,14 @@ function setup() {
 }
 
 describe('/passkey links', () => {
-  test('one button per domain, labelled with its host, and only digests kept', () => {
+  test('one link, on the primary domain with no choice of another, and only its digest kept', () => {
     const { ctx, links } = setup()
     const { reply, tokens } = links()
-    expect(reply.text).toBe('添加通行密钥，10 分钟内有效。')
-    expect(reply.keyboard!.map((row) => row[0]!.text)).toEqual([
-      'midden.test',
-      'archive.example',
+    expect(reply.text).toBe('为 midden.test 添加通行密钥，10 分钟内有效。')
+    expect(reply.keyboard).toEqual([
+      [{ text: '在浏览器中添加', url: `${MAIN}/passkey#${tokens[MAIN]}` }],
     ])
+    expect(Object.keys(tokens)).toEqual([MAIN])
     for (const token of Object.values(tokens)) {
       // At least 128 bits, base64url.
       expect(token).toMatch(/^[\w-]{43}$/)
@@ -195,7 +202,7 @@ describe('/passkey links', () => {
   })
 
   test('registers once, signs in, and is used up', async () => {
-    const { links, registerWithLink, cookieOf, app, notices } = setup()
+    const { links, linkOn, registerWithLink, cookieOf, app, notices } = setup()
     const { tokens } = links()
     const first = await registerWithLink(tokens[MAIN]!)
     expect(first.response.status).toBe(200)
@@ -215,10 +222,10 @@ describe('/passkey links', () => {
     // The link is gone, for this and any other authenticator.
     const again = await registerWithLink(tokens[MAIN]!)
     expect(again.response.status).toBe(403)
-    // The other domain's link is its own.
-    expect(
-      (await registerWithLink(tokens[OTHER]!, OTHER)).response.status,
-    ).toBe(200)
+    // A link on another domain is its own.
+    expect((await registerWithLink(linkOn(OTHER), OTHER)).response.status).toBe(
+      200,
+    )
   })
 
   test('expires after ten minutes, and a new /passkey replaces old links', async () => {
@@ -741,28 +748,21 @@ describe('passkey management', () => {
       [MAIN, OTHER, 'https://new.example'].toSorted(),
     )
     expect((await call('/origins/nope', { method: 'DELETE' })).status).toBe(404)
-    // A new domain can write and gets its own /passkey button.
+    // A new domain can write.
     expect(
       (await call('/tags/none', { method: 'DELETE' }, 'https://new.example'))
         .status,
     ).not.toBe(403)
   })
 
-  test('the bot offers a /passkey link for each domain in the list', async () => {
+  test('the bot’s /passkey link stays on the primary domain, whatever others there are', async () => {
     const { call, links } = await signedIn()
     await call('/origins', {
       method: 'POST',
       body: JSON.stringify({ origin: 'https://new.example' }),
     })
-    const domains = () => links().reply.keyboard!.map((row) => row[0]!.text)
-    // The two added domains can share a creation millisecond, so only the
-    // built-in one's place is fixed.
-    expect(domains()[0]).toBe('midden.test')
-    expect(domains().toSorted()).toEqual([
-      'archive.example',
-      'midden.test',
-      'new.example',
-    ])
+    const domains = () => Object.keys(links().tokens)
+    expect(domains()).toEqual([MAIN])
     const { id } = (
       (await (await call('/origins')).json()) as {
         id?: string
@@ -770,18 +770,15 @@ describe('passkey management', () => {
       }[]
     ).find((o) => o.origin === OTHER)!
     await call(`/origins/${id}`, { method: 'DELETE' })
-    expect(domains()).toEqual(['midden.test', 'new.example'])
+    expect(domains()).toEqual([MAIN])
   })
 
   test('removing a domain deletes its passkeys and voids its links', async () => {
-    const { call, notices, links, registerWithLink, signIn, post } =
+    const { call, notices, linkOn, registerWithLink, signIn, post } =
       await signedIn()
-    const { authenticator } = await registerWithLink(
-      links().tokens[OTHER]!,
-      OTHER,
-    )
+    const { authenticator } = await registerWithLink(linkOn(OTHER), OTHER)
     expect((await signIn(authenticator, OTHER)).status).toBe(204)
-    const outstanding = links().tokens[OTHER]!
+    const outstanding = linkOn(OTHER)
     const other = (
       (await (await call('/origins')).json()) as {
         id?: string

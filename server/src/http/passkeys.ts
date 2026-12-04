@@ -76,29 +76,27 @@ const transportsOf = (row: Row): string[] => {
 // --- /passkey links ----------------------------------------------------------
 
 /**
- * One fresh link token per origin for `user` (who sent /passkey); their
- * links handed out before stop working. Only the tokens' digests are kept.
+ * A fresh link token on `origin` for `user` (who sent /passkey); their
+ * links handed out before stop working. Only the token's digest is kept.
  */
-export function createPasskeyTokens(
+export function createPasskeyToken(
   db: Database,
   user: string,
-  origins: string[],
+  origin: string,
   now = Date.now(),
-): { origin: string; token: string }[] {
+): string {
   return db.transaction((tx) => {
     tx.delete(passkeyTokens).where(eq(passkeyTokens.userId, user)).run()
-    return origins.map((origin) => {
-      const token = randomBytes(32).toString('base64url')
-      tx.insert(passkeyTokens)
-        .values({
-          digest: digest(token),
-          userId: user,
-          origin,
-          expiresAt: new Date(now + TOKEN_TTL),
-        })
-        .run()
-      return { origin, token }
-    })
+    const token = randomBytes(32).toString('base64url')
+    tx.insert(passkeyTokens)
+      .values({
+        digest: digest(token),
+        userId: user,
+        origin,
+        expiresAt: new Date(now + TOKEN_TTL),
+      })
+      .run()
+    return token
   })
 }
 

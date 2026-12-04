@@ -575,11 +575,9 @@ describe('telegram commands', () => {
     const c = { ctx, version: 'dev', webAppUrl: WEB }
     addOrigin(ctx.db, WEB, 'https://other.test')
     const mine = handle(c, request(viewer, { command: 'passkey' }))
-    expect(mine.text).toBe('添加通行密钥，10 分钟内有效。')
-    expect(mine.keyboard!.flat().map((b) => b.text)).toEqual([
-      'midden.test',
-      'other.test',
-    ])
+    // Another domain makes no second link, nor a choice.
+    expect(mine.text).toBe('为 midden.test 添加通行密钥，10 分钟内有效。')
+    expect(mine.keyboard!.flat().map((b) => b.text)).toEqual(['在浏览器中添加'])
     handle(c, request(admin, { command: 'passkey' }))
     const owners = ctx.db
       .select({ user: passkeyTokens.userId })
@@ -588,9 +586,7 @@ describe('telegram commands', () => {
       .map((row) => row.user)
       .toSorted()
     // The admin's links did not end the viewer's.
-    expect(owners).toEqual(
-      [admin.userId, admin.userId, viewer.userId, viewer.userId].toSorted(),
-    )
+    expect(owners).toEqual([admin.userId, viewer.userId].toSorted())
   })
 
   const buttonsOf = (reply: { keyboard?: unknown[][] }) =>
