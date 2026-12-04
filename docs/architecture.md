@@ -864,7 +864,7 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
 
 ## Telegram Bot
 
-启动（`launchBot`）：`getMe`、管理员私聊的 `setMyCommands`、`default`/`all_private_chats`/`all_group_chats` 三个范围的 `deleteMyCommands`、两次 `setChatMenuButton`，每个请求 15 秒超时，全部成功后才开始长轮询和发送 `telegram_deliveries`，所以失败的一次尝试不留下任何在运行的东西。失败（超时、网络错误、5xx、429）后整组重试，间隔从 5 秒起翻倍，最长 5 分钟；Telegram 给出 `retry_after` 且更长时按它等待。日志：每次失败 `telegram bot start failed; retrying`（warn，带 `attempt`、`retryInMs`），成功 `telegram bot started`（带 `attempt`）。Telegram 拒绝请求本身（429 以外的 4xx，如 token 被撤销）时不再重试，记 `telegram bot could not start`（error），状态为 `failed`，服务照常运行，只是没有 Bot。
+启动（`launchBot`）：`getMe`、管理员私聊的 `setMyCommands`、`default`/`all_private_chats`/`all_group_chats` 三个范围的 `deleteMyCommands`、两次 `setChatMenuButton`、`setMySettings`（打开 inline mode，只有它失败时照常启动），每个请求 15 秒超时，全部成功后才开始长轮询和发送 `telegram_deliveries`，所以失败的一次尝试不留下任何在运行的东西。失败（超时、网络错误、5xx、429）后整组重试，间隔从 5 秒起翻倍，最长 5 分钟；Telegram 给出 `retry_after` 且更长时按它等待。日志：每次失败 `telegram bot start failed; retrying`（warn，带 `attempt`、`retryInMs`），成功 `telegram bot started`（带 `attempt`）。Telegram 拒绝请求本身（429 以外的 4xx，如 token 被撤销）时不再重试，记 `telegram bot could not start`（error），状态为 `failed`，服务照常运行，只是没有 Bot。
 
 Bot 在网页进程中运行。worker 的通知（存储用量提醒）不经过它，直接调用 Bot API 发送。Bot 未运行时：网页进程发给所有者的通知（Litestream 心跳、通行密钥与域名的变动）先留在内存中（最多 20 条），Bot 启动后发出；Bot 失败或停止时丢弃并记 `telegram notice dropped`。抓取结果等发送存在 `telegram_deliveries` 中，Bot 启动后照常发出。Mini App 登录只用 token 验签，不需要 Bot 在运行。部署结果由部署机上的 webhook 直接调用 Bot API 发送，与服务无关。停止时最多等 Telegram 5 秒（grammY 停止长轮询时还要确认一次更新，用的是它默认 500 秒的超时）。
 
@@ -894,6 +894,16 @@ Bot 只做三件事：采集（发链接，或转发频道的动态）、帮人�
 
 群组中的 ephemeral 消息（Bot API 10.2–10.4 的 `ephemeral_message_parameters`）：命令和链接的回复中，不是结果的（`Reply.public` 未设）只发给发起的人：按下按钮的回答用 `callback_query_id`（先回答，再 `answerCallbackQuery`）；从菜单发出的 ephemeral 命令（收到的消息有 `ephemeral_message_id`、`message_id` 为 0，不需要 @Bot）用 `receiver_user_id` 加 `reply_parameters.ephemeral_message_id`；普通消息用 `receiver_user_id`，回复他的消息。群组中的 `telegram_deliveries` 记下发起者（`receiver_id`），进度和失败是给他的 ephemeral 消息，之后用 `editEphemeralMessageText` 更新（`ephemeral` 列表示 `message_id` 是 ephemeral 消息自己的 id）；结果出来时用 `deleteEphemeralMessage` 删掉进度，再把结果发到群组，回复他的消息（从 ephemeral 命令发起的不回复，别人看不到那条）。按 Bot API，不是群组管理员的 Bot 只能在按钮回调或收到 ephemeral 消息后 15 秒内发 ephemeral 消息，管理员 Bot 随时可以发给任何成员。Telegram 拒绝时（400，Bot 不是管理员，或已过了 15 秒）这条消息就不发了，绝不改发到群组：只给发起者的内容（进度、错误、`/help`、「请在私聊中使用此命令。」等）大家永远看不到。命令的回复被拒时记 `telegram refused an ephemeral reply; it is dropped`（debug），附带的一次性链接立即作废；delivery 被拒时记 `telegram refused an ephemeral message; the asker’s messages are dropped`（info），并记下 `receiver_refused`，之后这条 delivery 不再给发起者发任何消息（也不再尝试），结果照常发到群组。没有 `receiver_id` 的群组 delivery 同样不发进度。所以群组里不会留下发到一半的公开进度消息。ephemeral 消息可能过一段时间或客户端重启后自己消失；编辑一条已经不在的 ephemeral 消息被拒绝时，重新发一条。
 
+Inline mode（`inline.ts`）：在任何聊天的输入框中 `@<Bot> <内容>`。启动时用 `setMySettings` 打开 inline mode，输入框提示「链接或搜索词」（与 BotFather 的 `/setinline` 是同一设置；失败只记 warn，不影响启动），长轮询的 `allowed_updates` 加上 `inline_query`。只回答管理员和绑定的用户：
+
+- 内容是一个链接时：midden 的链接（见下文的群组预览）是它所指、提问的人看得到的收藏；平台的链接是收藏库中的这条动态或这个账号（`Platforms.resolve`，账号的 handle 按已知的账号找，不向平台请求），没有收藏就没有结果。
+- 否则按网页搜索框的查询语言搜索（`compileQuery`，提问者自己的备注和标签），没有内容时是最近的；最多 5 条，没有下一页。写到一半的查询不报错，只是没有结果。
+- 每条结果是一条 article，标题是作者或账号名，说明是正文第一行；发出的消息就是这条动态或账号本身：与采集结果相同的文字（不含 id），「原帖」或「在 <平台> 查看」，再加一个回到 midden 的按钮：有效的公开链接（它自己的，否则包含它的收藏夹或账号的链接下的这条，`/s/<slug>/collection/<id>`）时是「打开公开页面」，任何人都能打开；没有时是「在小程序中打开」。发出的是 rich message，媒体只带 Telegram 已有 `file_id` 的照片和视频（inline 结果不能上传）。Telegram 拒绝 rich 结果（400）时整组改为普通文字消息，按钮在消息下面，记 `telegram refused rich inline results; answering plain`（warn）。
+- 结果只给提问的人缓存（`is_personal`），30 秒。
+- 没有绑定的人得到空结果和「先绑定Telegram」按钮（`start_parameter` 为 `bind`），点开是与 Bot 的私聊，那里说明如何绑定。
+
+群组中的 midden 链接（`previews.ts`）：绑定的用户或管理员在群组中发的消息里有 midden 的链接时，不必 @Bot，Bot 就回复它的预览，大家都看得到：内容与 inline 结果相同，媒体照采集结果一样能带就带（需要时上传）。midden 的链接是网页的任一域名（`allowedOrigins`：`WEB_APP_URL` 和「设置 → 域名」中添加的）上的 `/collection/<id>`（及其下的页面）、公开链接 `/s/<slug>` 与 `/s/<slug>/collection/<id>`，以及 Bot 的 `t.me/<Bot>?startapp=c_<id>`。收藏的页面要发的人看得到（`sees(…).wholeLibrary`，登录的用户都看得到整个收藏库）且已收藏；公开链接要仍然有效，只有收藏自己的链接或其中的一条有预览，收藏夹本身没有。一条消息最多 3 个预览；看不到或不存在的，给发的人一条只有他看得到的「这个链接的内容不存在、已不再公开，或你没有权限查看。」，Bot 不是群组管理员时 Telegram 不接受，那就谁也不告诉（记 debug）。没有绑定的人发的链接不理会。这些链接不会被当作要采集的链接。Bot 要能收到群组中没有 @ 它的消息：在 BotFather 中关闭 privacy mode（`/setprivacy` → Disable），或让它成为群组管理员。
+
 按钮：除了进行中的账号采集的「中止」（回调 `/collection_stop <请求>`，只接受管理员和绑定的用户，且只停按的人自己的请求，别人的答「操作失败」）和转发的频道动态下的按钮（同样，以按的人采集），都是链接。小程序的按钮都是 Main Mini App 的直接链接 `https://t.me/<Bot 的用户名>?startapp=<参数>`（`telegram/links.ts`；用户名来自启动时的 `getMe`，要在 BotFather 中把 Main Mini App 设为网页的地址，并设置 `WEB_APP_URL`），所以群组中也显示。参数是 `c_<收藏 id>`、`r_<记录 id>`、`i_<邀请令牌>`、`b_<绑定令牌>`，都在 `startapp` 允许的 `[A-Za-z0-9_-]` 与 512 字以内。
 
 - 采集中：「在小程序查看进度」，消息照旧自动更新（群组中是发起者的 ephemeral 消息）；失败：「在小程序查看详情」。
@@ -906,12 +916,13 @@ Bot 只做三件事：采集（发链接，或转发频道的动态）、帮人�
 
 启动参数：网页在加载路由之前（`main.ts`）调用 `host.ts` 的 `followStartParam`，读启动参数 `tgWebAppStartParam`（没有时是启动数据中的 `start_param`），把第一个地址换成参数指的页面：`/collection/<id>`、`/captures/<id>`、`/invite#<令牌>`、`/bind#<令牌>`，其他参数照常打开。Telegram 在整个会话中保留启动数据，所以同一个参数只跟随一次（记在 `sessionStorage`），重新载入时停在用户所在的页。收藏和记录要先登录，照常由 Mini App 登录；邀请和绑定在登录之前，各自登录。
 
-动态和账号的链接（`web/src/link-choices.ts`、`LinkRows.vue`）：详情页卡片和列表行的 ⋯ 中，每个链接一行普通菜单项（「复制X链接」「复制本站链接」「复制公开链接」，前面是图标），成一组；点这一行复制。Mini App 中行尾另有发送按钮，把这个链接分享到 Telegram（浏览器、公开链接下和低于 Bot API 6.1 的客户端没有；Telegram 自带的 ⋯ →「分享」发出的是 Bot 的资料链接，改不了）。上下键把一行当作一项，右键到发送按钮、左键回来。可选的链接：
+动态和账号的链接（`web/src/link-choices.ts`、`LinkRows.vue`）：详情页卡片和列表行的 ⋯ 中，每个链接一行普通菜单项（「复制X链接」「复制本站链接」「复制Telegram链接」「复制公开链接」，前面是图标），成一组；点这一行复制。Mini App 中行尾另有发送按钮，把这个链接分享到 Telegram（浏览器、公开链接下和低于 Bot API 6.1 的客户端没有；Telegram 自带的 ⋯ →「分享」发出的是 Bot 的资料链接，改不了）。上下键把一行当作一项，右键到发送按钮、左键回来。可选的链接：
 
 - 原平台（写平台名，带平台图标）：收藏的原始地址。原站已删除、账号不存在或被封禁（`source_state`）时这一行保留但禁用，后面灰字写原因。
 - 本站：浏览器中是当前来源上的页面地址（公开链接下是分享中的页面）；Mini App 中是 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`（用户名取自 `GET /v1/auth/telegram`，没有运行中的 Bot 时禁用），只有能登录的人能打开。
+- Telegram：只在浏览器中（不在 Mini App 中，也不在公开链接下），给绑定了 Telegram 的用户（管理员凭 `OWNER_TELEGRAM_ID`），且有运行中的 Bot 时出现：Mini App 的直接链接 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`，在 Telegram 中打开这条收藏。是否绑定和 Bot 用户名取自 `GET /v1/login-methods`，每次会话读一次（`user.ts` 的 `telegramBot`），在「设置 → 登录方式」重新读取时随之更新。
 - 公开链接：只在条目自己有有效的公开链接、且用户可以分享时出现（网页来源上的 `/s/<slug>`）；只随收藏夹或账号公开的不算。
 
-菜单打开时就读好公开链接和 Bot 用户名，点击时直接写剪贴板（等过网络再写可能被浏览器拒绝）。复制后的提示写明是哪个链接。发到 Telegram 时附带账号的名字，或动态作者与正文第一行（最多 100 字），经 SDK 的 `shareURL`（打开 `t.me/share/url`）由用户选聊天；不用 `shareMessage`，因为它的每条消息要先由服务端经 Bot API 生成（`savePreparedInlineMessage`）。
+菜单打开时就读好公开链接、Bot 用户名和是否绑定了 Telegram，点击时直接写剪贴板（等过网络再写可能被浏览器拒绝）。复制后的提示写明是哪个链接。发到 Telegram 时附带账号的名字，或动态作者与正文第一行（最多 100 字），经 SDK 的 `shareURL`（打开 `t.me/share/url`）由用户选聊天；不用 `shareMessage`，因为它的每条消息要先由服务端经 Bot API 生成（`savePreparedInlineMessage`）。
 
 每个需要发送的结果（抓取状态与结果、账号进度）是一条 `telegram_deliveries`，按段发送并记录进度（一条 rich message 发出即全部完成），重启后从中断处继续。上传过的媒体按 Bot 记录 `file_id`，再次发送时直接复用。
