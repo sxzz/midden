@@ -9,6 +9,7 @@ import {
   progressMessage,
   waitLabel,
 } from './presentation.ts'
+import { richMessage, richText, sectionsOf } from './rich.ts'
 import { addressedText, chunks, messageLinks, threadLinks } from './text.ts'
 import type { AssetView, CollectionView } from '#library/views.ts'
 
@@ -131,52 +132,51 @@ describe('commands', () => {
   test('each person gets only what they may use', () => {
     const names = (role: 'admin' | 'user', group: boolean) =>
       commandsFor(role, group).map((c) => c.name)
-    expect(names('admin', false)).toEqual([
-      'start',
-      'save',
-      'usage',
-      'passkey',
-      'login',
-      'help',
-    ])
-    expect(names('admin', true)).toEqual(['save', 'help'])
-    // A user saves too, in private and in groups (Q142); the library's
-    // totals are the admin's.
-    expect(names('user', false)).toEqual([
-      'start',
-      'save',
-      'passkey',
-      'login',
-      'help',
-    ])
-    expect(names('user', true)).toEqual(['save', 'help'])
+    // A user saves too, in private and in groups (Q142), and sees the
+    // library's totals, read-only, as the admin does.
+    for (const role of ['admin', 'user'] as const) {
+      expect(names(role, false)).toEqual([
+        'start',
+        'save',
+        'usage',
+        'passkey',
+        'login',
+        'help',
+      ])
+      expect(names(role, true)).toEqual(['save', 'usage', 'help'])
+    }
+    // In groups, help is the asker's alone.
+    expect(
+      commandsFor('user', true)
+        .filter((c) => c.ephemeral)
+        .map((c) => c.name),
+    ).toEqual(['help'])
     expect(helpText('user', false)).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/usage — 查看收藏库统计\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(helpText('admin', true)).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
     )
   })
 })
 
 describe('presentation', () => {
-  test('a post message: id in code, author linked, body quoted', () => {
+  test('a post message: no id, author linked, body as it is', () => {
     const message = collectionMessage(collection(), 'complete', {
       miniApp: 'MiddenBot',
     })
     const id = collection().id
-    expect(message.text).toBe(`${id}\n\nAuthor：\nhello`)
+    expect(message.text).toBe('Author：\nhello')
     expect(message.entities).toEqual([
-      { type: 'code', offset: 0, length: id.length },
       {
         type: 'text_link',
-        offset: id.length + 2,
+        offset: 0,
         length: 6,
         url: 'https://x.com/someone',
       },
-      { type: 'blockquote', offset: id.length + 10, length: 5 },
     ])
-    // The source and the Mini App: links, so groups show them too.
+    // The source and the Mini App: links, so groups show them too. The id
+    // is in the link alone.
     expect(message.keyboard).toEqual([
       [{ text: '原帖', url: 'https://x.com/a/status/1' }],
       [
@@ -186,10 +186,55 @@ describe('presentation', () => {
         },
       ],
     ])
+    // As a rich message: a paragraph, then the buttons in it.
+    expect(richMessage(message.sections!, message.keyboard)).toEqual({
+      blocks: [
+        {
+          type: 'paragraph',
+          text: [
+            { type: 'url', text: 'Author', url: 'https://x.com/someone' },
+            '：\nhello',
+          ],
+        },
+        {
+          type: 'buttons',
+          buttons: [{ text: '原帖', url: 'https://x.com/a/status/1' }],
+        },
+        {
+          type: 'buttons',
+          buttons: [
+            {
+              text: '在小程序中打开',
+              url: `https://t.me/MiddenBot?startapp=c_${id}`,
+            },
+          ],
+        },
+      ],
+    })
     // Without the Mini App, the source alone.
     expect(collectionMessage(collection(), 'complete').keyboard).toEqual([
       [{ text: '原帖', url: 'https://x.com/a/status/1' }],
     ])
+  })
+
+  test('media descriptions fold away in a rich message; a plain one heads them', () => {
+    const message = collectionMessage(
+      collection({
+        assets: [
+          asset('a', { alt_text: 'A harbor' }),
+          asset('b', { position: 1, alt_text: 'Boats' }),
+        ],
+      }),
+      'complete',
+    )
+    expect(message.text).toBe(
+      'Author：\nhello\n\n媒体描述：\n媒体 1：A harbor\n媒体 2：Boats',
+    )
+    expect(richMessage(message.sections!).blocks[1]).toEqual({
+      type: 'details',
+      summary: '媒体描述',
+      blocks: [{ type: 'paragraph', text: '媒体 1：A harbor\n媒体 2：Boats' }],
+    })
   })
 
   test('a profile message links the profile on its platform', () => {
@@ -283,7 +328,7 @@ describe('presentation', () => {
       'partial',
     )
     expect(message.text).toBe(
-      `${collection().id}\n\nAuthor\n\n部分内容未保存\n\n未完整保存原因：动态不存在或已删除`,
+      'Author\n\n部分内容未保存\n\n未完整保存原因：动态不存在或已删除',
     )
   })
 
@@ -375,6 +420,13 @@ describe('presentation', () => {
     expect(progressMessage({ ...base, added: 3, updated: 4 }).text).toContain(
       '其中新增 3 · 更新 4',
     )
+    // The reasons fold away in a rich message.
+    const rendered = progressMessage(base, { platform: 'X' })
+    expect(
+      richMessage(rendered.sections!, rendered.keyboard).blocks.map(
+        (b) => b.type,
+      ),
+    ).toEqual(['paragraph', 'paragraph', 'details', 'buttons', 'buttons'])
     // Of those in progress, the ones waiting for a rate limit.
     const limited = { ...base, complete: 0, limited: 2 }
     expect(progressMessage(limited).text).toContain('进行中 2（限流中 2）')
@@ -451,5 +503,48 @@ describe('the web app’s addresses', () => {
     expect(
       appURL('https://midden.test/?v=2', '/captures?dialog=accounts').href,
     ).toBe('https://midden.test/captures?dialog=accounts&v=2')
+  })
+})
+
+describe('rich messages', () => {
+  test('entities become rich text; ones out of the text or overlapping are left out', () => {
+    expect(richText('plain')).toBe('plain')
+    expect(
+      richText('see abc and def', [
+        { type: 'code', offset: 4, length: 3 },
+        { type: 'bold', offset: 5, length: 5 },
+        { type: 'text_link', offset: 12, length: 3, url: 'https://e.test/' },
+        { type: 'italic', offset: 14, length: 9 },
+      ]),
+    ).toEqual([
+      'see ',
+      { type: 'code', text: 'abc' },
+      ' and ',
+      { type: 'url', text: 'def', url: 'https://e.test/' },
+    ])
+  })
+
+  test('a plain reply splits at its blank lines; callback buttons stay buttons', () => {
+    const sections = sectionsOf('one\n\ntwo x', [
+      { type: 'code', offset: 9, length: 1 },
+    ])
+    expect(sections).toEqual([
+      { text: 'one', entities: [] },
+      { text: 'two x', entities: [{ type: 'code', offset: 4, length: 1 }] },
+    ])
+    expect(
+      richMessage(sections, [
+        [
+          { text: '中止', callback_data: '/collection_stop s' },
+          { text: '打开', url: 'https://t.me/MiddenBot?startapp' },
+        ],
+      ]).blocks.at(-1),
+    ).toEqual({
+      type: 'buttons',
+      buttons: [
+        { text: '中止', callback_data: '/collection_stop s' },
+        { text: '打开', url: 'https://t.me/MiddenBot?startapp' },
+      ],
+    })
   })
 })

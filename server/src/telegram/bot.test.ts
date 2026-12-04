@@ -6,11 +6,13 @@ import { GrammyError, HttpError } from 'grammy'
 import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
+import { captureHandlers } from '#capture/handlers.ts'
 import {
   captures,
   collections,
   loginTokens,
   passkeyTokens,
+  telegramDeliveries,
 } from '#db/schema.ts'
 import { encodeCredential } from '#platforms/telegram/credential.ts'
 import {
@@ -23,9 +25,11 @@ import {
   SELF,
 } from '#platforms/telegram/test-fixtures.ts'
 import { testContext } from '#testing/context.ts'
+import { fakePlatform, postGraph } from '#testing/fake-platform.ts'
 import {
   defaultReply,
   FakeTelegram,
+  readMessage,
   type TelegramCall,
 } from '#testing/fake-telegram.ts'
 import { addUser } from '#testing/users.ts'
@@ -56,6 +60,7 @@ beforeEach(async () => {
       : defaultReply(call)
 })
 afterEach(async () => {
+  openGate()
   await bot?.stop()
   bot = undefined
   await ctx?.queue.stop()
@@ -63,10 +68,19 @@ afterEach(async () => {
   await telegram.stop()
 })
 
+/** Captures of the fake platform wait for it: their progress shows. */
+let gate: Promise<object> = Promise.resolve({})
+let openGate = () => {}
+function closeGate() {
+  gate = new Promise((resolve) => {
+    openGate = () => resolve({})
+  })
+}
+
 /** What the bot logged, one JSON line each. */
 let logged: string[] = []
 
-async function start(options: { telegram?: boolean } = {}) {
+async function start(options: { telegram?: boolean; capture?: boolean } = {}) {
   logged = []
   ctx = testContext({
     logger: pino({ level: 'debug' }, { write: (line) => logged.push(line) }),
@@ -76,7 +90,25 @@ async function start(options: { telegram?: boolean } = {}) {
           platforms: [createTelegramPlatform({ connector: new FakeMtproto() })],
         }
       : {}),
+    // Posts of a made-up platform, captured for real by the queue.
+    ...(options.capture
+      ? {
+          platforms: [
+            fakePlatform({
+              current: async (req) => ({
+                ...(await gate),
+                text: 'hello',
+                authorName: 'Author',
+                resources: [],
+                graph: postGraph(req.externalId, {}),
+              }),
+            }),
+          ],
+          handlers: captureHandlers,
+        }
+      : {}),
   })
+  if (options.capture) ctx.queue.start()
   if (options.telegram)
     storeAccount(
       ctx,
@@ -127,6 +159,24 @@ function send(from: number, chat: object, text: string, mention = false) {
   return id
 }
 
+/** A group message that mentions the bot, as `@MiddenBot <text>`. */
+function mention(from: number, text: string) {
+  const id = nextId++
+  const full = `@MiddenBot ${text}`
+  pending.push({
+    update_id: id,
+    message: {
+      message_id: id,
+      date: 0,
+      chat: groupChat,
+      from: person(from),
+      text: full,
+      entities: [{ type: 'mention', offset: 0, length: 10 }],
+    },
+  })
+  return id
+}
+
 function press(from: number, chat: object, data: string) {
   const id = nextId++
   pending.push({
@@ -143,11 +193,25 @@ function press(from: number, chat: object, data: string) {
 
 const calls = (method: string) =>
   telegram.calls.filter((call) => call.method === method)
-const sent = () => calls('sendMessage').map((call) => call.body)
+const SENDS = new Set(['sendMessage', 'sendRichMessage'])
+/** The messages the bot sent, rich or plain, as people read them. */
+const sent = () =>
+  telegram.calls
+    .filter((call) => SENDS.has(call.method))
+    .map((call): Record<string, unknown> & ReturnType<typeof readMessage> => ({
+      method: call.method,
+      ...call.body,
+      ...readMessage(call.body),
+    }))
 
 /** Waits until Telegram has had `count` calls of `method`. */
 async function until(method: string, count: number) {
   await expect.poll(() => calls(method).length).toBeGreaterThanOrEqual(count)
+}
+
+/** Waits until the bot has sent `count` messages. */
+async function untilSent(count: number) {
+  await expect.poll(() => sent().length).toBeGreaterThanOrEqual(count)
 }
 
 const scopeOf = (call: TelegramCall) => call.body.scope
@@ -177,7 +241,16 @@ describe('the bot', () => {
     await until('setMyCommands', 2)
     const viewer = calls('setMyCommands')[1]!
     expect(scopeOf(viewer)).toEqual({ type: 'chat', chat_id: VIEWER })
-    expect(names(viewer)).toEqual(['start', 'save', 'passkey', 'login', 'help'])
+    expect(names(viewer)).toEqual([
+      'start',
+      'save',
+      'usage',
+      'passkey',
+      'login',
+      'help',
+    ])
+    // In private, nothing is ephemeral.
+    expect(JSON.stringify(viewer.body)).not.toContain('is_ephemeral')
     // The admin, and a bound user, in a group once they write there.
     send(OWNER, groupChat, '/help@MiddenBot', true)
     await until('setMyCommands', 3)
@@ -187,7 +260,13 @@ describe('the bot', () => {
       chat_id: GROUP,
       user_id: OWNER,
     })
-    expect(names(member)).toEqual(['save', 'help'])
+    expect(names(member)).toEqual(['save', 'usage', 'help'])
+    // Help is for the asker alone: the group does not see their /help.
+    expect(member.body.commands).toEqual([
+      { command: 'save', description: '保存动态' },
+      { command: 'usage', description: '查看收藏库统计' },
+      { command: 'help', description: '查看使用帮助', is_ephemeral: true },
+    ])
     send(VIEWER, groupChat, '/help@MiddenBot', true)
     await until('setMyCommands', 4)
     const theirs = calls('setMyCommands')[3]!
@@ -196,29 +275,29 @@ describe('the bot', () => {
       chat_id: GROUP,
       user_id: VIEWER,
     })
-    expect(names(theirs)).toEqual(['save', 'help'])
+    expect(names(theirs)).toEqual(['save', 'usage', 'help'])
   })
 
   test('in private: the admin, a bound user, anyone else once per message', async () => {
     await start()
     send(OWNER, privateChat(OWNER), '/help')
-    await until('sendMessage', 1)
+    await untilSent(1)
     send(VIEWER, privateChat(VIEWER), '/help')
-    await until('sendMessage', 2)
+    await untilSent(2)
     send(VIEWER, privateChat(VIEWER), 'https://x.com/a/status/1')
-    await until('sendMessage', 3)
+    await untilSent(3)
     send(STRANGER, privateChat(STRANGER), '/start')
     send(STRANGER, privateChat(STRANGER), 'https://x.com/a/status/1')
-    await until('sendMessage', 5)
+    await untilSent(5)
     const [owner, viewer, save, ...stranger] = sent()
     expect(owner!.text).toContain('/usage — 查看收藏库统计')
-    expect(owner!.reply_markup).toEqual({
-      inline_keyboard: [
-        [{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }],
-      ],
-    })
+    // Rich messages, the buttons in them.
+    expect(owner!.rich).toBe(true)
+    expect(owner!.buttons).toEqual([
+      [{ text: '打开', url: 'https://t.me/MiddenBot?startapp' }],
+    ])
     expect(viewer!.text).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
+      '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/usage — 查看收藏库统计\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     // They save as the admin does: its progress in their own chat.
     expect(save).toMatchObject({
@@ -230,16 +309,9 @@ describe('the bot', () => {
       expect(reply).toMatchObject({
         chat_id: String(STRANGER),
         text: '先在网页的「设置 → 登录方式」中绑定 Telegram。',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              {
-                text: '打开设置',
-                url: 'https://midden.test/settings/login',
-              },
-            ],
-          ],
-        },
+        buttons: [
+          [{ text: '打开设置', url: 'https://midden.test/settings/login' }],
+        ],
       })
     }
   })
@@ -248,19 +320,17 @@ describe('the bot', () => {
     await start()
     const param = loginStartParam('https://midden.test')
     send(VIEWER, privateChat(VIEWER), `/start ${param}`)
-    await until('sendMessage', 1)
+    await untilSent(1)
     send(STRANGER, privateChat(STRANGER), `/start ${param}`)
-    await until('sendMessage', 2)
+    await untilSent(2)
     send(VIEWER, privateChat(VIEWER), '/start login_unknown')
-    await until('sendMessage', 3)
+    await untilSent(3)
     const [viewer, stranger, unknown] = sent()
     expect(viewer).toMatchObject({
       chat_id: String(VIEWER),
       text: '登录 midden.test，10 分钟内有效，只能用一次。',
     })
-    const { inline_keyboard: keyboard } = viewer!.reply_markup as {
-      inline_keyboard: { text: string; url: string }[][]
-    }
+    const keyboard = viewer!.buttons as { text: string; url: string }[][]
     expect(keyboard).toHaveLength(1)
     expect(keyboard[0]).toHaveLength(1)
     expect(keyboard[0]![0]!.url).toMatch(
@@ -281,19 +351,18 @@ describe('the bot', () => {
       telegram.reply = (call) =>
         call.method === 'getUpdates'
           ? { result: pending.splice(0) }
-          : call.method === 'sendMessage'
+          : call.method === 'sendMessage' || call.method === 'sendRichMessage'
             ? (reply as never)
             : defaultReply(call)
     }
-    const tokensSent = () =>
-      sent().flatMap((body) =>
-        (
-          (body.reply_markup as { inline_keyboard: { url: string }[][] })
-            ?.inline_keyboard ?? []
-        )
-          .flat()
-          .map((button) => button.url.split('#', 2)[1]!),
-      )
+    // Rich, then plain where Telegram refused the rich one: the same links.
+    const tokensSent = () => [
+      ...new Set(
+        sent().flatMap((body) =>
+          body.buttons.flat().map((button) => button.url!.split('#', 2)[1]!),
+        ),
+      ),
+    ]
     const failures = () =>
       logged
         .map((line) => JSON.parse(line) as Record<string, unknown>)
@@ -316,13 +385,16 @@ describe('the bot', () => {
     expect(
       failures().map(({ method, error_code }) => [method, error_code]),
     ).toEqual([
+      // Refused rich, then plain too.
       ['sendMessage', 400],
-      ['sendMessage', 429],
+      // Asked to wait: not sent plain either.
+      ['sendRichMessage', 429],
     ])
     const everything = logged.join('\n')
     for (const token of tokens) expect(everything).not.toContain(token)
     expect(everything).not.toMatch(/\/(login|passkey)#/)
     expect(everything).not.toContain('reply_markup')
+    expect(everything).not.toContain('rich_message')
     // And the links nobody got are gone.
     expect(ctx!.db.select().from(loginTokens).all()).toEqual([])
     expect(ctx!.db.select().from(passkeyTokens).all()).toEqual([])
@@ -360,25 +432,30 @@ describe('the bot', () => {
     await start()
     send(STRANGER, groupChat, '/help@MiddenBot', true)
     const theirs = send(VIEWER, groupChat, '/help@MiddenBot', true)
-    await until('sendMessage', 1)
+    await untilSent(1)
     const asked = send(OWNER, groupChat, '/help@MiddenBot', true)
-    await until('sendMessage', 2)
+    await untilSent(2)
     // Time for any other answer to come.
     send(OWNER, privateChat(OWNER), '/start')
-    await until('sendMessage', 3)
+    await untilSent(3)
     const [userHelp, help, started] = sent()
     const text =
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/help — 查看使用帮助'
+      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助'
+    // Help is the asker's alone.
     expect(userHelp).toMatchObject({
       chat_id: String(GROUP),
       text,
       reply_parameters: { message_id: theirs },
+      ephemeral_message_parameters: { receiver_user_id: VIEWER },
     })
     expect(help).toMatchObject({
       chat_id: String(GROUP),
       text,
       reply_parameters: { message_id: asked },
+      ephemeral_message_parameters: { receiver_user_id: OWNER },
     })
+    // In private, nothing is.
+    expect(started).not.toHaveProperty('ephemeral_message_parameters')
     expect(started!.chat_id).toBe(String(OWNER))
     expect(sent()).toHaveLength(3)
   })
@@ -392,9 +469,9 @@ describe('the bot', () => {
     // A stop action on something unknown (or someone else's): the
     // generic answer.
     press(VIEWER, privateChat(VIEWER), '/collection_stop nope')
-    await until('sendMessage', 1)
+    await untilSent(1)
     press(OWNER, privateChat(OWNER), '/collection_stop nope')
-    await until('sendMessage', 2)
+    await untilSent(2)
     expect(sent()).toEqual([
       expect.objectContaining({
         chat_id: String(VIEWER),
@@ -435,7 +512,7 @@ describe('the bot', () => {
       },
     }
     forward(OWNER, channel)
-    await until('sendMessage', 1)
+    await untilSent(1)
     // The post, not the link in its text.
     expect(
       ctx!.db
@@ -447,29 +524,27 @@ describe('the bot', () => {
     expect(sent()[0]).toMatchObject({
       chat_id: String(OWNER),
       text: '来自频道「Harbor Notes」。',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: '采集整个频道',
-              callback_data: '/channel_save 1500000001 harbor_notes',
-            },
-          ],
+      buttons: [
+        [
+          {
+            text: '采集整个频道',
+            callback_data: '/channel_save 1500000001 harbor_notes',
+          },
         ],
-      },
+      ],
     })
     // Whom else: a bound user captures it as themselves, a stranger is
     // told to bind first, and a forward that hides where it came from is
     // explained.
     forward(VIEWER, channel)
-    await until('sendMessage', 2)
+    await untilSent(2)
     forward(STRANGER, channel)
     forward(OWNER, {
       type: 'hidden_user',
       date: 0,
       sender_user_name: 'Someone',
     })
-    await until('sendMessage', 4)
+    await untilSent(4)
     expect(
       sent()
         .slice(1)
@@ -493,7 +568,7 @@ describe('the bot', () => {
       ...channel,
       chat: { id: -1001500000002, type: 'channel', title: 'Inner Harbor' },
     })
-    await until('sendMessage', 5)
+    await untilSent(5)
     expect(
       ctx!.db.select({ url: collections.url }).from(collections).all(),
     ).toContainEqual({ url: 'https://t.me/c/1500000002/42' })
@@ -506,6 +581,184 @@ describe('the bot', () => {
     )
     await until('answerCallbackQuery', 1)
     expect(sent()).toHaveLength(5)
+  })
+
+  const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
+  /** Lets the delivery worker look again now, not in five seconds. */
+  const due = () =>
+    ctx!.db
+      .update(telegramDeliveries)
+      .set({ nextAt: new Date(0) })
+      .run()
+
+  test('in a group: progress and errors are the asker’s alone, the result everyone’s', async () => {
+    closeGate()
+    await start({ capture: true })
+    const asked = mention(VIEWER, 'https://fake.test/p/1')
+    // Its progress: to the asker alone, replying to their message.
+    await expect.poll(() => sent().length, { timeout: 3000 }).toBe(1)
+    const [progress] = sent()
+    expect(progress).toMatchObject({
+      chat_id: String(GROUP),
+      rich: true,
+      reply_parameters: { message_id: asked },
+      ephemeral_message_parameters: { receiver_user_id: VIEWER },
+      text: expect.stringContaining('https://fake.test/p/1'),
+    })
+    expect(progress!.text).not.toMatch(UUID)
+    const delivery = ctx!.db.select().from(telegramDeliveries).get()!
+    // It keeps the ephemeral message's own id, to edit and delete it.
+    expect(delivery).toMatchObject({
+      receiverId: String(VIEWER),
+      ephemeral: true,
+      messageId: expect.any(Number),
+    })
+    // Done: the asker's progress goes, the post is everyone's.
+    openGate()
+    await ctx!.queue.drain()
+    due()
+    await expect.poll(() => sent().length, { timeout: 3000 }).toBe(2)
+    expect(calls('deleteEphemeralMessage').map((c) => c.body)).toEqual([
+      {
+        chat_id: String(GROUP),
+        receiver_user_id: VIEWER,
+        ephemeral_message_id: delivery.messageId,
+      },
+    ])
+    const result = sent()[1]!
+    expect(result).toMatchObject({
+      chat_id: String(GROUP),
+      rich: true,
+      reply_parameters: { message_id: asked },
+      // The post's text as it is: no id, no quote.
+      text: 'Author：\nhello',
+    })
+    expect(result).not.toHaveProperty('ephemeral_message_parameters')
+    expect(result.text).not.toMatch(UUID)
+    expect(JSON.stringify(result.rich_message)).not.toContain('blockquote')
+    // Its buttons are in it: links, the ids in them alone.
+    expect(result.buttons.flat().map((b) => b.text)).toEqual([
+      '原帖',
+      '在小程序中打开',
+    ])
+    expect(result.reply_markup).toBeUndefined()
+    // An error is the asker's alone too.
+    send(OWNER, groupChat, '/login@MiddenBot', true)
+    await untilSent(3)
+    expect(sent()[2]).toMatchObject({
+      chat_id: String(GROUP),
+      text: '请在私聊中使用此命令。',
+      ephemeral_message_parameters: { receiver_user_id: OWNER },
+    })
+  })
+
+  test('a group whose bot Telegram takes no ephemeral messages from (not its admin): the asker’s messages are dropped, never shown to the group; results still are', async () => {
+    closeGate()
+    await start({ capture: true })
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.body.ephemeral_message_parameters
+          ? { error_code: 400, description: 'Bad Request: not allowed' }
+          : defaultReply(call)
+    const shown = () => sent().filter((m) => !m.ephemeral_message_parameters)
+    send(VIEWER, groupChat, '/login@MiddenBot', true)
+    // Refused as ephemeral, rich and plain: then nothing.
+    await expect.poll(() => sent().length).toBe(2)
+    const receiver = { receiver_user_id: VIEWER }
+    expect(
+      sent().map((m) => [m.method, m.ephemeral_message_parameters]),
+    ).toEqual([
+      ['sendRichMessage', receiver],
+      ['sendMessage', receiver],
+    ])
+    // A capture's progress too; the delivery stops trying.
+    const asked = mention(VIEWER, 'https://fake.test/p/1')
+    await expect
+      .poll(
+        () => ctx!.db.select().from(telegramDeliveries).get()?.receiverRefused,
+        { timeout: 3000 },
+      )
+      .toBe(true)
+    expect(sent()).toHaveLength(4)
+    expect(ctx!.db.select().from(telegramDeliveries).get()).toMatchObject({
+      receiverId: String(VIEWER),
+      messageId: null,
+    })
+    // Looked at again: still nothing sent.
+    due()
+    await expect
+      .poll(
+        () => ctx!.db.select().from(telegramDeliveries).get()!.nextAt.getTime(),
+        { timeout: 3000 },
+      )
+      .toBeGreaterThan(0)
+    expect(sent()).toHaveLength(4)
+    expect(shown()).toEqual([])
+    // The result is everyone's, as ever: a message of its own.
+    openGate()
+    await ctx!.queue.drain()
+    due()
+    await expect.poll(() => shown().length, { timeout: 3000 }).toBe(1)
+    expect(shown()[0]).toMatchObject({
+      chat_id: String(GROUP),
+      reply_parameters: { message_id: asked },
+      text: 'Author：\nhello',
+    })
+    expect(calls('editMessageText')).toEqual([])
+    expect(sent()).toHaveLength(5)
+  })
+
+  test('an ephemeral command is answered in kind; a press in a group, to the presser alone', async () => {
+    await start()
+    // `/help` from the group's menu: only the bot sees it, with no id
+    // everyone knows and no mention.
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      message: {
+        message_id: 0,
+        ephemeral_message_id: 5,
+        date: 0,
+        chat: groupChat,
+        from: person(VIEWER),
+        text: '/help',
+        entities: [{ type: 'bot_command', offset: 0, length: 5 }],
+      },
+    })
+    await untilSent(1)
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(GROUP),
+      text: expect.stringContaining('/help — 查看使用帮助'),
+      reply_parameters: { ephemeral_message_id: 5 },
+      ephemeral_message_parameters: { receiver_user_id: VIEWER },
+    })
+    // A press on an ephemeral message's button: answered to the presser
+    // alone, before the query.
+    press(VIEWER, groupChat, '/collection_stop nope')
+    await untilSent(2)
+    await until('answerCallbackQuery', 1)
+    expect(sent()[1]).toMatchObject({
+      chat_id: String(GROUP),
+      text: '操作失败，使用 /help 查看用法。',
+      ephemeral_message_parameters: { callback_query_id: `q${id + 1}` },
+    })
+    const order = telegram.methods()
+    expect(order.lastIndexOf('sendRichMessage')).toBeLessThan(
+      order.indexOf('answerCallbackQuery'),
+    )
+  })
+
+  test('/usage in a group, by a bound user: the site’s totals, for everyone there', async () => {
+    await start()
+    const asked = send(VIEWER, groupChat, '/usage@MiddenBot', true)
+    await untilSent(1)
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(GROUP),
+      reply_parameters: { message_id: asked },
+      text: expect.stringMatching(/^动态：0\n账号：\d+\n/),
+    })
+    expect(sent()[0]).not.toHaveProperty('ephemeral_message_parameters')
   })
 
   test('binding and unbinding an account sets and clears its commands', async () => {

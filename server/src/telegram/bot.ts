@@ -7,10 +7,11 @@ import {
 } from 'grammy'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import { handle, type Reply, type Request, type Sender } from './commands.ts'
-import { DeliveryWorker, sendText } from './delivery.ts'
+import { DeliveryWorker } from './delivery.ts'
 import { forwardOf } from './forwards.ts'
 import { Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
+import { isRefused, sendText, type Ephemeral, type TextTarget } from './send.ts'
 import { addressedText, chunks, clipEntities, threadLinks } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
@@ -100,11 +101,26 @@ function validLink(value: string): boolean {
   }
 }
 
+// In a group, a command whose answer is the asker's alone is sent as an
+// ephemeral message too, which only the bot sees.
 const botCommands = (role: BotRole, group: boolean): BotCommand[] =>
   commandsFor(role, group).map((c) => ({
     command: c.name,
     description: c.description,
+    ...(group && c.ephemeral ? { is_ephemeral: true } : {}),
   }))
+
+/** What asked for a reply: a message or a button press, and by whom. */
+interface Trigger {
+  chatId: string
+  group: boolean
+  /** The message that asked, or the one whose button was pressed. */
+  messageId: number
+  /** The asker's own ephemeral message (an ephemeral command). */
+  ephemeralId?: number
+  from: number
+  callbackQueryId?: string
+}
 
 export interface RunningBot {
   stop: () => Promise<void>
@@ -245,24 +261,52 @@ export async function startBot(
     version: options.version,
   }
 
-  async function reply(
-    chatId: string,
-    group: boolean,
-    trigger: number,
-    result: Reply,
-  ) {
-    if (!result.text) return
-    const target = { chatId, replyTo: group ? trigger : undefined }
+  async function send(target: TextTarget, result: Reply) {
     let offset = 0
-    try {
-      for (const [index, part] of chunks(result.text, TEXT_LIMIT).entries()) {
-        await sendText(bot.api, target, {
+    for (const [index, part] of chunks(result.text!, TEXT_LIMIT).entries()) {
+      await sendText(
+        bot.api,
+        target,
+        {
           text: part,
           entities: clipEntities(result.entities ?? [], offset, part.length),
           keyboard: index === 0 ? result.keyboard : undefined,
-        })
-        offset += part.length
-      }
+        },
+        { logger },
+      )
+      offset += part.length
+    }
+  }
+
+  /**
+   * Answer in the chat that asked. In a group, a reply that is not a result
+   * is for the asker alone: an ephemeral answer to their button press or
+   * ephemeral command, or, to a plain message, one Telegram takes only from
+   * a bot that is the group's admin; refused, nobody sees it.
+   */
+  async function reply(trigger: Trigger, result: Reply) {
+    if (!result.text) return
+    const { group } = trigger
+    const shared: TextTarget = {
+      chatId: trigger.chatId,
+      // Nobody else sees an ephemeral message, so it is no reply's target.
+      replyTo:
+        group && !trigger.ephemeralId && trigger.messageId
+          ? trigger.messageId
+          : undefined,
+    }
+    let ephemeral: Ephemeral | undefined
+    if (group && !result.public)
+      ephemeral = trigger.callbackQueryId
+        ? { callbackQueryId: trigger.callbackQueryId }
+        : {
+            receiverId: trigger.from,
+            ...(trigger.ephemeralId
+              ? { replyToEphemeral: trigger.ephemeralId }
+              : {}),
+          }
+    try {
+      await send(ephemeral ? { ...shared, ephemeral } : shared, result)
     } catch (error) {
       // Links nobody received are good to nobody but whoever reads an
       // error: gone at once, not in ten minutes.
@@ -270,6 +314,14 @@ export async function startBot(
         result.unsent?.()
       } catch {
         logger.warn('links of an unsent reply were left to expire')
+      }
+      // The asker's alone is never shown to the group instead: dropped.
+      if (ephemeral && isRefused(error)) {
+        logger.debug(
+          { error_code: 400 },
+          'telegram refused an ephemeral reply; it is dropped',
+        )
+        return
       }
       throw error
     }
@@ -302,9 +354,12 @@ export async function startBot(
     )
       accountChanged(String(update.from!.id))
     let text = message.text ?? ''
+    // Only the bot sees an ephemeral message (an ephemeral command): it is
+    // addressed to it.
+    const ephemeralId = message.ephemeral_message_id
     if (group) {
       const addressed = addressedText(message, username)
-      if (!addressed.addressed) return
+      if (!addressed.addressed && !ephemeralId) return
       text = addressed.text
     }
     const [first = '', ...rest] = text.trim().split(FIELDS)
@@ -339,15 +394,15 @@ export async function startBot(
       group,
       chatId: String(message.chat.id),
       messageId: message.message_id,
+      ...(ephemeralId ? { ephemeralId } : {}),
+      from: update.from!.id,
       updateId: update.update.update_id,
       links: command === 'save' ? links : [],
       ...(forward && command === 'save' ? { forward } : {}),
       sender,
     }
     await reply(
-      request.chatId,
-      group,
-      message.message_id,
+      { ...request, from: update.from!.id },
       handle(commandContext, request),
     )
   })
@@ -371,18 +426,24 @@ export async function startBot(
       arg: rest.join(' ').trim(),
       group,
       chatId: String(message!.chat.id),
+      // An ephemeral message's buttons (the asker's progress) have no id
+      // everyone knows: 0.
       messageId: message!.message_id,
+      from: query.from.id,
       updateId: update.update.update_id,
       links: [],
       sender,
     }
-    let result: Reply
     try {
-      result = handle(commandContext, request)
+      // The answer to a press is the presser's alone: before answering the
+      // query, while its id is good for an ephemeral reply.
+      await reply(
+        { ...request, from: query.from.id, callbackQueryId: query.id },
+        handle(commandContext, request),
+      )
     } finally {
       await update.answerCallbackQuery().catch(() => {})
     }
-    await reply(request.chatId, group, message!.message_id, result)
   })
 
   bot.catch((error) =>

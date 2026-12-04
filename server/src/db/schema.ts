@@ -1904,8 +1904,18 @@ export const telegramDeliveries = sqliteTable(
     group: bool().notNull().default(false),
     // In groups, replies go to the message that asked.
     replyTo: integer(),
+    // In groups, the Telegram user who asked: progress and errors are shown
+    // to them alone (ephemeral), results to everyone. Null before 10.x.
+    receiverId: text(),
+    // Telegram refused an ephemeral message to them (the bot is not the
+    // group's admin): their progress and errors are sent no more, never
+    // to the group instead.
+    receiverRefused: bool().notNull().default(false),
     // The status or header message, edited in place.
     messageId: integer(),
+    // messageId is an ephemeral message's id (the receiver's), not a
+    // message everyone sees.
+    ephemeral: bool().notNull().default(false),
     progress: integer().notNull().default(0),
     state: text({ enum: ['pending', 'done', 'failed'] })
       .notNull()

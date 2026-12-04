@@ -43,6 +43,13 @@ export interface Request {
   chatId: string
   /** The message that asked (in groups, replies go to it). */
   messageId: number
+  /**
+   * It asked in an ephemeral message (an ephemeral command in a group),
+   * which has no `messageId`: answers to the asker reply to this one.
+   */
+  ephemeralId?: number
+  /** The asker's Telegram id: in groups, progress and errors are theirs. */
+  from?: number
   updateId: number
   links: string[]
   /** A message forwarded to the bot in private: its channel post, or why not. */
@@ -52,6 +59,11 @@ export interface Request {
 }
 
 export interface Reply {
+  /**
+   * In a group, everyone sees it, like a capture's result; otherwise it is
+   * for the asker alone (an ephemeral message), like errors and help.
+   */
+  public?: boolean
   text?: string
   entities?: MessageEntity[]
   keyboard?: Keyboard
@@ -171,7 +183,11 @@ function deliverSubmission(
     ref: submissionId,
     chatId: request.chatId,
     group: request.group,
-    replyTo: request.group ? request.messageId : undefined,
+    // Nobody else sees an ephemeral ask, so nothing everyone sees replies
+    // to it.
+    replyTo:
+      request.group && !request.ephemeralId ? request.messageId : undefined,
+    receiverId: request.from === undefined ? undefined : String(request.from),
   })
 }
 
@@ -245,12 +261,15 @@ function login(c: CommandContext, sender: Sender, start: LoginStart): Reply {
 
 /**
  * The library as a whole, as the web's archive stats have it without what is
- * by time.
+ * by time: the same site-wide totals for the admin and every bound user,
+ * read-only, in private and in groups.
  */
 function usage(c: CommandContext): Reply {
   const stats = libraryStats(c.ctx.db, {}, (c.now ?? Date.now)())
   const number = (n: number) => n.toLocaleString('en-US')
   return {
+    // A result, as a capture's is: the group sees it.
+    public: true,
     text: [
       `动态：${number(stats.posts)}`,
       `账号：${number(stats.accounts)}`,

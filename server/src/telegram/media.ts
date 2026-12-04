@@ -4,7 +4,13 @@ import { telegramMedia } from '#db/schema.ts'
 import type { BlobStore } from '#blob/store.ts'
 import type { Database } from '#db/client.ts'
 import type { AssetView } from '#library/views.ts'
-import type { InlineKeyboardMarkup, Message, MessageEntity } from 'grammy/types'
+import type {
+  InlineKeyboardMarkup,
+  InputRichBlock,
+  Message,
+  MessageEntity,
+  RichBlock,
+} from 'grammy/types'
 
 type Representation = 'photo' | 'video' | 'document'
 
@@ -18,6 +24,32 @@ export interface MediaSender {
 export interface Target {
   chatId: string
   replyTo?: number
+}
+
+/** A rich message holds this many media in one collage, as an album would. */
+const RICH_MEDIA = 10
+/** What one rich message uploads at most, Telegram's limit for one file. */
+const RICH_UPLOAD = 50_000_000
+
+/** The media a rich message carries, and how to learn their file ids. */
+export interface RichMedia {
+  block: InputRichBlock
+  learn: (message: Message) => void
+}
+
+/** The file ids of a rich message's photos and videos, in order. */
+function richFileIds(blocks: readonly RichBlock[]): string[] {
+  return blocks.flatMap((block) => {
+    if (block.type === 'photo')
+      return block.photo
+        .toSorted((a, b) => b.width * b.height - a.width * a.height)
+        .slice(0, 1)
+        .map((p) => p.file_id)
+    if (block.type === 'video') return [block.video.file_id]
+    if (block.type === 'collage' || block.type === 'slideshow')
+      return richFileIds(block.blocks)
+    return []
+  })
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -206,6 +238,35 @@ export class Media {
         return this.#sendOne(target, asset, kind, caption, keyboard, false)
       }
       throw error
+    }
+  }
+
+  /**
+   * Photos and videos as the media of a rich message: one block, or a
+   * collage of up to ten. None when they don't fit one: files, GIFs and
+   * WebM (sent as documents), more than ten, or too much to upload at once.
+   */
+  richMedia(assets: readonly AssetView[]): RichMedia | undefined {
+    if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
+    const kinds = assets.map(representation)
+    if (kinds.includes('document')) return undefined
+    let upload = 0
+    const blocks = assets.map((asset, i): InputRichBlock => {
+      const { cached: _, ...input } = this.#input(asset, kinds[i]!, true)
+      if (typeof input.media !== 'string') upload += asset.size
+      return input.type === 'video'
+        ? { type: 'video', video: input }
+        : { type: 'photo', photo: { ...input, type: 'photo' } }
+    })
+    if (upload > RICH_UPLOAD) return undefined
+    return {
+      block: blocks.length === 1 ? blocks[0]! : { type: 'collage', blocks },
+      learn: (message) => {
+        const ids = richFileIds(message.rich_message?.blocks ?? [])
+        if (ids.length !== assets.length) return
+        for (const [i, id] of ids.entries())
+          this.#remember(assets[i]!.sha256!, kinds[i]!, id)
+      },
     }
   }
 

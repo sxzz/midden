@@ -35,6 +35,18 @@ function textParts(text: string, entities: MessageEntity[], from = 0): Part[] {
 
 const isWebm = (asset: AssetView) => asset.mime === 'video/webm'
 
+export const OVERSIZED = '文件超过 Telegram 大小限制，请在网页查看。'
+
+/** The media Telegram can take, and whether some were too large for it. */
+export function sendableAssets(assets: readonly AssetView[]): {
+  assets: AssetView[]
+  oversized: number
+} {
+  const ready = assets.filter((asset) => asset.state === 'ready')
+  const fit = ready.filter((asset) => asset.size <= MAX_TELEGRAM_FILE)
+  return { assets: fit, oversized: ready.length - fit.length }
+}
+
 /**
  * How a collection message goes out: media first (one item carries the
  * start of the text as its caption; albums carry none), then the text.
@@ -44,16 +56,8 @@ export function deliveryParts(
   entities: MessageEntity[],
   assets: readonly AssetView[],
 ): Part[] {
-  let text = baseText
-  const sendable: AssetView[] = []
-  for (const asset of assets) {
-    if (asset.state !== 'ready') continue
-    if (asset.size > MAX_TELEGRAM_FILE) {
-      text += '\n\n文件超过 Telegram 大小限制，请在网页查看。'
-      continue
-    }
-    sendable.push(asset)
-  }
+  const { assets: sendable, oversized } = sendableAssets(assets)
+  const text = baseText + `\n\n${OVERSIZED}`.repeat(oversized)
   if (sendable.length === 1) {
     const caption = prefix(text, CAPTION)
     return [

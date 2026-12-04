@@ -1,5 +1,6 @@
 import { usernamePattern as TELEGRAM_HANDLE } from '#platforms/telegram/resolve.ts'
 import { miniAppLink, startParam } from './links.ts'
+import { joinSections, type Section } from './rich.ts'
 import type { CollectionView, EntityView } from '#library/views.ts'
 import type { InlineKeyboardButton, MessageEntity } from 'grammy/types'
 
@@ -9,6 +10,16 @@ export interface Rendered {
   text: string
   entities: MessageEntity[]
   keyboard?: Keyboard
+  /**
+   * The same content in parts, for a rich message; without them a rich
+   * message splits `text` at its blank lines.
+   */
+  sections?: Section[]
+}
+
+/** A message of sections: its plain text, and the sections kept. */
+export function rendered(sections: Section[], keyboard?: Keyboard): Rendered {
+  return { ...joinSections(sections), keyboard, sections }
 }
 
 // --- Commands --------------------------------------------------------------
@@ -29,17 +40,18 @@ export interface CommandInfo {
   users: boolean
   /** In groups too. */
   groups: boolean
+  /**
+   * In groups, its answer is for whoever asked alone (`is_ephemeral` in the
+   * group's command menu); otherwise everyone there sees it.
+   */
+  ephemeral?: boolean
 }
 
 export const COMMANDS: CommandInfo[] = [
   { name: 'start', description: '开始使用', users: true, groups: false },
   { name: 'save', description: '保存动态', users: true, groups: true },
-  {
-    name: 'usage',
-    description: '查看收藏库统计',
-    users: false,
-    groups: false,
-  },
+  // The site-wide totals, read-only: the same for everyone who may ask.
+  { name: 'usage', description: '查看收藏库统计', users: true, groups: true },
   {
     name: 'passkey',
     description: '添加网页登录的通行密钥',
@@ -52,7 +64,13 @@ export const COMMANDS: CommandInfo[] = [
     users: true,
     groups: false,
   },
-  { name: 'help', description: '查看使用帮助', users: true, groups: true },
+  {
+    name: 'help',
+    description: '查看使用帮助',
+    users: true,
+    groups: true,
+    ephemeral: true,
+  },
 ]
 
 /** The commands `role` may use in a private chat or a group. */
@@ -145,7 +163,7 @@ export function profileURL(entity: EntityView | undefined): string | undefined {
   return undefined
 }
 
-function profileText(collection: CollectionView): Rendered {
+function profileSections(collection: CollectionView): Section[] {
   const entity = root(collection)
   const values = data(entity)
   const name = text(values.name).trim() || collection.author_name?.trim() || ''
@@ -155,15 +173,18 @@ function profileText(collection: CollectionView): Rendered {
   ).trim()
   // Only what the profile has; the link stands in when it has nothing.
   const head = [name, username && `@${username}`].filter(Boolean).join('\n')
-  const body = [head, bio].filter(Boolean).join('\n\n') || collection.url
+  if (!head && !bio) return [{ text: collection.url }]
   const url = profileURL(entity)
-  return {
-    text: body,
-    entities:
-      url && name
-        ? [{ type: 'text_link', offset: 0, length: name.length, url }]
-        : [],
-  }
+  return [
+    {
+      text: head,
+      entities:
+        url && name
+          ? [{ type: 'text_link', offset: 0, length: name.length, url }]
+          : [],
+    },
+    { text: bio },
+  ]
 }
 
 export interface CollectionMessage extends Rendered {
@@ -182,50 +203,45 @@ export function miniAppButton(
   return miniApp ? [[{ text, url: miniAppLink(miniApp, param) }]] : []
 }
 
-/** The final message for a saved collection, before splitting. */
+/**
+ * The final message for a saved collection, before splitting. No ids in
+ * it (the buttons carry them), and the post's text as it is, unquoted.
+ */
 export function collectionMessage(
   collection: CollectionView,
   state: string,
   options: { miniApp?: string; reasons?: string[]; platform?: string } = {},
 ): CollectionMessage {
-  const blocks: string[] = []
-  let entities: MessageEntity[] = []
+  const sections: Section[] = []
   if (isProfile(collection)) {
-    const profile = profileText(collection)
-    blocks.push(profile.text)
-    entities = profile.entities
+    sections.push(...profileSections(collection))
   } else {
     const author = collection.author_name?.trim() ?? ''
     const body = collection.text.trim()
     // Only what the post has: no stand-in author.
     const head = author && body ? `${author}：\n` : author
-    blocks.push(collection.id)
-    if (head || body) blocks.push(head + body)
-    entities.push({ type: 'code', offset: 0, length: collection.id.length })
     const url = profileURL(authorEntity(collection))
-    const authorAt = collection.id.length + 2
-    if (url && author)
-      entities.push({
-        type: 'text_link',
-        offset: authorAt,
-        length: author.length,
-        url,
-      })
-    if (body)
-      entities.push({
-        type: 'blockquote',
-        offset: authorAt + head.length,
-        length: body.length,
-      })
+    sections.push({
+      text: head + body,
+      entities:
+        url && author
+          ? [{ type: 'text_link', offset: 0, length: author.length, url }]
+          : [],
+    })
   }
-  if (state === 'partial') blocks.push('部分内容未保存')
+  if (state === 'partial') sections.push({ text: '部分内容未保存' })
   const unavailable = collection.assets.filter(
     (a) => a.state === 'unavailable',
   ).length
-  if (unavailable) blocks.push(`有${unavailable}个不可用的媒体`)
-  for (const asset of collection.assets)
-    if (asset.alt_text)
-      blocks.push(`媒体 ${asset.position + 1} 描述：${asset.alt_text}`)
+  if (unavailable) sections.push({ text: `有${unavailable}个不可用的媒体` })
+  const described = collection.assets.filter((a) => a.alt_text)
+  if (described.length)
+    sections.push({
+      summary: '媒体描述',
+      text: described
+        .map((a) => `媒体 ${a.position + 1}：${a.alt_text}`)
+        .join('\n'),
+    })
   const reasons = new Set<string>()
   for (const reason of [
     ...collection.warnings,
@@ -235,7 +251,8 @@ export function collectionMessage(
     ...(options.reasons ?? []),
   ])
     reasons.add(reason)
-  for (const reason of reasons) blocks.push(`未完整保存原因：${reason}`)
+  for (const reason of reasons)
+    sections.push({ text: `未完整保存原因：${reason}` })
 
   const source = isProfile(collection) ? hostLabel(options.platform) : '原帖'
   const keyboard: Keyboard = [
@@ -246,7 +263,7 @@ export function collectionMessage(
       startParam.collection(collection.id),
     ),
   ]
-  return { text: blocks.join('\n\n'), entities, keyboard }
+  return { ...rendered(sections, keyboard), keyboard }
 }
 
 /** For a profile, Telegram shows only its avatar. */
@@ -308,9 +325,11 @@ export function progressMessage(
   p: ProgressInput,
   options: { miniApp?: string; platform?: string } = {},
 ): Rendered {
-  let body: string
+  const sections: Section[] = []
   if (p.rootState === 'failed') {
-    body = `动态列表获取失败\n输入：${p.input}\n${p.rootError}`
+    sections.push({
+      text: `动态列表获取失败\n输入：${p.input}\n${p.rootError}`,
+    })
   } else {
     const heading = p.stopped
       ? '采集已中止'
@@ -323,21 +342,27 @@ export function progressMessage(
       0,
       p.total - p.complete - p.partial - p.failed - p.known,
     )
-    body = `${heading}\n${p.url}\n\n本次 ${p.total} 项：已保存 ${p.complete} · 内容不完整 ${p.partial} · 失败 ${p.failed}${p.known ? ` · 原站已删除或封禁 ${p.known}` : ''} · 进行中 ${running}`
-    if (p.limited && !p.done && !p.stopped) body += `（限流中 ${p.limited}）`
+    sections.push({ text: `${heading}\n${p.url}` })
+    let counts = `本次 ${p.total} 项：已保存 ${p.complete} · 内容不完整 ${p.partial} · 失败 ${p.failed}${p.known ? ` · 原站已删除或封禁 ${p.known}` : ''} · 进行中 ${running}`
+    if (p.limited && !p.done && !p.stopped) counts += `（限流中 ${p.limited}）`
     if (p.added !== undefined && p.added + (p.updated ?? 0) > 0)
-      body += `\n其中新增 ${p.added} · 更新 ${p.updated ?? 0}`
+      counts += `\n其中新增 ${p.added} · 更新 ${p.updated ?? 0}`
+    sections.push({ text: counts })
   }
-  if (p.pageError) body += '\n部分页面获取失败。'
+  if (p.pageError) sections.at(-1)!.text += '\n部分页面获取失败。'
   // A complete profile's note: why it has no posts (a protected account the
   // capture account may not see). No failure, so no reason below.
-  if (p.rootState !== 'failed' && p.rootError) body += `\n\n${p.rootError}`
+  if (p.rootState !== 'failed' && p.rootError)
+    sections.push({ text: p.rootError })
   if (p.reasons.length) {
-    body += '\n\n未完整保存原因：'
-    for (const { reason, count } of p.reasons.slice(0, MAX_REASONS))
-      body += `\n• ${cut(reason, REASON_LENGTH)}（${count} 条）`
+    const lines = p.reasons
+      .slice(0, MAX_REASONS)
+      .map(
+        ({ reason, count }) => `• ${cut(reason, REASON_LENGTH)}（${count} 条）`,
+      )
     if (p.reasons.length > MAX_REASONS)
-      body += `\n另有 ${p.reasons.length - MAX_REASONS} 类原因。`
+      lines.push(`另有 ${p.reasons.length - MAX_REASONS} 类原因。`)
+    sections.push({ summary: '未完整保存原因', text: lines.join('\n') })
   }
   const keyboard: Keyboard = [
     [{ text: hostLabel(options.platform), url: p.url }],
@@ -356,7 +381,7 @@ export function progressMessage(
       startParam.collection(p.collectionId),
     ),
   )
-  return { text: body, entities: [], keyboard }
+  return rendered(sections, keyboard)
 }
 
 /** Stop a running profile capture: the bot's one button that acts. */
