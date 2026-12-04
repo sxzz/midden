@@ -444,6 +444,8 @@ test('copy link copies the original’s address, from a row and from the post’
   const menu = page.getByRole('menu')
   const item = (name: string) => menu.getByRole('menuitem', { name })
   await expect(menu.getByRole('menuitem').first()).toHaveText('复制X链接')
+  // The card links to the original already: its row only copies here.
+  await expect(item('打开X原帖')).toHaveCount(0)
   await item('复制X链接').focus()
   await page.keyboard.press('ArrowDown')
   await expect(item('复制本站链接')).toBeFocused()

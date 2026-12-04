@@ -476,15 +476,24 @@ test.describe('a post’s links', () => {
   test('open the original in the device’s browser', async ({ page }) => {
     await miniApp(page)
     await open(page, OWN)
-    // The public link opens; this site's, the Mini App itself, does not.
+    // On the post's own page its card links to the original: only the
+    // public link opens; this site's, the Mini App itself, does not.
     await expect(entry(page, '打开公开页面')).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: /^打开/ })).toHaveCount(2)
+    await expect(page.getByRole('menuitem', { name: /^打开/ })).toHaveCount(1)
+    // A list's row opens its original.
+    await page.keyboard.press('Escape')
+    await page.goto('/')
+    await page
+      .locator('.post')
+      .first()
+      .getByRole('button', { name: '更多操作' })
+      .click()
     await entry(page, '打开X原帖').click()
     await expect
       .poll(async () => (await telegramState(page)).opened)
       .toEqual([expect.stringMatching(/^https:\/\/x\.com\//)])
-    // Left Telegram's Mini App alone, not navigated in it.
-    await expect(page).toHaveURL(new RegExp(`/collection/${POST_ID}$`))
+    // The Mini App stays where it was, not navigated.
+    await expect(page).toHaveURL(/\/$/)
   })
 
   test('are copied in a browser, which cannot send them', async ({ page }) => {

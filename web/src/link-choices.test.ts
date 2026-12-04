@@ -97,6 +97,18 @@ it('opens the original and the public link, not this site’s or Telegram’s', 
     ['public', '打开公开页面'],
   ])
   expect(opens('x.profile')[0]).toEqual(['origin', '打开X主页'])
+  // A collection's own page links to its original on the card already.
+  expect(
+    linkChoices(collection('x.post'), {
+      bot: false,
+      slug: 'own',
+      detail: true,
+    }).map((c) => [c.key, c.open]),
+  ).toEqual([
+    ['origin', undefined],
+    ['site', undefined],
+    ['public', '打开公开页面'],
+  ])
   // A gone original opens no more than it copies.
   const [gone] = linkChoices(
     collection('x.post', { source_state: 'deleted' }),

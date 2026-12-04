@@ -26,6 +26,11 @@ const props = defineProps<{
   open: boolean
   /** ActionMenu's attributes of an item. */
   item: Record<string, unknown>
+  /**
+   * The menu of the collection's own page, whose card links to the
+   * original already: its row copies and shares, and does not open.
+   */
+  detail?: boolean
 }>()
 const emit = defineEmits<{ chose: [] }>()
 
@@ -95,6 +100,7 @@ watch(
 
 const choices = computed(() =>
   linkChoices(props.collection, {
+    detail: props.detail,
     slug: slug.value,
     bot: shareSlug.value
       ? false

@@ -26,6 +26,8 @@ export interface LinkChoice {
 }
 
 export interface LinkContext {
+  /** On the collection's own page, whose card links to the original. */
+  detail?: boolean
   /** The slug of the collection's own public link. */
   slug?: string
   /**
@@ -53,7 +55,7 @@ function gone(collection: Collection): string | undefined {
 
 export function linkChoices(
   collection: Collection,
-  { slug, bot, telegram }: LinkContext,
+  { detail, slug, bot, telegram }: LinkContext,
 ): LinkChoice[] {
   const choices: LinkChoice[] = []
   const original = safeURL(collection.url)
@@ -67,7 +69,9 @@ export function linkChoices(
       label,
       icon: platform?.icon ?? 'i-lucide-link',
       name: `${label}链接`,
-      open: `打开${platform?.name ?? ''}${profile ? '主页' : '原帖'}`,
+      open: detail
+        ? undefined
+        : `打开${platform?.name ?? ''}${profile ? '主页' : '原帖'}`,
       url: reason ? undefined : original,
       reason,
     })

@@ -702,6 +702,7 @@ const CARD_BUTTON =
         :collection="collection"
         :open="menuOpen"
         :item="item"
+        detail
         @chose="menuOpen = false"
       />
       <hr v-if="shareable || deletable" class="separator" />
