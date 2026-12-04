@@ -514,10 +514,10 @@ R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没�
 
 ### 设置
 
-1. 在平时使用这些账号的机器上运行一个正向代理：支持 CONNECT 的 HTTP 代理（如 tinyproxy、Squid）或 SOCKS5 代理。只在 tailnet 的地址上监听，只允许 tailnet 内的地址连接（代理本身不做认证，所以不能对公网或局域网开放）；可以把 CONNECT 的目标限制在 443 端口。
+1. 在平时使用这些账号的机器上运行一个正向代理：支持 CONNECT 的 HTTP 代理（如 tinyproxy、Squid）或 SOCKS5 代理。只在 tailnet 的地址上监听，只允许 tailnet 内的地址连接（代理本身不做认证，所以不能对公网或局域网开放）；可以把 CONNECT 的目标限制在 443 端口；若按主机名过滤，要放行 `x.com`、`api.x.com`、`www.instagram.com` 和 `www.threads.com`，否则对应平台添加账号时报「采集账号代理不可达」。
 2. 在部署机上确认经 tailnet 连得到它：`curl -x http://<home-host>:<port> -sI https://x.com/` 应有回答（容器经部署机的网络出去）。
 3. 在部署目录的 `.env` 中加上 `SESSION_PROXY=http://<home-host>:<port>`（`<home-host>` 是那台机器在 tailnet 中的名字或地址），`docker compose up -d`（或推送后自动部署）。
-4. 看两个进程的启动日志中的 `session proxy reachable`。之后带账号的抓取照常完成，代理的访问日志中只有 X 与 Instagram 主机（`x.com`、`api.x.com`、`www.instagram.com`）的 CONNECT。
+4. 看两个进程的启动日志中的 `session proxy reachable`。之后带账号的抓取照常完成，代理的访问日志中只有 X、Instagram 与 Threads 主机（`x.com`、`api.x.com`、`www.instagram.com`、`www.threads.com`）的 CONNECT。
 5. 关闭：删去 `SESSION_PROXY` 后重启，带账号的请求恢复直接发出。
 
 ## 备份与恢复
