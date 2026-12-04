@@ -67,7 +67,7 @@ export function createXPlatform(
         {
           id: 'x-session',
           defaultProvider: true,
-          credentialHelp: 'Base64 Cookie，需包含 auth_token 和 ct0。',
+          credentialHelp: 'x.com 的浏览器 Cookie，需包含 auth_token 和 ct0。',
           authentication: 'session',
           entityTypes: entityTypes.map((t) => t.name),
           capabilities: capabilities([

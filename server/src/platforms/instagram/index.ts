@@ -47,8 +47,7 @@ export function createInstagramPlatform(
         {
           id: PROVIDER,
           defaultProvider: true,
-          credentialHelp:
-            'Base64 浏览器 Cookie，需包含 sessionid；保留 csrftoken、ds_user_id、mid 和 ig_did。',
+          credentialHelp: 'instagram.com 的浏览器 Cookie，需包含 sessionid。',
           authentication: 'session',
           entityTypes: entityTypes.map((t) => t.name),
           capabilities: [

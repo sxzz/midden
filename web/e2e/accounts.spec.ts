@@ -22,7 +22,7 @@ test('Instagram, Threads and X choose their accounts independently', async ({
         public: false,
         can_add: true,
         selected_account_id: '',
-        help: 'Base64 Cookie，需包含 sessionid。',
+        help: 'instagram.com 的浏览器 Cookie，需包含 sessionid。',
       },
       {
         id: 'threads',
@@ -30,7 +30,7 @@ test('Instagram, Threads and X choose their accounts independently', async ({
         public: false,
         can_add: true,
         selected_account_id: '',
-        help: '复制 threads.com 的 Cookie，需包含 sessionid 与 csrftoken。',
+        help: 'threads.com 的浏览器 Cookie，需包含 sessionid 和 csrftoken。',
       },
     ],
     accounts: [
@@ -165,7 +165,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   const platform: Record<string, unknown> = {
     id: 'x',
     name: 'X',
-    help: 'Base64 Cookie，需包含 auth_token 和 ct0。',
+    help: 'x.com 的浏览器 Cookie，需包含 auth_token 和 ct0。',
     public: true,
     can_add: true,
   }
@@ -255,7 +255,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   await expect(page.getByLabel('凭据')).toBeHidden()
   await page.getByRole('button', { name: '添加账号' }).click()
   const sheet = page.getByRole('dialog', { name: '添加 X 账号' })
-  await expect(sheet).toContainText('Base64 Cookie')
+  await expect(sheet).toContainText('x.com 的浏览器 Cookie')
 
   const credential = sheet.getByLabel('凭据')
   const submit = sheet.getByRole('button', { name: '验证并添加' })
