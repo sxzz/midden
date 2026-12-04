@@ -43,7 +43,7 @@ import {
 } from './send.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Media } from './media.ts'
-import type { MessageEntity } from 'grammy/types'
+import type { Message, MessageEntity } from 'grammy/types'
 
 const POLL = 5000
 const MIN_BACKOFF = 5000
@@ -525,9 +525,12 @@ export class DeliveryWorker {
 
   /**
    * The whole result as one rich message: its media (one, or a collage of
-   * up to ten photos and videos), text and buttons. A text-only one takes
-   * the place of the status message the chat saw. `unfit` when it does not
-   * fit one, `refused` when Telegram refused it: the parts follow then.
+   * up to ten photos and videos), text and buttons. It takes the place of
+   * the status message the chat saw, edited into it media and all
+   * (`editMessageText` takes a rich message, uploads included, since Bot
+   * API 10.4); a new message follows only when that one is gone or
+   * Telegram will not edit it so. `unfit` when it does not fit one,
+   * `refused` when Telegram refused it: the parts follow then.
    */
   async #rich(
     delivery: Delivery,
@@ -551,11 +554,18 @@ export class DeliveryWorker {
     const target = this.#target(delivery, 'chat')
     const status = this.#current(delivery)
     try {
-      if (status && !media && (await this.#editRich(delivery, status, rich)))
-        return this.#richDone(delivery)
       if (status) {
-        // The media go below the user's link, so the status message goes.
-        await deleteSent(api, target, status)
+        const edited = await this.#editRich(delivery, status, rich, !!media)
+        if (edited) {
+          if (edited !== true) media?.learn(edited)
+          return this.#richDone(delivery)
+        }
+      }
+      // Still there, as Telegram would not edit it: it goes, the result
+      // takes its place below the user's link.
+      const left = this.#current(delivery)
+      if (left) {
+        await deleteSent(api, target, left)
         this.#sent(delivery, undefined)
       }
       const sent = await api.sendRichMessage(
@@ -576,21 +586,36 @@ export class DeliveryWorker {
     }
   }
 
-  /** Edit the status message into the result; false if it is gone. */
+  /**
+   * Edit the status message into the result: the edited message (whose
+   * media's file ids are learnt), true when there is nothing to learn,
+   * false when it is gone, or, with media, when Telegram refused the edit
+   * and a new message is to be tried.
+   */
   async #editRich(
     delivery: Delivery,
     status: Sent,
     rich: ReturnType<typeof richMessage>,
-  ): Promise<boolean> {
+    withMedia: boolean,
+  ): Promise<Message | boolean> {
     try {
-      await this.#d.api.editMessageText(delivery.chatId, status.id, rich, {
-        reply_markup: { inline_keyboard: [] },
-      })
-      return true
+      return await this.#d.api.editMessageText(
+        delivery.chatId,
+        status.id,
+        rich,
+        { reply_markup: { inline_keyboard: [] } },
+      )
     } catch (error) {
       if (unchanged(error)) return true
-      if (!gone(error)) throw error
-      this.#sent(delivery, undefined)
+      if (gone(error)) {
+        this.#sent(delivery, undefined)
+        return false
+      }
+      if (!withMedia || !isRefused(error)) throw error
+      this.#d.ctx.logger.info(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused editing the status into a result with media; sending it anew',
+      )
       return false
     }
   }

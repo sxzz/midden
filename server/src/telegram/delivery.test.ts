@@ -85,7 +85,18 @@ function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
         rich_message: { blocks: richBlocks(args[1]) },
       }
     }),
-    editMessageText: record('editMessageText', () => true),
+    // A rich edit answers with the message, as Telegram does: its media
+    // with their file ids.
+    editMessageText: record('editMessageText', (args) => {
+      const rich = args[2]
+      if (typeof rich !== 'object') return true
+      const media = (rich as { blocks: { type: string }[] }).blocks.some(
+        (b) => b.type === 'photo' || b.type === 'collage',
+      )
+      if (refuseRich.has('editMessageText') && media)
+        throw refusal('editMessageText')
+      return { message_id: args[1], rich_message: { blocks: richBlocks(rich) } }
+    }),
     editEphemeralMessageText: record('editEphemeralMessageText', () => true),
     deleteEphemeralMessage: record('deleteEphemeralMessage', () => true),
     deleteMessage: record('deleteMessage', () => true),
@@ -107,6 +118,8 @@ function setup(
     fail?: boolean
     refuseRich?: boolean
     refuseEphemeral?: boolean
+    /** Telegram will not edit a text message into one with media. */
+    refuseMediaEdit?: boolean
   } = {},
 ) {
   ctx = testContext({
@@ -139,7 +152,10 @@ function setup(
   })
   ctx.queue.start()
   const { api, calls } = fakeApi(
-    new Set(options.refuseRich ? ['sendRichMessage'] : []),
+    new Set([
+      ...(options.refuseRich ? ['sendRichMessage'] : []),
+      ...(options.refuseMediaEdit ? ['editMessageText'] : []),
+    ]),
     options.refuseEphemeral,
   )
   const worker = new DeliveryWorker({
@@ -362,6 +378,69 @@ describe('telegram delivery', () => {
     expect(
       ctx.db.$client.prepare('SELECT file_id FROM telegram_media').all(),
     ).toEqual([{ file_id: 'rich-photo' }])
+  })
+
+  test('a photo post: the status message the chat saw is edited into the result, photo and all', async () => {
+    const { ctx, worker, calls, admin } = setup(1)
+    handle(
+      { ctx, version: 'dev' },
+      request(admin, { links: ['https://fake.test/p/1'] }),
+    )
+    await Promise.resolve()
+    await worker.runDue()
+    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    const status = ctx.db.select().from(telegramDeliveries).get()!.messageId
+    await ctx.queue.drain()
+    ctx.db
+      .update(telegramDeliveries)
+      .set({ nextAt: new Date(0) })
+      .run()
+    await worker.runDue()
+    // Nothing deleted, nothing new: the same message, now the post.
+    expect(calls.map((c) => c.method)).toEqual([
+      'sendRichMessage',
+      'editMessageText',
+    ])
+    const edit = calls[1]!
+    expect(edit.args[1]).toBe(status)
+    expect(
+      (edit.args[2] as { blocks: { type: string }[] }).blocks.map(
+        (b) => b.type,
+      ),
+    ).toEqual(['photo', 'paragraph', 'buttons', 'buttons'])
+    expect(read(edit).text).toBe('Author：\nhello')
+    // The photo's file id, from the edited message, for the next time.
+    expect(
+      ctx.db.$client.prepare('SELECT file_id FROM telegram_media').all(),
+    ).toEqual([{ file_id: 'rich-photo' }])
+    expect(ctx.db.select().from(telegramDeliveries).get()).toMatchObject({
+      state: 'done',
+      messageId: status,
+    })
+  })
+
+  test('a status message Telegram will not edit into media goes, and the result is sent anew', async () => {
+    const { ctx, worker, calls, admin } = setup(1, { refuseMediaEdit: true })
+    handle(
+      { ctx, version: 'dev' },
+      request(admin, { links: ['https://fake.test/p/1'] }),
+    )
+    await Promise.resolve()
+    await worker.runDue()
+    await ctx.queue.drain()
+    ctx.db
+      .update(telegramDeliveries)
+      .set({ nextAt: new Date(0) })
+      .run()
+    await worker.runDue()
+    expect(calls.map((c) => c.method)).toEqual([
+      'sendRichMessage',
+      'editMessageText',
+      'deleteMessage',
+      'sendRichMessage',
+    ])
+    expect(read(calls[3]!).text).toBe('Author：\nhello')
+    expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
   })
 
   test('a rich message Telegram refuses: one photo with its caption, then the buttons under it', async () => {
