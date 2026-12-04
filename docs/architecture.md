@@ -872,27 +872,33 @@ Bot 在网页进程中运行。worker 的通知（存储用量提醒）不经过
 
 Bot 只做三件事：采集（发链接，或转发频道的动态）、帮人登录（`/passkey`、`/login` 与 Mini App 的入口）和通知；查看、整理、更新、删除收藏和管理采集账号都在网页中。
 
-回答谁：管理员（`OWNER_TELEGRAM_ID`）和绑定了 Telegram 账号的用户（见「认证」的 Telegram 账号），每条消息按发送者的 Telegram id 查一次（`telegramPrincipal`）。群组中同样回答管理员和绑定的用户（Q142），只在他们 @Bot、用 `/命令@Bot` 或在回复、提及中带链接时（`threadLinks`），其他人一律忽略。每个人采集的发起者都是他自己（多用户设计 10.10），用他的账号选择；结果、进度回复在他发消息的聊天中（私聊是他自己的，群组中回复在群组里）。私聊中两者以外的人每条消息都得到一句「先在网页的「设置 → 登录方式」中绑定 Telegram。」和打开网页这一页的「打开设置」按钮（`WEB_APP_URL` 是 https 时）。
+回答谁：管理员（`OWNER_TELEGRAM_ID`）和绑定了 Telegram 账号的用户（见「认证」的 Telegram 账号），每条消息按发送者的 Telegram id 查一次（`telegramPrincipal`）。群组中同样回答管理员和绑定的用户（Q142），只在他们 @Bot、用 `/命令@Bot` 或在回复、提及中带链接时（`threadLinks`），其他人一律忽略。每个人采集的发起者都是他自己（多用户设计 10.10），用他的账号选择；结果、进度回复在他发消息的聊天中（私聊是他自己的，群组中回复在群组里）。群组中只有结果（动态或账号的预览、账号采集结束时的汇总、`/usage`）大家都看得到；进度（「正在采集…」、排队、限流、账号采集的进度和「中止」按钮）、错误（不能用的命令、「请在私聊中使用此命令。」、链接无效、采集失败……）和 `/help` 是 ephemeral 消息，只有发起的人看得到（见下文「群组中的 ephemeral 消息」）。私聊中没有 ephemeral 消息。私聊中两者以外的人每条消息都得到一句「先在网页的「设置 → 登录方式」中绑定 Telegram。」和打开网页这一页的「打开设置」按钮（`WEB_APP_URL` 是 https 时）。
 
 | 命令           | 管理员                                                                                             | 绑定的用户         | 群组中 |
 | -------------- | -------------------------------------------------------------------------------------------------- | ------------------ | ------ |
 | `/start`       | 能用的命令、版本、「打开」；`/start login_<id>`（登录页的链接）等同对那个域名的 `/login`           | 同左               | 否     |
 | 链接、`/save`  | 保存，每次最多 200 个                                                                              | 同左，以他自己采集 | 是     |
 | 转发的频道动态 | 保存这条动态，另有两个按钮（见下）                                                                 | 同左，以他自己采集 | 否     |
-| `/usage`       | 动态、账号、含图片的动态、含视频的动态、已用空间：网页的全站统计（`libraryStats`）去掉按时间的几项 | 否                 | 否     |
+| `/usage`       | 动态、账号、含图片的动态、含视频的动态、已用空间：网页的全站统计（`libraryStats`）去掉按时间的几项 | 同左，同样的全站统计（只读） | 是，大家都看得到 |
 | `/passkey`     | 给自己添加通行密钥的链接，每个域名一个                                                             | 同左，他自己的     | 否     |
 | `/login`       | 在浏览器中以自己登录的一次性链接，主域名的一个，10 分钟有效                                        | 同左，他自己的     | 否     |
-| `/help`        | 能用的命令、「打开」                                                                               | 同左               | 是     |
+| `/help`        | 能用的命令、「打开」                                                                               | 同左               | 是，只有发起的人看得到 |
 
-不能用的命令答「操作失败，使用 /help 查看用法。」，群组中只能私聊用的答「请在私聊中使用此命令。」。命令菜单按人设置（`setMyCommands`，`presentation.ts` 的 `commandsFor`）：管理员的私聊（启动时）、管理员和绑定的用户在每个群组中（`chat_member`，他在这个群组里第一次发消息时）、每个绑定了的用户的私聊（启动时、绑定或解绑时、他发消息时）；更大的范围都没有命令，所以别人看不到。一个人从没打开过与 Bot 的私聊时 Telegram 答 `chat not found`，只记 debug，等他发消息时再设；设过的范围只记在进程内存中。
+不能用的命令答「操作失败，使用 /help 查看用法。」，群组中只能私聊用的答「请在私聊中使用此命令。」。命令菜单按人设置（`setMyCommands`，`presentation.ts` 的 `commandsFor`；群组中的 `/help` 带 `is_ephemeral`，从菜单发出时这条命令本身也只有 Bot 看得到）：管理员的私聊（启动时）、管理员和绑定的用户在每个群组中（`chat_member`，他在这个群组里第一次发消息时）、每个绑定了的用户的私聊（启动时、绑定或解绑时、他发消息时）；更大的范围都没有命令，所以别人看不到。一个人从没打开过与 Bot 的私聊时 Telegram 答 `chat not found`，只记 debug，等他发消息时再设；设过的范围只记在进程内存中。
 
 转发（`forwards.ts`）：私聊中转发给 Bot 的消息按它的来源（Bot API 的 `forward_origin`）处理。来自频道（`channel`）的，采集的就是那条动态，而不是正文里的链接：公开频道是 `t.me/<用户名>/<编号>`，私有频道（没有用户名）是 `t.me/c/<id>/<编号>`（id 是 Bot API 的聊天 id 去掉 `-100`），经采集账号按 id 读取，账号不是成员时采集失败并说明「采集账号看不到这个频道：私有频道需要账号先加入」；没有 Telegram 采集账号时与发链接一样回答。保存的结果照常经 `telegram_deliveries` 发送，另回一条「来自频道「…」。」，带一个按钮「采集整个频道」（`/channel_save <id> [用户名]`，以默认选项采集频道，与发频道链接相同）。定期更新只在网页中设置。隐藏了来源的转发、用户或群组的消息，若其中没有能保存的链接，回答为什么不能采集（「这条转发隐藏了来源…」「这是用户的消息，只能采集频道的动态。」「这是群组的消息…」）；有链接的照旧保存链接。群组中的转发不处理。
 
+消息（`send.ts`、`rich.ts`）：文字消息都先作为 rich message（Bot API 10.1–10.3 的 `sendRichMessage`，`editMessageText` 的 `rich_message`）发送：每段（`presentation.ts` 的 `Section`）一个 `paragraph`，次要的内容收进可展开的 `details`（「媒体描述」、账号采集的「未完整保存原因」），按钮是消息里的 `buttons` 块（每行一块），不再是消息下面的 inline keyboard。消息中不出现收藏、记录或任务的 id（UUID），它们只在按钮的链接和回调里；动态的正文照原样是普通段落，不再放在引用（blockquote）里。Telegram 拒绝 rich message（400）时同一条内容改发普通消息：文字加 entities，按钮回到 inline keyboard，记 `telegram refused a rich message; sending it plain`（warn，只有 `description`）。Bot API 没有说不支持 rich message 的旧客户端看到什么，也没有给旧客户端的备用文字，服务端无从得知对方的客户端版本，所以只有 Telegram 拒绝时才退回普通消息。
+
+动态或账号的结果尽量是一条 rich message：媒体在前（一个是 `photo` 或 `video` 块，多个是最多 10 个的 `collage`），然后正文、说明和按钮；上传过的媒体照旧用 `file_id`，发出后从返回消息的块中记下新的 `file_id`。媒体中有文件、GIF 或 WebM（这些按文件发送）、超过 10 个、这一次要上传的超过 50 MB，或文字超过 30000 字时，照旧按段发送（媒体和相册在前，一个媒体带说明文字，文字在后），其中的文字仍先试 rich message。结果的 rich message 被拒绝时也改为按段发送，其余各段都发普通消息。
+
+群组中的 ephemeral 消息（Bot API 10.2–10.4 的 `ephemeral_message_parameters`）：命令和链接的回复中，不是结果的（`Reply.public` 未设）只发给发起的人：按下按钮的回答用 `callback_query_id`（先回答，再 `answerCallbackQuery`）；从菜单发出的 ephemeral 命令（收到的消息有 `ephemeral_message_id`、`message_id` 为 0，不需要 @Bot）用 `receiver_user_id` 加 `reply_parameters.ephemeral_message_id`；普通消息用 `receiver_user_id`，回复他的消息。群组中的 `telegram_deliveries` 记下发起者（`receiver_id`），进度和失败是给他的 ephemeral 消息，之后用 `editEphemeralMessageText` 更新（`ephemeral` 列表示 `message_id` 是 ephemeral 消息自己的 id）；结果出来时用 `deleteEphemeralMessage` 删掉进度，再把结果发到群组，回复他的消息（从 ephemeral 命令发起的不回复，别人看不到那条）。按 Bot API，不是群组管理员的 Bot 只能在按钮回调或收到 ephemeral 消息后 15 秒内发 ephemeral 消息，管理员 Bot 随时可以发给任何成员。Telegram 拒绝时（400，Bot 不是管理员，或已过了 15 秒）这条消息就不发了，绝不改发到群组：只给发起者的内容（进度、错误、`/help`、「请在私聊中使用此命令。」等）大家永远看不到。命令的回复被拒时记 `telegram refused an ephemeral reply; it is dropped`（debug），附带的一次性链接立即作废；delivery 被拒时记 `telegram refused an ephemeral message; the asker’s messages are dropped`（info），并记下 `receiver_refused`，之后这条 delivery 不再给发起者发任何消息（也不再尝试），结果照常发到群组。没有 `receiver_id` 的群组 delivery 同样不发进度。所以群组里不会留下发到一半的公开进度消息。ephemeral 消息可能过一段时间或客户端重启后自己消失；编辑一条已经不在的 ephemeral 消息被拒绝时，重新发一条。
+
 按钮：除了进行中的账号采集的「中止」（回调 `/collection_stop <请求>`，只接受管理员和绑定的用户，且只停按的人自己的请求，别人的答「操作失败」）和转发的频道动态下的按钮（同样，以按的人采集），都是链接。小程序的按钮都是 Main Mini App 的直接链接 `https://t.me/<Bot 的用户名>?startapp=<参数>`（`telegram/links.ts`；用户名来自启动时的 `getMe`，要在 BotFather 中把 Main Mini App 设为网页的地址，并设置 `WEB_APP_URL`），所以群组中也显示。参数是 `c_<收藏 id>`、`r_<记录 id>`、`i_<邀请令牌>`、`b_<绑定令牌>`，都在 `startapp` 允许的 `[A-Za-z0-9_-]` 与 512 字以内。
 
-- 采集中：「在小程序查看进度」，消息照旧自动更新；失败：「在小程序查看详情」。
+- 采集中：「在小程序查看进度」，消息照旧自动更新（群组中是发起者的 ephemeral 消息）；失败：「在小程序查看详情」。
 - 完成（动态或账号的预览）：「原帖」，账号为「在 <平台> 查看」；「在小程序中打开」。
-- 账号的采集进度：主页链接「在 <平台> 查看」、「中止」（进行中时）、「在小程序查看进度」、「在小程序中打开」。
+- 账号的采集进度：主页链接「在 <平台> 查看」、「中止」（进行中时）、「在小程序查看进度」、「在小程序中打开」。群组中进行中的进度只有发起者看得到，结束（完成或中止）时的汇总发到群组；第一页失败是错误，仍只给发起者。
 - `/start`、`/help`：「打开」（`?startapp`）。
 
 「在 <平台> 查看」的平台名取自平台注册表（`Platforms.nameOf`：按链接的域名找到平台，用它的 `displayName`），所以每个平台都是自己的名字，如「在 Telegram 查看」；注册表里没有的链接是「查看原链接」。
@@ -908,4 +914,4 @@ Bot 只做三件事：采集（发链接，或转发频道的动态）、帮人�
 
 菜单打开时就读好公开链接和 Bot 用户名，点击时直接写剪贴板（等过网络再写可能被浏览器拒绝）。复制后的提示写明是哪个链接。发到 Telegram 时附带账号的名字，或动态作者与正文第一行（最多 100 字），经 SDK 的 `shareURL`（打开 `t.me/share/url`）由用户选聊天；不用 `shareMessage`，因为它的每条消息要先由服务端经 Bot API 生成（`savePreparedInlineMessage`）。
 
-每个需要发送的结果（抓取状态与结果、账号进度）是一条 `telegram_deliveries`，按段发送并记录进度，重启后从中断处继续。上传过的媒体按 Bot 记录 `file_id`，再次发送时直接复用。
+每个需要发送的结果（抓取状态与结果、账号进度）是一条 `telegram_deliveries`，按段发送并记录进度（一条 rich message 发出即全部完成），重启后从中断处继续。上传过的媒体按 Bot 记录 `file_id`，再次发送时直接复用。
