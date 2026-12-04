@@ -1,3 +1,4 @@
+import { inlineScriptSources } from '../../scripts/inline-scripts.ts'
 import { mockDesktop } from './desktop-mock'
 import { expect, test, type Page } from './test'
 
@@ -75,4 +76,63 @@ test.describe('on a touch screen', () => {
       await expect(slider).toHaveValue(applied ? '10' : '6')
     })
   }
+})
+
+// As deployed, under a CSP that allows inline scripts only by their hash
+// (scripts/prepare-web-assets.ts). A stored size applied any later than
+// index.html's script leaves some container queries answered at 16px.
+test.describe('a stored size under the deployed CSP', () => {
+  async function serve(page: Page) {
+    await page.addInitScript(() =>
+      localStorage.setItem('midden.textSize', '20'),
+    )
+    await mockDesktop(page)
+    await page.route(
+      (url) => url.pathname === '/',
+      async (route) => {
+        const response = await route.fetch()
+        const inline = inlineScriptSources(await response.text())
+        await route.fulfill({
+          response,
+          headers: {
+            ...response.headers(),
+            'content-security-policy': `script-src 'self' ${inline.join(' ')}`,
+          },
+        })
+      },
+    )
+  }
+
+  test('applies before the app’s modules run', async ({ page }) => {
+    await serve(page)
+    await page.route('**/src/main.ts*', (route) => route.abort())
+    await page.goto('/')
+    // The property, not the size: in development the stylesheet that reads
+    // it comes with those modules.
+    await expect(root(page)).toHaveAttribute('style', /--text-scale: 125%/)
+  })
+
+  // At 20px the labels start at 1600px: this width has them at 16px only.
+  // A scrollbar narrows the root, so the expectation is read from it.
+  for (const width of [1560, 1660])
+    test(`the rail's labels follow it on every reload (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await serve(page)
+      await page.goto('/')
+      const label = page
+        .getByRole('banner')
+        .getByRole('link', { name: '探索', exact: true })
+        .getByText('探索', { exact: true })
+      for (let load = 0; load < 6; load++) {
+        if (load) await page.reload()
+        await expect(page.getByRole('banner')).toBeVisible()
+        const wide = await page.evaluate(
+          () => document.querySelector('#app')!.clientWidth >= 80 * 20,
+        )
+        expect(wide).toBe(width > 1600)
+        await expect(label).toBeVisible({ visible: wide })
+      }
+    })
 })
