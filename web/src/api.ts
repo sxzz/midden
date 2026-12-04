@@ -244,6 +244,7 @@ export type ApiTokenUsage = Ok<(typeof client.tokens)[':id']['usage']['$get']>
 export type Instance = Ok<typeof client.instance.$get>
 export type LitestreamStatus = Instance['litestream']
 export type TelegramApp = Instance['telegram_app']
+export type TelegramStorage = NonNullable<Instance['telegram_storage']>
 export type StorageReport = Ok<typeof client.storage.$get>
 export type StorageAlerts = StorageReport['alerts']
 export type StorageDay = StorageReport['history'][number]

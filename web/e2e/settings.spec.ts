@@ -130,6 +130,79 @@ test.describe('on a wide window', () => {
       expect(await overflow(page)).toBe(0)
     }
   })
+
+  test('the storage chat for inline mode: one the bot administers, or one entered', async ({
+    page,
+  }) => {
+    await mockDesktop(page)
+    // Made-up chats.
+    const channel = { id: '-1001234567890', type: 'channel', title: '存图' }
+    const chats = [
+      {
+        id: '-1009876543210',
+        type: 'supergroup',
+        title: '备份群',
+        can_post: true,
+      },
+      { ...channel, can_post: true },
+    ]
+    let chat: object | null = null
+    const sent: unknown[] = []
+    await page.route('**/v1/instance', (route) =>
+      route.fulfill({
+        json: {
+          dev: false,
+          bot: 'running',
+          litestream: { enabled: false },
+          telegram_app: { api_id: null, api_hash: null },
+          telegram_storage: { chat, chats },
+        },
+      }),
+    )
+    await page.route('**/v1/instance/telegram-storage', (route) => {
+      const asked = route.request().postDataJSON().chat as string | null
+      sent.push(asked)
+      if (asked === '@nope')
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: '找不到这个频道或群组：请先把机器人添加进去，并设为管理员',
+          },
+        })
+      chat = chats.find((c) => c.id === asked) ?? (asked ? channel : null)
+      return route.fulfill({ json: { chat, chats } })
+    })
+    await page.goto('/settings/admin/telegram')
+    const section = page.locator('.section', {
+      has: page.getByRole('heading', { name: '存图频道' }),
+    })
+    await expect(section.locator('.row')).toHaveText([
+      /不使用✓/,
+      /备份群群组/,
+      /存图频道/,
+      /填写ID或链接/,
+    ])
+    await section.locator('.row', { hasText: '存图' }).click()
+    await expect(section.locator('.row', { hasText: '存图' })).toContainText(
+      '✓',
+    )
+    await expect(
+      section.locator('.row', { hasText: '不使用' }),
+    ).not.toContainText('✓')
+    // Entered: the server's refusal shows in the sheet.
+    await section.getByRole('button', { name: '填写ID或链接' }).click()
+    const sheet = page.getByRole('dialog', { name: '存图频道' })
+    await sheet.getByRole('textbox').fill('@nope')
+    await sheet.getByRole('button', { name: '保存' }).click()
+    await expect(sheet.getByRole('alert')).toContainText('找不到这个频道或群组')
+    await sheet.getByRole('button', { name: '关闭' }).click()
+    await expect(sheet).toBeHidden()
+    await section.getByRole('button', { name: '不使用' }).click()
+    await expect(section.locator('.row', { hasText: '不使用' })).toContainText(
+      '✓',
+    )
+    expect(sent).toEqual([channel.id, '@nope', null])
+  })
 })
 
 /** How far the page scrolls past the window. */

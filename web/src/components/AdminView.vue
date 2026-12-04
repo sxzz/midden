@@ -6,6 +6,7 @@ import {
   type LibrarySize,
   type LitestreamStatus,
   type TelegramApp,
+  type TelegramStorage,
 } from '../api'
 import { onShown } from '../composables/useShown'
 import { toast, toastFailure } from '../composables/useToast'
@@ -13,6 +14,7 @@ import BackupSection from './BackupSection.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import OriginList from './OriginList.vue'
 import TelegramAppSection from './TelegramAppSection.vue'
+import TelegramStorageSection from './TelegramStorageSection.vue'
 import ListButton from './ui/ListButton.vue'
 import ListSection from './ui/ListSection.vue'
 
@@ -20,7 +22,8 @@ import ListSection from './ui/ListSection.vue'
 // settings. Its entries (settings-sections.ts) are shown here one at a
 // time: the domains the app may be used from; what storage is used; the
 // background jobs; where Litestream replicates the database; the Telegram
-// application capture accounts sign in as. Without an entry, on a
+// application capture accounts sign in as, and, with a bot, the chat inline
+// mode stores media in. Without an entry, on a
 // development server, deleting everything.
 // The charts and the job list load with their entries, not with the app.
 const StorageView = defineVaporAsyncComponent(() => import('./StorageView.vue'))
@@ -34,11 +37,13 @@ const emit = defineEmits<{
 const dev = shallowRef(false)
 const litestream = shallowRef<LitestreamStatus>()
 const telegramApp = shallowRef<TelegramApp>()
+const telegramStorage = shallowRef<TelegramStorage>()
 async function loadInstance() {
   try {
     const instance = await call(client.instance.$get())
     dev.value = instance.dev
     telegramApp.value = instance.telegram_app
+    telegramStorage.value = instance.telegram_storage ?? undefined
     litestream.value = instance.litestream.enabled
       ? instance.litestream
       : undefined
@@ -103,11 +108,14 @@ async function clearAll() {
       没有配置Litestream。
     </p>
   </template>
-  <TelegramAppSection
-    v-else-if="entry === 'telegram'"
-    :app="telegramApp"
-    @saved="telegramApp = $event"
-  />
+  <template v-else-if="entry === 'telegram'">
+    <TelegramAppSection :app="telegramApp" @saved="telegramApp = $event" />
+    <TelegramStorageSection
+      v-if="telegramStorage"
+      :storage="telegramStorage"
+      @saved="telegramStorage = $event"
+    />
+  </template>
   <ListSection v-else-if="dev" title="开发模式">
     <ListButton
       label="删除全部收藏和采集记录"

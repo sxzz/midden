@@ -102,6 +102,17 @@ test("a section's rows are in the text colour too: only what deletes is red", as
           stale_after_minutes: 20,
         },
         telegram_app: { api_id: 123456, api_hash: null },
+        telegram_storage: {
+          chat: null,
+          chats: [
+            {
+              id: '-1001234567890',
+              type: 'channel',
+              title: '存图',
+              can_post: true,
+            },
+          ],
+        },
       },
     }),
   )
@@ -110,7 +121,7 @@ test("a section's rows are in the text colour too: only what deletes is red", as
     route.fulfill({ status: 500, json: { error: '读取失败' } }),
   )
   const pages: [string, RegExp][] = [
-    ['/settings/admin/telegram', /api_hash/],
+    ['/settings/admin/telegram', /填写ID或链接/],
     ['/settings/admin/backup', /备份心跳超时/],
     ['/settings/admin/jobs', /暂停全部/],
     ['/settings/admin/origins', /添加域名/],

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVaporApp, nextTick, type Component } from 'vue'
+import { APIError } from '../api'
 import { mockApi } from '../testing/api'
 import { fakeHost } from '../testing/host'
 import KeepAliveHost from '../testing/KeepAliveHost.vue'
@@ -357,5 +358,136 @@ describe('Admin Panel', () => {
     expect(JSON.parse(put[1].body!)).toEqual({ stale_after_minutes: 5 })
     expect(el.textContent).toContain('5分钟')
     expect(el.querySelector('dialog[open]')).toBeNull()
+  })
+
+  describe('Telegram', () => {
+    // Made-up chats.
+    const CHANNEL = { id: '-1001234567890', type: 'channel', title: '存图' }
+    const GROUP = {
+      id: '-1009876543210',
+      type: 'supergroup',
+      title: '备份群',
+      username: 'backup_group',
+    }
+    const telegramApi = (
+      storage: object | null,
+      put: (chat: string | null) => unknown,
+    ) =>
+      mockApi((path, request) => {
+        if (path === '/instance')
+          return {
+            dev: false,
+            litestream: NO_BACKUP,
+            telegram_app: { api_id: null, api_hash: null },
+            telegram_storage: storage,
+          }
+        if (path === '/instance/telegram-storage' && request.method === 'PUT')
+          return put(JSON.parse(request.body!).chat)
+        return
+      })
+    const rows = (el: HTMLElement) =>
+      [...el.querySelectorAll('section')]
+        .find((s) => s.querySelector('h2')?.textContent?.trim() === '存图频道')!
+        .querySelectorAll('button')
+    const row = (el: HTMLElement, label: string) =>
+      [...rows(el)].find((b) => b.textContent?.includes(label))!
+
+    it('has no storage chat without a bot', async () => {
+      telegramApi(null, () => undefined)
+      const el = mount(AdminView, { entry: 'telegram' })
+      await settle()
+      expect(el.textContent).toContain('api_hash')
+      expect(titles(el)).toEqual([])
+    })
+
+    it('offers the chats the bot administers, and saves the one chosen', async () => {
+      const chats = [
+        { ...GROUP, can_post: true },
+        { ...CHANNEL, can_post: true },
+      ]
+      const calls = telegramApi({ chat: null, chats }, (chat) => ({
+        chat: chats.find((c) => c.id === chat) ?? null,
+        chats,
+      }))
+      const el = mount(AdminView, { entry: 'telegram' })
+      await settle()
+      expect(titles(el)).toEqual(['存图频道'])
+      expect([...rows(el)].map((b) => b.textContent?.trim())).toEqual([
+        '不使用✓',
+        '备份群群组 · @backup_group',
+        '存图频道',
+        '填写ID或链接›',
+      ])
+      row(el, '存图').click()
+      await settle()
+      const put = calls.mock.calls.find(
+        ([p]) => p === '/instance/telegram-storage',
+      )!
+      expect(JSON.parse(put[1].body!)).toEqual({ chat: CHANNEL.id })
+      expect(row(el, '存图').textContent).toContain('✓')
+      expect(row(el, '不使用').textContent).not.toContain('✓')
+    })
+
+    it('takes an id or link, and shows why the server refused it', async () => {
+      const calls = telegramApi({ chat: null, chats: [] }, (chat) => {
+        if (chat === '@nope')
+          throw new APIError(
+            400,
+            '找不到这个频道或群组：请先把机器人添加进去，并设为管理员',
+          )
+        return { chat: CHANNEL, chats: [] }
+      })
+      const el = mount(AdminView, { entry: 'telegram' })
+      await settle()
+      row(el, '填写ID或链接').click()
+      await settle()
+      const input = el.querySelector<HTMLInputElement>('dialog[open] input')!
+      const submit = async (value: string) => {
+        input.value = value
+        input.dispatchEvent(new Event('input'))
+        await settle()
+        el.querySelector<HTMLButtonElement>(
+          'dialog[open] [type=submit]',
+        )!.click()
+        await settle()
+      }
+      await submit('@nope')
+      expect(
+        el.querySelector('dialog[open] [role=alert]')?.textContent,
+      ).toContain('找不到这个频道或群组')
+      await submit('https://t.me/c/1234567890/3')
+      expect(el.querySelector('dialog[open]')).toBeNull()
+      expect(
+        calls.mock.calls
+          .filter(([p]) => p === '/instance/telegram-storage')
+          .map(([, r]) => JSON.parse(r.body!)),
+      ).toEqual([{ chat: '@nope' }, { chat: 'https://t.me/c/1234567890/3' }])
+      // Saved, though the bot administers no chat it learnt of.
+      expect(row(el, '存图').textContent).toContain('频道')
+      expect(row(el, '存图').textContent).toContain('✓')
+    })
+
+    it('says when the storage chat can no longer be used', async () => {
+      telegramApi(
+        {
+          chat: {
+            ...CHANNEL,
+            problem: '机器人已不在这个频道或群组中，或已不是管理员。',
+          },
+          chats: [],
+        },
+        () => ({ chat: null, chats: [] }),
+      )
+      const el = mount(AdminView, { entry: 'telegram' })
+      await settle()
+      expect(el.querySelector('[role=alert]')?.textContent).toContain(
+        '机器人已不在这个频道或群组中',
+      )
+      expect(row(el, '存图').textContent).toContain('机器人不能发送图片')
+      row(el, '不使用').click()
+      await settle()
+      expect(el.querySelector('[role=alert]')).toBeNull()
+      expect(row(el, '不使用').textContent).toContain('✓')
+    })
   })
 })
