@@ -6,6 +6,7 @@ import { call, client, errorText } from './api'
 import CollectionLibrary from './components/CollectionLibrary.vue'
 import InviteSetup from './components/InviteSetup.vue'
 import LinkLogin from './components/LinkLogin.vue'
+import MiniAppBar from './components/MiniAppBar.vue'
 import PasskeyLogin from './components/PasskeyLogin.vue'
 import PasskeySetup from './components/PasskeySetup.vue'
 import PublicShare from './components/PublicShare.vue'
@@ -114,6 +115,7 @@ onUnmounted(() => cleanup())
 </script>
 
 <template>
+  <MiniAppBar />
   <div v-if="shared" :class="SHELL"><PublicShare /></div>
   <main v-else-if="setup" :class="GATE">
     <InviteSetup

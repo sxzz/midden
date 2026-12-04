@@ -916,6 +916,12 @@ Inline mode（`inline.ts`）：在任何聊天的输入框中 `@<Bot> <内容>`�
 
 启动参数：网页在加载路由之前（`main.ts`）调用 `host.ts` 的 `followStartParam`，读启动参数 `tgWebAppStartParam`（没有时是启动数据中的 `start_param`），把第一个地址换成参数指的页面：`/collection/<id>`、`/captures/<id>`、`/invite#<令牌>`、`/bind#<令牌>`，其他参数照常打开。Telegram 在整个会话中保留启动数据，所以同一个参数只跟随一次（记在 `sessionStorage`），重新载入时停在用户所在的页。收藏和记录要先登录，照常由 Mini App 登录；邀请和绑定在登录之前，各自登录。
 
+Telegram 的内置浏览器（在聊天里点普通链接时打开的页面）：`host.ts` 的 `telegramBrowser` 认它为页面里有 Telegram 的桥 `window.TelegramWebviewProxy`（`postEvent` 方法在它的原型上），却没有 Mini App 的启动数据（地址里没有 `tgWebAppData`，`sessionStorage` 里也没有 SDK 为这次访问保存的启动参数，Mini App 也没有启动）；不看 User-Agent。iOS 上实测：内置浏览器有桥而没有启动数据，Mini App 两者都有，Safari 两者都没有；在内置浏览器和 Safari 中打开 `https://t.me/<bot>?startapp=…` 都直接打开 Mini App，而 Mini App 的事件（如 `web_app_open_tg_link`）在内置浏览器中没有作用。Android 没有测过，那里没有桥时就当作普通浏览器。在内置浏览器中：
+
+- 页面最上方有一条细横条「在小程序中打开」（`MiniAppBar.vue`，Telegram 图标、链接色的字，右端「关闭」），在同一页打开 Mini App 的链接（`start-links.ts`）：收藏的各页（详情、历史、图谱）是 `?startapp=c_<id>`，采集记录是 `?startapp=r_<id>`（与 `followStartParam` 认的参数相同），其他页是 `?startapp`（不带参数，打开主 Mini App）。Bot 用户名取自不需登录的 `GET /v1/auth/telegram`，每页读一次；没有运行中的 Bot 时没有横条。公开链接（`/s/…`）下没有。关闭后这次访问（`sessionStorage`）不再出现。横条在页面流中、随页面滚走，上边让出安全区（`--app-inset-top`），浅色和深色只有颜色不同（`bg-card`、`text-link`）。
+- ⋯ 的「复制本站链接」复制 Mini App 的链接，与在 Mini App 中相同；「复制Telegram链接」因此不另列。没有运行中的 Bot 时照普通浏览器复制网页地址。
+- 页面经桥发 [web events](https://core.telegram.org/api/web-events)（`postEvent(类型, JSON.stringify(数据))`，`host.ts` 的 `dressBrowser`，在 `setupHost` 的浏览器分支启动）：`siteName` 是「存推」（`APP_NAME`），即 Telegram 的浏览记录中的名称；`navigationBarColor` 和 `actionBarColor` 是页面的背景色 `--page`，格式 `[r, g, b, 1]`，`<html>` 的 class 改变（切换浅色或深色）后颜色变了就再发。`allowScroll` 不发，滑动关闭的手势照 Telegram 的默认。每次发送都包在 try/catch 中，旧客户端不认识这些事件时什么也不做。
+
 动态和账号的链接（`web/src/link-choices.ts`、`LinkRows.vue`）：详情页卡片和列表行的 ⋯ 中，每个链接一行普通菜单项（「复制X链接」「复制本站链接」「复制Telegram链接」「复制公开链接」，前面是图标），成一组；点这一行复制。列表行的 ⋯ 不再单列「打开原文」，打开并入链接行：行尾依次是图标按钮 ↗（打开，`i-lucide-arrow-up-right`）和分享（`i-lucide-share`）。
 
 - 打开：只在原平台和公开链接两行（本站链接就是这个页面，Telegram 链接会离开网页去 Telegram）。浏览器中在新标签页打开；Mini App 中经 Telegram 的 `openLink` 在设备的浏览器中打开。原帖已删除、账号不存在或被封禁时和复制一样禁用。无障碍名称和提示是「打开X原帖」（账号是「打开X主页」，没有平台名时省去）、「打开公开页面」。
@@ -926,8 +932,8 @@ Inline mode（`inline.ts`）：在任何聊天的输入框中 `@<Bot> <内容>`�
 可选的链接：
 
 - 原平台（写平台名，带平台图标）：收藏的原始地址。原站已删除、账号不存在或被封禁（`source_state`）时这一行保留但禁用，后面灰字写原因。
-- 本站：浏览器中是当前来源上的页面地址（公开链接下是分享中的页面）；Mini App 中是 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`（用户名取自 `GET /v1/auth/telegram`，没有运行中的 Bot 时禁用），只有能登录的人能打开。
-- Telegram：只在浏览器中（不在 Mini App 中，也不在公开链接下），给绑定了 Telegram 的用户（管理员凭 `OWNER_TELEGRAM_ID`），且有运行中的 Bot 时出现：Mini App 的直接链接 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`，在 Telegram 中打开这条收藏。是否绑定和 Bot 用户名取自 `GET /v1/login-methods`，每次会话读一次（`user.ts` 的 `telegramBot`），在「设置 → 登录方式」重新读取时随之更新。
+- 本站：浏览器中是当前来源上的页面地址（公开链接下是分享中的页面）；Mini App 和 Telegram 的内置浏览器中是 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`（用户名取自 `GET /v1/auth/telegram`，没有运行中的 Bot 时禁用），只有能登录的人能打开。
+- Telegram：只在浏览器中（不在 Mini App 和 Telegram 的内置浏览器中，也不在公开链接下），给绑定了 Telegram 的用户（管理员凭 `OWNER_TELEGRAM_ID`），且有运行中的 Bot 时出现：Mini App 的直接链接 `https://t.me/<Bot 的用户名>?startapp=c_<收藏 id>`，在 Telegram 中打开这条收藏。是否绑定和 Bot 用户名取自 `GET /v1/login-methods`，每次会话读一次（`user.ts` 的 `telegramBot`），在「设置 → 登录方式」重新读取时随之更新。
 - 公开链接：只在条目自己有有效的公开链接、且用户可以分享时出现（网页来源上的 `/s/<slug>`）；只随收藏夹或账号公开的不算。
 
 菜单打开时就读好公开链接、Bot 用户名和是否绑定了 Telegram，点击时直接写剪贴板（等过网络再写可能被浏览器拒绝）。复制后的提示写明是哪个链接。

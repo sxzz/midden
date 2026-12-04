@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { Frame, Host } from './host'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindow, Frame, Host } from './host'
 
 // The SDK behind it (mini-app.ts) is a fake: these are host.ts's rules.
 const connect = vi.hoisted(() => vi.fn<() => Host | undefined>())
@@ -322,4 +322,107 @@ it('requests fullscreen on mobile Telegram (Bot API 8.0+) when not already fulls
     expect(calls).not.toContain('requestFullscreen')
     vi.resetModules()
   }
+})
+
+describe('Telegram’s in-app browser', () => {
+  /** As Telegram's apps have it: the method on the object's prototype. */
+  class Proxy {
+    events: [string, unknown][] = []
+    postEvent(type: string, data: string) {
+      this.events.push([type, JSON.parse(data)])
+    }
+  }
+  const page = (
+    options: {
+      proxy?: unknown
+      hash?: string
+      search?: string
+      kept?: string
+      storage?: 'blocked'
+    } = {},
+  ): BrowserWindow => ({
+    ...('proxy' in options ? { TelegramWebviewProxy: options.proxy } : {}),
+    location: { search: options.search ?? '', hash: options.hash ?? '' },
+    sessionStorage: {
+      getItem: (key) => {
+        if (options.storage === 'blocked') throw new Error('blocked')
+        return key === 'tma.js/launch-params' ? (options.kept ?? null) : null
+      },
+    },
+  })
+
+  it('is Telegram’s bridge without the Mini App’s launch data', async () => {
+    const { telegramBrowser } = await import('./host')
+    const proxy = new Proxy()
+    expect(telegramBrowser(page({ proxy }))).toBe(proxy)
+    expect(telegramBrowser(page({ proxy, storage: 'blocked' }))).toBe(proxy)
+    // Safari, and a bridge that cannot take events.
+    expect(telegramBrowser(page())).toBeUndefined()
+    expect(telegramBrowser(page({ proxy: {} }))).toBeUndefined()
+    // The Mini App: launch data in the address, or kept for the visit.
+    for (const mini of [
+      { hash: '#tgWebAppData=signed&tgWebAppVersion=9.0' },
+      { search: '?tgWebAppData=signed' },
+      { kept: 'tgWebAppData=signed' },
+    ])
+      expect(telegramBrowser(page({ proxy, ...mini }))).toBeUndefined()
+  })
+
+  it('is not the Mini App once it has started', async () => {
+    inTelegram()
+    connect.mockReturnValue(fakeHost({ initData: 'signed' }).tg)
+    const { loadHost, telegramBrowser } = await import('./host')
+    await loadHost()
+    history.replaceState(null, '', '/')
+    sessionStorage.clear()
+    expect(telegramBrowser(page({ proxy: new Proxy() }))).toBeUndefined()
+  })
+
+  it('names the page and paints Telegram’s bars the page’s colour', async () => {
+    const { dressBrowser } = await import('./host')
+    const root = document.documentElement
+    root.style.setProperty('--page', '#ffffff')
+    const proxy = new Proxy()
+    const stop = dressBrowser(proxy)
+    expect(proxy.events).toEqual([
+      ['siteName', '存推'],
+      ['navigationBarColor', [255, 255, 255, 1]],
+      ['actionBarColor', [255, 255, 255, 1]],
+    ])
+    // The theme changes it: sent again, once.
+    proxy.events = []
+    root.style.setProperty('--page', '#121212')
+    root.classList.add('dark')
+    await Promise.resolve()
+    root.classList.add('other')
+    await Promise.resolve()
+    expect(proxy.events).toEqual([
+      ['navigationBarColor', [18, 18, 18, 1]],
+      ['actionBarColor', [18, 18, 18, 1]],
+    ])
+    stop()
+    root.classList.remove('dark', 'other')
+    root.style.removeProperty('--page')
+  })
+
+  it('leaves an old client that throws on the events alone', async () => {
+    const { dressBrowser } = await import('./host')
+    document.documentElement.style.setProperty('--page', '#ffffff')
+    const stop = dressBrowser({
+      postEvent: () => {
+        throw new Error('unknown event')
+      },
+    })
+    stop()
+    document.documentElement.style.removeProperty('--page')
+  })
+
+  it('is dressed when the page starts there', async () => {
+    const proxy = new Proxy()
+    vi.stubGlobal('TelegramWebviewProxy', proxy)
+    const { setupHost } = await import('./host')
+    const stop = setupHost()
+    expect(proxy.events[0]).toEqual(['siteName', '存推'])
+    stop()
+  })
 })

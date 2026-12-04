@@ -117,6 +117,42 @@ export function openedInTelegram(): boolean {
 }
 
 /**
+ * What Telegram's apps put in a page they show (`window.TelegramWebviewProxy`,
+ * its methods on its prototype), through which the page posts events
+ * (core.telegram.org/api/web-events): the data is JSON, as a string.
+ */
+export interface WebviewProxy {
+  postEvent: (type: string, data: string) => void
+}
+/** Of the page's window, what `telegramBrowser` reads. */
+export interface BrowserWindow {
+  TelegramWebviewProxy?: unknown
+  location: { search: string; hash: string }
+  sessionStorage: Pick<Storage, 'getItem'>
+}
+/**
+ * Telegram's in-app browser, where a link tapped in a chat opens (measured
+ * on iOS): Telegram's bridge is in the page, but no Mini App launch data,
+ * neither in the address nor kept for the visit. The user agent is not
+ * read. Gives the bridge; undefined in a browser or in the Mini App. A
+ * Telegram app without the bridge there (Android is unmeasured) is a
+ * browser like any other.
+ */
+export function telegramBrowser(
+  w: BrowserWindow = globalThis as unknown as BrowserWindow,
+): WebviewProxy | undefined {
+  const proxy = w.TelegramWebviewProxy as Partial<WebviewProxy> | undefined
+  if (typeof proxy?.postEvent !== 'function') return undefined
+  if (current?.initData) return undefined
+  if (`${w.location.search}${w.location.hash}`.includes('tgWebAppData'))
+    return undefined
+  try {
+    if (w.sessionStorage.getItem(LAUNCH_PARAMS) !== null) return undefined
+  } catch {}
+  return proxy as WebviewProxy
+}
+
+/**
  * Load the SDK once, when Telegram opened the page, for the owner's app
  * only: a public page, a /passkey link or a /login link never loads it.
  * Settles either way, since a browser signs in without it. Call it before
@@ -269,6 +305,47 @@ export function darkHostChrome() {
   }
 }
 
+/** The app's name, as Telegram's in-app browser keeps it in its history. */
+export const APP_NAME = '存推'
+
+/** `[r, g, b, 1]` of a `#rrggbb` colour, as the in-app browser's bars take it. */
+export function rgba(
+  hex: string,
+): [number, number, number, number] | undefined {
+  if (!HEX.test(hex)) return undefined
+  const value = Number.parseInt(hex.slice(1), 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255, 1]
+}
+
+/**
+ * In Telegram's in-app browser: the history names the page with the app's
+ * name, and Telegram's bars (`navigationBarColor`, `actionBarColor`) take
+ * the page's background, again whenever the theme changes it (the class
+ * `dark` on <html>). An old client may lack the events or throw on them.
+ * Scrolling (`allowScroll`) is left as Telegram has it.
+ */
+export function dressBrowser(proxy: WebviewProxy): () => void {
+  const post = (type: string, data: unknown) => {
+    try {
+      proxy.postEvent(type, JSON.stringify(data))
+    } catch {}
+  }
+  post('siteName', APP_NAME)
+  const root = document.documentElement
+  let painted = ''
+  const paint = () => {
+    const color = rgba(getComputedStyle(root).getPropertyValue('--page').trim())
+    if (!color || color.join(',') === painted) return
+    painted = color.join(',')
+    post('navigationBarColor', color)
+    post('actionBarColor', color)
+  }
+  paint()
+  const observer = new MutationObserver(paint)
+  observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
+
 /** On <html> in Telegram, where the page does not zoom (style.css). */
 const NO_ZOOM = 'no-zoom'
 
@@ -280,7 +357,8 @@ export function setupHost(back: () => void = () => history.back()) {
   if (!tg?.initData) {
     // A browser: the reader's own choice, unless a review forces one.
     if (forced !== 'dark' && forced !== 'light') startTheme()
-    return () => {}
+    const proxy = telegramBrowser()
+    return proxy ? dressBrowser(proxy) : () => {}
   }
   // The page does not zoom in Telegram, as Telegram's own screens do not;
   // Text size in Settings makes the text larger instead, and the media viewer zooms

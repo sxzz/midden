@@ -4,9 +4,10 @@ import { call, client, type Collection } from '../api'
 import { useCopyLink } from '../composables/useCopyLink'
 import { toastFailure } from '../composables/useToast'
 import { openOutside } from '../external-media'
-import { host } from '../host'
+import { host, telegramBrowser } from '../host'
 import { linkChoices, type LinkChoice } from '../link-choices'
 import { shareSlug } from '../share'
+import { miniAppBot } from '../start-links'
 import { can, telegramBot } from '../user'
 
 /**
@@ -29,6 +30,10 @@ const props = defineProps<{
 const emit = defineEmits<{ chose: [] }>()
 
 const tg = host()?.initData ? host() : undefined
+// Telegram's in-app browser: this site's link is the Mini App's there too,
+// which Telegram opens at once, where a page's address would stay in the
+// in-app browser, signed out.
+const inAppBrowser = !tg && !!telegramBrowser()
 /**
  * How a link is shared: Telegram's own in the Mini App (not behind a public
  * link, nor in a client too old for it), else the system's share sheet.
@@ -73,6 +78,8 @@ watch(
       void telegramBot().then((name) => {
         if (current()) telegram.value = name
       })
+    if (inAppBrowser && bot.value === undefined)
+      void miniAppBot().then((name) => (bot.value = name))
     if (tg && !bot.value)
       void (async () => {
         try {
@@ -89,7 +96,14 @@ watch(
 const choices = computed(() =>
   linkChoices(props.collection, {
     slug: slug.value,
-    bot: tg && !shareSlug.value ? bot.value : false,
+    bot: shareSlug.value
+      ? false
+      : tg
+        ? bot.value
+        : // Without a running bot, a browser's link as anywhere else.
+          inAppBrowser && bot.value !== null
+          ? bot.value
+          : false,
     telegram: shareSlug.value ? undefined : telegram.value,
   }),
 )

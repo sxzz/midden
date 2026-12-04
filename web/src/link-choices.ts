@@ -29,8 +29,9 @@ export interface LinkContext {
   /** The slug of the collection's own public link. */
   slug?: string
   /**
-   * In the Mini App, the bot's username (null without a running bot,
-   * undefined until the server said); false in a browser.
+   * In the Mini App and in Telegram's in-app browser, the bot's username
+   * (null without a running bot, undefined until the server said); false
+   * in a browser.
    */
   bot: string | null | undefined | false
   /**
@@ -71,8 +72,8 @@ export function linkChoices(
       reason,
     })
   }
-  // In the Mini App a page's address would open in a browser, signed out:
-  // the bot's own link (as the server's `telegram/links.ts` builds it for
+  // In the Mini App (and Telegram's in-app browser) a page's address would
+  // open in a browser, signed out: the bot's own link (as the server's `telegram/links.ts` builds it for
   // its buttons) opens the Mini App.
   choices.push({
     key: 'site',
