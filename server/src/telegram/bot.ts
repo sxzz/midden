@@ -6,12 +6,31 @@ import {
   type Context,
 } from 'grammy'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
-import { handle, type Reply, type Request, type Sender } from './commands.ts'
+import {
+  handle,
+  principalOf,
+  type Reply,
+  type Request,
+  type Sender,
+} from './commands.ts'
 import { DeliveryWorker } from './delivery.ts'
 import { forwardOf } from './forwards.ts'
+import {
+  BIND_BUTTON,
+  INLINE_CACHE,
+  INLINE_PLACEHOLDER,
+  inlineCollections,
+  inlineResults,
+} from './inline.ts'
 import { Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
-import { isRefused, sendText, type Ephemeral, type TextTarget } from './send.ts'
+import {
+  description,
+  isRefused,
+  sendText,
+  type Ephemeral,
+  type TextTarget,
+} from './send.ts'
 import { addressedText, chunks, clipEntities, threadLinks } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { BotCommand, BotCommandScope, Message } from 'grammy/types'
@@ -220,6 +239,21 @@ export async function startBot(
     ),
   )
 
+  // Inline mode, which BotFather's /setinline also turns on. Best effort:
+  // the bot works without it.
+  await request('setMySettings', (s) =>
+    bot.api.setMySettings(
+      {
+        supports_inline_queries: true,
+        inline_query_placeholder: INLINE_PLACEHOLDER,
+      },
+      s,
+    ),
+  ).catch((error: unknown) => {
+    if (signal.aborted) throw error
+    logger.warn(loggedFailure(error), 'telegram inline mode not set')
+  })
+
   // Scopes whose commands this process has set: a person's chat, or the
   // admin in a group. Telegram keeps them; setting them again on each
   // message would only cost requests.
@@ -252,6 +286,13 @@ export async function startBot(
       chatScope(telegramId),
       sender ? botCommands(sender.role, false) : undefined,
     )
+  }
+
+  const previews = {
+    ctx,
+    webAppUrl: options.webAppUrl,
+    miniApp,
+    bot: username,
   }
 
   const commandContext = {
@@ -446,11 +487,45 @@ export async function startBot(
     }
   })
 
+  // Inline mode: a bound person's library, in any chat. Anyone else is
+  // pointed to their chat with the bot, where it says how to bind.
+  bot.on('inline_query', async (update) => {
+    const query = update.inlineQuery!
+    const sender = senderOf(ctx, query.from.id, owner)
+    if (!sender) {
+      await bot.api.answerInlineQuery(query.id, [], {
+        cache_time: 0,
+        is_personal: true,
+        button: BIND_BUTTON,
+      })
+      return
+    }
+    const ids = inlineCollections(previews, principalOf(sender), query.query)
+    const answer = (rich: boolean) =>
+      bot.api.answerInlineQuery(
+        query.id,
+        inlineResults(previews, media, ids, rich),
+        { cache_time: INLINE_CACHE, is_personal: true },
+      )
+    try {
+      await answer(true)
+    } catch (error) {
+      if (!isRefused(error) || !ids.length) throw error
+      logger.warn(
+        { description: description(error) },
+        'telegram refused rich inline results; answering plain',
+      )
+      await answer(false)
+    }
+  })
+
   bot.catch((error) =>
     logger.error(loggedFailure(error.error), 'telegram update failed'),
   )
   bot
-    .start({ allowed_updates: ['message', 'callback_query'] })
+    .start({
+      allowed_updates: ['message', 'callback_query', 'inline_query'],
+    })
     .catch((error) => logger.error({ err: error }, 'telegram polling stopped'))
   worker.start()
   for (const account of boundAccounts(ctx.db)) accountChanged(account)

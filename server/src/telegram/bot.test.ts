@@ -7,13 +7,16 @@ import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { storeAccount, type AccountsContext } from '#accounts/accounts.ts'
 import { captureHandlers } from '#capture/handlers.ts'
+import { submit } from '#capture/submit.ts'
 import {
   captures,
   collections,
+  library,
   loginTokens,
   passkeyTokens,
   telegramDeliveries,
 } from '#db/schema.ts'
+import { createShare } from '#library/shares.ts'
 import { encodeCredential } from '#platforms/telegram/credential.ts'
 import {
   createTelegramPlatform,
@@ -34,6 +37,7 @@ import {
 } from '#testing/fake-telegram.ts'
 import { addUser } from '#testing/users.ts'
 import { bindAccount } from '#users/telegram.ts'
+import { adminId } from '#users/users.ts'
 import { loggedFailure } from './bot.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import { loginStartParam } from './login-start.ts'
@@ -779,5 +783,167 @@ describe('the bot', () => {
       type: 'chat',
       chat_id: 11,
     })
+  })
+})
+
+describe('the library in other chats', () => {
+  const ID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
+
+  /** Two posts saved, `hello` by Author; their ids, newest last. */
+  async function saved() {
+    await start({ capture: true })
+    for (const n of [1, 2])
+      submit(ctx!, {
+        userId: adminId(ctx!.db),
+        url: `https://fake.test/p/${n}`,
+      })
+    await ctx!.queue.drain()
+    return ctx!.db
+      .select({ id: library.collectionId })
+      .from(library)
+      .orderBy(library.createdAt)
+      .all()
+      .map((row) => row.id)
+  }
+
+  function inline(from: number, query: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      inline_query: {
+        id: `i${id}`,
+        from: person(from),
+        query,
+        offset: '',
+      },
+    })
+    return `i${id}`
+  }
+
+  interface Answer {
+    results: {
+      id: string
+      title: string
+      description?: string
+      input_message_content: Record<string, unknown>
+      reply_markup?: unknown
+    }[]
+    cache_time?: number
+    is_personal?: boolean
+    button?: unknown
+  }
+  async function answer(id: string): Promise<Answer> {
+    const find = () =>
+      calls('answerInlineQuery').findLast(
+        (call) => call.body.inline_query_id === id,
+      )
+    await expect.poll(find).toBeDefined()
+    return find()!.body as unknown as Answer
+  }
+  /** A result's message as people read it. */
+  const shown = (result: Answer['results'][number]) =>
+    readMessage({
+      ...result.input_message_content,
+      ...(result.input_message_content.message_text
+        ? { text: result.input_message_content.message_text }
+        : {}),
+      ...(result.reply_markup ? { reply_markup: result.reply_markup } : {}),
+    })
+
+  test('inline mode is turned on at start, with its placeholder', async () => {
+    await start()
+    expect(calls('setMySettings')[0]!.body).toEqual({
+      supports_inline_queries: true,
+      inline_query_placeholder: '链接或搜索词',
+    })
+  })
+
+  test('inline: the newest, a search, a midden link, a platform link; the posts themselves', async () => {
+    const [first, second] = await saved()
+    // Nothing typed: the newest first, for the asker alone.
+    const newest = await answer(inline(VIEWER, ''))
+    expect(newest).toMatchObject({ cache_time: 30, is_personal: true })
+    expect(newest.results.map((r) => r.id)).toEqual([second, first])
+    const [result] = newest.results
+    expect(result).toMatchObject({
+      type: 'article',
+      title: 'Author',
+      description: 'hello',
+    })
+    const message = shown(result!)
+    expect(message).toMatchObject({ rich: true, text: 'Author：\nhello' })
+    expect(message.text).not.toMatch(ID)
+    // No public link: the Mini App.
+    expect(message.buttons.flat()).toEqual([
+      { text: '原帖', url: 'https://fake.test/p/2' },
+      {
+        text: '在小程序中打开',
+        url: `https://t.me/MiddenBot?startapp=c_${second}`,
+      },
+    ])
+
+    // The web app's search.
+    expect(
+      (await answer(inline(VIEWER, 'hello'))).results.map((r) => r.id),
+    ).toHaveLength(2)
+    expect((await answer(inline(VIEWER, 'nothing-like-it'))).results).toEqual(
+      [],
+    )
+    // Words still being typed are no error: nothing yet.
+    expect((await answer(inline(VIEWER, 'from:'))).results).toEqual([])
+    // A link to a page of midden, or to the post on its platform.
+    for (const link of [
+      `${WEB}collection/${first}`,
+      `https://t.me/MiddenBot?startapp=c_${first}`,
+      'https://fake.test/p/1',
+    ])
+      expect(
+        (await answer(inline(VIEWER, link))).results.map((r) => r.id),
+      ).toEqual([first])
+    expect(
+      (await answer(inline(VIEWER, 'https://fake.test/p/9'))).results,
+    ).toEqual([])
+
+    // Shared: its public link, which anyone may open.
+    const share = createShare(ctx!.db, { target: 'collection', id: first! })
+    const [publicResult] = (
+      await answer(inline(VIEWER, `${WEB}s/${share.slug}`))
+    ).results
+    expect(shown(publicResult!).buttons.flat().at(-1)).toEqual({
+      text: '打开公开页面',
+      url: `${WEB}s/${share.slug}`,
+    })
+  })
+
+  test('inline: someone unbound is sent to bind; plain results where Telegram refuses rich ones', async () => {
+    await saved()
+    expect(await answer(inline(STRANGER, 'hello'))).toEqual({
+      inline_query_id: expect.any(String),
+      results: [],
+      cache_time: 0,
+      is_personal: true,
+      button: { text: '先绑定Telegram', start_parameter: 'bind' },
+    })
+
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'answerInlineQuery' &&
+            JSON.stringify(call.body).includes('rich_message')
+          ? { error_code: 400, description: 'Bad Request: refused' }
+          : defaultReply(call)
+    const id = inline(OWNER, 'hello')
+    await expect
+      .poll(() =>
+        calls('answerInlineQuery').filter((c) => c.body.inline_query_id === id),
+      )
+      .toHaveLength(2)
+    const plain = await answer(id)
+    const message = shown(plain.results[0]!)
+    expect(message).toMatchObject({ rich: false, text: 'Author：\nhello' })
+    expect(message.buttons.flat().map((b) => b.text)).toEqual([
+      '原帖',
+      '在小程序中打开',
+    ])
   })
 })
