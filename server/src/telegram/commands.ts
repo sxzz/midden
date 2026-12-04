@@ -147,7 +147,7 @@ function stranger(c: CommandContext): Reply {
 }
 
 /** The sender as the web would see them: for whose records are theirs. */
-const principalOf = (sender: Sender): Principal => ({
+export const principalOf = (sender: Sender): Principal => ({
   userId: sender.userId,
   role: sender.role,
   via: 'session',

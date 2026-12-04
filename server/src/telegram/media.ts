@@ -245,20 +245,29 @@ export class Media {
    * Photos and videos as the media of a rich message: one block, or a
    * collage of up to ten. None when they don't fit one: files, GIFs and
    * WebM (sent as documents), more than ten, or too much to upload at once.
+   * With `uploaded`, only media Telegram already has (an inline result can
+   * upload nothing).
    */
-  richMedia(assets: readonly AssetView[]): RichMedia | undefined {
+  richMedia(
+    assets: readonly AssetView[],
+    { uploaded = false } = {},
+  ): RichMedia | undefined {
     if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
     const kinds = assets.map(representation)
     if (kinds.includes('document')) return undefined
     let upload = 0
+    let uncached = false
     const blocks = assets.map((asset, i): InputRichBlock => {
       const { cached: _, ...input } = this.#input(asset, kinds[i]!, true)
-      if (typeof input.media !== 'string') upload += asset.size
+      if (typeof input.media !== 'string') {
+        upload += asset.size
+        uncached = true
+      }
       return input.type === 'video'
         ? { type: 'video', video: input }
         : { type: 'photo', photo: { ...input, type: 'photo' } }
     })
-    if (upload > RICH_UPLOAD) return undefined
+    if (upload > RICH_UPLOAD || (uploaded && uncached)) return undefined
     return {
       block: blocks.length === 1 ? blocks[0]! : { type: 'collage', blocks },
       learn: (message) => {
