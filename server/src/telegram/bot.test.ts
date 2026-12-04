@@ -850,6 +850,24 @@ describe('the library in other chats', () => {
       ...(result.reply_markup ? { reply_markup: result.reply_markup } : {}),
     })
 
+  /** A group message with a link in it, by `from`. */
+  function post(from: number, url: string) {
+    const id = nextId++
+    const text = `看看 ${url}`
+    pending.push({
+      update_id: id,
+      message: {
+        message_id: id,
+        date: 0,
+        chat: groupChat,
+        from: person(from),
+        text,
+        entities: [{ type: 'url', offset: 3, length: url.length }],
+      },
+    })
+    return id
+  }
+
   test('inline mode is turned on at start, with its placeholder', async () => {
     await start()
     expect(calls('setMySettings')[0]!.body).toEqual({
@@ -945,5 +963,35 @@ describe('the library in other chats', () => {
       '原帖',
       '在小程序中打开',
     ])
+  })
+
+  test('a midden link in a group: previewed for everyone when its poster is bound; a note to them alone when it shows nothing', async () => {
+    const [first] = await saved()
+    // Not addressed to the bot, and still previewed.
+    const asked = post(VIEWER, `${WEB}collection/${first}`)
+    await untilSent(1)
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(GROUP),
+      rich: true,
+      reply_parameters: { message_id: asked },
+      text: 'Author：\nhello',
+    })
+    expect(sent()[0]).not.toHaveProperty('ephemeral_message_parameters')
+    // Nothing is captured.
+    expect(ctx!.db.select().from(telegramDeliveries).all()).toEqual([])
+
+    // A link that shows nothing: its poster alone is told.
+    post(VIEWER, `${WEB}collection/00000000-0000-4000-8000-000000000000`)
+    await untilSent(2)
+    expect(sent()[1]).toMatchObject({
+      text: '这个链接的内容不存在、已不再公开，或你没有权限查看。',
+      ephemeral_message_parameters: { receiver_user_id: VIEWER },
+    })
+
+    // Someone unbound: nothing at all.
+    post(STRANGER, `${WEB}collection/${first}`)
+    send(OWNER, groupChat, '/help@MiddenBot', true)
+    await untilSent(3)
+    expect(sent()[2]!.text).toContain('/help')
   })
 })
