@@ -670,6 +670,7 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
   - 账号与时间线用 GraphQL，先读一次首页取得 cookie、`csrftoken` 与 LSD：
     - 按用户名找 id：`BarcelonaUsernameHovercardImplDirectQuery`。没有人用这个用户名时回答「没有使用这个用户名的 Threads 账号」，不算删除（可能只是改了名）。
     - 资料：`BarcelonaProfilePageDirectQuery`。按 id 读不到资料是账号已不存在。
+    - 关注者数：不登录时，用户名查询和资料查询对有些账号回答 `follower_count: 0`，而账号主页里服务端跑的同一个查询有数字（2026-12 查过，换主页用的查询 id 和变量仍是 0）。所以资料查询回答 0 时再读一次 `/@<用户名>`，取页面内嵌的 `BarcelonaProfilePageDirectQuery`；页面读不到、没有这个数或是别的账号时不写 `followers`（未知）。原始响应只存页面中的 id 与这个数。
     - 时间线：`BarcelonaProfileThreadsTabRefetchableDirectQuery`，每次 25 条，一次抓取最多 8 次请求、200 条。
 - 用 Instagram 账号：Threads 没有自己的账号类型，用 Instagram 选择的账号（见「采集账号」的 `accountsOf`）。
   - 先不用账号读（`credential.deferred`）。下面几种情况平台回答 `credential-required`，核心借出账号再读一次：登录墙、私密账号、只给部分人看的动态，以及不用账号的请求被限流（还没读到动态时）。

@@ -989,3 +989,35 @@ test('a count an account answer lacks stays unknown, never 0', () => {
     assert.ok(!('following' in unknown))
   }
 })
+
+test('a follower count of 0 from the query is checked against the profile page', async () => {
+  const read = async (pages?: Record<string, Node>) => {
+    const seen: Seen[] = []
+    const result = await anonymous(
+      {
+        profiles: { '9001': profile({ follower_count: 0 }) },
+        pages,
+      },
+      seen,
+    ).fetch(
+      request(profileURL, { externalId: '9001', automatic: true }),
+      signal(),
+    )
+    return { metadata: data(result, 'author').metadata, seen }
+  }
+  const page = (follower_count?: number, pk = '9001') => ({
+    'fixture.writer': { pk, follower_count },
+  })
+  assert.equal((await read(page(37))).metadata.followers, 37)
+  assert.equal((await read(page(0))).metadata.followers, 0)
+  // No page, a page without the count, or another account's: unknown.
+  for (const pages of [undefined, page(), page(37, '9002')])
+    assert.ok(!('followers' in (await read(pages)).metadata))
+  // A count the query does give needs no page.
+  const seen: Seen[] = []
+  await anonymous({ profiles: { '9001': profile() } }, seen).fetch(
+    request(profileURL, { externalId: '9001', automatic: true }),
+    signal(),
+  )
+  assert.ok(seen.every((s) => !s.url.endsWith('/@fixture.writer')))
+})

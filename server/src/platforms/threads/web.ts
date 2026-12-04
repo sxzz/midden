@@ -13,7 +13,7 @@ import { SourceResponse, Visibility } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { upstream } from '../upstream.ts'
 import { gone, ProviderError, responseError } from './errors.ts'
-import { ORIGIN } from './resolve.ts'
+import { ORIGIN, profileURL } from './resolve.ts'
 import type { Node } from './entities.ts'
 
 /*
@@ -367,6 +367,50 @@ export class ThreadsWeb {
       { canSeeFeedsTab: true, userID: id, ...THREADS_RELAY_PROFILE_PAGE },
     )
     return data.user && typeof data.user === 'object' ? data.user : undefined
+  }
+
+  /**
+   * The follower count an account's own page shows; undefined when the
+   * page cannot be read or does not say. Logged out, the GraphQL queries
+   * answer 0 for some accounts whose page, running the same query on the
+   * server, has the real count (checked 2026-12).
+   */
+  async pageFollowers(
+    username: string,
+    id: string,
+  ): Promise<number | undefined> {
+    const url = profileURL(username)
+    let html: string
+    try {
+      const page = await this.send(
+        url,
+        {
+          headers: {
+            Accept: 'text/html,application/xhtml+xml',
+            'Sec-Fetch-Dest': 'document',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Site': 'none',
+          },
+        },
+        MAX_PAGE,
+      )
+      html = page.text
+    } catch (error) {
+      // One count is not worth the capture.
+      if (this.signal.aborted || !(error instanceof ProviderError)) throw error
+      return
+    }
+    const user = preloaded(html).get('BarcelonaProfilePageDirectQuery')?.user
+    if (String(user?.pk ?? user?.id) !== id) return
+    const followers = user.follower_count
+    if (typeof followers !== 'number') return
+    this.keep(
+      Buffer.from(
+        JSON.stringify({ user: { pk: id, follower_count: followers } }),
+      ),
+      url,
+    )
+    return followers
   }
 
   /** One page of an account's Threads tab: rows of thread items. */

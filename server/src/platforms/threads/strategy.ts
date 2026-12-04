@@ -240,6 +240,16 @@ export class CaptureStrategy {
       const found = await reader.client.profile(id)
       if (!found) throw gone('账号已不存在')
       user = found
+      // A 0 from the query is not to be trusted: the page decides, and
+      // without it the count is unknown.
+      if (user.follower_count === 0)
+        user = {
+          ...user,
+          follower_count: await reader.client.pageFollowers(
+            String(user.username),
+            id,
+          ),
+        }
     } else {
       visibility = Visibility.VISIBILITY_PRIVATE
       user = await reader.client.user(req.externalId).catch((error) => {

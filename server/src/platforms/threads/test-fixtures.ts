@@ -160,6 +160,8 @@ export interface WebFixture {
   handles?: Record<string, Node | null>
   /** Profiles by id (`BarcelonaProfilePageDirectQuery`). */
   profiles?: Record<string, Node | null>
+  /** The user a profile page embeds, by handle. */
+  pages?: Record<string, Node>
   /** Timeline pages by `after` cursor ('' first): rows of posts. */
   timelines?: Record<string, { rows: Node[][]; next?: string }>
   /** Answer this status to every GraphQL query. */
@@ -246,6 +248,21 @@ export function webFixture(
           : answer.location
       return new Response(null, { status: 302, headers: { location } })
     }
+    const handle = url.pathname.match(/^\/@([\w.]+)$/)?.[1]
+    const user = handle && fixture.pages?.[handle]
+    if (user)
+      return new Response(
+        `<script type="application/json" data-sjs>${JSON.stringify([
+          'RelayPrefetchedStreamCache',
+          'next',
+          [],
+          [
+            'adp_BarcelonaProfilePageDirectQueryRelayPreloader_1',
+            { __bbox: { result: { data: { user } } } },
+          ],
+        ])}</script>`,
+        { headers: { 'content-type': 'text/html' } },
+      )
     const page = url.pathname.match(/^\/@[\w.]+\/post\/([\w-]+)$/)
     const html = page && fixture.posts?.[page[1]!]
     if (typeof html === 'string')
