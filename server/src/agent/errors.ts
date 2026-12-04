@@ -78,6 +78,10 @@ const byKind: Record<ErrorKind, [AgentErrorCode, string]> = {
     'The capture account cannot be used; the admin has to fix it.',
   ],
   unsupported: ['unprocessable', 'The platform does not support this.'],
+  unverified_account: [
+    'unprocessable',
+    'The platform could not verify the account.',
+  ],
 }
 
 export interface ErrorBody {

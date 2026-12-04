@@ -1,19 +1,27 @@
+import { Buffer } from 'node:buffer'
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, test } from 'vitest'
 import { telegramLogins } from '#accounts/telegram-login.ts'
 import { captureHandlers } from '#capture/handlers.ts'
 import { accountCredentials } from '#db/schema.ts'
 import { watchLitestream, type LitestreamWatch } from '#litestream.ts'
+import { status } from '#platforms/rpc.ts'
 import { createTelegramPlatform } from '#platforms/telegram/index.ts'
 import { FakeTelegram } from '#platforms/telegram/test-fixtures.ts'
 import { setTelegramApp, telegramApp } from '#settings.ts'
 import { testContext } from '#testing/context.ts'
-import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
+import {
+  FakeFailure,
+  fakePlatform,
+  fakeProfile,
+  postGraph,
+} from '#testing/fake-platform.ts'
 import { tokenSecret } from '#testing/tokens.ts'
 import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { createSession } from './sessions.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
+import type { Platform } from '#platforms/platform.ts'
 
 const BOT = '123:secret-token'
 const OWNER = '42'
@@ -35,6 +43,19 @@ afterEach(async () => {
   ctx = undefined
 })
 
+/** What the fake platform's account check says, when it says no. */
+let refusal: FakeFailure | undefined
+afterEach(() => {
+  refusal = undefined
+})
+const checkFake: Platform['checkConnection'] = (_provider, credential) =>
+  refusal
+    ? Promise.reject(refusal)
+    : Promise.resolve({
+        accountId: Buffer.from(credential?.data ?? []).toString(),
+        username: 'fake',
+      })
+
 function setup({
   dev = false,
   litestream,
@@ -49,12 +70,15 @@ function setup({
     platforms: [
       telegram
         ? createTelegramPlatform({ connector: telegram })
-        : fakePlatform({
-            current: (req) =>
-              req.kind === 'profile'
-                ? fakeProfile(req.externalId)
-                : { text: 'post', graph: postGraph(req.externalId, {}) },
-          }),
+        : {
+            ...fakePlatform({
+              current: (req) =>
+                req.kind === 'profile'
+                  ? fakeProfile(req.externalId)
+                  : { text: 'post', graph: postGraph(req.externalId, {}) },
+            }),
+            checkConnection: checkFake,
+          },
     ],
     handlers: captureHandlers,
   })
@@ -379,6 +403,34 @@ describe('api', () => {
     expect(await (await call('/accounts')).json()).toMatchObject({
       accounts: [],
     })
+  })
+
+  test('an account the platform cannot verify is a client error that says why', async () => {
+    const { call } = setup()
+    const add = () =>
+      call('/accounts', {
+        method: 'POST',
+        body: JSON.stringify({ platform: 'fake', credential: 'alice' }),
+      })
+    // The credential refused, or the platform unable to tell.
+    for (const [failure, code] of [
+      [new FakeFailure(status.UNAUTHENTICATED, 'Fake 登录已失效'), 400],
+      [new FakeFailure(status.UNAVAILABLE, 'Fake 返回的数据无效'), 422],
+    ] as const) {
+      refusal = failure
+      const response = await add()
+      expect(response.status).toBe(code)
+      expect(await response.json()).toEqual({
+        error: `账号验证失败：${failure.message}`,
+      })
+    }
+    // Checked again later, the same.
+    refusal = undefined
+    const { id } = (await (await add()).json()) as { id: string }
+    refusal = new FakeFailure(status.DEADLINE_EXCEEDED, 'Fake 请求超时')
+    const check = await call(`/accounts/${id}/check`, { method: 'POST' })
+    expect(check.status).toBe(422)
+    expect(await check.json()).toEqual({ error: '账号验证失败：Fake 请求超时' })
   })
 
   test('signs a Telegram account in by QR code, with its password', async () => {

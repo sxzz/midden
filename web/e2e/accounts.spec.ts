@@ -181,7 +181,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
       if (body.credential === 'expired')
         return r.fulfill({
           status: 400,
-          json: { error: '凭据无效或已过期' },
+          json: { error: '账号验证失败：X 登录已失效' },
         })
       const account = {
         id: main,
@@ -262,7 +262,9 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   await expect(submit).toBeDisabled()
   await credential.fill('expired')
   await submit.click()
-  await expect(sheet.getByRole('alert')).toHaveText(/凭据无效/)
+  await expect(sheet.getByRole('alert')).toHaveText(
+    '账号验证失败：X 登录已失效',
+  )
 
   await credential.fill('  opaque-cookie  ')
   await sheet.getByLabel('名称（可选）').fill('主号')

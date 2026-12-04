@@ -10,6 +10,7 @@ export type ErrorKind =
   | 'account_required'
   | 'connection'
   | 'invalid_credential'
+  | 'unverified_account'
   | 'invalid_account'
   | 'invalid_annotation'
   | 'invalid_filter'
@@ -31,6 +32,7 @@ const messages: Record<ErrorKind, string> = {
   account_required: '此平台需要账号，请先在采集账号中添加并选择一个账号',
   connection: '账号不可用，请在采集账号中选择可用账号或重新授权',
   invalid_credential: '凭据无效或已过期',
+  unverified_account: '账号验证失败',
   invalid_account: '账号请求无效',
   invalid_annotation: '备注最多 10000 字，标签名最多 64 字，标签最多 100 个',
   invalid_filter: '筛选条件无效',

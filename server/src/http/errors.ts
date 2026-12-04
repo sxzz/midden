@@ -28,6 +28,8 @@ const statuses: Record<ErrorKind, ContentfulStatusCode> = {
   account_required: 422,
   connection: 422,
   unsupported: 422,
+  // The platform could not confirm the account: what it said is the reason.
+  unverified_account: 422,
 }
 
 /** Turn a thrown error into the JSON error response. */

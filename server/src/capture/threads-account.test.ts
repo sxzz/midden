@@ -27,11 +27,13 @@ import {
   type Seen,
 } from '#platforms/threads/test-fixtures.ts'
 import { testContext } from '#testing/context.ts'
+import { levels, recordingLogger } from '#testing/logs.ts'
 import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
 import { DEFAULT_OPTIONS } from './options.ts'
 import { captureURL } from './records.ts'
 import { submit } from './submit.ts'
+import type { Logger } from '#log.ts'
 
 let ctx: AccountsContext | undefined
 afterEach(async () => {
@@ -50,7 +52,7 @@ const NEEDED = '需要先在采集账号中添加并选择 Threads 账号'
  * visitors in prod (2026-12); beside an Instagram whose account check needs
  * no network. `answers` replace the web's for a path.
  */
-function setup() {
+function setup(logger?: Logger) {
   const answers: Record<string, () => Response> = {}
   const seen: Seen[] = []
   const web = webFixture(
@@ -85,6 +87,7 @@ function setup() {
     return web(input, init)
   }
   ctx = testContext({
+    logger,
     platforms: [
       {
         ...createInstagramPlatform(),
@@ -142,6 +145,43 @@ describe('Threads reads with a Threads account of its own', () => {
     })
     expect(() => selectAccount(ctx, 'threads', instagram.id)).toThrow()
     expect(() => selectAccount(ctx, 'threads', '')).toThrow()
+  })
+
+  test('a check Threads refuses says why, and the log keeps its answer but never a secret', async () => {
+    const logs = recordingLogger()
+    const { ctx, answers } = setup(logs.logger)
+    answers['/graphql/query'] = () =>
+      new Response(
+        '<!DOCTYPE html><script>["DTSGInitialData",[],{"token":"page-secret"}]</script>',
+        { headers: { 'content-type': 'text/html; charset=utf-8' } },
+      )
+    await expect(
+      addAccount(ctx, 'threads', { credential: threadsCookie }),
+    ).rejects.toMatchObject({
+      kind: 'unverified_account',
+      message: '账号验证失败：Threads 返回的数据无效（不是 JSON）',
+    })
+    expect(
+      logs.entries.filter((e) => e.msg === 'upstream request failed'),
+    ).toMatchObject([
+      {
+        level: levels.error,
+        operation: 'account check',
+        platform: 'threads',
+        providerId: 'threads-session',
+        errorCode: 'UNAVAILABLE',
+        upstream: {
+          method: 'POST',
+          url: 'https://www.threads.com/graphql/query',
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+          body: expect.stringContaining('<!DOCTYPE html>'),
+        },
+      },
+    ])
+    const logged = JSON.stringify(logs.entries)
+    for (const secret of ['fixture%3Atoken', 'fixture-csrf', 'page-secret'])
+      expect(logged).not.toContain(secret)
   })
 
   test('a post is read with the selected account, every request signed in', async () => {

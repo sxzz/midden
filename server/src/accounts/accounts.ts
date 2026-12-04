@@ -12,6 +12,7 @@ import { AppError } from '#errors.ts'
 import { isProviderFailure, type Platform } from '#platforms/platform.ts'
 import { defaultProvider, supports } from '#platforms/registry.ts'
 import { status } from '#platforms/rpc.ts'
+import { errorFields, traceUpstream } from '#platforms/upstream.ts'
 import { adminId } from '#users/users.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Executor, Transaction } from '#db/client.ts'
@@ -58,12 +59,46 @@ function deleteOrphanCredentials(tx: Transaction): void {
     .run()
 }
 
-function verificationError(error: unknown): Error {
-  if (isProviderFailure(error) && INVALID_CREDENTIAL.has(error.code))
-    return new AppError('invalid_credential')
-  return new Error(
-    `账号验证失败：${error instanceof Error ? error.message : String(error)}`,
-    { cause: error },
+/**
+ * A failed verification as the form shows it, with the platform's reason
+ * (platform failures carry only messages of ours, `guard`): a 400 when the
+ * credential is what it refused, a 422 when it could not tell. Any other
+ * error is a bug of ours and stays one.
+ */
+function verificationError(error: unknown): unknown {
+  if (!isProviderFailure(error)) return error
+  return new AppError(
+    INVALID_CREDENTIAL.has(error.code)
+      ? 'invalid_credential'
+      : 'unverified_account',
+    `账号验证失败：${error.message}`,
+  )
+}
+
+/**
+ * Run an account check, logging the upstream requests that failed as a
+ * capture's are (`traceUpstream`): a check that fails says why in the form,
+ * and the log keeps what the platform answered.
+ */
+function traced<T>(
+  ctx: AccountsContext,
+  fields: Record<string, unknown>,
+  run: () => Promise<T>,
+): Promise<T> {
+  return traceUpstream(
+    {
+      logger: ctx.logger.child({ ...fields, operation: 'account check' }),
+      classify: (error) => {
+        const { errorCode, errorMessage } = errorFields(error)
+        return {
+          code: String(errorCode),
+          message: String(errorMessage ?? ''),
+          retryable: false,
+          final: true,
+        }
+      },
+    },
+    run,
   )
 }
 
@@ -106,13 +141,18 @@ export async function addAccount(
     throw verificationError(error)
   }
   if (!credential.data.length || credential.data.length > MAX_CREDENTIAL)
-    throw new Error('平台返回的凭据无效')
+    throw new AppError('unverified_account', '账号验证失败：平台返回的凭据无效')
   let account
   try {
-    account = await platform.checkConnection(
-      provider.id,
-      credential,
-      AbortSignal.timeout(CHECK_TIMEOUT),
+    account = await traced(
+      ctx,
+      { platform: adapterId, providerId: provider.id },
+      () =>
+        platform.checkConnection(
+          provider.id,
+          credential,
+          AbortSignal.timeout(CHECK_TIMEOUT),
+        ),
     )
   } catch (error) {
     throw verificationError(error)
@@ -146,8 +186,9 @@ export function storeAccount(
   const name = label?.trim() || '采集账号'
   if (Buffer.byteLength(name) > MAX_NAME) throw new AppError('invalid_account')
   if (!credential.data.length || credential.data.length > MAX_CREDENTIAL)
-    throw new Error('平台返回的凭据无效')
-  if (!account.accountId) throw new Error('账号验证失败：没有账号 ID')
+    throw new AppError('unverified_account', '账号验证失败：平台返回的凭据无效')
+  if (!account.accountId)
+    throw new AppError('unverified_account', '账号验证失败：没有账号 ID')
   const userId = owner ? ownerId(owner) : null
   const ref = newId()
   const sealed = ctx.vault.seal(ref, credential.data)
@@ -310,10 +351,19 @@ export async function checkAccount(
     data: ctx.vault.open(ctx.db, connection.credentialRef),
   }
   try {
-    const account = await platform.checkConnection(
-      connection.providerId,
-      credential,
-      AbortSignal.timeout(CHECK_TIMEOUT),
+    const account = await traced(
+      ctx,
+      {
+        platform: connection.adapterId,
+        providerId: connection.providerId,
+        connectionId: id,
+      },
+      () =>
+        platform.checkConnection(
+          connection.providerId,
+          credential,
+          AbortSignal.timeout(CHECK_TIMEOUT),
+        ),
     )
     const updated = ctx.db
       .update(connections)
@@ -341,7 +391,7 @@ export async function checkAccount(
           ),
         )
         .run()
-    throw error
+    throw verificationError(error)
   }
 }
 

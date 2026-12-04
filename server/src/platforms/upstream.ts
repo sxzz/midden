@@ -121,9 +121,10 @@ const HEADERS = [
 ]
 const SECRET_PARAM =
   /token|auth|csrf|secret|session|cookie|password|passwd|sig|key|^ct0$|^code$/i
-// `name=value`, `"name":"value"` and `Bearer value` forms in a body.
+// `name=value`, `"name":"value"` and `Bearer value` forms in a body; Meta's
+// pages carry their request tokens as `{"token":"…"}`, `lsd` and `fb_dtsg`.
 const SECRET_TEXT =
-  /((?:auth_token|ct0|csrf_?token|sessionid|access_token|refresh_token|authorization|cookie|password)["']?\s*[=:]\s*["']?(?:bearer\s+)?)[^"'&;,\s}]+|(bearer\s+)[\w%.~+/=-]+/gi
+  /((?:auth_token|ct0|csrf_?token|sessionid|access_token|refresh_token|authorization|cookie|password|token|lsd|fb_dtsg)["']?\s*[=:]\s*["']?(?:bearer\s+)?)[^"'&;,\s}]+|(bearer\s+)[\w%.~+/=-]+/gi
 
 export function redactURL(raw: string): string {
   let url: URL
