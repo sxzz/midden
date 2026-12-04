@@ -673,8 +673,9 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
     - 关注者数：不登录时，用户名查询和资料查询对有些账号回答 `follower_count: 0`，而账号主页里服务端跑的同一个查询有数字（2026-12 查过，换主页用的查询 id 和变量仍是 0）。所以资料查询回答 0 时再读一次 `/@<用户名>`，取页面内嵌的 `BarcelonaProfilePageDirectQuery`；页面读不到、没有这个数或是别的账号时不写 `followers`（未知）。原始响应只存页面中的 id 与这个数。
     - 时间线：`BarcelonaProfileThreadsTabRefetchableDirectQuery`，每次 25 条，一次抓取最多 8 次请求、200 条。
 - 用 Instagram 账号：Threads 没有自己的账号类型，用 Instagram 选择的账号（见「采集账号」的 `accountsOf`）。
-  - 先不用账号读（`credential.deferred`）。下面几种情况平台回答 `credential-required`，核心借出账号再读一次：登录墙、私密账号、只给部分人看的动态，以及不用账号的请求被限流（还没读到动态时）。
-  - 没有账号可借时：读不到的回答「Threads 不登录无法读取，请在采集账号中选择 Instagram 账号后重试」，限流时任务等到限流结束。
+  - 先不用账号读（`credential.deferred`）。下面几种情况平台回答 `credential-required`，核心借出账号再读一次：登录墙、私密账号、只给部分人看的动态，以及不用账号的请求被限流（还没读到动态时）。不用账号的续页被限流时不借账号（账号接不了网页的游标），任务等到限流结束。
+  - 被要求登录也按限流处理：不用账号的请求回答 401，任何状态的 JSON 带 `require_login: true` 或「Please wait a few minutes」，或首页、GraphQL 查询跳到登录页（2026-12 生产环境见过 401）。回答没有 `retry-after` 时，限流范围 `threads:public` 按 5 分钟。
+  - 没有账号可借时：读不到的回答「Threads 不登录无法读取，请在采集账号中选择 Instagram 账号后重试」，限流时任务等到限流结束（被要求登录时的原因是「Threads 暂时限制了不登录读取…」）。
   - 不登录时，删除和隐藏看起来一样；有账号可借时交给账号判断。
   - 账号的请求（`account.ts`）是 Threads 应用的接口：`i.instagram.com/api/v1/text_feed/<id>/replies/`（动态和它的串）、`users/<id>/info/` 与 `users/<用户名>/usernameinfo/`（账号）、`text_feed/<id>/profile/`（时间线）。头部用 Atmosphere 的 `threadsProxyHeaders`，回答用它的 `private-processor` 解析；请求经 `sessionFetch()`（账号的出口）与 `upstream()`，限流计入 Instagram 账号的范围。这条路径还没有用真实账号验证过，只有编造的夹具覆盖。
   - 时间线的游标记着读取的方式（`{user, mode: 'web' | 'session', cursor}`），一种方式的游标对另一种没有意义：不用账号的续页遇到账号的游标就要账号，账号的续页遇到网页的游标回答「列表已变化」。

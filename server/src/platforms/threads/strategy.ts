@@ -100,6 +100,15 @@ function continuation(raw: string, id: string): Cursor | undefined {
   }
 }
 
+// Read from the request: a fetch may fail before `continuation()` checks it.
+function isWebCursor(raw: string): boolean {
+  try {
+    return JSON.parse(raw).mode === 'web'
+  } catch {
+    return false
+  }
+}
+
 /** The client a fetch reads with: without an account, or with one. */
 type Reader =
   | { mode: 'web'; client: ThreadsWeb }
@@ -138,7 +147,9 @@ export class CaptureStrategy {
           ? await this.post(req, reader, deferred, provider)
           : await this.profile(req, reader, deferred)
     } catch (error) {
-      throw reader.mode === 'web' ? anonymousFailure(error, deferred) : error
+      throw reader.mode === 'web'
+        ? anonymousFailure(error, deferred, isWebCursor(req.pageCursor))
+        : error
     }
     result.providerId = provider
     result.textSource = provider
@@ -419,12 +430,17 @@ export class CaptureStrategy {
 /**
  * What an anonymous failure says to the core: a post or account the web
  * will not show is the account's to read when there is one to lend, else
- * needs one; a limit with an account to fall back on goes to it.
+ * needs one; a limit with an account to fall back on goes to it, except on
+ * a page of an anonymous walk, which the account could not go on with.
  */
-function anonymousFailure(error: unknown, deferred: boolean): unknown {
+function anonymousFailure(
+  error: unknown,
+  deferred: boolean,
+  webCursor: boolean,
+): unknown {
   if (!(error instanceof ProviderError)) return error
   if (error.code === status.PERMISSION_DENIED && error.message === 'login')
     return loginNeeded(deferred)
-  if (deferred && isRateLimited(error)) return loginNeeded(true)
+  if (deferred && !webCursor && isRateLimited(error)) return loginNeeded(true)
   return error
 }

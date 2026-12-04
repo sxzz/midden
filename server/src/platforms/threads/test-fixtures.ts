@@ -166,7 +166,21 @@ export interface WebFixture {
   timelines?: Record<string, { rows: Node[][]; next?: string }>
   /** Answer this status to every GraphQL query. */
   queryStatus?: number
+  /** Answer every request for these paths with this. */
+  answers?: Record<string, () => Response>
 }
+
+/** What threads.com answers a visitor it wants signed in. */
+export const requireLogin = (status = 401) =>
+  Response.json(
+    {
+      message: 'Please wait a few minutes before you try again.',
+      require_login: true,
+      igweb_rollout: true,
+      status: 'fail',
+    },
+    { status },
+  )
 
 export interface Seen {
   url: string
@@ -186,6 +200,11 @@ export function webFixture(
     const headers = new Headers(init?.headers)
     const method = init?.method ?? 'GET'
     assert(url.origin === 'https://www.threads.com', `unexpected ${url.href}`)
+    const fixed = fixture.answers?.[url.pathname]
+    if (fixed) {
+      seen.push({ url: url.href, method, headers })
+      return fixed()
+    }
     if (method === 'POST' && url.pathname === '/graphql/query') {
       const body = new URLSearchParams(String(init?.body))
       const name = body.get('fb_api_req_friendly_name') ?? ''

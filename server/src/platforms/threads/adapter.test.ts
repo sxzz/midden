@@ -5,7 +5,7 @@ import { rateLimitedKey } from '../platform.ts'
 import { FetchRequest, Visibility, type FetchResponse } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { postResult, profileResult, type Node } from './entities.ts'
-import { LOGIN_NEEDED, ProviderError } from './errors.ts'
+import { ANONYMOUS_BLOCKED, LOGIN_NEEDED, ProviderError } from './errors.ts'
 import { resolveTarget } from './resolve.ts'
 import {
   CaptureStrategy,
@@ -21,6 +21,7 @@ import {
   post,
   postPageHtml,
   profile,
+  requireLogin,
   video,
   webFixture,
   type Seen,
@@ -688,6 +689,105 @@ test('a rate limit passes to the account when there is one, else waits', async (
   }).fetch(request(profileURL), signal())
   assert.equal(partial.interrupted, true)
   assert.equal(partial.relatedTargets.filter((t) => t.listedAt).length, 3)
+})
+
+const blocked = (error: ProviderError) =>
+  error.message === ANONYMOUS_BLOCKED &&
+  error.metadata.get(rateLimitedKey)[0] === '1'
+
+test('a visitor told to sign in reads with the account, else waits', async () => {
+  const id = '3100000000000000101'
+  const query = '/graphql/query'
+  const cases = [
+    { path: query, answer: () => requireLogin(), url: profileURL },
+    // The same body counts whatever its status, and so does a bare 401.
+    { path: query, answer: () => requireLogin(200), url: profileURL },
+    { path: query, answer: () => requireLogin(400), url: profileURL },
+    {
+      path: query,
+      answer: () => new Response('', { status: 401 }),
+      url: profileURL,
+    },
+    {
+      path: query,
+      answer: () => Response.redirect('https://www.threads.com/login', 302),
+      url: profileURL,
+    },
+    { path: '/', answer: () => requireLogin(), url: profileURL },
+    { path: `/t/${code(id)}`, answer: () => requireLogin(), url: postURL(id) },
+  ]
+  for (const { path, answer, url } of cases) {
+    const strategy = anonymous({ answers: { [path]: answer } })
+    await rejectsWith(
+      strategy.fetch(request(url), signal()),
+      status.RESOURCE_EXHAUSTED,
+      blocked,
+    )
+    await rejectsWith(
+      strategy.fetch(request(url, { credentialDeferred: true }), signal()),
+      status.FAILED_PRECONDITION,
+      credentialRequired,
+    )
+  }
+
+  // Lent the account, the same request reads through it.
+  const platform = createThreadsPlatform(
+    withAccount({
+      users: {
+        'fixture.writer': { status: 'ok', user: profile() },
+      },
+      timelines: { '': { status: 'ok', threads: [] } },
+    }),
+  )
+  const result = await platform.fetch(
+    accountRequest(profileURL, {
+      credentialDeferred: true,
+      credential: { data: Buffer.from(JSON.stringify(credential)) },
+    }),
+    signal(),
+  )
+  assert.equal(result.providerId, SESSION_PROVIDER)
+  assert.equal(result.canonicalTarget!.externalId, '9001')
+})
+
+test('a blocked timeline: the account for a first page, a wait for a later one', async () => {
+  const { fixture } = timelineFixture()
+  const blockedAfterProfile = new CaptureStrategy(
+    (input, init) =>
+      String(init?.body).includes('ProfileThreadsTab')
+        ? Promise.resolve(requireLogin())
+        : webFixture(fixture)(input, init),
+    () => NOW,
+  )
+  await rejectsWith(
+    blockedAfterProfile.fetch(
+      request(profileURL, { credentialDeferred: true }),
+      signal(),
+    ),
+    status.FAILED_PRECONDITION,
+    credentialRequired,
+  )
+  // The account could not go on from an anonymous cursor.
+  const later = request(profileURL, {
+    credentialDeferred: true,
+    pageCursor: JSON.stringify({ user: '9001', mode: 'web', cursor: 'x' }),
+  })
+  later.externalId = '9001'
+  await rejectsWith(
+    blockedAfterProfile.fetch(later, signal()),
+    status.RESOURCE_EXHAUSTED,
+    blocked,
+  )
+})
+
+test('a blocked profile page leaves a follower count of 0 unknown', async () => {
+  const { fixture } = timelineFixture()
+  const result = await anonymous({
+    ...fixture,
+    profiles: { '9001': profile({ follower_count: 0 }) },
+    answers: { '/@fixture.writer': () => requireLogin() },
+  }).fetch(request(profileURL, { pageSize: 3 }), signal())
+  assert.equal(data(result, 'author').metadata.followers, undefined)
 })
 
 test('a cursor from the other reader or another account is refused', async () => {

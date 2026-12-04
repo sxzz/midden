@@ -12,7 +12,13 @@ import { extractLsdFromHtml } from '@fxembed/atmosphere/providers/threads/extrac
 import { SourceResponse, Visibility } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { upstream } from '../upstream.ts'
-import { gone, ProviderError, responseError } from './errors.ts'
+import {
+  anonymousBlocked,
+  gone,
+  isBlockedBody,
+  ProviderError,
+  responseError,
+} from './errors.ts'
 import { ORIGIN, profileURL } from './resolve.ts'
 import type { Node } from './entities.ts'
 
@@ -34,6 +40,7 @@ const USER_AGENT =
 // A post's page is about 1 MB of markup around its data.
 const MAX_PAGE = 8 << 20
 const MAX_JSON = 4 << 20
+const MAX_ERROR = 64 << 10
 const MAX_SOURCES = 16
 const MAX_SOURCE_BYTES = 4 << 20
 
@@ -84,6 +91,18 @@ export function preloaded(html: string): Map<string, Node> {
     }
   }
   return out
+}
+
+const LOGIN_PATH = /^\/(?:login|accounts\/login)/
+
+/** Whether a redirect from `url` leads to the login page. */
+const toLogin = (response: Response, url: string) => {
+  const location = response.headers.get('location')
+  return (
+    !!location &&
+    URL.canParse(location, url) &&
+    LOGIN_PATH.test(new URL(location, url).pathname)
+  )
 }
 
 const posts = (connection: Node | undefined): Node[] =>
@@ -165,14 +184,20 @@ export class ThreadsWeb {
       await response.body?.cancel()
       return { response, text: '' }
     }
+    const retry = response.headers.get('retry-after')
     if (!response.ok) {
-      await response.body?.cancel()
-      throw responseError(
-        response.status,
-        false,
-        response.headers.get('retry-after'),
-      )
+      const body = await this.read(response, MAX_ERROR).catch(() => '')
+      // A 429 is a limit already, and says itself when it ends.
+      if (response.status !== 429 && isBlockedBody(body))
+        throw anonymousBlocked(retry)
+      throw responseError(response.status, false, retry)
     }
+    const text = await this.read(response, limit)
+    if (isBlockedBody(text)) throw anonymousBlocked(retry)
+    return { response, text }
+  }
+
+  private async read(response: Response, limit: number): Promise<string> {
     const reader = response.body?.getReader()
     if (!reader)
       throw new ProviderError(status.UNAVAILABLE, 'Threads 返回了空响应')
@@ -199,7 +224,7 @@ export class ThreadsWeb {
     } finally {
       await reader.cancel().catch(() => {})
     }
-    return { response, text: Buffer.concat(chunks).toString('utf8') }
+    return Buffer.concat(chunks).toString('utf8')
   }
 
   /**
@@ -236,7 +261,7 @@ export class ThreadsWeb {
           )
         if (next.searchParams.get('error') === 'invalid_post')
           throw gone('原帖已删除')
-        if (/^\/(?:login|accounts\/login)/.test(next.pathname))
+        if (LOGIN_PATH.test(next.pathname))
           throw new ProviderError(status.PERMISSION_DENIED, 'login')
         url = next.href
         continue
@@ -282,6 +307,8 @@ export class ThreadsWeb {
         },
         MAX_PAGE,
       )
+      // The home page and the queries are no one post's: all are refused.
+      if (toLogin(response, `${ORIGIN}/`)) throw anonymousBlocked()
       const cookies = response.headers
         .getSetCookie()
         .map((line) => line.split(';', 1)[0]!.trim())
@@ -334,6 +361,7 @@ export class ThreadsWeb {
       },
       MAX_JSON,
     )
+    if (toLogin(response, url)) throw anonymousBlocked()
     if (response.status >= 300)
       throw new ProviderError(status.UNAVAILABLE, 'Threads 返回了无效的跳转')
     let json: Node
