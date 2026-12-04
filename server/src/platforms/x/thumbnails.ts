@@ -68,6 +68,21 @@ export function avatarThumbnail(avatar: string): string | undefined {
   return url.href
 }
 
+/**
+ * A picture of some 20 KB for a list of Telegram's: a post's image or
+ * video still fitted in 360 px, uncropped (thumb would crop a square), an
+ * avatar at 200 px. JPEG, as the Bot API does not say it takes a WebP
+ * thumbnail. Undefined for anything else.
+ */
+export function listThumbnail(image: string): string | undefined {
+  const url = cdnURL(image)
+  if (!url) return
+  if (!MEDIA_PATH.test(url.pathname)) return avatarThumbnail(image)
+  url.pathname = url.pathname.replace(/\.\w+$/, '')
+  url.search = '?format=jpg&name=360x360'
+  return url.href
+}
+
 /** A banner's 600 by 200 size. */
 export function bannerThumbnail(banner: string): string | undefined {
   const url = cdnURL(banner)

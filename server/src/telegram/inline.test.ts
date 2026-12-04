@@ -96,18 +96,41 @@ test('an account and a post read apart in the list', () => {
 test('a result’s picture is one Telegram can fetch', () => {
   ctx = testContext()
   const p = { ctx }
-  // An account: its avatar.
+  // An account: its avatar, at a small size where it is the upload.
   expect(inlineThumbnail(p, profile())).toBe(AVATAR)
-  // A post: its first image, on the platform's CDN or the public media
-  // domain; a video by its still.
-  const image = 'https://pbs.twimg.com/media/one.jpg'
-  expect(
-    inlineThumbnail(p, post({ assets: [asset({ platform: { url: image } })] })),
-  ).toBe(image)
+  const upload = 'https://pbs.twimg.com/profile_images/1/a.jpg'
+  const full = asset({
+    purpose: 'avatar',
+    url: 'https://media.example.com/ab/cd/avatar',
+    remote_url: upload,
+  })
+  expect(inlineThumbnail(p, profile({ assets: [full] }))).toBe(
+    'https://pbs.twimg.com/profile_images/1/a_200x200.jpg',
+  )
+  // A post: its first image, small. X's own JPEG goes before the WebP
+  // thumbnail here, and never the original.
   const r2 = 'https://media.example.com/ab/cd/thumb'
+  const image = 'https://pbs.twimg.com/media/one?format=jpg&name=orig'
   expect(
-    inlineThumbnail(p, post({ assets: [asset({ thumbnail_url: r2 })] })),
+    inlineThumbnail(
+      p,
+      post({
+        assets: [asset({ platform: { url: image }, thumbnail_url: r2 })],
+      }),
+    ),
+  ).toBe('https://pbs.twimg.com/media/one?format=jpg&name=360x360')
+  // Elsewhere, the public media domain's thumbnail before the image.
+  const large = 'https://media.example.com/ab/cd/image'
+  expect(
+    inlineThumbnail(
+      p,
+      post({ assets: [asset({ url: large, thumbnail_url: r2 })] }),
+    ),
   ).toBe(r2)
+  expect(inlineThumbnail(p, post({ assets: [asset({ url: large })] }))).toBe(
+    large,
+  )
+  // A video by its still, small too.
   const still = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg'
   expect(
     inlineThumbnail(
@@ -121,7 +144,9 @@ test('a result’s picture is one Telegram can fetch', () => {
         ],
       }),
     ),
-  ).toBe(still)
+  ).toBe(
+    'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still?format=jpg&name=360x360',
+  )
   // This server's own links are relative and expire: the author's avatar
   // stands in, as for a post without media.
   const local = asset({

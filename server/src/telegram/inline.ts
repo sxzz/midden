@@ -8,6 +8,7 @@ import {
   type AssetView,
   type CollectionView,
 } from '#library/views.ts'
+import { listThumbnail } from '#platforms/x/thumbnails.ts'
 import { OWNER_LIMITS, QueryError } from '#query/ast.ts'
 import { compileQuery } from '#query/compile.ts'
 import { sendableAssets } from './parts.ts'
@@ -180,10 +181,12 @@ function fetchable(value: string | undefined): string | undefined {
 }
 
 /**
- * An image of the media Telegram can fetch: the platform's own (a
- * video's still), the public media domain's thumbnail or image (R2), or
- * an account image's address on a platform whose addresses keep working
- * (`REMOTE_IMAGES`), which a saved one keeps in the database.
+ * An image of the media Telegram can fetch, as small as there is one, as
+ * the list loads slowly with originals of several MB: X's own small JPEG
+ * (its thumbnails here are WebP), else the public media domain's thumbnail
+ * (R2) or the platform's still; only then a full image, there or on the
+ * platform, or an account image's address on a platform whose addresses
+ * keep working (`REMOTE_IMAGES`), which a saved one keeps in the database.
  */
 function imageURL(
   p: PreviewContext,
@@ -191,21 +194,27 @@ function imageURL(
   platform: string,
 ): string | undefined {
   const image = asset.kind === 'image'
+  const small = (value: string | undefined) =>
+    value ? fetchable(listThumbnail(value)) : undefined
   const own = () =>
-    p.ctx.db
-      .select({ url: assets.sourceUrl })
-      .from(assets)
-      .where(eq(assets.id, asset.id))
-      .get()?.url
+    asset.purpose === 'avatar' && image && REMOTE_IMAGES.has(platform)
+      ? p.ctx.db
+          .select({ url: assets.sourceUrl })
+          .from(assets)
+          .where(eq(assets.id, asset.id))
+          .get()?.url
+      : undefined
+  const still = asset.platform?.poster
   return (
-    fetchable(asset.platform?.poster) ??
-    (image ? fetchable(asset.platform?.url) : undefined) ??
+    small(still ?? (image ? asset.platform?.url : undefined)) ??
     fetchable(asset.thumbnail_url) ??
+    fetchable(still) ??
+    small(asset.remote_url) ??
+    small(own()) ??
+    (image ? fetchable(asset.platform?.url) : undefined) ??
     (image ? fetchable(asset.url) : undefined) ??
     fetchable(asset.remote_url) ??
-    (image && asset.purpose === 'avatar' && REMOTE_IMAGES.has(platform)
-      ? fetchable(own())
-      : undefined)
+    fetchable(own())
   )
 }
 
