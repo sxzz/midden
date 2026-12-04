@@ -15,7 +15,7 @@ flowchart LR
     end
     subgraph Worker[worker 进程 midden-worker]
         Queue[任务队列]
-        Platforms[X / Instagram / Telegram 采集]
+        Platforms[X / Instagram / Threads / Telegram 采集]
     end
     API -->|写入| DB[(SQLite)]
     API -->|GET：读取线程，只读连接| DB
@@ -24,7 +24,7 @@ flowchart LR
     Queue --> DB
     Worker -.->|通知，Bot API| TG
     Queue --> Platforms
-    Platforms --> Upstream[FxTwitter / X / Instagram / Telegram]
+    Platforms --> Upstream[FxTwitter / X / Instagram / Threads / Telegram]
     Queue --> Media[(media/ 目录)]
     Queue -.->|上传，可选| R2[(R2 存储桶)]
     Web -->|签名链接| Media
@@ -36,7 +36,7 @@ flowchart LR
 
 | 目录                    | 内容                                                                                                           |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `server/src/platforms/` | X、Instagram 与 Telegram 频道的采集，在进程内直接调用；`third_party/atmosphere` 是 X 与 Instagram 依赖的上游库：FxEmbed 的 `packages/atmosphere`，除 `package.json`（让 `pnpm install` 不需要源码也能解析它）外不在仓库中：构建之前由 `scripts/vendor-atmosphere.ts` 从固定的上游提交（GitHub 的归档，核对文件摘要，按提交缓存）加 `third_party/atmosphere-patches` 中的补丁生成（见那里的 README），不手改 |
+| `server/src/platforms/` | X、Instagram、Threads 与 Telegram 频道的采集，在进程内直接调用；`third_party/atmosphere` 是 X、Instagram 与 Threads 依赖的上游库：FxEmbed 的 `packages/atmosphere`，除 `package.json`（让 `pnpm install` 不需要源码也能解析它）外不在仓库中：构建之前由 `scripts/vendor-atmosphere.ts` 从固定的上游提交（GitHub 的归档，核对文件摘要，按提交缓存）加 `third_party/atmosphere-patches` 中的补丁生成（见那里的 README），不手改 |
 | `server/src/capture/`   | 采集链路：提交、抓取、下载、缩略图、版本、related 展开与续页、关系网列表、记录与进度、更新、定期更新、维护     |
 | `server/src/library/`   | 读取：收藏详情、筛选列表与搜索、作者、版本、删除、标签备注、收藏夹、公开分享、关注变化、关系图谱               |
 | `server/src/accounts/`  | 采集账号与加密凭据                                                                                             |
@@ -125,7 +125,7 @@ X 的账号只按数字 id（UID）保存和读取，用户名只是显示的资
 - 找不到时不建收藏，而是一条识别请求（`identity_requests`）和 `identify` 任务（采集队列，像采集一样受限流的检查，`capture/identify.ts`）：依次问 FxTwitter `/2/profile/<用户名>`（原来的写法）、同一用户名的小写、最后在已选的 X 采集账号可用时用它问 X（`UserByScreenName`，只在 FxTwitter 失败后，一次只用一个，采集账号正被占用时不用）。得到 id（包括带 id 的封禁回答）后提交这个账号的请求，提交的 id 与时间沿用识别请求的，所以记录始终是同一条；同时记下别名，请求行删去。FxTwitter 不带 `reason` 的 404、出错、或采集账号的请求失败都说明不了什么：暂时错误（UNAVAILABLE，「暂时无法读取（平台按用户名查询失败）」），按任务的重试，用尽后请求失败；X 明确回答没有这个账号时立即失败（「没有使用这个用户名的账号」）；限流时等到限流结束。识别中和失败的请求在采集记录中是一条记录（`state` 为 `queued` 或 `failed`，没有收藏），「重试」重新识别同一条；Telegram 进度写「正在识别账号…」。
 - 读取：账号的抓取总是按 `id:<UID>` 读，动态的作者按动态回答中的作者 id 读（受保护作者的动态，公共接口拒绝后用采集账号读），从不按链接中的用户名读。
 - 动态链接：X 不看 `/status/` 前的名字（任何名字都打开这条动态），所以它只是链接的一部分，从不当作作者、不查找、不存成账号。提交时照原样保留（`x.com/<名字>/status/<id>`）；本服务自己生成的动态链接（时间线列出的、引用与转发的、置顶的变化、Agent API、网页的引用卡片）和 `/i/web/status/<id>`、`/i/status/<id>` 都写作 `x.com/x/status/<id>`（`x/links.ts` 的 `postURL`）。`x` 只是占位，与 @x 账号无关。收藏按 `(platform, kind, object_scope, external_id)` 去重，不看链接，旧的 `/i/web/` 链接仍找到同一个收藏，也不会把它的链接改回去；迁移 `x_post_links` 改写了收藏（`collections.url`）、跳过的更新项（`update_skips.url`）、抓取列出的目标（`capture_targets`，记录的总数按这些链接去重，新旧并存会把一条动态算两次）和请求的原文（`submissions.input`）中的旧链接，删除了记着旧链接的记录摘要（`record_summaries`，之后重新计数）。
-- Instagram 与 Telegram 频道仍按用户名解析（`handle:`，Telegram 的动态是 `handle:<用户名>:<编号>`），但 `handle:` 只是提交时暂用的收藏：抓取给出 `canonicalTarget`（pk、频道 id），收藏随即移到它上（`scope.ts`，同一对象没有按 id 的收藏时就地改为 id，`renameInPlace`），实体从来按 id 保存。所以改名的账号或频道仍是同一个收藏，地址改为新的用户名（移到已有的收藏时也改写它的 `url`）；旧用户名转给别人后，按它提交的是那个人的收藏。暂用的 `handle:` 收藏不在收藏库中、没有内容。
+- Instagram、Threads 与 Telegram 频道仍按用户名解析（`handle:`，Telegram 的动态是 `handle:<用户名>:<编号>`），但 `handle:` 只是提交时暂用的收藏：抓取给出 `canonicalTarget`（pk、Threads 的用户 id、频道 id），收藏随即移到它上（`scope.ts`，同一对象没有按 id 的收藏时就地改为 id，`renameInPlace`），实体从来按 id 保存。所以改名的账号或频道仍是同一个收藏，地址改为新的用户名（移到已有的收藏时也改写它的 `url`）；旧用户名转给别人后，按它提交的是那个人的收藏。暂用的 `handle:` 收藏不在收藏库中、没有内容。
 - 按用户名提到的账号（X 只有用户名的提及、Instagram 正文中的 `@`）是 context-only 的 `handle:<用户名>` 实体，只是引用。网页把它链接到已保存的账号时按现在谁用这个用户名（`linkHandles`：`knownAccount`，再是 `pastAccountByHandle`），不按别名直接链接：别名记的是当初用这个用户名的账号，它改名、用户名转给别人之后，别名会把两个账号混在一起。
 - 显示：记录成员（`members`）、更新的「账号」一栏（`profiles`）和单独的账号记录带上存下的 `name` 与 `handle`（当前版本的，没有时取账号实体最新的版本），网页写作「Orla @orla_fixture」，不再是 `x.com/i/user/<id>`。成员另带 `kind` 与 `library_id`：在收藏库中且有内容的收藏，网页链接到它，没有时账号链接到平台上的主页。
 
@@ -304,7 +304,7 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
   - `since_days`：只要最近 1、7、30、90 或 365 天发的动态。天数在这次采集开始时换算成截止时间，存在提交上，续页沿用同一个截止时间；重新采集、再次更新从那时重新换算。时间线从新到旧，所以读过截止时间就不再翻页（`platforms/listing.ts` 的 `pastCutoff`，任何抓取范围都适用）：一页提交完后，页中最后一条已知时间、不是置顶的动态早于截止时间，就没有下一页；跨过截止时间的那一页照常整页提交（较新的通过筛选），然后停。时间用动态出现在时间线上的时间（时间线条目的 `listedAt`，转发是转发的时间，不是原帖的发布时间；筛选仍按发布时间）；置顶（`pinned`）不算，时间未知的条目也不算，一页都不知道时间就接着读。这样停下的采集照常完成，不算停止，也不算 1000 条上限停下（没有「继续抓取」）；`until_existing` 遇到已有内容和读过截止时间，先到哪个停在哪个。平台在一页内部翻上游的多页时也按同一规则提前结束（截止时间经 `FetchRequest.since` 传入，取共用这一页的各次采集中最早的截止时间，有一个没有就不传），并返回真实的下一页游标，所以「抓取更多」「抓取更早的动态」仍从那里接着读。各平台：X 账号读取（UserTweets）按 `TimelinePinEntry` 指令标记置顶，条目时间取时间线上那条推文自己的时间（转推即转推时间），推广条目时间视为未知；X 公开接口不标置顶、转发只有原帖时间，所以每页第一条按可能置顶处理，转发时间视为未知；Instagram 没有转发，条目时间是发布时间，`timeline_pinned_user_ids` 含该账号的动态是置顶。
   - `media_only`：只要含图片或视频的动态。
   - `include_shared`：保留引用和转发（默认保留）。
-  - `capture_references`：采集引用、转发的原帖（默认采集）。关闭时不提交原帖，未保存的原帖保留外链；纯转发就是原帖本身，也一并去掉。单条动态只用这一项。打开时还沿着引用的引用往下采集，见「嵌套引用」。
+  - `capture_references`：采集引用、转发的原帖（默认采集）。关闭时不提交原帖，未保存的原帖保留外链；纯转发就是原帖本身，也一并去掉。单条动态只用这一项。打开时还沿着引用的引用往下采集，见「嵌套引用」。Threads 动态的作者自己的连续动态是动态的一部分，不受这一项影响（见「Threads」）。
   - `relations`：抓关系网（默认不抓），即「关系网」一节的关注、粉丝列表，超过 5000 人的列表跳过。
   - `max_file_mb`：单个媒体文件的大小上限（MiB，默认 0，即不限；最大 16384），对所有平台生效，见下面的「文件大小上限」。默认不限，所以只有在采集选项里设了上限的采集才受它约束，此前的采集和定期更新照旧。动态和账号都用这一项。
 - 上限都是软的：一页总是整页提交，因为下一页从它之后开始，截掉的动态就再也读不到了，所以可能略多于设定的条数。
@@ -488,12 +488,13 @@ node:sqlite 是同步的：查询在网页进程的事件循环上运行时整�
 - 范围（scope）按各平台实际的限流方式划分，由请求的地址和抓取用的账号（`connections.id`）得出（`rateScope`）：
   - `fxtwitter:public`：公共 FxTwitter 实例，我们所有的请求共用一个限额（它只为防滥用而限流）。X 的抓取（无论是否用采集账号）先向它读作者资料，所以它限流时这些抓取都等待；只用采集账号读的关系网列表不受影响。
   - `x:session:<账号>:<接口>`：X 按账号、按接口限流：每个响应带各自接口的 `x-rate-limit-limit/remaining/reset`，一个 GraphQL 查询 429 时另一个仍可用（关注、粉丝列表的两个查询就是这样切换的）。接口是 GraphQL 的查询名（`TweetResultByRestId`、`UserTweets`、`Following`…），网页接口是路径。没有账号时为 `x:public:<接口>`。
-  - `instagram:session:<账号>`：Instagram 按账号限流，不给出接口和结束时间。
+  - `instagram:session:<账号>`：Instagram 按账号限流，不给出接口和结束时间。Threads 用 Instagram 账号的请求也计入这里（同一个会话，同一个 `i.instagram.com`）。
+  - `threads:public`：不用账号读 Threads 的请求（网页与它的 GraphQL）共用一个范围。
   - `telegram:session:<账号>:<方法>`：Telegram 按账号、按方法限流（`FLOOD_WAIT_X`，带等待的秒数）。它的请求不是 HTTP，经 `upstreamCall` 走同一套闸门，见「Telegram 频道」。
   - 其他地址（媒体服务器、头像）不在范围内，下载的 429 仍按 `retry-after` 重试。
 - 什么算限流：HTTP 429，以及写在成功响应里的限流（X 的错误 88、Instagram 的「please wait」）。平台代码给这些失败加 `rate-limited` 尾注；429 在 `upstream()` 中就记下，写在响应体里的记在这次调用最后一个有范围的请求上。
 - 账号的时间线：还没读到动态就遇到限流时（第一页，或续页的第一页），这次调用失败为限流，任务等到限流结束后重新读，动态一条不少。已经读到动态之后才中断的，平台把读到的标为中断（`FetchResponse.interrupted`，`platforms/x/profile.ts` 的 `interrupted`），并在 `interruption` 上带回中断的错误（只在进程内）；抓取任务（`capture/fetch.ts` 的 `readAgain`）看这个错误：限流时同样不保存读到的，等到限流结束后重新读这一页（不用次数；一页只有几次请求，每次等待之后是新的窗口，所以不设上限）；超时、来源或代理暂时不可用（`passingFailure`：`UNAVAILABLE`、`DEADLINE_EXCEEDED`、`TimeoutError`、代理不可达）时按任务的退避重试；只有最后一次尝试仍这样中断时才保留读到的，抓取不完整，警告如「动态获取中断：请求超时。」，之后可以手动重试（见「重试」）。因来源本身（翻页上限、资源超限）而停下的照旧直接保存。私密账号的时间线只能用采集账号读（`UserTweets`，每个账号 15 分钟 50 次），一次更新的私密账号多于这个数时，其余的就这样排队到下一个窗口，而不是保存为没有动态的不完整抓取。
-- 结束时间：`retry-after`（秒数或日期），没有时用 X 的 `x-rate-limit-reset`（epoch 秒），都没有时采集账号（X、Instagram）为 15 分钟（X 的窗口是 15 分钟），FxTwitter 为 5 分钟；最长 24 小时。
+- 结束时间：`retry-after`（秒数或日期），没有时用 X 的 `x-rate-limit-reset`（epoch 秒），都没有时采集账号（X、Instagram）为 15 分钟（X 的窗口是 15 分钟），不用账号的范围（FxTwitter、Threads，`:public` 结尾）为 5 分钟；最长 24 小时。
 - 保存：`rate_limits` 表（`scope`、`until`、`reason`、`hits`、`since`），重启和部署后仍然有效，网页进程据此显示。仍在限流中的范围再收到限流时 `hits` 加一，结束时间只往后移；结束后再限流时重新开始。
 - 请求：抓取与关系网列表的任务调用平台时带上限流的检查（`RateGate`）。发往仍在限流中的范围的请求不会发出，`upstream()` 直接回答一个带结束时间的 429，平台代码照常处理（关系网列表改问另一个查询，或者失败）。所以只有真正用到这个接口的任务等待：例如用采集账号抓公开动态时只问 FxTwitter，账号的 GraphQL 限流时照常完成。
 - 任务：因限流失败的调用抛出 `RateLimitError`（遇到的范围中最早结束的那个）。队列把任务放回等待：`run_at` 是结束时间，`jobs.rate_scope` 记下范围，退回这次的次数（不算尝试，也不会因此失败）。之后取任务的查询按 `run_at` 跳过它，到时间前不再取出，没有任何轮询写入；到时间后照常运行，仍在限流（结束时间被延后）时再等一次。同一范围的其他任务第一次被取出时不发请求就放回等待，每个任务一次写入。任务在入队时不声明范围：一个抓取用到哪些接口要到运行时才知道（用采集账号时先公开读、需要时才借用账号；时间线列出的动态多半不发请求）。
@@ -510,13 +511,14 @@ node:sqlite 是同步的：查询在网页进程的事件循环上运行时整�
 - 刷新的来源（`capture/submit.ts` 的 `sourceFor`，多用户设计 10.5）：刷新一条已保存的内容（更新的每一项、重试）原本经它第一次保存时的来源（`library.connection_id`），抓取更早的动态经上一页的来源。来源是匿名、共享账号或发起者自己的个人账号时照用；是别的用户的个人账号时不借用，改用发起者的选择，没有就匿名。这时如果这条内容的账号是受保护的（`catalog.subject_protected`，按最近一次看到的），不匿名去抓（匿名的请求会得到「不存在」，可能被记成原站已删除），答 `account_required`，更新中这一项跳过，原因 `account`（「没有可用的采集账号」）。
 - 接口（都对用户开放）：`GET /v1/accounts` 给出平台（能否添加、怎样添加：`can_add` 为粘贴凭据，`login: 'qr'` 为扫码登录）和当前用户能用的账号（共享的和他自己的，各带 `scope`；共享账号的名称和平台上的用户名所有用户都看得到，Q143），`selected` 是他的采集会用的那个。添加（`POST /v1/accounts`、扫码的 `/v1/account-logins`）时 `scope` 管理员默认 `shared`，别的用户默认 `personal`，给 `shared` 答 403「只有管理员能添加共享账号」（`addScope`）。`POST /v1/accounts/:id/check`、`DELETE /v1/accounts/:id` 只接受自己的个人账号，共享账号只有管理员能检查和移除（别人答 403「共享账号由管理员管理」），别人的个人账号答 404。`PUT /v1/accounts/selection`：选自己的个人账号只写自己的一行；选共享账号或匿名就是用给所有人的选择，管理员会改写它，别的用户只能回到它（删去自己的选择），选的与它不同时答 403「共享账号的选择由管理员决定」。Agent API 的 `capture-accounts` 列令牌所属用户能用的（共享的和他自己的）。
 - 网页（`AccountsView.vue`，「采集」右上角的采集账号面板）：每个平台一组，列出当前用户能用的账号，个人账号下写「仅自己使用」。粘贴凭据的添加面板（`AddAccountSheet.vue`）和 Telegram 的扫码面板都有「仅自己使用」开关，默认关（共享）。平台声明 `login: 'qr'` 时这一组的按钮是「扫码登录」而不是「添加账号」。
+- 借用别的平台的账号（`Platform.accountsOf`）：Threads 没有自己的账号类型，读的是 Instagram 选择的账号（Instagram 的会话就是 Threads 的登录）。选择、刷新的来源和续页的来源都按 `Platforms.accountAdapter` 换成 Instagram 的（`capture/records.ts`、`submit.ts`、`updates.ts`），Threads 用账号的来源与 Instagram 同名（`instagram-session`），所以 Instagram 的连接直接可用。`GET /v1/accounts` 不列 Threads，Instagram 一组带 `reads_for: ['Threads']`，网页在这一组下写明；`PUT /v1/accounts/selection` 不接受 `threads`。
 - 用户被撤销或删除时，他的个人账号随之撤销：凭据和选择删去，`connections` 的行留下（状态 `revoked`），因为经它采集的抓取仍引用它。
 
 ## 采集账号的出口
 
 设置了 `SESSION_PROXY` 时，带采集账号会话的请求经这个正向代理发出，其他请求直接发出（`platforms/session-proxy.ts`，运维见「采集账号的出口」）。
 
-- 在哪里：凭据只在三处加到请求上，`sessionFetch()` 就包在这三处：X 的 `accountTransport`（`x/session.ts`，账号的全部 GraphQL：动态、时间线、按用户名查询、关注与粉丝列表、`Viewer`）、`accountBootstrap`（`x/bootstrap.ts`，账号的 `x.com/home`：请求签名与账号验证）、Instagram 的 `InstagramClient.request`（`instagram/client.ts`，账号的全部请求）。Atmosphere 用账号的请求都经 midden 给它的这两个出口（X 的 `twitterProxy.fetch`，Instagram `InstagramSessionProvider` 的请求回调），它自己直接发出的只有不带账号的请求（签名用的 `abs.twimg.com` 脚本、t.co 短链）。媒体、缩略图和头像的地址不需要 cookie，照常直接下载。
+- 在哪里：凭据只在四处加到请求上，`sessionFetch()` 就包在这四处：X 的 `accountTransport`（`x/session.ts`，账号的全部 GraphQL：动态、时间线、按用户名查询、关注与粉丝列表、`Viewer`）、`accountBootstrap`（`x/bootstrap.ts`，账号的 `x.com/home`：请求签名与账号验证）、Instagram 的 `InstagramClient.request`（`instagram/client.ts`，账号的全部请求）、Threads 的 `ThreadsAccount`（`threads/account.ts`，用 Instagram 账号的全部请求）。Atmosphere 用账号的请求都经 midden 给它的这两个出口（X 的 `twitterProxy.fetch`，Instagram `InstagramSessionProvider` 的请求回调），它自己直接发出的只有不带账号的请求（签名用的 `abs.twimg.com` 脚本、t.co 短链）。媒体、缩略图和头像的地址不需要 cookie，照常直接下载。
 - 怎样：代理在启动时装好（`runtime/context.ts` 的 `useSessionProxy`，两个进程各一个），是 undici 的 `ProxyAgent`（`http://`，`http` 目标也走 CONNECT 隧道）或 `Socks5ProxyAgent`（`socks5://`）。`sessionFetch(fetcher)` 给每个请求加上这个 dispatcher，无论调用方传入哪个 fetcher（测试的假 fetcher 忽略它）；没有设置时原样返回 fetcher。
 - 失败：连接代理本身的错误在 undici 的 connector 上做标记，再加上 CONNECT 的非 200 回答和 SOCKS5 的错误，都变成 `SessionProxyError`（`UNAVAILABLE`，`details.kind` 为 `session_proxy_unreachable`，`capture/errors.ts` 的 `errorCode` 也给出它），不改用直接连接。它是平台失败（`isProviderFailure`），`guard()` 原样传出，任务按临时失败重试；本来会把其他错误换成平台自己措辞的地方（签名、关系网列表、Instagram 的请求失败）让它原样通过。隧道建立之后的失败（平台的 TLS、超时）照旧是平台失败。
 - 启动检查：`checkSessionProxy` 经代理向 `https://x.com/` 发一次不带账号的 HEAD，只记日志。
@@ -657,6 +659,60 @@ Telegram 频道用一个 Telegram 用户账号经 MTProto 读取（userbot，库
 - 限流：`FLOOD_WAIT_X` 就是现有的限流（见「限流」）：范围是 `telegram:session:<账号>:<方法>`（Telegram 按账号、按方法限），方法调用经 `upstreamCall`（`platforms/upstream.ts`，与 HTTP 的 `upstream()` 同一套记录与闸门）；还没读到动态时任务等到结束时间、不消耗次数，已读到动态之后才遇到的标为中断。下载中遇到的按 `retry-after` 重试。
 - 原始响应：每次方法的回答按 JSON 存为原始响应，地址写作 `mtproto://telegram/<方法>?<参数>`（只是说明，不能打开）。
 
+## Threads
+
+Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile`），按 Threads 的数字 id 保存。同一个人的 Instagram 账号是另一条记录：两边的 id 不同。代码在 `server/src/platforms/threads/`：`resolve.ts` 解析链接，`web.ts` 不用账号读，`account.ts` 用 Instagram 账号读，`entities.ts` 把回答转成实体，`strategy.ts` 是抓取。
+
+- 链接：`threads.com` 与 `threads.net`（含 `www.`）的 `/@<用户名>/post/<短码>`（以及后面的 `/media`）和 `/t/<短码>` 是动态。身份是短码换算出的数字 id（Atmosphere 的 `threadsShortcodeToMediaId`），地址写作 `https://www.threads.com/@<用户名>/post/<短码>`，不知道作者时写 `/t/<短码>`。`/@<用户名>` 及其 `replies`、`media`、`reposts` 标签页是账号，先是 `handle:<小写用户名>`，抓到后以 `canonicalTarget` 移到数字 id（见「按用户名保存的账号」）。采集表单中单独的 `@用户名` 可以选 Threads。
+- 不用账号（来源 `threads-web`，默认）：像 Threads 自己的网页一样读。请求都由 midden 发出，经 `upstream()`（日志、限流）；Atmosphere 只提供查询 id 与 Relay 参数（`providers/threads/constants` 的常量），不加补丁。
+  - 动态读它的页面（`/t/<短码>`，跟随同站的跳转）。页面内嵌它运行过的查询的结果（`data-sjs` 中的 `RelayPrefetchedStreamCache`）：动态本身（`BarcelonaPostPageTargetQuery`）、它上面的串（`…UpwardQuery`）和作者在它下面的连续动态（`…DownwardQuery`）。不用 `BarcelonaPostPageDirectQuery`：不登录时它现在回答一个 HTML 页面（2026-12 查过）。原始响应只存这几个查询的结果，不存约 1 MB 的页面。
+  - 页面的跳转说明结果：跳到 `?error=invalid_post` 是原帖已删除（`source-state` 为 `deleted`）；跳到登录页，或页面里没有这条动态，是不登录读不到。
+  - 账号与时间线用 GraphQL，先读一次首页取得 cookie、`csrftoken` 与 LSD：
+    - 按用户名找 id：`BarcelonaUsernameHovercardImplDirectQuery`。没有人用这个用户名时回答「没有使用这个用户名的 Threads 账号」，不算删除（可能只是改了名）。
+    - 资料：`BarcelonaProfilePageDirectQuery`。按 id 读不到资料是账号已不存在。
+    - 时间线：`BarcelonaProfileThreadsTabRefetchableDirectQuery`，每次 25 条，一次抓取最多 8 次请求、200 条。
+- 用 Instagram 账号：Threads 没有自己的账号类型，用 Instagram 选择的账号（见「采集账号」的 `accountsOf`）。
+  - 先不用账号读（`credential.deferred`）。下面几种情况平台回答 `credential-required`，核心借出账号再读一次：登录墙、私密账号、只给部分人看的动态，以及不用账号的请求被限流（还没读到动态时）。
+  - 没有账号可借时：读不到的回答「Threads 不登录无法读取，请在采集账号中选择 Instagram 账号后重试」，限流时任务等到限流结束。
+  - 不登录时，删除和隐藏看起来一样；有账号可借时交给账号判断。
+  - 账号的请求（`account.ts`）是 Threads 应用的接口：`i.instagram.com/api/v1/text_feed/<id>/replies/`（动态和它的串）、`users/<id>/info/` 与 `users/<用户名>/usernameinfo/`（账号）、`text_feed/<id>/profile/`（时间线）。头部用 Atmosphere 的 `threadsProxyHeaders`，回答用它的 `private-processor` 解析；请求经 `sessionFetch()`（账号的出口）与 `upstream()`，限流计入 Instagram 账号的范围。这条路径还没有用真实账号验证过，只有编造的夹具覆盖。
+  - 时间线的游标记着读取的方式（`{user, mode: 'web' | 'session', cursor}`），一种方式的游标对另一种没有意义：不用账号的续页遇到账号的游标就要账号，账号的续页遇到网页的游标回答「列表已变化」。
+- 动态（`threads.post`）：
+  - 内容：`text`（按 Threads 的 `text_fragments`，没有时用 `caption`）、`shortcode`、`published_at`、`topic`（话题，`tag_header` 的名称与 id）、`link_preview`（链接卡片的地址、站名、标题；去掉 `l.threads.com/?u=` 的包装）、`photo_tags`。
+  - 计数：回复、转发、引用、点赞（`replies`、`reposts`、`quotes`、`likes`）。作者隐藏了点赞数时不写 `likes`，否则会读作 0。
+  - 媒体按轮播的顺序：视频取第一个 `video_versions`，图片取最大的一档，不可变键 `threads:media:<条目 id>:<kind>`，剧透的媒体标为敏感。
+  - `is_post_unavailable` 是原帖已删除。
+- 引用与转发：与 X 相同。引用的动态是 `quoted`，转发的是 `reposted`，各是 context-only 的 `threads.post`（只有短码与发布时间）和它的作者，作为 related 提交（`refreshAfterSeconds` 60）；嵌套按「嵌套引用」的规则。时间线上的转发列出的是原帖（`postType: 'repost'`），账号的图中记一条 `reposted`。
+- 作者自己的连续动态（串）：
+  - 采集一条动态时，一起保存作者在它上面紧接着的自己的动态和它下面的连续动态，各最多 50 条，遇到别人的动态就停。别人的回复不保存。
+  - 每条是 context-only 的 `threads.post`（带发布时间），动态到它是 `thread` 关系，并作为 related 提交（`postType: 'thread'`）。
+  - 它们是这条动态的一部分，所以不论「采集引用、转发的原帖」开关都采集（`related.ts`）。
+  - 读取时与引用一样带上已保存的内容（`library/entities.ts` 的 `referencedPosts` 包括 `thread`）。
+  - 时间线上一行串的第一条带着它后面同一作者的动态作为预取，抓取时不再发请求。
+- 提及：正文和简介中的 `@用户名` 按 Threads 给出的用户 id 记为 context-only 的 `threads.profile` 与 `mentions` 关系。与 Instagram 相同，只在手动采集时把被提到的账号作为 related 提交（`refreshAfterSeconds` 3600）。
+- 账号（`threads.profile`）：`username`、`name`、头像（最宽的 `hd_profile_pic_versions`，不可变键按文件路径）、`metadata` 的 `description`、`protected`（`text_post_app_is_private`）、`verified`、`followers`、`following`（只有账号的回答中有）、`url`（第一个简介链接）、`instagram_linked`、第一页的 `pinned_posts`。
+- 不做：投票（不登录的回答中没有，账号的回答中投票的形状未知）；关注、粉丝列表（`relations: false`）。
+- 与 Instagram 账号互链（`library/linked-accounts.ts`）：只按平台自己说的，不按相同的用户名猜。
+  - Threads 账号的 `show_text_post_app_badge` 为真时，Threads 在页面上显示它的 Instagram 账号，即同一用户名的那个。这里只有一个标志、没有 id 或用户名，所以按它自己的用户名，存为 `instagram_linked`；只用 Threads 的账号或隐藏了的为假。
+  - Instagram 账号的 Threads 徽章写着它的 Threads 用户名（`show_text_post_app_badge` 与 `text_post_app_badge_label`），存为 `threads_username`。
+  - 任一边这样说，两个账号的详情都带 `linked_account`。另一边账号已保存时，它就是那个收藏，链接方式与图中的实体相同；否则只有平台、`handle:<用户名>` 与用户名。没有说的一边，按另一边已保存账号的最新版本反查。
+  - 公开分享按同样的规则删减链接。
+- 网页：
+  - `platforms.ts` 的 Threads 一项：名称、图标 `i-ri-threads-line`、链接、提及与话题标签的规则、计数（动态：回复、转发、引用、点赞；账号：关注者、正在关注）。
+  - 动态详情像 X 的串一样显示整串（`PostThread.vue`，`post-relations.ts` 的 `threadCards` 按发布时间排列）：打开的那条是完整的卡片，前面的动态在它上面、后面的在它下面，都在同一张卡片里，与它之间没有标题或「当前动态」一行。
+    - 串里的每条是列表的行（`CollectionRow` 的 `thread`）：作者、全文（不折叠）、媒体、计数（「5 回复 · 2 转发 · …」），不显示占用空间，没有「⋯」。头像之间有一条竖线：前面的每条从头像下连到下一条的头像，最后一条连到打开的那条（`CollectionPost` 的 `threadAbove`）；后面的动态从打开的那条下方一条分隔线开始，彼此相连。线与分隔线同色（`--separator`），深色和浅色只差颜色。
+    - 已保存的每条读它自己的收藏（`useThreadPosts`，最近读过的 100 条留在内存中，在串里移动时直接显示再重新读），点开就是那条的详情，它成为打开的那条，整串照旧。没保存的（或公开分享中，链接被删减）只显示串里有的：作者、时间、文字或占位，链接到平台。
+    - 第一次打开（新的历史条目）时，前面有动态的话页面滚到打开的那条：它的顶边在窗口顶端，桌面上在吸顶的顶栏下（`scroll-margin-top`，`scroll-restore.ts` 的 `scrollToElement`），前面的动态在上面；页面不够长时尽量往下。是否已经这样做过记在历史条目的页面状态中（`thread-placed:<id>`），所以后退、前进和重新加载回到读者离开时的位置，而不是再滚到那条。还没读到的串中动态会改变上面的行高，读取期间滚动位置一直保持（`holdScroll`，见「页面状态」的滚动位置）。
+    - 正文下的卡片和列表行不显示串。`thread` 关系和这些组件不限于 Threads：X 以后有作者自己的串时，记成同样的关系即可。
+  - 话题是正文下的一个小标签，链接到 Threads 上这个话题的搜索；链接卡片与 Telegram 的相同（`PostAttachments.vue`）。
+  - 账号名下平台那一行的下面写「Instagram账号 @…」或「Threads账号 @…」（`linked-account.ts`），已保存时打开 midden 中的账号，否则链接到平台。
+- 限流：不用账号的请求共用 `threads:public`（不知道结束时间时为 5 分钟），用账号的计入 Instagram 账号的范围。
+- 已知限制：
+  - 不登录读不到私密账号的动态、只给登录用户看的动态和「正在关注」数。
+  - 转发没有见到真实样本，按 `share_info.reposted_post` 的形状实现。
+  - 页面内嵌数据的结构和查询 id 都可能变。
+  - 一条动态的页面约 1 MB（只保存其中的数据）。
+
 ## 原始响应
 
 ## 原始响应
@@ -726,7 +782,7 @@ Telegram 频道用一个 Telegram 用户账号经 MTProto 读取（userbot，库
   - 应用自己的返回（顶栏的「返回」、Telegram 的返回按钮、Telegram iOS 的右滑返回，都是 `navigation.ts` 的 `goBack`，标签内是 `backInTab`）只走所在标签的链，绝不进入别的标签。浏览器历史的上一条正是链中的前一页时（查 `places`）就是一次后退；不是时（上一条是别的标签的页面，因为这一页是标签栏带回来的）用 replace 在当前这一条上显示链中的前一页，浏览器的后退仍回到切换前的标签。链里只有一页时：标签自己的根页没有返回（按钮不显示，Telegram 的返回按钮隐藏，右滑不出现）；直接打开的非根页用 replace 换成标签不带参数的根页。后退不是立刻完成的：`router.back()`（`stepBack`）只是请浏览器走一步，浏览器稍后才移动，路由再晚一些才到达（要先加载视图时更久）。这期间各标签的链和 `position` 说的还是出发的那一条，照它们再走一步就越过了标签的第一页，进到它后面别的标签的那一条。所以有一步还在路上时（`stepPending`：应用自己请求的后退还没到达，或路由的 `position` 与浏览器所在的不同，如浏览器自己的后退、前进），应用的返回什么也不做，公开页的也一样；到达或放弃（每次导航的 `afterEach`）后恢复，被浏览器从往返缓存取回的页面（`pageshow`）也恢复。
   - 普通的导航：push 是所在标签里的新页面，不管地址本来属于哪个标签；replace 时路由名与参数不变（只改查询，如筛选）是同一个页面，换成另一页（重试后的新采集记录）是新的页面，替换的是标签的第一页时按新地址的路由重新决定标签（无权打开采集页的用户被引到 `/`）。公开页和登录、邀请等页面没有标签，同样每条历史一个页面；公开页的「返回」仍按 `history.state.back` 是否还在这个分享之内来走。
   - 底栏中别的标签的链接 `href` 是它离开时的页面，所在标签的链接是点它会去的地方（根页当时的地址，或不带参数的根页），所以 Cmd/Ctrl 点击在新标签页打开同样的页面。删除的收藏从各标签的链中去掉（`forgetPages`）。
-  - 滚动位置：内容仍在加载时（缓存已释放的详情、重新加载后）随页面长高继续滚到原处，最多 3 秒，读者先滚动或点按则停止（`scroll-restore.ts`）。
+  - 滚动位置：内容仍在加载时（缓存已释放的详情、重新加载后）随页面长高继续滚到原处，最多 3 秒，读者先滚动或点按则停止（`scroll-restore.ts`）。原处上方还有内容在读取时（动态详情中串的前几条，`holdScroll`），到达原处后仍保持，直到读完，免得它们长高把位置往下推。
   - 页面自己恢复滚动，所以 `history.scrollRestoration` 是 `manual`；只有 iPhone、iPad 上的 Safari 和添加到主屏幕的网页（不是 Telegram）是 `auto`（`tab-state.ts` 的 `swipesBack`）：它们自己的边缘右滑返回显示上一页的截图，而 WebKit 在 `manual` 时只在当前页的滚动位置与截图时完全相同才用截图（`ViewGestureControllerIOS.mm`），否则滑动期间只有页面的底色（深色时近于黑色），滚动过一点就是这样；`auto` 时浏览器先恢复滚动，页面随后放回同样的位置。这个模式是每个历史条目各自的（WebKit 的 `History::setScrollRestoration` 设在当前的 `HistoryItem` 上）：push 的新条目沿用它从哪个条目 push 出来的，后退、前进回到的条目恢复它自己的。所以只在启动时设一次只管到当时的条目和从它 push 出来的；更早的条目（旧版本或页面脚本运行之前留下的，浏览器在重新加载和重新打开后仍保留）还是原来的模式，后退到它们之后再 push 出来的页面也跟着它，而右滑返回去的正是这样的条目。所以 `trackTabs` 在显示和离开的每个条目上都设一次：启动时、每次 `popstate`、每次导航的 `beforeEach`（离开的条目，也就是新条目沿用的、右滑返回去的）和 `afterEach`（到达的条目）。其余的 WebKit 条件页面管不到：截图的尺寸要与滑动时的视图相同、上下的遮挡（Safari 可收起的地址栏和工具栏）相差不到 100，截图在内存紧张时也可能被丢掉。历史不再改写，每一条的截图就是它当时显示的页面。
 - 页面状态（`entry-state.ts`）：每条浏览器历史（见上）里的页面除了地址以外的状态，按历史条目的 id 分名字存着，回到这一条（后退、前进、重新加载）时恢复成它离开时的样子；同一个地址打开两次是两条，各存各的；切回标签或应用的返回带回一个页面时，新的一条从这个页面离开时的状态复制一份。存的都是小的 JSON 值（id、数字、开关），在内存里并写入 sessionStorage 的 `midden.entries`（离开页面前和页面隐藏时写），最多 100 条，超出时丢掉最久没有显示的，存不下时先丢掉较旧的一半。
   - 接口：`useEntryState(name, initial)` 是存在页面状态里的 ref，一改就记下，它的视图换成为同一页面的另一条历史显示时换成那一条存的值；`useEntrySnapshot(name, save, restore)` 在离开页面前读一次（滚动位置这类要去读的），回来时交还，视图新建时和从页面缓存取回时各一次，所以 `restore` 对没有丢过状态的视图必须无害；`useEntryPages(name, list)` 记下无限列表已加载的条数，视图新建后接着读到同样多（最多 20 页）。外壳直接用 `onEntryLeave` 与 `readEntryState`、`writeEntryState`，`onEntryArrive` 告知是新页面（`new`）、原地改了地址（`same`）还是回到旧页面（`return`）。

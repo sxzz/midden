@@ -1,10 +1,10 @@
 # Midden（存推）
 
-将 X、Instagram 与 Telegram 频道的动态、账号、图片和视频保存到自己的服务器，通过 Telegram、网页或 REST API 提交和查看。管理员邀请其他用户加入：所有人采集到同一个库中，标签、备注和收藏夹各人分开；删除只有管理员能做。
+将 X、Instagram、Threads 与 Telegram 频道的动态、账号、图片和视频保存到自己的服务器，通过 Telegram、网页或 REST API 提交和查看。管理员邀请其他用户加入：所有人采集到同一个库中，标签、备注和收藏夹各人分开；删除只有管理员能做。
 
 - 在 Telegram 私聊 Bot 发送链接即可保存，每条消息最多 200 个链接；群聊中需 @Bot。
 - 自动下载图片与视频，按内容去重；重新抓取时保留内容变化前的版本。
-- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Telegram 频道用一个 Telegram 账号读取：在管理员面板填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
+- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Threads 不用账号读公开的动态和账号，读不到的（私密账号、需要登录的内容）用所选的 Instagram 账号读。Telegram 频道用一个 Telegram 账号读取：在管理员面板填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
 - 保存账号时会连同时间线中的动态一起保存，可按条件筛选、继续翻页或中止。
 - 网页（含 Telegram Mini App）用于浏览、筛选、多选更新、标签与备注、管理采集账号；管理员还可以删除和管理用户。
 
