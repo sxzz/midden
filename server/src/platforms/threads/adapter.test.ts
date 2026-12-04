@@ -969,3 +969,23 @@ test('a profile answer for another account is refused', () => {
     (error: ProviderError) => error.code === status.UNAVAILABLE,
   )
 })
+
+test('a count an account answer lacks stays unknown, never 0', () => {
+  const metadata = (extra: Node) =>
+    data(
+      profileResult(profile(extra), '9001', Visibility.VISIBILITY_PUBLIC),
+      'author',
+    ).metadata
+  const known = metadata({ follower_count: 7, following_count: 0 })
+  assert.equal(known.followers, 7)
+  // A count the platform does give as 0 is kept.
+  assert.equal(known.following, 0)
+  for (const absent of [undefined, null, '', -1]) {
+    const unknown = metadata({
+      follower_count: absent,
+      following_count: absent,
+    })
+    assert.ok(!('followers' in unknown))
+    assert.ok(!('following' in unknown))
+  }
+})
