@@ -207,7 +207,7 @@ describe('submit', () => {
         userId: adminId(ctx.db),
         url: 'https://www.instagram.com/p/C0deabc/',
       }),
-    ).toThrow('需要先在采集账号中添加并选择 Instagram 账号')
+    ).toThrow('需要先在采集账号中添加 Instagram 账号')
   })
 
   test('rejects unknown hosts and bad paging', () => {

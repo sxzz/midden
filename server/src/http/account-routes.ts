@@ -72,8 +72,6 @@ export function accountRoutes(
         can_add: p.canAdd,
         ...(p.login ? { login: p.login } : {}),
         ...(p.selected ? { selected_account_id: p.selected } : {}),
-        // What everyone's captures go through unless they chose their own.
-        ...(p.everyones ? { shared_account_id: p.everyones } : {}),
       })),
       accounts: accounts.map(accountJson),
     }

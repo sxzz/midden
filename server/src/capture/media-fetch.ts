@@ -6,6 +6,7 @@ import { connections } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { PermanentError, RetryError, SnoozeError } from '#jobs/queue.ts'
 import { busyKey, isProviderFailure } from '#platforms/platform.ts'
+import { hasPublicSource } from '#platforms/registry.ts'
 import { status } from '#platforms/rpc.ts'
 import { MediaError, retryAfter } from './errors.ts'
 import { selectedConnection } from './records.ts'
@@ -158,7 +159,14 @@ function mediaAccount(ctx: CaptureContext, source: MediaSource) {
   }
   const connection =
     ready(source.connectionId) ??
-    ready(selectedConnection(ctx.db, source.adapterId, source.userId))
+    ready(
+      selectedConnection(
+        ctx.db,
+        source.adapterId,
+        source.userId,
+        hasPublicSource(ctx.platforms.byId(source.adapterId)),
+      ),
+    )
   if (!connection?.credentialRef) throw new AppError('connection')
   return {
     connectionId: connection.id,

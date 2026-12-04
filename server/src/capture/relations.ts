@@ -22,6 +22,7 @@ import {
   type Job,
 } from '#jobs/queue.ts'
 import { metricsOf } from '#library/views.ts'
+import { hasPublicSource } from '#platforms/registry.ts'
 import { traceUpstream } from '#platforms/upstream.ts'
 import { classifyFailure, retryAfter } from './errors.ts'
 import { holdConnection, markReauth } from './fetch.ts'
@@ -133,10 +134,11 @@ function listAccount(
   capture: { adapterId: string; connectionId: string | null },
   providerId: string,
   userId: string | null,
+  publicSource: boolean,
 ) {
   for (const id of [
     capture.connectionId,
-    selectedConnection(tx, capture.adapterId, userId),
+    selectedConnection(tx, capture.adapterId, userId, publicSource),
   ]) {
     if (!id) continue
     const connection = tx
@@ -236,6 +238,7 @@ function begin(ctx: CaptureContext, fetch: Fetch): boolean {
         capture,
         relations.providerId,
         asked!.userId,
+        hasPublicSource(ctx.platforms.byId(capture.adapterId)),
       )
       if (!account) {
         settle(tx, fetch.id, 'failed', '抓关系网需要可用的采集账号', now, base)

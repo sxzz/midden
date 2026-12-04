@@ -28,13 +28,9 @@ import { AgentError, invalid, notFound } from './errors.ts'
 import { VIEWS, type View } from './shape.ts'
 import type { Executor } from '#db/client.ts'
 import type { Reader } from '#library/views.ts'
+import type { TypeCatalog } from '#platforms/registry.ts'
 
-/** The entity types the archive's platforms keep, by kind. */
-export interface TypeCatalog {
-  platforms: string[]
-  posts: string[]
-  accounts: string[]
-}
+export type { TypeCatalog }
 
 /** What reads need: the database, media links and the entity types. */
 export interface ReadBase extends Reader {

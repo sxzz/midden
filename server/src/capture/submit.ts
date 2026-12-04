@@ -16,6 +16,7 @@ import { markRepostedBy } from '#library/catalog.ts'
 import {
   defaultProvider,
   provider as findProvider,
+  hasPublicSource,
   supports,
 } from '#platforms/registry.ts'
 import { RELATED_FALLBACK_MS, type CaptureContext } from './context.ts'
@@ -133,6 +134,7 @@ export function sourceFor(
   saved: { providerId: string; connectionId: string | null; adapterId: string },
   userId: string | null,
   collectionId: string,
+  publicSource: boolean,
 ): { providerId: string | undefined; connectionId: string | undefined } {
   const kept = {
     providerId: saved.providerId,
@@ -145,7 +147,7 @@ export function sourceFor(
     .where(eq(connections.id, saved.connectionId))
     .get()
   if (!owner || owner.userId === null || owner.userId === userId) return kept
-  const own = selectedConnection(db, saved.adapterId, userId)
+  const own = selectedConnection(db, saved.adapterId, userId, publicSource)
   if (!own && protectedSubject(db, collectionId))
     throw new AppError('account_required')
   return { providerId: undefined, connectionId: own || undefined }
@@ -222,7 +224,13 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
     input.url = saved.url
     Object.assign(
       input,
-      sourceFor(db, saved, requester(db, input), input.refreshId),
+      sourceFor(
+        db,
+        saved,
+        requester(db, input),
+        input.refreshId,
+        hasPublicSource(ctx.platforms.byId(saved.adapterId)),
+      ),
     )
   }
   if (!input.url) throw new AppError('invalid_target')

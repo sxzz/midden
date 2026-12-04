@@ -31,6 +31,7 @@ import {
   withOrigin,
   type Job as QueueJob,
 } from '#jobs/queue.ts'
+import { hasPublicSource } from '#platforms/registry.ts'
 import { memberAccounts } from './accounts.ts'
 import { identityRecords } from './identity.ts'
 import { budget, storedOptions } from './options.ts'
@@ -154,7 +155,13 @@ function submitItem(
       return submit(ctx, {
         url: item.url,
         // Through its last page's account, unless that is another user's.
-        ...sourceFor(ctx.db, page, update.userId, collectionId),
+        ...sourceFor(
+          ctx.db,
+          page,
+          update.userId,
+          collectionId,
+          hasPublicSource(ctx.platforms.byId(page.adapterId)),
+        ),
         pageCursor: page.nextPageCursor,
         ...budget(ctx, update.options),
         options: update.options,

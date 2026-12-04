@@ -19,6 +19,7 @@ import {
   captures,
   captureTargets,
   collections,
+  connections,
   jobs,
   library,
   revisions,
@@ -28,6 +29,7 @@ import {
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { readJobControl } from '#jobs/control.ts'
+import { hasPublicSource } from '#platforms/registry.ts'
 import { memberAccounts, type MemberAccount } from './accounts.ts'
 import {
   identityDetail,
@@ -87,34 +89,57 @@ type Submission = typeof submissions.$inferSelect
 type Capture = typeof captures.$inferSelect
 
 /**
- * The account a user's captures of a platform go through, or '' for
- * anonymous: their own choice among their own accounts, else the one chosen
- * for everyone among the shared ones. Null (maintenance, nobody's) has
- * only the shared choice.
+ * The account a user's captures of a platform go through; '' is none, the
+ * public source. Their own choice while they can use it. Otherwise the
+ * first usable entry as the accounts panel lists them: the public source
+ * where there is one, else the first ready account that is shared or
+ * theirs. A `null` user has the shared ones alone.
  */
 export function selectedConnection(
   db: Executor,
   adapterId: string,
   userId: string | null,
+  publicSource: boolean,
 ): string {
-  const rows = db
-    .select({
-      userId: accountSelections.userId,
-      id: accountSelections.connectionId,
-    })
-    .from(accountSelections)
-    .where(
-      and(
-        eq(accountSelections.adapterId, adapterId),
-        inArray(accountSelections.userId, ['', userId ?? '']),
-      ),
-    )
-    .all()
-  return (
-    rows.find((row) => row.userId === userId)?.id ||
-    rows.find((row) => row.userId === '')?.id ||
-    ''
+  const usable = and(
+    eq(connections.adapterId, adapterId),
+    eq(connections.state, 'ready'),
+    userId === null
+      ? isNull(connections.userId)
+      : or(isNull(connections.userId), eq(connections.userId, userId)),
   )
+  if (userId !== null) {
+    const own = db
+      .select({ id: accountSelections.connectionId })
+      .from(accountSelections)
+      .where(
+        and(
+          eq(accountSelections.adapterId, adapterId),
+          eq(accountSelections.userId, userId),
+        ),
+      )
+      .get()
+    // A row with no account chose the public source.
+    if (own?.id === null && publicSource) return ''
+    if (
+      own?.id &&
+      db
+        .select({ id: connections.id })
+        .from(connections)
+        .where(and(eq(connections.id, own.id), usable))
+        .get()
+    )
+      return own.id
+  }
+  if (publicSource) return ''
+  const first = db
+    .select({ id: connections.id })
+    .from(connections)
+    .where(usable)
+    // The order `listAccounts` gives them in.
+    .orderBy(asc(connections.name), asc(connections.id))
+    .get()
+  return first?.id ?? ''
 }
 
 /**
@@ -134,8 +159,12 @@ export function captureURL(
     url: target.url,
     input: raw,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
-      undefined,
+      selectedConnection(
+        ctx.db,
+        platform.description.adapterId,
+        userId,
+        hasPublicSource(platform),
+      ) || undefined,
     refetch,
     key,
     options,
@@ -1366,8 +1395,12 @@ export function recapture(
     url: collection.url,
     input: collection.url,
     connectionId:
-      selectedConnection(ctx.db, platform.description.adapterId, userId) ||
-      undefined,
+      selectedConnection(
+        ctx.db,
+        platform.description.adapterId,
+        userId,
+        hasPublicSource(platform),
+      ) || undefined,
     refetch: true,
     key: options.key,
     options: options.options,

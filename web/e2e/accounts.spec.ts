@@ -95,7 +95,7 @@ test('Instagram, Threads and X choose their accounts independently', async ({
   await page.goto('/')
   await openAccounts(page)
   await expect(
-    page.getByText('Instagram 需要先添加并选择一个账号才能采集。'),
+    page.getByText('Instagram 需要先添加一个账号才能采集。'),
   ).toBeVisible()
   // Adding is a sheet opened from the platform's own source list.
   await page
@@ -137,7 +137,7 @@ test('Instagram, Threads and X choose their accounts independently', async ({
     has: page.getByRole('heading', { name: 'Threads', exact: true }),
   })
   await expect(
-    threads.getByText('Threads 需要先添加并选择一个账号才能采集。'),
+    threads.getByText('Threads 需要先添加一个账号才能采集。'),
   ).toBeVisible()
   await expect(
     threads.getByRole('button', { name: '公共来源', exact: true }),

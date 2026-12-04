@@ -161,7 +161,6 @@ async function signedIn(page: Page, session = USER) {
               public: true,
               can_add: true,
               selected_account_id: 'own',
-              shared_account_id: 'shared',
             },
           ],
           accounts: [
@@ -347,22 +346,17 @@ test.describe('a user', () => {
     expect(refused).toEqual([])
   })
 
-  test('adds accounts of their own, uses the shared choice, removes only theirs', async ({
+  test('adds accounts of their own, chooses any public one, removes only theirs', async ({
     page,
   }) => {
     await signedIn(page)
     await page.goto('/captures')
     await page.getByRole('link', { name: '采集账号' }).click()
     const dialog = page.getByRole('dialog', { name: '采集账号' })
-    // The shared account everyone uses, theirs to go back to; another
-    // shared one is the admin's to choose.
-    await expect(
-      dialog.getByRole('button', { name: /@midden_shared/ }),
-    ).toBeEnabled()
-    await expect(
-      dialog.getByRole('button', { name: /@midden_spare/ }),
-    ).toBeDisabled()
-    await expect(dialog.getByText('公共账号，由管理员选择')).toBeVisible()
+    // Every public account and the public source are theirs to choose.
+    for (const name of [/公共来源/, /@midden_shared/, /@midden_spare/])
+      await expect(dialog.getByRole('button', { name })).toBeEnabled()
+    await expect(dialog.getByText('由管理员选择')).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: /^删除/ })).toHaveText([
       '删除',
     ])

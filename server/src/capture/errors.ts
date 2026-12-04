@@ -70,7 +70,7 @@ export function safeError(error: unknown): string {
     return safeError(error.cause)
   if (error instanceof RateLimitError) return '来源平台限流'
   if (isAppError(error, 'account_required'))
-    return '此平台需要账号，请先在采集账号中添加并选择一个账号。'
+    return '此平台需要账号，请先在采集账号中添加账号。'
   if (isAppError(error, 'connection'))
     return '账号不可用，请在采集账号中选择可用账号或重新授权。'
   if (isAppError(error, 'unsupported')) return '平台不支持此操作'

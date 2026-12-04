@@ -23,6 +23,8 @@ export interface TypeCatalog {
   platforms: string[]
   posts: string[]
   accounts: string[]
+  /** Platforms with a public source, which needs no account. */
+  publicSources: string[]
 }
 
 /** What the read threads know of the platforms. */
@@ -62,6 +64,10 @@ export class Platforms {
       platforms: all.map((p) => p.description.adapterId).toSorted(),
       posts: names.filter((n) => !n.endsWith('.profile')).toSorted(),
       accounts: names.filter((n) => n.endsWith('.profile')).toSorted(),
+      publicSources: all
+        .filter(hasPublicSource)
+        .map((p) => p.description.adapterId)
+        .toSorted(),
     }
   }
 
@@ -132,6 +138,13 @@ export function provider(platform: Platform, id: string): Provider {
   const found = platform.description.providers.find((p) => p.id === id)
   if (!found) throw new AppError('unsupported')
   return found
+}
+
+/** Whether the platform can be captured from without an account. */
+export function hasPublicSource(platform: Platform): boolean {
+  return platform.description.providers.some(
+    (p) => p.defaultProvider && p.authentication === 'none',
+  )
 }
 
 /**

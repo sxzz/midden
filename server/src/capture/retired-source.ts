@@ -6,7 +6,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
-import { defaultProvider } from '#platforms/registry.ts'
+import { defaultProvider, hasPublicSource } from '#platforms/registry.ts'
 import { failCapture } from './lifecycle.ts'
 import { selectedConnection } from './records.ts'
 import type { Executor } from '#db/client.ts'
@@ -31,7 +31,7 @@ export const accountNeeded = (platform: Platform) =>
   new AppError(
     'account_required',
     platform.setup?.() ??
-      `需要先在采集账号中添加并选择 ${platform.description.displayName || platform.description.adapterId} 账号`,
+      `需要先在采集账号中添加 ${platform.description.displayName || platform.description.adapterId} 账号`,
   )
 
 /**
@@ -44,7 +44,12 @@ export function currentSource(
   userId: string | null,
 ): { providerId: string; connectionId: string | null } {
   const connectionId =
-    selectedConnection(db, platform.description.adapterId, userId) || null
+    selectedConnection(
+      db,
+      platform.description.adapterId,
+      userId,
+      hasPublicSource(platform),
+    ) || null
   if (!connectionId) {
     try {
       return { providerId: defaultProvider(platform, 'none').id, connectionId }

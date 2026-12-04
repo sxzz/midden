@@ -939,6 +939,6 @@ describe('capturing a channel', () => {
     const plain = setup({ account: false })
     expect(() =>
       captureURL(plain.ctx, 'https://t.me/harbor_notes', adminId(plain.ctx.db)),
-    ).toThrow('需要先在采集账号中添加并选择 Telegram 账号')
+    ).toThrow('需要先在采集账号中添加 Telegram 账号')
   })
 })

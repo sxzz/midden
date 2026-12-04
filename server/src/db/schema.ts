@@ -1565,10 +1565,9 @@ export const accountCredentials = sqliteTable('account_credentials', {
 })
 
 /**
- * The account each platform captures with; null means anonymous. The row
- * with `userId` '' is the choice for everyone, among the shared accounts; a
- * user's row is their own choice, of one of their own accounts, and comes
- * first for their captures (`#capture/records.ts` `selectedConnection`).
+ * Each user's choice of the account a platform captures with, a shared one
+ * or their own; null means anonymous. Without a usable row, the first
+ * usable entry (`#capture/records.ts` `selectedConnection`).
  */
 export const accountSelections = sqliteTable(
   'account_selections',

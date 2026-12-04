@@ -3,16 +3,11 @@ import { afterEach, describe, expect, test } from 'vitest'
 import {
   addAccount,
   listAccounts,
+  revokeAccount,
   selectAccount,
   type AccountsContext,
 } from '#accounts/accounts.ts'
-import {
-  accountSelections,
-  captures,
-  jobs,
-  library,
-  rateLimits,
-} from '#db/schema.ts'
+import { captures, jobs, library, rateLimits } from '#db/schema.ts'
 import { recordRateLimit } from '#jobs/rate-limits.ts'
 import { createInstagramPlatform } from '#platforms/instagram/index.ts'
 import { createThreadsPlatform } from '#platforms/threads/index.ts'
@@ -44,7 +39,7 @@ afterEach(async () => {
 const ID = '3100000000000000170'
 const POST = `https://www.threads.com/@fixture.writer/post/${code(ID)}`
 const PROFILE = 'https://www.threads.com/@fixture.writer'
-const NEEDED = '需要先在采集账号中添加并选择 Threads 账号'
+const NEEDED = '需要先在采集账号中添加 Threads 账号'
 
 /**
  * Threads' web over fixtures, refusing what a request without the
@@ -306,10 +301,7 @@ describe('captures made before Threads had accounts of its own', () => {
   test('without a Threads account it fails, clearly, at once', async () => {
     const { ctx, seen } = setup()
     const { job, threads } = await oldUpdate(ctx)
-    ctx.db
-      .delete(accountSelections)
-      .where(eq(accountSelections.connectionId, threads))
-      .run()
+    revokeAccount(ctx, threads)
     seen.length = 0
     ctx.queue.start()
     await ctx.queue.drain()

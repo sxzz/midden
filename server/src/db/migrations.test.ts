@@ -1356,6 +1356,34 @@ describe('per_user_organisation', () => {
   })
 })
 
+describe('drop_site_selections', () => {
+  test('rows of no user go; users’ own stay', () => {
+    const db = migratedBefore('drop_site_selections')
+    for (const [adapter, user, id] of [
+      ['x', '', null],
+      ['instagram', '', 'shared'],
+      ['x', 'friend', null],
+      ['instagram', 'friend', 'own'],
+    ])
+      insertRow(db, 'account_selections', {
+        adapter_id: adapter!,
+        user_id: user!,
+        connection_id: id!,
+      })
+    migrateRest(db)
+    expect(
+      db.$client
+        .prepare(
+          'SELECT adapter_id, user_id FROM account_selections ORDER BY 1, 2',
+        )
+        .all(),
+    ).toEqual([
+      { adapter_id: 'instagram', user_id: 'friend' },
+      { adapter_id: 'x', user_id: 'friend' },
+    ])
+  })
+})
+
 describe('user_capture', () => {
   test('viewers become users; each user may watch the same account; jobs say whose they are', () => {
     const db = migratedBefore('user_capture')

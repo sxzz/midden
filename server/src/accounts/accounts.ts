@@ -10,7 +10,11 @@ import {
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { isProviderFailure, type Platform } from '#platforms/platform.ts'
-import { defaultProvider, supports } from '#platforms/registry.ts'
+import {
+  defaultProvider,
+  hasPublicSource,
+  supports,
+} from '#platforms/registry.ts'
 import { status } from '#platforms/rpc.ts'
 import { errorFields, traceUpstream } from '#platforms/upstream.ts'
 import { adminId } from '#users/users.ts'
@@ -109,7 +113,7 @@ export type AccountScope = 'shared' | 'personal'
 export interface AccountOwner {
   /** The user acting. */
   userId: string
-  /** `personal`: their own account; default `shared`, the admin's to add. */
+  /** For `addAccount`: `personal` is their own; otherwise shared. */
   scope?: AccountScope
 }
 
@@ -233,13 +237,13 @@ export function storeAccount(
           userId,
         })
         .run()
-    select(tx, adapterId, id, userId ?? '')
+    select(tx, adapterId, id, owner?.userId ?? adminId(tx))
     deleteOrphanCredentials(tx)
     return { id }
   })
 }
 
-/** Write one selection row: everyone's (`userId` '') or a user's own. */
+/** Write a user's choice for a platform. */
 function select(
   tx: Transaction,
   adapterId: string,
@@ -328,8 +332,8 @@ export function revokeAccount(
       })
       .where(eq(connections.id, id))
       .run()
-    tx.update(accountSelections)
-      .set({ connectionId: null })
+    // Whoever chose it goes back to the first usable one.
+    tx.delete(accountSelections)
       .where(eq(accountSelections.connectionId, id))
       .run()
     deleteOrphanCredentials(tx)
@@ -395,12 +399,8 @@ export async function checkAccount(
 }
 
 /**
- * Choose the account a user's captures of a platform go through; '' means
- * anonymous. One of their own accounts is theirs alone and leaves
- * everyone's as it is. A shared account, or anonymous, is everyone's
- * choice, the admin's to make: the user's own choice is dropped so that it
- * shows. Anyone else may go back to it (choosing what everyone's is) but
- * not change it.
+ * Choose the account a user's captures of a platform go through, for them
+ * alone; '' means anonymous. Any shared account or one of their own.
  */
 export function selectAccount(
   ctx: CaptureContext,
@@ -409,47 +409,15 @@ export function selectAccount(
   userId: string = adminId(ctx.db),
 ): void {
   const platform = ctx.platforms.byId(adapterId)
-  const forget = (tx: Transaction) =>
-    tx
-      .delete(accountSelections)
-      .where(
-        and(
-          eq(accountSelections.adapterId, adapterId),
-          eq(accountSelections.userId, userId),
-        ),
-      )
-      .run()
-  /** Everyone's choice: the admin's to change, anyone's to go back to. */
-  const everyones = (tx: Transaction, id: string | null) => {
-    if (!isAdmin(tx, userId)) {
-      const now = tx
-        .select({ id: accountSelections.connectionId })
-        .from(accountSelections)
-        .where(
-          and(
-            eq(accountSelections.adapterId, adapterId),
-            eq(accountSelections.userId, ''),
-          ),
-        )
-        .get()?.id
-      if ((now ?? null) !== id)
-        throw new AppError('forbidden', '公共账号的选择由管理员决定')
-    }
-    forget(tx)
-    select(tx, adapterId, id, '')
-  }
-  if (!connectionId) {
-    defaultProvider(platform, 'none')
-    ctx.db.transaction((tx) => everyones(tx, null))
-    return
-  }
+  if (!connectionId) defaultProvider(platform, 'none')
   ctx.db.transaction((tx) => {
-    const connection = visible(tx, connectionId, userId)
-    if (connection?.adapterId !== adapterId || connection.state === 'revoked')
-      throw new AppError('not_found')
-    if (connection.state !== 'ready') throw new AppError('connection')
-    if (connection.userId) select(tx, adapterId, connectionId, userId)
-    else everyones(tx, connectionId)
+    if (connectionId) {
+      const connection = visible(tx, connectionId, userId)
+      if (connection?.adapterId !== adapterId || connection.state === 'revoked')
+        throw new AppError('not_found')
+      if (connection.state !== 'ready') throw new AppError('connection')
+    }
+    select(tx, adapterId, connectionId || null, userId)
   })
 }
 
@@ -476,15 +444,16 @@ export function listAccounts(
       id: adapterId,
       name: displayName || adapterId,
       help: session?.credentialHelp ?? '',
-      public: providers.some(
-        (p) => p.defaultProvider && p.authentication === 'none',
-      ),
+      public: hasPublicSource(platform),
       canAdd,
       /** Signs accounts in itself instead of taking a pasted credential. */
       login: session && supports(session, 'credential.login') ? 'qr' : '',
-      selected: selectedConnection(ctx.db, adapterId, userId),
-      /** Everyone's choice, the admin's to change: '' is anonymous. */
-      everyones: selectedConnection(ctx.db, adapterId, null),
+      selected: selectedConnection(
+        ctx.db,
+        adapterId,
+        userId,
+        hasPublicSource(platform),
+      ),
     }
   })
   const selected = new Set(platforms.map((p) => p.selected).filter(Boolean))

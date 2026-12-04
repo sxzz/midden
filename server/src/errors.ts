@@ -29,7 +29,7 @@ const messages: Record<ErrorKind, string> = {
   not_found: '内容不存在或已删除',
   unsupported: '平台不支持此操作',
   conflict: '与之前的请求冲突，请刷新后重试',
-  account_required: '此平台需要账号，请先在采集账号中添加并选择一个账号',
+  account_required: '此平台需要账号，请先在采集账号中添加账号',
   connection: '账号不可用，请在采集账号中选择可用账号或重新授权',
   invalid_credential: '凭据无效或已过期',
   unverified_account: '账号验证失败',

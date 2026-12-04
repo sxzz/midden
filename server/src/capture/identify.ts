@@ -7,6 +7,7 @@ import {
 } from '#db/schema.ts'
 import { isAppError } from '#errors.ts'
 import { SnoozeError, type Job } from '#jobs/queue.ts'
+import { hasPublicSource } from '#platforms/registry.ts'
 import { traceUpstream } from '#platforms/upstream.ts'
 import { classifyFailure, safeError } from './errors.ts'
 import { holdConnection } from './fetch.ts'
@@ -91,7 +92,12 @@ function usableConnection(
   providerId: string,
   userId: string | null,
 ): { id: string; ref: string } | undefined {
-  const id = selectedConnection(ctx.db, adapterId, userId)
+  const id = selectedConnection(
+    ctx.db,
+    adapterId,
+    userId,
+    hasPublicSource(ctx.platforms.byId(adapterId)),
+  )
   if (!id) return
   const row = ctx.db
     .select()

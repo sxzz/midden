@@ -1,12 +1,13 @@
 // The agent API's reads. Each runs on a read thread (`worker.ts`) with its
 // own read-only connection, never on the web process's event loop; tests
 // run them in place (`inlineReads`). Inputs and results are plain JSON.
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm'
 import { optionsJson } from '#capture/options.ts'
 import { ownRecord } from '#capture/owners.ts'
 import {
   recordDetail,
   recordNotes,
+  selectedConnection,
   type CaptureRecord,
 } from '#capture/records.ts'
 import { retryPlan } from '#capture/retries.ts'
@@ -18,7 +19,7 @@ import {
   updateRecord,
 } from '#capture/updates.ts'
 import { listWatches, type WatchView } from '#capture/watches.ts'
-import { accountSelections, connections, jobs } from '#db/schema.ts'
+import { connections, jobs } from '#db/schema.ts'
 import { readJobControl } from '#jobs/control.ts'
 import { PAUSABLE_TYPES } from '#jobs/queue.ts'
 import { listTags } from '#library/annotations.ts'
@@ -685,14 +686,15 @@ function sharesOf(
  */
 function captureAccountsOf(r: AgentReader) {
   const owner = r.principal.userId
-  const selected = new Set(
-    r.db
-      .select({ id: accountSelections.connectionId })
-      .from(accountSelections)
-      .where(inArray(accountSelections.userId, ['', owner]))
-      .all()
-      .map((row) => row.id),
-  )
+  const { publicSources } = r.types
+  // One per platform, as captures resolve it.
+  const selected = (c: { id: string; adapterId: string }) =>
+    selectedConnection(
+      r.db,
+      c.adapterId,
+      owner,
+      publicSources.includes(c.adapterId),
+    ) === c.id
   return {
     items: r.db
       .select()
@@ -711,7 +713,7 @@ function captureAccountsOf(r: AgentReader) {
         name: c.name,
         ...(c.username ? { username: c.username } : {}),
         state: c.state,
-        selected: selected.has(c.id),
+        selected: selected(c),
       })),
   }
 }

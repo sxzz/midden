@@ -69,15 +69,6 @@ function label(a: Account) {
 function accountsOf(platform: string) {
   return data.value?.accounts.filter((a) => a.platform === platform) || []
 }
-/**
- * Whether this user may choose a source: their own account always; the
- * public source or a shared account is everyone's choice, the admin's to
- * change, anyone else's only to go back to (`shared_account_id`).
- */
-function choosable(p: AccountPlatform, a?: Account) {
-  if (can.admin || a?.scope === 'personal') return true
-  return (p.shared_account_id ?? '') === (a?.id ?? '')
-}
 /** Removing is the admin's for shared accounts, anyone's for their own. */
 const removable = (a: Account) => can.admin || a.scope === 'personal'
 function openAdd(platform: AccountPlatform) {
@@ -189,13 +180,13 @@ async function remove() {
           v-if="!p.public && !p.selected_account_id"
           class="leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
         >
-          {{ p.name }} 需要先添加并选择一个账号才能采集。
+          {{ p.name }} 需要先添加一个账号才能采集。
         </p>
         <ListButton
           v-if="p.public"
           label="公共来源"
           :trailing="p.selected_account_id ? '' : '✓'"
-          :disabled="saving || !choosable(p)"
+          :disabled="saving"
           @select="select(p.id)"
         />
         <div
@@ -207,7 +198,7 @@ async function remove() {
             type="button"
             class="text-text py-2.75 pl-inset flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 focus-visible:outline-offset--2 not-disabled:pressable disabled:opacity-100"
             :class="removable(a) ? 'pr-18' : 'pr-inset'"
-            :disabled="saving || a.state !== 'ready' || !choosable(p, a)"
+            :disabled="saving || a.state !== 'ready'"
             :aria-pressed="a.selected"
             @click="select(p.id, a.id)"
           >
@@ -220,7 +211,7 @@ async function remove() {
               ><small
                 v-else-if="a.scope === 'shared'"
                 class="scope text-subtle block text-13"
-                >公共账号{{ choosable(p, a) ? '' : '，由管理员选择' }}</small
+                >公共账号</small
               ></span
             ><span
               v-if="a.selected"
