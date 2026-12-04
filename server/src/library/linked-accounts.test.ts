@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, test } from 'vitest'
+import { addAccount } from '#accounts/accounts.ts'
 import { captureHandlers } from '#capture/handlers.ts'
 import { createThreadsPlatform } from '#platforms/threads/index.ts'
 import { CaptureStrategy } from '#platforms/threads/strategy.ts'
@@ -89,25 +90,34 @@ function fakeInstagram(profiles: Record<string, Node>): Platform {
 const threadsUser = (extra: Node) =>
   profile({ biography: 'Writes', text_app_biography: undefined, ...extra })
 
-function setup(threads: Node, instagram: Record<string, Node> = {}) {
-  ctx = testContext({
+let threadsAccount = ''
+
+/** Threads read with a Threads account over fixtures, beside `instagram`. */
+async function setup(threads: Node, instagram: Record<string, Node> = {}) {
+  const web = webFixture({
+    handles: { [threads.username]: { pk: threads.pk } },
+    profiles: {
+      [threads.pk]: threads,
+      '9100': { pk: '9100', username: 'fixture.reader' },
+    },
+    timelines: { '': { rows: [] } },
+  })
+  const accounts = testContext({
     platforms: [
       fakeInstagram(instagram),
-      createThreadsPlatform(
-        new CaptureStrategy(
-          webFixture({
-            handles: { [threads.username]: { pk: threads.pk } },
-            profiles: { [threads.pk]: threads },
-            timelines: { '': { rows: [] } },
-          }),
-        ),
-      ),
+      createThreadsPlatform(new CaptureStrategy(web), web),
     ],
     handlers: captureHandlers,
     fetch: () => Promise.resolve(new Response(JPEG)),
   })
-  ctx.queue.start()
-  return ctx
+  ctx = accounts
+  ;({ id: threadsAccount } = await addAccount(accounts, 'threads', {
+    credential: Buffer.from(
+      'sessionid=9100%3Afixture%3Atoken; csrftoken=fixture-csrf; ds_user_id=9100',
+    ),
+  }))
+  accounts.queue.start()
+  return accounts
 }
 
 const THREADS = 'https://www.threads.com/@fixture.writer'
@@ -115,13 +125,15 @@ const INSTAGRAM = 'https://www.instagram.com/fixture.writer/'
 
 describe('a Threads account and its Instagram account', () => {
   test('a Threads profile that shows its Instagram links to it, saved or not', async () => {
-    const c = setup(threadsUser({ show_text_post_app_badge: true }), {
+    const c = await setup(threadsUser({ show_text_post_app_badge: true }), {
       'fixture.writer': {
         id: '8001',
         data: { username: 'fixture.writer', name: 'Fixture' },
       },
     })
-    const threads = (await capture(c, THREADS)).collectionId
+    const threads = (
+      await capture(c, { url: THREADS, connectionId: threadsAccount })
+    ).collectionId
     expect(getCollection(c, threads).linked_account).toMatchObject({
       type: 'instagram.profile',
       external_id: 'handle:fixture.writer',
@@ -148,7 +160,7 @@ describe('a Threads account and its Instagram account', () => {
 
   test('an Instagram profile whose Threads badge names the account links to it', async () => {
     // The Threads profile hides its Instagram; the Instagram one names it.
-    const c = setup(threadsUser({ show_text_post_app_badge: false }), {
+    const c = await setup(threadsUser({ show_text_post_app_badge: false }), {
       'fixture.ig': {
         id: '8001',
         data: {
@@ -164,7 +176,9 @@ describe('a Threads account and its Instagram account', () => {
       type: 'threads.profile',
       external_id: 'handle:fixture.writer',
     })
-    const threads = (await capture(c, THREADS)).collectionId
+    const threads = (
+      await capture(c, { url: THREADS, connectionId: threadsAccount })
+    ).collectionId
     expect(getCollection(c, threads).linked_account).toMatchObject({
       type: 'instagram.profile',
       external_id: '8001',
@@ -173,20 +187,24 @@ describe('a Threads account and its Instagram account', () => {
   })
 
   test('the same username alone links nothing', async () => {
-    const c = setup(threadsUser({ show_text_post_app_badge: false }), {
+    const c = await setup(threadsUser({ show_text_post_app_badge: false }), {
       'fixture.writer': { id: '8001', data: { username: 'fixture.writer' } },
     })
-    const threads = (await capture(c, THREADS)).collectionId
+    const threads = (
+      await capture(c, { url: THREADS, connectionId: threadsAccount })
+    ).collectionId
     const instagram = (await capture(c, INSTAGRAM)).collectionId
     expect(getCollection(c, threads).linked_account).toBeUndefined()
     expect(getCollection(c, instagram).linked_account).toBeUndefined()
   })
 
   test('a shared page links within the share only', async () => {
-    const c = setup(threadsUser({ show_text_post_app_badge: true }), {
+    const c = await setup(threadsUser({ show_text_post_app_badge: true }), {
       'fixture.writer': { id: '8001', data: { username: 'fixture.writer' } },
     })
-    const threads = (await capture(c, THREADS)).collectionId
+    const threads = (
+      await capture(c, { url: THREADS, connectionId: threadsAccount })
+    ).collectionId
     await capture(c, INSTAGRAM)
     const share = createShare(c.db, { target: 'collection', id: threads })
     const view = getPublicCollection(

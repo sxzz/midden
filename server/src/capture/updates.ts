@@ -154,15 +154,7 @@ function submitItem(
       return submit(ctx, {
         url: item.url,
         // Through its last page's account, unless that is another user's.
-        ...sourceFor(
-          ctx.db,
-          {
-            ...page,
-            adapterId: ctx.platforms.accountAdapter(page.adapterId),
-          },
-          update.userId,
-          collectionId,
-        ),
+        ...sourceFor(ctx.db, page, update.userId, collectionId),
         pageCursor: page.nextPageCursor,
         ...budget(ctx, update.options),
         options: update.options,

@@ -1,5 +1,5 @@
 // Shared by Threads tests: made-up accounts and posts in the shapes Threads
-// sends them, and fakes of its logged-out web and of the account endpoints.
+// sends them, and a fake of its web as a signed-in account sees it.
 import { shortcodeFromPk } from '../instagram/resolve.ts'
 import type { Node } from './entities.ts'
 
@@ -168,9 +168,14 @@ export interface WebFixture {
   queryStatus?: number
   /** Answer every request for these paths with this. */
   answers?: Record<string, () => Response>
+  /**
+   * Whether the home page is signed in for a request with a `sessionid`
+   * (default yes); never for one without.
+   */
+  signedIn?: boolean
 }
 
-/** What threads.com answers a visitor it wants signed in. */
+/** What threads.com answered visitors it refused (2026-12). */
 export const requireLogin = (status = 401) =>
   Response.json(
     {
@@ -187,10 +192,12 @@ export interface Seen {
   method: string
   name?: string
   variables?: Node
+  /** A query's form. */
+  form?: URLSearchParams
   headers: Headers
 }
 
-/** The logged-out web: home page, post pages, GraphQL queries. */
+/** The web: home page, post pages, GraphQL queries. */
 export function webFixture(
   fixture: WebFixture,
   seen: Seen[] = [],
@@ -209,7 +216,20 @@ export function webFixture(
       const body = new URLSearchParams(String(init?.body))
       const name = body.get('fb_api_req_friendly_name') ?? ''
       const variables = JSON.parse(body.get('variables') ?? '{}')
-      seen.push({ url: url.href, method, name, variables, headers })
+      seen.push({
+        url: url.href,
+        method,
+        name,
+        variables,
+        form: body,
+        headers,
+      })
+      // How it answered a signed-in query naming itself (2026-12).
+      if (headers.has('x-fb-friendly-name'))
+        return new Response(
+          'for (;;);{"error":1357054,"errorSummary":"Your Request Couldn\'t be Processed"}',
+          { headers: { 'content-type': 'application/x-javascript' } },
+        )
       if (fixture.queryStatus)
         return new Response('', {
           status: fixture.queryStatus,
@@ -246,9 +266,17 @@ export function webFixture(
       return new Response('unknown query', { status: 400 })
     }
     seen.push({ url: url.href, method, headers })
-    if (url.pathname === '/')
+    if (url.pathname === '/') {
+      // Signed in, the page names no Threads id: `NON_FACEBOOK_USER_ID` is
+      // of another scope (made up here), the others are '0' (2026-12).
+      const signedIn =
+        /(?:^|; )sessionid=/.test(headers.get('cookie') ?? '') &&
+        fixture.signedIn !== false
+      const user = signedIn
+        ? '"NON_FACEBOOK_USER_ID":"17840000000009100","IS_THREADS_USER":1'
+        : '"NON_FACEBOOK_USER_ID":"0","IS_THREADS_USER":0'
       return new Response(
-        '<script>["LSD",[],{"token":"fixture-lsd"},323]</script>',
+        `<script>["LSD",[],{"token":"fixture-lsd"},323]</script><script>["DTSGInitialData",[],{"token":"fixture-dtsg"},258]</script><script>["CurrentUserInitialData",[],{"ACCOUNT_ID":"0","USER_ID":"0","NAME":"",${user}},270]</script>`,
         {
           headers: [
             ['content-type', 'text/html'],
@@ -257,6 +285,7 @@ export function webFixture(
           ],
         },
       )
+    }
     const short = url.pathname.match(/^\/t\/([\w-]+)$/)
     if (short) {
       const answer = fixture.posts?.[short[1]!]
@@ -290,47 +319,6 @@ export function webFixture(
   })
 }
 
-export interface AccountFixture {
-  /** `text_feed/<id>/replies/` answers by post id. */
-  replies?: Record<string, Node | number>
-  /** `users/<id>/info/` and `users/<name>/usernameinfo/` answers. */
-  users?: Record<string, Node | number>
-  /** `text_feed/<id>/profile/` answers by `max_id` ('' first). */
-  timelines?: Record<string, Node>
-  /** Answer this body to everything. */
-  body?: string
-}
-
-/** The Threads app's endpoints on i.instagram.com, read with an account. */
-export function accountFixture(
-  fixture: AccountFixture,
-  seen: Seen[] = [],
-): typeof fetch {
-  return served((input, init) => {
-    const url = new URL(String(input))
-    const headers = new Headers(init?.headers)
-    seen.push({ url: url.href, method: init?.method ?? 'GET', headers })
-    assert(url.origin === 'https://i.instagram.com', `unexpected ${url.href}`)
-    if (fixture.body !== undefined) return new Response(fixture.body)
-    const answer = (value: Node | number | undefined) =>
-      value === undefined
-        ? new Response('', { status: 404 })
-        : typeof value === 'number'
-          ? new Response('', { status: value })
-          : Response.json(value)
-    let match = url.pathname.match(/^\/api\/v1\/text_feed\/(\d+)\/replies\/$/)
-    if (match) return answer(fixture.replies?.[match[1]!])
-    match = url.pathname.match(
-      /^\/api\/v1\/users\/([\w.]+)\/(?:info|usernameinfo)\/$/,
-    )
-    if (match) return answer(fixture.users?.[match[1]!])
-    match = url.pathname.match(/^\/api\/v1\/text_feed\/(\d+)\/profile\/$/)
-    if (match)
-      return answer(fixture.timelines?.[url.searchParams.get('max_id') ?? ''])
-    return new Response('', { status: 404 })
-  })
-}
-
 /** A fetch answering from `route`, later, as a server does. */
 const served =
   (
@@ -343,8 +331,9 @@ function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message)
 }
 
+/** The fixture reader's threads.com login, as `credential.ts` keeps it. */
 export const credential = {
-  sessionId: '9100%3Afixture%3Atoken',
-  csrfToken: 'fixture-csrf',
-  userId: '9100',
+  sessionid: '9100%3Afixture%3Atoken',
+  csrftoken: 'fixture-csrf',
+  ds_user_id: '9100',
 }

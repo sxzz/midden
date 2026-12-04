@@ -191,11 +191,10 @@ export function describe(raw: string): { provider: string; operation: string } {
  * - the public FxTwitter instance: one limit for all our requests;
  * - X: each endpoint for each account, as its `x-rate-limit-*` headers
  *   count, and one GraphQL query still answers while another is limited;
- * - Instagram: the account as a whole; it names neither endpoint nor end.
- *   Threads read through an account is the same account and the same API
- *   (i.instagram.com), so it counts there too;
- * - Threads' web pages and queries: one limit for all our requests, which
- *   never carry an account, even in a call that has one to fall back on.
+ * - Instagram: the account as a whole; it names neither endpoint nor end;
+ * - Threads: likewise each account as a whole, its web pages and queries
+ *   alike (`threads:public` only for a request without one, which
+ *   captures no longer send).
  */
 export function rateScope(
   raw: string,
@@ -207,7 +206,7 @@ export function rateScope(
   if (provider === 'x-graphql' || provider === 'x-web')
     return `x:${account}:${operation}`
   if (provider === 'instagram') return `instagram:${account}`
-  if (provider === 'threads-web') return 'threads:public'
+  if (provider === 'threads-web') return `threads:${account}`
 }
 
 /**

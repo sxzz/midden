@@ -49,6 +49,7 @@ import { cacheKey, isRemoved, knownUnavailable, mediaKey } from './media-key.ts'
 import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
 import { storedOptions } from './options.ts'
 import { isRateLimited, rateGate, rateLimitWait } from './rate-limits.ts'
+import { leaveRetiredSource } from './retired-source.ts'
 import { resolveCaptureScope } from './scope.ts'
 import { fileLimit } from './size-limit.ts'
 import { observeSourceState } from './source-state.ts'
@@ -95,6 +96,7 @@ function pageCutoff(ctx: CaptureContext, captureId: string): string {
 /** Fetch a queued capture and stage its result for download and finalize. */
 export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
   const { db } = ctx
+  if (!leaveRetiredSource(ctx, job.ref)) return
   const capture = db.transaction((tx) => loadCapture(tx, job.ref))
   if (capture?.state !== 'queued') return
   const collection = db

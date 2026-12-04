@@ -11,28 +11,35 @@ import {
 import { extractLsdFromHtml } from '@fxembed/atmosphere/providers/threads/extractors'
 import { SourceResponse, Visibility } from '../protocol.ts'
 import { status } from '../rpc.ts'
+import { isSessionProxyError, sessionFetch } from '../session-proxy.ts'
 import { upstream } from '../upstream.ts'
+import { cookieHeader, type SessionCredential } from './credential.ts'
 import {
-  anonymousBlocked,
+  blockedResponse,
   gone,
-  isBlockedBody,
+  loginLost,
   ProviderError,
   responseError,
+  unguarded,
 } from './errors.ts'
-import { ORIGIN, profileURL } from './resolve.ts'
+import { ORIGIN } from './resolve.ts'
 import type { Node } from './entities.ts'
 
 /*
- * Threads read without an account, as its own web pages do. Atmosphere
- * provides the query ids and Relay flags; the requests are ours, so they go
- * through `upstream()` (logs, rate limits) like every platform request.
+ * Threads read as its own web pages do, signed in with a threads.com
+ * account's cookies (`credential.ts`). Atmosphere provides the query ids
+ * and Relay flags; the requests are ours, through the account's egress
+ * (`sessionFetch`) and `upstream()` (logs, rate limits), like every request
+ * made with an account.
  *
  * A post is read from its page, not from `BarcelonaPostPageDirectQuery`:
- * logged out, that query now answers with an HTML page (checked 2026-12),
+ * logged out, that query answered with an HTML page (checked 2026-12),
  * while the post's page embeds the results of the queries it ran (the post,
  * the posts above it in its thread, its replies and its author's own
- * continuation). Profiles and timelines use the GraphQL queries, which
- * still answer logged out.
+ * continuation). Profiles and timelines use the GraphQL queries.
+ *
+ * Checked signed in with a real account (2026-12): the account check, a
+ * handle, a profile, two timeline pages and a post's page.
  */
 
 const USER_AGENT =
@@ -58,7 +65,48 @@ interface Session {
   cookie: string
   lsd: string
   csrf: string
+  /** The page's request token, which signed-in queries send. */
+  dtsg?: string
 }
+
+/**
+ * Whether a page is signed in, by its `CurrentUserInitialData`. Signed in
+ * (checked 2026-12), `USER_ID` and `ACCOUNT_ID` are '0' too, as for a
+ * visitor; `NON_FACEBOOK_USER_ID` is an id of another scope than the
+ * account's (not its Threads id) and `IS_THREADS_USER` is 1.
+ */
+export function signedIn(html: string): boolean {
+  const match = /\["CurrentUserInitialData",\[\],(\{[^{}]*\})/.exec(html)
+  if (!match) return false
+  try {
+    const data = JSON.parse(match[1]!)
+    return (
+      Number(data.IS_THREADS_USER) === 1 ||
+      ['NON_FACEBOOK_USER_ID', 'ACCOUNT_ID', 'USER_ID'].some((key) =>
+        /^[1-9]\d*$/.test(String(data[key] ?? '')),
+      )
+    )
+  } catch {
+    // Not the data it seemed.
+    return false
+  }
+}
+
+/**
+ * The account a login is for: its `ds_user_id`, else the id a `sessionid`
+ * starts with (`<id>%3A…`), '' when neither says.
+ */
+export const loginAccount = (credential: SessionCredential) =>
+  credential.ds_user_id ??
+  /^(\d+)(?:%3A|:)/i.exec(credential.sessionid)?.[1] ??
+  ''
+
+/** The checksum of a request token Meta's web clients send beside it. */
+const jazoest = (token: string) =>
+  `2${[...token].reduce((sum, c) => sum + c.charCodeAt(0), 0)}`
+
+const token = (html: string, name: string) =>
+  new RegExp(String.raw`\["${name}",\[\],\{"token":"([^"]+)"`).exec(html)?.[1]
 
 /** Relay results a page embeds: `[name, data]` of each preloaded query. */
 export function preloaded(html: string): Map<string, Node> {
@@ -127,15 +175,62 @@ export function postPage(data: Map<string, Node>): PostPage | undefined {
   }
 }
 
+/**
+ * A query's answer: its `data`, or what Threads said instead. The request's
+ * own log entry keeps the body (`upstream()`); the error keeps only what
+ * names the refusal (GraphQL error codes).
+ */
+function answer(text: string): Node {
+  let json: Node
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // An outdated query id is answered with a page, not data.
+    throw new ProviderError(
+      status.UNAVAILABLE,
+      'Threads 返回的数据无效（不是 JSON）',
+    )
+  }
+  if (json && typeof json === 'object' && json.data) return json.data
+  const errors: Node[] = Array.isArray(json?.errors)
+    ? json.errors
+    : json?.error
+      ? [{ code: json.error }]
+      : []
+  const codes = errors
+    .map((e) => e?.code)
+    // Codes only: the form shows them, and they are no one's data.
+    .filter(
+      (c) =>
+        (typeof c === 'number' || typeof c === 'string') &&
+        /^[\w.-]{1,32}$/.test(String(c)),
+    )
+    .slice(0, 4)
+  const error = new ProviderError(
+    status.UNAVAILABLE,
+    codes.length
+      ? `Threads 拒绝了查询（错误 ${codes.join('、')}）`
+      : 'Threads 返回的数据无效',
+  )
+  if (codes.length) error.details.graphqlErrors = codes
+  throw error
+}
+
 export class ThreadsWeb {
   readonly sources: SourceResponse[] = []
   private bytes = 0
   private session?: Promise<Session>
   readonly signal: AbortSignal
   private fetcher: typeof fetch
-  constructor(signal: AbortSignal, fetcher: typeof fetch = fetch) {
+  private credential: SessionCredential
+  constructor(
+    signal: AbortSignal,
+    credential: SessionCredential,
+    fetcher: typeof fetch = fetch,
+  ) {
     this.signal = signal
-    this.fetcher = fetcher
+    this.credential = credential
+    this.fetcher = sessionFetch(fetcher)
   }
 
   private keep(body: Buffer, url: string) {
@@ -149,7 +244,7 @@ export class ThreadsWeb {
         body,
         contentType: 'application/json',
         sourceUrl: url,
-        visibility: Visibility.VISIBILITY_PUBLIC,
+        visibility: Visibility.VISIBILITY_PRIVATE,
       }),
     )
     this.bytes += body.length
@@ -171,10 +266,12 @@ export class ThreadsWeb {
         headers: {
           'User-Agent': USER_AGENT,
           'Accept-Language': 'en-US,en;q=0.9',
+          Cookie: cookieHeader(this.credential),
           ...init.headers,
         },
       })
-    } catch {
+    } catch (error) {
+      if (isSessionProxyError(error)) throw error
       throw new ProviderError(
         this.signal.aborted ? status.DEADLINE_EXCEEDED : status.UNAVAILABLE,
         'Threads 请求失败',
@@ -182,18 +279,21 @@ export class ThreadsWeb {
     }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel()
+      if (toLogin(response, url)) throw loginLost()
       return { response, text: '' }
     }
     const retry = response.headers.get('retry-after')
     if (!response.ok) {
       const body = await this.read(response, MAX_ERROR).catch(() => '')
       // A 429 is a limit already, and says itself when it ends.
-      if (response.status !== 429 && isBlockedBody(body))
-        throw anonymousBlocked(retry)
-      throw responseError(response.status, false, retry)
+      throw (
+        (response.status === 429 ? undefined : blockedResponse(body, retry)) ??
+        responseError(response.status, retry)
+      )
     }
     const text = await this.read(response, limit)
-    if (isBlockedBody(text)) throw anonymousBlocked(retry)
+    const blocked = blockedResponse(text, retry)
+    if (blocked) throw blocked
     return { response, text }
   }
 
@@ -229,9 +329,8 @@ export class ThreadsWeb {
 
   /**
    * A post's page by its shortcode. Threads sends `/t/<code>` on to the
-   * page under its author's handle; one it will not show logged out goes
-   * to the login page, and one that does not exist (deleted, or never
-   * was) back to the home page with `error=invalid_post`.
+   * page under its author's handle; one that does not exist (deleted, or
+   * never was) goes back to the home page with `error=invalid_post`.
    */
   async post(shortcode: string): Promise<PostPage> {
     let url = `${ORIGIN}/t/${encodeURIComponent(shortcode)}`
@@ -261,18 +360,18 @@ export class ThreadsWeb {
           )
         if (next.searchParams.get('error') === 'invalid_post')
           throw gone('原帖已删除')
-        if (LOGIN_PATH.test(next.pathname))
-          throw new ProviderError(status.PERMISSION_DENIED, 'login')
         url = next.href
         continue
       }
       const data = preloaded(text)
       const page = postPage(data)
-      if (!page) {
-        // A page without the post: Threads shows it only to some (an age
-        // or region gate, a private author).
-        throw new ProviderError(status.PERMISSION_DENIED, 'login')
-      }
+      // A page without the post: Threads shows it only to some (an age or
+      // region gate, a private author the account does not follow).
+      if (!page)
+        throw new ProviderError(
+          status.NOT_FOUND,
+          'Threads 内容不存在或当前账号无权访问',
+        )
       // The page's own data, not its markup, is what the capture keeps.
       this.keep(
         Buffer.from(
@@ -291,7 +390,11 @@ export class ThreadsWeb {
     throw new ProviderError(status.UNAVAILABLE, 'Threads 跳转过多')
   }
 
-  /** Cookies and the LSD token the queries need, from the home page. */
+  /**
+   * The cookies (the account's, renewed by what the page sets) and tokens
+   * the queries need, from the home page, which must say who it is signed
+   * in as: one that does not has lost its login.
+   */
   private start(): Promise<Session> {
     this.session ??= (async () => {
       const { response, text } = await this.send(
@@ -307,19 +410,26 @@ export class ThreadsWeb {
         },
         MAX_PAGE,
       )
-      // The home page and the queries are no one post's: all are refused.
-      if (toLogin(response, `${ORIGIN}/`)) throw anonymousBlocked()
-      const cookies = response.headers
-        .getSetCookie()
-        .map((line) => line.split(';', 1)[0]!.trim())
-        .filter((pair) => pair.includes('='))
-      const csrf = cookies
-        .find((pair) => pair.startsWith('csrftoken='))
-        ?.slice('csrftoken='.length)
+      // A redirect elsewhere than the login page (`send`): no page to read.
+      if (response.status >= 300)
+        throw new ProviderError(status.UNAVAILABLE, 'Threads 返回了无效的跳转')
+      const jar = new Map(Object.entries(this.credential))
+      for (const line of response.headers.getSetCookie()) {
+        const pair = line.split(';', 1)[0]!.trim()
+        const index = pair.indexOf('=')
+        if (index > 0) jar.set(pair.slice(0, index), pair.slice(index + 1))
+      }
+      if (!signedIn(text)) throw loginLost()
+      const csrf = jar.get('csrftoken')
       const lsd = extractLsdFromHtml(text)
       if (!lsd || !csrf)
         throw new ProviderError(status.UNAVAILABLE, 'Threads 网页会话无效')
-      return { cookie: cookies.join('; '), lsd, csrf }
+      return {
+        cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+        lsd,
+        csrf,
+        dtsg: token(text, 'DTSGInitialData'),
+      }
     })()
     return this.session
   }
@@ -343,14 +453,23 @@ export class ThreadsWeb {
           'X-IG-App-ID': THREADS_WEB_APP_ID,
           'X-FB-LSD': session.lsd,
           'X-CSRFToken': session.csrf,
-          'X-FB-Friendly-Name': name,
           'X-Root-Field-Name': root,
-          'X-LOGGED-OUT-THREADS-MIGRATED-REQUEST': 'true',
           'X-BLOKS-VERSION-ID': THREADS_BLOKS_VERSION_ID,
           'X-ASBD-ID': THREADS_ASBD_ID,
           Cookie: session.cookie,
         },
+        // Signed in, a query sent with `X-FB-Friendly-Name` is answered
+        // with a page, or with error 1357054 when the form also carries
+        // what the web client sends (checked 2026-12 with a real account);
+        // without it, with data. The form is the web client's.
         body: new URLSearchParams({
+          av: loginAccount(this.credential),
+          __user: '0',
+          __a: '1',
+          __comet_req: '29',
+          ...(session.dtsg
+            ? { fb_dtsg: session.dtsg, jazoest: jazoest(session.dtsg) }
+            : {}),
           lsd: session.lsd,
           doc_id: THREADS_DOC_IDS[name],
           fb_api_req_friendly_name: name,
@@ -361,20 +480,31 @@ export class ThreadsWeb {
       },
       MAX_JSON,
     )
-    if (toLogin(response, url)) throw anonymousBlocked()
     if (response.status >= 300)
       throw new ProviderError(status.UNAVAILABLE, 'Threads 返回了无效的跳转')
-    let json: Node
-    try {
-      json = JSON.parse(text)
-    } catch {
-      // An outdated query id is answered with a page, not data.
-      throw new ProviderError(status.UNAVAILABLE, 'Threads 返回的数据无效')
-    }
-    if (!json || typeof json !== 'object' || !json.data)
-      throw new ProviderError(status.UNAVAILABLE, 'Threads 返回的数据无效')
-    this.keep(Buffer.from(text), `${url}#${name}`)
-    return json.data
+    const body = unguarded(text)
+    const data = answer(body)
+    this.keep(Buffer.from(body), `${url}#${name}`)
+    return data
+  }
+
+  /**
+   * Who the account signed in is: the id its cookies name
+   * (`loginAccount`), confirmed by reading its profile signed in, and its
+   * handle. The home page says only whether it is signed in.
+   */
+  async viewer(): Promise<{ accountId: string; username: string }> {
+    await this.start()
+    const accountId = loginAccount(this.credential)
+    if (!accountId)
+      throw new ProviderError(
+        status.INVALID_ARGUMENT,
+        'Threads Cookie 缺少 ds_user_id，请复制完整的 Cookie',
+      )
+    const user = await this.profile(accountId)
+    if (!user?.username || String(user.pk ?? user.id ?? '') !== accountId)
+      throw new ProviderError(status.UNAVAILABLE, '无法读取 Threads 账号信息')
+    return { accountId, username: String(user.username) }
   }
 
   /** The account going by a handle now; undefined when none does. */
@@ -395,50 +525,6 @@ export class ThreadsWeb {
       { canSeeFeedsTab: true, userID: id, ...THREADS_RELAY_PROFILE_PAGE },
     )
     return data.user && typeof data.user === 'object' ? data.user : undefined
-  }
-
-  /**
-   * The follower count an account's own page shows; undefined when the
-   * page cannot be read or does not say. Logged out, the GraphQL queries
-   * answer 0 for some accounts whose page, running the same query on the
-   * server, has the real count (checked 2026-12).
-   */
-  async pageFollowers(
-    username: string,
-    id: string,
-  ): Promise<number | undefined> {
-    const url = profileURL(username)
-    let html: string
-    try {
-      const page = await this.send(
-        url,
-        {
-          headers: {
-            Accept: 'text/html,application/xhtml+xml',
-            'Sec-Fetch-Dest': 'document',
-            'Sec-Fetch-Mode': 'navigate',
-            'Sec-Fetch-Site': 'none',
-          },
-        },
-        MAX_PAGE,
-      )
-      html = page.text
-    } catch (error) {
-      // One count is not worth the capture.
-      if (this.signal.aborted || !(error instanceof ProviderError)) throw error
-      return
-    }
-    const user = preloaded(html).get('BarcelonaProfilePageDirectQuery')?.user
-    if (String(user?.pk ?? user?.id) !== id) return
-    const followers = user.follower_count
-    if (typeof followers !== 'number') return
-    this.keep(
-      Buffer.from(
-        JSON.stringify({ user: { pk: id, follower_count: followers } }),
-      ),
-      url,
-    )
-    return followers
   }
 
   /** One page of an account's Threads tab: rows of thread items. */

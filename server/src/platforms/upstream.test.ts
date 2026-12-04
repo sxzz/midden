@@ -210,16 +210,16 @@ describe('rate limit scopes', () => {
     expect(rateScope('https://pbs.twimg.com/media/a.jpg', 'a')).toBeUndefined()
   })
 
-  test('Threads without an account is one scope; with one, the Instagram account', () => {
+  test('Threads without an account is one scope; with one, the account', () => {
     expect(rateScope('https://www.threads.com/graphql/query', null)).toBe(
       'threads:public',
     )
     expect(rateScope('https://www.threads.net/t/abc', null)).toBe(
       'threads:public',
     )
-    expect(
-      rateScope('https://i.instagram.com/api/v1/text_feed/1/profile/', 'b'),
-    ).toBe('instagram:session:b')
+    expect(rateScope('https://www.threads.com/graphql/query', 'b')).toBe(
+      'threads:session:b',
+    )
     expect(limitEnd(new Headers(), 'threads:public', 1_000_000)).toBe(
       1_000_000 + 5 * 60_000,
     )

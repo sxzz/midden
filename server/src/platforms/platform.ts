@@ -47,12 +47,12 @@ export interface Platform {
    */
   identity?: Identity
   /**
-   * The platform whose capture accounts this one reads through, chosen
-   * there (Threads: Instagram's, the same login). Its session provider has
-   * that platform's provider id, so a connection fits both; it has no
-   * accounts or selection of its own.
+   * Providers the platform no longer has, which captures and saved content
+   * may still name (Threads read through Instagram accounts until
+   * 2026-12): such a source gives way to the one whoever asks would get
+   * now, their selection or none (`capture/retired-source.ts`).
    */
-  accountsOf?: string
+  retiredProviders?: readonly string[]
 }
 
 /** One of a platform's own media files, to open. */

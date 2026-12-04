@@ -4,6 +4,8 @@ import { Metadata, status } from '../rpc.ts'
 export class ProviderError extends Error {
   metadata = new Metadata()
   code: status
+  /** What Threads said beyond the message, for the logs (`errorFields`). */
+  details: Record<string, unknown> = {}
   constructor(code: status, message: string, retry?: string | null) {
     super(message)
     this.code = code
@@ -18,53 +20,50 @@ export class ProviderError extends Error {
   }
 }
 
-export const LOGIN_NEEDED =
-  'Threads 不登录无法读取，请在采集账号中选择 Instagram 账号后重试'
+export const LOGIN_LOST = 'Threads 登录已失效，请重新添加 Threads 账号'
 
-export const ANONYMOUS_BLOCKED =
-  'Threads 暂时限制了不登录读取（要求登录），请稍后重试，或在采集账号中选择 Instagram 账号'
+/** The account's login no longer holds: sign in again. */
+export const loginLost = () =>
+  new ProviderError(status.UNAUTHENTICATED, LOGIN_LOST)
 
-/**
- * Threads refuses visitors from here for now. A rate limit to the core: the
- * account takes over when there is one, else the job waits it out.
- */
-export function anonymousBlocked(retry?: string | null): ProviderError {
+function rateLimited(retry?: string | null): ProviderError {
   const error = new ProviderError(
     status.RESOURCE_EXHAUSTED,
-    ANONYMOUS_BLOCKED,
+    'Threads 请求过于频繁，请稍后重试',
     retry,
   )
   error.metadata.set(rateLimitedKey, '1')
   return error
 }
 
-/** The JSON Threads answers a blocked visitor with, whatever its status. */
-export function isBlockedBody(text: string): boolean {
-  if (!text.startsWith('{')) return false
-  try {
-    const json = JSON.parse(text)
-    return (
-      json.require_login === true ||
-      /please wait a few minutes/i.test(String(json.message ?? ''))
-    )
-  } catch {
-    return false
-  }
-}
+/**
+ * JSON without the guard against reading it as a script (`for (;;);`) that
+ * Meta puts before it on some endpoints.
+ */
+export const unguarded = (text: string) => text.replace(/^\s*for\s*\(;;\);/, '')
 
 /**
- * Anonymous reading cannot get it: ask the core for the account it holds
- * back (`credential.deferred`), or say an account is needed.
+ * The JSON Threads answers a request it refuses with, whatever its status:
+ * "please wait a few minutes", a limit, even with `require_login` beside it
+ * (how it refused visitors, 2026-12: the home page tells whether a login
+ * is gone, `ThreadsWeb.start`); `require_login` alone, a lost login.
  */
-export function loginNeeded(deferred: boolean): ProviderError {
-  const error = new ProviderError(status.FAILED_PRECONDITION, LOGIN_NEEDED)
-  if (deferred) error.metadata.set('credential-required', '1')
-  return error
+export function blockedResponse(
+  text: string,
+  retry?: string | null,
+): ProviderError | undefined {
+  text = unguarded(text)
+  if (!text.startsWith('{')) return
+  let json
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return
+  }
+  if (/please wait a few minutes/i.test(String(json?.message ?? '')))
+    return rateLimited(retry)
+  if (json?.require_login === true) return loginLost()
 }
-
-export const isCredentialRequired = (error: unknown) =>
-  error instanceof ProviderError &&
-  error.metadata.get('credential-required')[0] === '1'
 
 export const isRateLimited = (error: unknown) =>
   error instanceof ProviderError &&
@@ -77,37 +76,23 @@ export function gone(message: string): ProviderError {
   return error
 }
 
-/** What an HTTP status says, for the web path or an account's. */
+/** What an HTTP status says. */
 export function responseError(
   code: number,
-  account: boolean,
   retry?: string | null,
 ): ProviderError {
-  if (code === 429) {
-    const error = new ProviderError(
-      status.RESOURCE_EXHAUSTED,
-      'Threads 请求过于频繁，请稍后重试',
-      retry,
-    )
-    error.metadata.set(rateLimitedKey, '1')
-    return error
-  }
+  if (code === 429) return rateLimited(retry)
   if (code >= 500)
     return new ProviderError(
       status.UNAVAILABLE,
       'Threads 暂时不可用，请稍后重试',
       retry,
     )
-  if (!account && code === 401) return anonymousBlocked(retry)
-  if (account && code === 401)
-    return new ProviderError(
-      status.UNAUTHENTICATED,
-      'Instagram 登录已失效，请重新添加账号授权',
-    )
-  if (account && code === 403)
+  if (code === 401) return loginLost()
+  if (code === 403)
     return new ProviderError(
       status.PERMISSION_DENIED,
-      'Instagram 要求登录验证或账号无权访问，请检查账号后重试',
+      'Threads 要求验证账号或账号无权访问，请检查账号后重试',
     )
   if (code === 404)
     return new ProviderError(

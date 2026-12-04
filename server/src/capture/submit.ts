@@ -33,6 +33,7 @@ import {
 import { MAX_QUOTE_DEPTH } from './quote-chain.ts'
 import { selectedConnection } from './records.ts'
 import { requestRelations } from './relations.ts'
+import { accountNeeded, currentSource, isRetired } from './retired-source.ts'
 import { stagePrefetch } from './staging.ts'
 import type { Executor, Transaction } from '#db/client.ts'
 import type { Buffer } from 'node:buffer'
@@ -221,15 +222,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
     input.url = saved.url
     Object.assign(
       input,
-      sourceFor(
-        db,
-        {
-          ...saved,
-          adapterId: ctx.platforms.accountAdapter(saved.adapterId),
-        },
-        requester(db, input),
-        input.refreshId,
-      ),
+      sourceFor(db, saved, requester(db, input), input.refreshId),
     )
   }
   if (!input.url) throw new AppError('invalid_target')
@@ -237,6 +230,13 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
   const { platform } = resolved
   let { target } = resolved
   const adapterId = platform.description.adapterId
+  // Saved, or the source of earlier pages, through a provider the platform
+  // no longer has: what whoever asks would get now.
+  if (isRetired(platform, input.providerId)) {
+    const source = currentSource(db, platform, requester(db, input))
+    input.providerId = source.providerId
+    input.connectionId = source.connectionId ?? undefined
+  }
 
   if (input.connectionId) {
     const connection = db
@@ -244,10 +244,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       .from(connections)
       .where(eq(connections.id, input.connectionId))
       .get()
-    if (
-      !connection ||
-      connection.adapterId !== ctx.platforms.accountAdapter(adapterId)
-    )
+    if (!connection || connection.adapterId !== adapterId)
       throw new AppError('connection')
     if (input.providerId && input.providerId !== connection.providerId)
       throw new AppError('connection')
@@ -260,7 +257,7 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       if (error instanceof AppError && error.kind === 'account_required')
         // What the platform needs set up before it can have an account
         // says more than that it needs one.
-        throw new AppError('account_required', platform.setup?.())
+        throw accountNeeded(platform)
       if (!input.providerId) throw error
     }
     input.providerId ||= fallback

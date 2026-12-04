@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import { isDeepStrictEqual } from 'node:util'
 import { test } from 'vitest'
 import { rateLimitedKey } from '../platform.ts'
 import { FetchRequest, Visibility, type FetchResponse } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { postResult, profileResult, type Node } from './entities.ts'
-import { ANONYMOUS_BLOCKED, LOGIN_NEEDED, ProviderError } from './errors.ts'
+import { LOGIN_LOST, ProviderError } from './errors.ts'
 import { resolveTarget } from './resolve.ts'
+import { CaptureStrategy, SESSION_PROVIDER } from './strategy.ts'
 import {
-  CaptureStrategy,
-  PUBLIC_PROVIDER,
-  SESSION_PROVIDER,
-} from './strategy.ts'
-import {
-  accountFixture,
   code,
   credential,
   image,
@@ -34,8 +30,9 @@ const NOW = Date.parse('2026-06-01T00:00:00Z')
 function request(url: string, extra: Partial<FetchRequest> = {}): FetchRequest {
   return FetchRequest.fromPartial({
     ...resolveTarget(url),
-    providerId: PUBLIC_PROVIDER,
-    accessScope: 'public',
+    providerId: SESSION_PROVIDER,
+    connectionId: 'one',
+    accessScope: 'connection:one',
     ...extra,
   })
 }
@@ -43,12 +40,18 @@ const postURL = (id: string) =>
   `https://www.threads.com/@fixture.writer/post/${code(id)}`
 const profileURL = 'https://www.threads.com/@fixture.writer'
 
-const anonymous = (fixture: Parameters<typeof webFixture>[0], seen?: Seen[]) =>
-  new CaptureStrategy(webFixture(fixture, seen), () => NOW)
-const withAccount = (
-  fixture: Parameters<typeof accountFixture>[0],
+/** The strategy over the fixture web, reading with the fixture account. */
+const reader = (
+  fixture: Parameters<typeof webFixture>[0],
   seen?: Seen[],
-) => new CaptureStrategy(accountFixture(fixture, seen), () => NOW)
+  now = NOW,
+) => {
+  const strategy = new CaptureStrategy(webFixture(fixture, seen), () => now)
+  return {
+    fetch: (req: FetchRequest, signal: AbortSignal) =>
+      strategy.fetch(req, signal, credential),
+  }
+}
 
 const data = (result: FetchResponse, key: string) =>
   JSON.parse(
@@ -70,9 +73,6 @@ const rejectsWith = (
     (error: unknown) =>
       error instanceof ProviderError && error.code === code && check(error),
   )
-const credentialRequired = (error: ProviderError) =>
-  error.message === LOGIN_NEEDED &&
-  error.metadata.get('credential-required')[0] === '1'
 
 test('resolves post and profile links on both domains; rejects others', () => {
   const id = '3100000000000000101'
@@ -136,7 +136,7 @@ test('reads a post from its page: text, author, mentions, topic, link card, coun
     },
   })
   const seen: Seen[] = []
-  const result = await anonymous(
+  const result = await reader(
     { posts: { [code(id)]: postPageHtml(target) } },
     seen,
   ).fetch(request(`https://www.threads.com/t/${code(id)}`), signal())
@@ -145,8 +145,8 @@ test('reads a post from its page: text, author, mentions, topic, link card, coun
     [`/t/${code(id)}`, `/@fixture.writer/post/${code(id)}`],
   )
   assert.equal(result.text, 'Hello @other.writer')
-  assert.equal(result.providerId, PUBLIC_PROVIDER)
-  assert.equal(result.visibility, Visibility.VISIBILITY_PUBLIC)
+  assert.equal(result.providerId, SESSION_PROVIDER)
+  assert.equal(result.visibility, Visibility.VISIBILITY_PRIVATE)
   assert.equal(result.publishedAt, new Date(1780000101 * 1000).toISOString())
   assert.equal(result.summary, 'Fixture Writer：Hello @other.writer')
   assert.deepEqual(data(result, 'post'), {
@@ -213,7 +213,7 @@ test('hidden like counts are left out; an automatic capture does not chase menti
     },
     id,
     Visibility.VISIBILITY_PUBLIC,
-    { explicit: false, provider: PUBLIC_PROVIDER },
+    { explicit: false, provider: SESSION_PROVIDER },
   )
   assert.equal(data(result, 'post').likes, undefined)
   assert.equal(relations(result, 'mentions').length, 1)
@@ -246,7 +246,7 @@ test('keeps carousel order, the best rendition of each slide, tags and spoilers'
     },
     id,
     Visibility.VISIBILITY_PUBLIC,
-    { explicit: true, provider: PUBLIC_PROVIDER },
+    { explicit: true, provider: SESSION_PROVIDER },
   )
   assert.deepEqual(
     result.resources
@@ -291,7 +291,7 @@ test('a video post keeps its first rendition and its size', () => {
     { post: post(id, video('clip')), above: [], continuation: [] },
     id,
     Visibility.VISIBILITY_PUBLIC,
-    { explicit: true, provider: PUBLIC_PROVIDER },
+    { explicit: true, provider: SESSION_PROVIDER },
   )
   const media = result.resources.filter((r) => r.purpose !== 'avatar')
   assert.equal(media.length, 1)
@@ -315,7 +315,7 @@ test('quotes and reposts point at the other post, captured on its own', () => {
     },
     id,
     Visibility.VISIBILITY_PUBLIC,
-    { explicit: true, provider: PUBLIC_PROVIDER },
+    { explicit: true, provider: SESSION_PROVIDER },
   )
   const stub = entity(result, 'threads.post', quotedId)!
   assert.equal(stub.contextOnly, true)
@@ -349,7 +349,7 @@ test('quotes and reposts point at the other post, captured on its own', () => {
     },
     id,
     Visibility.VISIBILITY_PUBLIC,
-    { explicit: true, provider: PUBLIC_PROVIDER },
+    { explicit: true, provider: SESSION_PROVIDER },
   )
   assert.equal(relations(repost, 'reposted').length, 1)
 })
@@ -370,7 +370,7 @@ test('saves the author’s own thread around a post, not other people’s replie
     [post(root, {}, other), post(a), post(b)],
     [post(c), post(d), post(reply, {}, other)],
   )
-  const result = await anonymous({ posts: { [code(focus)]: page } }).fetch(
+  const result = await reader({ posts: { [code(focus)]: page } }).fetch(
     request(postURL(focus)),
     signal(),
   )
@@ -394,53 +394,27 @@ test('saves the author’s own thread around a post, not other people’s replie
   assert.equal(entity(result, 'threads.post', reply), undefined)
 })
 
-test('a deleted post is gone; a post hidden from visitors needs an account', async () => {
+test('a deleted post is gone; one the account may not see is not', async () => {
   const id = '3100000000000000120'
-  const deleted = {
-    posts: { [code(id)]: { location: '/?error=invalid_post' } },
-  }
   await rejectsWith(
-    anonymous(deleted).fetch(request(postURL(id)), signal()),
+    reader({
+      posts: { [code(id)]: { location: '/?error=invalid_post' } },
+    }).fetch(request(postURL(id)), signal()),
     status.NOT_FOUND,
     (error) => error.metadata.get('source-state')[0] === 'deleted',
   )
-  // With an account to ask, the account tells deleted from hidden.
-  await rejectsWith(
-    anonymous(deleted).fetch(
-      request(postURL(id), { credentialDeferred: true }),
-      signal(),
-    ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
-  )
-  const login = { posts: { [code(id)]: { location: '/login?next=%2Ft%2Fx' } } }
-  await rejectsWith(
-    anonymous(login).fetch(request(postURL(id)), signal()),
-    status.FAILED_PRECONDITION,
-    (error) =>
-      error.message === LOGIN_NEEDED &&
-      !error.metadata.get('credential-required').length,
-  )
-  await rejectsWith(
-    anonymous(login).fetch(
-      request(postURL(id), { credentialDeferred: true }),
-      signal(),
-    ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
-  )
   // A page without the post is one shown only to some.
   await rejectsWith(
-    anonymous({ posts: { [code(id)]: '<html></html>' } }).fetch(
-      request(postURL(id), { credentialDeferred: true }),
+    reader({ posts: { [code(id)]: '<html></html>' } }).fetch(
+      request(postURL(id)),
       signal(),
     ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
+    status.NOT_FOUND,
+    (error) => !error.metadata.get('source-state').length,
   )
   // An offsite redirect is not followed.
   await rejectsWith(
-    anonymous({
+    reader({
       posts: { [code(id)]: { location: 'https://evil.test/' } },
     }).fetch(request(postURL(id)), signal()),
     status.UNAVAILABLE,
@@ -450,7 +424,7 @@ test('a deleted post is gone; a post hidden from visitors needs an account', asy
     text_post_app_info: { is_post_unavailable: true },
   })
   await rejectsWith(
-    anonymous({ posts: { [code(id)]: postPageHtml(unavailable) } }).fetch(
+    reader({ posts: { [code(id)]: postPageHtml(unavailable) } }).fetch(
       request(postURL(id)),
       signal(),
     ),
@@ -503,7 +477,7 @@ function timelineFixture() {
 test('reads a profile and its timeline: pinned posts, threads, reposts, paging', async () => {
   const { ids, reposted, fixture } = timelineFixture()
   const seen: Seen[] = []
-  const strategy = anonymous(fixture, seen)
+  const strategy = reader(fixture, seen)
   const first = await strategy.fetch(
     request(profileURL, { pageSize: 3 }),
     signal(),
@@ -543,7 +517,7 @@ test('reads a profile and its timeline: pinned posts, threads, reposts, paging',
   )
   const listed = first.relatedTargets.find((t) => t.url === postURL(ids[1]!))!
   const prefetch = JSON.parse(Buffer.from(listed.prefetch).toString())
-  assert.equal(prefetch.source, 'web')
+  assert.equal(prefetch.source, 'session')
   assert.deepEqual(
     prefetch.continuation.map((p: Node) => p.pk),
     [ids[2]],
@@ -563,9 +537,18 @@ test('reads a profile and its timeline: pinned posts, threads, reposts, paging',
   )!
   assert.equal(query.headers.get('x-fb-lsd'), 'fixture-lsd')
   assert.equal(query.headers.get('x-csrftoken'), 'fixture-csrf')
+  // Signed in: the account's cookies, renewed by the home page's, and the
+  // page's request token; not the header visitors send.
   assert.equal(
     query.headers.get('cookie'),
-    'csrftoken=fixture-csrf; mid=fixture-mid',
+    'sessionid=9100%3Afixture%3Atoken; csrftoken=fixture-csrf; ds_user_id=9100; mid=fixture-mid',
+  )
+  assert.equal(query.headers.get('x-logged-out-threads-migrated-request'), null)
+  assert.ok(seen.every((s) => s.headers.get('cookie')?.includes('sessionid=')))
+  assert.ok(
+    first.sourceResponses.every(
+      (s) => s.visibility === Visibility.VISIBILITY_PRIVATE,
+    ),
   )
   assert.equal(
     seen.filter((s) => s.url === 'https://www.threads.com/').length,
@@ -595,10 +578,10 @@ test('reads a profile and its timeline: pinned posts, threads, reposts, paging',
 
 test('a listed post is captured from its listing while fresh', async () => {
   const { ids, fixture } = timelineFixture()
-  const first = await anonymous(fixture).fetch(request(profileURL), signal())
+  const first = await reader(fixture).fetch(request(profileURL), signal())
   const listed = first.relatedTargets.find((t) => t.url === postURL(ids[1]!))!
   const seen: Seen[] = []
-  const result = await anonymous({}, seen).fetch(
+  const result = await reader({}, seen).fetch(
     request(listed.url, { automatic: true, prefetch: listed.prefetch }),
     signal(),
   )
@@ -611,7 +594,7 @@ test('a listed post is captured from its listing while fresh', async () => {
     [postURL(ids[2]!)],
   )
   // Stale, or for another post: read from the page.
-  const stale = new CaptureStrategy(webFixture({}), () => NOW + 2 * 3600_000)
+  const stale = reader({}, undefined, NOW + 2 * 3600_000)
   await assert.rejects(
     stale.fetch(
       request(listed.url, { automatic: true, prefetch: listed.prefetch }),
@@ -622,7 +605,7 @@ test('a listed post is captured from its listing while fresh', async () => {
 
 test('stops at the date cutoff, keeping the cursor', async () => {
   const { fixture } = timelineFixture()
-  const result = await anonymous(fixture).fetch(
+  const result = await reader(fixture).fetch(
     request(profileURL, { since: new Date(1780000200 * 1000).toISOString() }),
     signal(),
   )
@@ -631,12 +614,12 @@ test('stops at the date cutoff, keeping the cursor', async () => {
 
 test('an unknown handle is not gone; a profile id that is no more is', async () => {
   await rejectsWith(
-    anonymous({ handles: {} }).fetch(request(profileURL), signal()),
+    reader({ handles: {} }).fetch(request(profileURL), signal()),
     status.NOT_FOUND,
     (error) => !error.metadata.get('source-state').length,
   )
   await rejectsWith(
-    anonymous({ profiles: {} }).fetch(
+    reader({ profiles: {} }).fetch(
       FetchRequest.fromPartial({ ...request(profileURL), externalId: '9001' }),
       signal(),
     ),
@@ -645,45 +628,73 @@ test('an unknown handle is not gone; a profile id that is no more is', async () 
   )
 })
 
-test('a private profile is saved without posts, or read with the account', async () => {
-  const fixture = {
-    handles: { 'fixture.writer': { pk: '9001' } },
+test('a private profile the account follows is read like any', async () => {
+  const { fixture } = timelineFixture()
+  const result = await reader({
+    ...fixture,
     profiles: { '9001': profile({ text_post_app_is_private: true }) },
-  }
-  const result = await anonymous(fixture).fetch(request(profileURL), signal())
-  assert.equal(result.incomplete, true)
-  assert.deepEqual(result.warnings, ['私密账号的动态需要登录读取。'])
+  }).fetch(request(profileURL), signal())
   assert.equal(data(result, 'author').metadata.protected, true)
-  await rejectsWith(
-    anonymous(fixture).fetch(
-      request(profileURL, { credentialDeferred: true }),
-      signal(),
-    ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
-  )
+  assert.equal(result.relatedTargets.filter((t) => t.listedAt).length, 5)
 })
 
-test('a rate limit passes to the account when there is one, else waits', async () => {
-  const limited = { queryStatus: 429 }
+test('lost logins and limits', async () => {
+  const { fixture } = timelineFixture()
+  const lost = (error: ProviderError) => error.message === LOGIN_LOST
+  const limited = (error: ProviderError) =>
+    error.metadata.get(rateLimitedKey)[0] === '1'
+  // The home page signed in as nobody, or sent to the login page.
   await rejectsWith(
-    anonymous(limited).fetch(request(profileURL), signal()),
-    status.RESOURCE_EXHAUSTED,
-    (error) =>
-      error.metadata.get(rateLimitedKey)[0] === '1' &&
-      error.metadata.get('retry-after')[0] === '120',
-  )
-  await rejectsWith(
-    anonymous(limited).fetch(
-      request(profileURL, { credentialDeferred: true }),
+    reader({ ...fixture, signedIn: false }).fetch(
+      request(profileURL),
       signal(),
     ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
+    status.UNAUTHENTICATED,
+    lost,
   )
+  const query = '/graphql/query'
+  for (const [path, answer, code, check] of [
+    [
+      '/',
+      () => Response.redirect('https://www.threads.com/login', 302),
+      status.UNAUTHENTICATED,
+      lost,
+    ],
+    [
+      query,
+      () => new Response('', { status: 401 }),
+      status.UNAUTHENTICATED,
+      lost,
+    ],
+    [
+      query,
+      () => Response.json({ require_login: true }),
+      status.UNAUTHENTICATED,
+      lost,
+    ],
+    // How it refused visitors (2026-12): with a login, a limit.
+    [query, () => requireLogin(), status.RESOURCE_EXHAUSTED, limited],
+    [query, () => requireLogin(200), status.RESOURCE_EXHAUSTED, limited],
+    [
+      query,
+      () =>
+        new Response('', { status: 429, headers: { 'retry-after': '120' } }),
+      status.RESOURCE_EXHAUSTED,
+      (error: ProviderError) =>
+        limited(error) && error.metadata.get('retry-after')[0] === '120',
+    ],
+    [query, () => new Response('', { status: 403 }), status.PERMISSION_DENIED],
+  ] as const)
+    await rejectsWith(
+      reader({ ...fixture, answers: { [path]: answer } }).fetch(
+        request(profileURL),
+        signal(),
+      ),
+      code,
+      check,
+    )
   // A timeline limited midway keeps what it read, interrupted.
-  const { fixture } = timelineFixture()
-  const partial = await anonymous({
+  const partial = await reader({
     ...fixture,
     timelines: { '': fixture.timelines[''] },
   }).fetch(request(profileURL), signal())
@@ -691,130 +702,37 @@ test('a rate limit passes to the account when there is one, else waits', async (
   assert.equal(partial.relatedTargets.filter((t) => t.listedAt).length, 3)
 })
 
-const blocked = (error: ProviderError) =>
-  error.message === ANONYMOUS_BLOCKED &&
-  error.metadata.get(rateLimitedKey)[0] === '1'
-
-test('a visitor told to sign in reads with the account, else waits', async () => {
-  const id = '3100000000000000101'
-  const query = '/graphql/query'
-  const cases = [
-    { path: query, answer: () => requireLogin(), url: profileURL },
-    // The same body counts whatever its status, and so does a bare 401.
-    { path: query, answer: () => requireLogin(200), url: profileURL },
-    { path: query, answer: () => requireLogin(400), url: profileURL },
-    {
-      path: query,
-      answer: () => new Response('', { status: 401 }),
-      url: profileURL,
-    },
-    {
-      path: query,
-      answer: () => Response.redirect('https://www.threads.com/login', 302),
-      url: profileURL,
-    },
-    { path: '/', answer: () => requireLogin(), url: profileURL },
-    { path: `/t/${code(id)}`, answer: () => requireLogin(), url: postURL(id) },
-  ]
-  for (const { path, answer, url } of cases) {
-    const strategy = anonymous({ answers: { [path]: answer } })
-    await rejectsWith(
-      strategy.fetch(request(url), signal()),
-      status.RESOURCE_EXHAUSTED,
-      blocked,
-    )
-    await rejectsWith(
-      strategy.fetch(request(url, { credentialDeferred: true }), signal()),
-      status.FAILED_PRECONDITION,
-      credentialRequired,
-    )
-  }
-
-  // Lent the account, the same request reads through it.
-  const platform = createThreadsPlatform(
-    withAccount({
-      users: {
-        'fixture.writer': { status: 'ok', user: profile() },
-      },
-      timelines: { '': { status: 'ok', threads: [] } },
-    }),
-  )
-  const result = await platform.fetch(
-    accountRequest(profileURL, {
-      credentialDeferred: true,
-      credential: { data: Buffer.from(JSON.stringify(credential)) },
-    }),
-    signal(),
-  )
-  assert.equal(result.providerId, SESSION_PROVIDER)
-  assert.equal(result.canonicalTarget!.externalId, '9001')
-})
-
-test('a blocked timeline: the account for a first page, a wait for a later one', async () => {
+test('a cursor of the Instagram app starts over; another account’s is refused', async () => {
   const { fixture } = timelineFixture()
-  const blockedAfterProfile = new CaptureStrategy(
-    (input, init) =>
-      String(init?.body).includes('ProfileThreadsTab')
-        ? Promise.resolve(requireLogin())
-        : webFixture(fixture)(input, init),
-    () => NOW,
-  )
-  await rejectsWith(
-    blockedAfterProfile.fetch(
-      request(profileURL, { credentialDeferred: true }),
-      signal(),
-    ),
-    status.FAILED_PRECONDITION,
-    credentialRequired,
-  )
-  // The account could not go on from an anonymous cursor.
-  const later = request(profileURL, {
-    credentialDeferred: true,
-    pageCursor: JSON.stringify({ user: '9001', mode: 'web', cursor: 'x' }),
-  })
-  later.externalId = '9001'
-  await rejectsWith(
-    blockedAfterProfile.fetch(later, signal()),
-    status.RESOURCE_EXHAUSTED,
-    blocked,
-  )
-})
-
-test('a blocked profile page leaves a follower count of 0 unknown', async () => {
-  const { fixture } = timelineFixture()
-  const result = await anonymous({
-    ...fixture,
-    profiles: { '9001': profile({ follower_count: 0 }) },
-    answers: { '/@fixture.writer': () => requireLogin() },
-  }).fetch(request(profileURL, { pageSize: 3 }), signal())
-  assert.equal(data(result, 'author').metadata.followers, undefined)
-})
-
-test('a cursor from the other reader or another account is refused', async () => {
-  const { fixture } = timelineFixture()
+  const seen: Seen[] = []
   const cursor = (value: Node) =>
     FetchRequest.fromPartial({
       ...request(profileURL),
       externalId: '9001',
       pageCursor: JSON.stringify(value),
     })
-  await rejectsWith(
-    anonymous(fixture).fetch(
-      cursor({ user: '9001', mode: 'session', cursor: 'x' }),
-      signal(),
-    ),
-    status.FAILED_PRECONDITION,
-    (error) => error.message === LOGIN_NEEDED,
+  // Threads read through Instagram accounts until 2026-12.
+  const over = await reader(fixture, seen).fetch(
+    cursor({ user: '9001', mode: 'session', cursor: 'x' }),
+    signal(),
+  )
+  assert.equal(over.relatedTargets.filter((t) => t.listedAt).length, 5)
+  assert.ok(
+    seen
+      .filter(
+        (s) => s.name === 'BarcelonaProfileThreadsTabRefetchableDirectQuery',
+      )
+      .every((s) => s.variables!.after !== 'x'),
   )
   await rejectsWith(
-    anonymous(fixture).fetch(
+    reader(fixture).fetch(
       cursor({ user: '9009', mode: 'web', cursor: 'x' }),
       signal(),
     ),
     status.FAILED_PRECONDITION,
   )
   await rejectsWith(
-    anonymous(fixture).fetch(
+    reader(fixture).fetch(
       request(postURL('3100000000000000101'), { pageCursor: 'x' }),
       signal(),
     ),
@@ -822,244 +740,215 @@ test('a cursor from the other reader or another account is refused', async () =>
   )
 })
 
-// ------------------------------------------------------------- the account
-
-function accountRequest(url: string, extra: Partial<FetchRequest> = {}) {
-  return request(url, {
-    providerId: SESSION_PROVIDER,
-    connectionId: 'one',
-    accessScope: 'connection:one',
-    ...extra,
-  })
-}
-
-test('with the account: a post, its thread above and the author’s continuation', async () => {
-  const [a, focus, c, d] = [
-    '3100000000000000150',
-    '3100000000000000151',
-    '3100000000000000152',
-    '3100000000000000153',
-  ]
-  const seen: Seen[] = []
-  const strategy = withAccount(
-    {
-      replies: {
-        [focus]: {
-          status: 'ok',
-          containing_thread: {
-            thread_items: [{ post: post(a) }, { post: post(focus) }],
-          },
-          reply_threads: [
-            {
-              thread_items: [{ post: post('3100000000000000154', {}, other) }],
-            },
-            { thread_items: [{ post: post(c) }, { post: post(d) }] },
-          ],
-        },
-      },
-    },
-    seen,
-  )
-  const result = await strategy.fetch(
-    accountRequest(postURL(focus)),
-    signal(),
-    credential,
-  )
-  assert.equal(result.providerId, SESSION_PROVIDER)
-  assert.equal(result.visibility, Visibility.VISIBILITY_PRIVATE)
-  assert.deepEqual(
-    relations(result, 'thread').map(
-      (r) => result.graph!.entities.find((e) => e.key === r.target)!.externalId,
-    ),
-    [a, c, d],
-  )
-  assert.equal(seen.length, 1)
-  assert.equal(
-    new URL(seen[0]!.url).pathname,
-    `/api/v1/text_feed/${focus}/replies/`,
-  )
-  assert.match(
-    seen[0]!.headers.get('cookie')!,
-    /sessionid=9100%3Afixture%3Atoken/,
-  )
-  assert.equal(
-    result.sourceResponses[0]!.visibility,
-    Visibility.VISIBILITY_PRIVATE,
-  )
-  // Deleted, as the account sees it.
-  await rejectsWith(
-    withAccount({ replies: {} }).fetch(
-      accountRequest(postURL(focus)),
-      signal(),
-      credential,
-    ),
-    status.NOT_FOUND,
-    (error) => error.metadata.get('source-state')[0] === 'deleted',
-  )
-})
-
-test('with the account: a profile by handle and its timeline pages', async () => {
-  const strategy = withAccount({
-    users: {
-      'fixture.writer': {
-        status: 'ok',
-        user: profile({ text_post_app_is_private: true }),
-      },
-    },
-    timelines: {
-      '': {
-        status: 'ok',
-        items: [{ thread_items: [{ post: post('3100000000000000160') }] }],
-        paging_tokens: { downwards: 'down-2' },
-      },
-      'down-2': {
-        status: 'ok',
-        items: [{ thread_items: [{ post: post('3100000000000000161') }] }],
-        has_more: false,
-      },
-    },
-  })
-  const first = await strategy.fetch(
-    accountRequest(profileURL, { pageSize: 1 }),
-    signal(),
-    credential,
-  )
-  assert.equal(first.canonicalTarget!.externalId, '9001')
-  assert.equal(first.relatedTargets.filter((t) => t.listedAt).length, 1)
-  assert.deepEqual(JSON.parse(first.nextPageCursor), {
-    user: '9001',
-    mode: 'session',
-    cursor: 'down-2',
-  })
-  const fixtureWithId = withAccount({
-    users: { '9001': { status: 'ok', user: profile() } },
-    timelines: {
-      'down-2': {
-        status: 'ok',
-        items: [{ thread_items: [{ post: post('3100000000000000161') }] }],
-        has_more: false,
-      },
-    },
-  })
-  const second = await fixtureWithId.fetch(
-    FetchRequest.fromPartial({
-      ...accountRequest(profileURL),
-      externalId: '9001',
-      pageCursor: first.nextPageCursor,
-    }),
-    signal(),
-    credential,
-  )
-  assert.equal(second.nextPageCursor, '')
-  // A web cursor means nothing to the account's walk.
-  await rejectsWith(
-    fixtureWithId.fetch(
-      FetchRequest.fromPartial({
-        ...accountRequest(profileURL),
-        externalId: '9001',
-        pageCursor: JSON.stringify({ user: '9001', mode: 'web', cursor: 'x' }),
-      }),
-      signal(),
-      credential,
-    ),
-    status.FAILED_PRECONDITION,
-  )
-})
-
-test('with the account: lost logins, checkpoints and limits', async () => {
-  const run = (fixture: Parameters<typeof accountFixture>[0]) =>
-    withAccount(fixture).fetch(accountRequest(profileURL), signal(), credential)
-  await rejectsWith(run({ body: '<html>login</html>' }), status.UNAUTHENTICATED)
-  await rejectsWith(
-    run({
-      body: JSON.stringify({ status: 'fail', message: 'login_required' }),
-    }),
-    status.UNAUTHENTICATED,
-  )
-  await rejectsWith(
-    run({
-      body: JSON.stringify({ status: 'fail', message: 'checkpoint_required' }),
-    }),
-    status.PERMISSION_DENIED,
-  )
-  await rejectsWith(
-    run({
-      body: JSON.stringify({
-        status: 'fail',
-        message: 'Please wait a few minutes',
-      }),
-    }),
-    status.RESOURCE_EXHAUSTED,
-    (error) => error.metadata.get(rateLimitedKey)[0] === '1',
-  )
-  await rejectsWith(
-    run({ users: { 'fixture.writer': 429 } }),
-    status.RESOURCE_EXHAUSTED,
-  )
-  await rejectsWith(
-    run({ users: { 'fixture.writer': 401 } }),
-    status.UNAUTHENTICATED,
-  )
-  // A numeric id the account cannot find is gone.
-  await rejectsWith(
-    withAccount({ users: {} }).fetch(
-      FetchRequest.fromPartial({
-        ...accountRequest(profileURL),
-        externalId: '9001',
-      }),
-      signal(),
-      credential,
-    ),
-    status.NOT_FOUND,
-    (error) => error.metadata.get('source-state')[0] === 'deleted',
-  )
-})
-
 // ------------------------------------------------------------ the platform
 
-test('the platform reads through Instagram’s accounts and checks its sources', async () => {
+test('the platform reads only with a Threads account, and checks its sources', async () => {
   const id = '3100000000000000101'
   const page = postPageHtml(post(id))
   const platform = createThreadsPlatform(
     new CaptureStrategy(webFixture({ posts: { [code(id)]: page } }), () => NOW),
   )
-  assert.equal(platform.accountsOf, 'instagram')
   assert.deepEqual(
     platform.description.providers.map((p) => [p.id, p.authentication]),
-    [
-      [PUBLIC_PROVIDER, 'none'],
-      [SESSION_PROVIDER, 'session'],
-    ],
+    [[SESSION_PROVIDER, 'session']],
   )
-  const result = await platform.fetch(request(postURL(id)), signal())
+  assert.deepEqual(platform.retiredProviders, [
+    'threads-web',
+    'instagram-session',
+  ])
+  const lent = {
+    credential: {
+      data: Buffer.from(JSON.stringify(credential)),
+    },
+  }
+  const result = await platform.fetch(request(postURL(id), lent), signal())
   assert.equal(result.externalId, id)
+  assert.equal(result.providerId, SESSION_PROVIDER)
   // A profile may be addressed by its id once known; a post by its own only.
   await assert.rejects(
     platform.fetch(
-      FetchRequest.fromPartial({ ...request(postURL(id)), externalId: '1' }),
+      FetchRequest.fromPartial({
+        ...request(postURL(id), lent),
+        externalId: '1',
+      }),
       signal(),
     ),
     (error: Error & { code?: status }) =>
       error.code === status.INVALID_ARGUMENT,
   )
   for (const extra of [
-    { providerId: SESSION_PROVIDER },
-    { providerId: PUBLIC_PROVIDER, connectionId: 'one' },
-    {
-      providerId: SESSION_PROVIDER,
-      connectionId: 'one',
-      accessScope: 'public',
-    },
+    // Without an account, or a source it no longer has.
+    { providerId: 'threads-web', connectionId: '', accessScope: 'public' },
+    { providerId: 'instagram-session' },
+    { connectionId: '' },
+    { accessScope: 'public' },
+    { credential: { data: Buffer.from('{}') } },
   ])
     await assert.rejects(
-      platform.fetch(request(postURL(id), extra), signal()),
+      platform.fetch(request(postURL(id), { ...lent, ...extra }), signal()),
       (error: Error & { code?: status }) =>
         error.code === status.INVALID_ARGUMENT,
     )
-  // Accounts are added as Instagram's.
-  assert.throws(
-    () => platform.prepareCredential(SESSION_PROVIDER, Buffer.from('x')),
-    (error: ProviderError) => error.code === status.UNIMPLEMENTED,
+})
+
+test('an account is added by a threads.com cookie and checked signed in', async () => {
+  const platform = createThreadsPlatform(
+    undefined,
+    webFixture({
+      profiles: { '9100': { pk: '9100', username: 'fixture.reader' } },
+    }),
+  )
+  const paste =
+    'ig_did=fixture-did; sessionid=9100%3Afixture%3Atoken; other=x; csrftoken=fixture-csrf; ds_user_id=9100'
+  const prepared = platform.prepareCredential(
+    SESSION_PROVIDER,
+    Buffer.from(paste),
+  )
+  // Only the cookies it needs are kept.
+  assert.deepEqual(JSON.parse(Buffer.from(prepared.data).toString()), {
+    ig_did: 'fixture-did',
+    sessionid: '9100%3Afixture%3Atoken',
+    csrftoken: 'fixture-csrf',
+    ds_user_id: '9100',
+  })
+  // Its Base64 too.
+  assert.deepEqual(
+    platform.prepareCredential(
+      SESSION_PROVIDER,
+      Buffer.from(Buffer.from(paste).toString('base64')),
+    ),
+    prepared,
+  )
+  for (const bad of [
+    'csrftoken=fixture-csrf',
+    'sessionid=a',
+    'sessionid=a; sessionid=b; csrftoken=c',
+    'sessionid=a b; csrftoken=c',
+    'sessionid=a; csrftoken=c; ds_user_id=me',
+    'not a cookie',
+  ])
+    assert.throws(
+      () => platform.prepareCredential(SESSION_PROVIDER, Buffer.from(bad)),
+      (error: ProviderError) => error.code === status.INVALID_ARGUMENT,
+    )
+  assert.deepEqual(
+    await platform.checkConnection(SESSION_PROVIDER, prepared, signal()),
+    { accountId: '9100', username: 'fixture.reader' },
+  )
+  // The page names no Threads id signed in: the account is the cookie's,
+  // its `sessionid`'s when there is no `ds_user_id`, confirmed by its
+  // profile, read with the form the web client sends and without the
+  // header Threads refuses signed in (`webFixture`).
+  const seen: Seen[] = []
+  const checked = (profiles: Record<string, Node>, cookie: string) =>
+    createThreadsPlatform(
+      undefined,
+      webFixture({ profiles }, seen),
+    ).checkConnection(
+      SESSION_PROVIDER,
+      platform.prepareCredential(SESSION_PROVIDER, Buffer.from(cookie)),
+      signal(),
+    )
+  const reader = { '9100': { pk: '9100', username: 'fixture.reader' } }
+  assert.deepEqual(
+    await checked(reader, 'sessionid=9100%3Afixture%3Atoken; csrftoken=c'),
+    { accountId: '9100', username: 'fixture.reader' },
+  )
+  const query = seen.find((s) => s.name === 'BarcelonaProfilePageDirectQuery')!
+  assert.equal(query.headers.has('x-fb-friendly-name'), false)
+  assert.equal(query.variables?.userID, '9100')
+  assert.deepEqual(
+    Object.fromEntries(
+      ['av', '__user', '__a', '__comet_req', 'fb_dtsg', 'jazoest', 'lsd'].map(
+        (name) => [name, query.form?.get(name)],
+      ),
+    ),
+    {
+      av: '9100',
+      __user: '0',
+      __a: '1',
+      __comet_req: '29',
+      fb_dtsg: 'fixture-dtsg',
+      // '2' and the sum of the token's char codes.
+      jazoest: '21254',
+      lsd: 'fixture-lsd',
+    },
+  )
+  await rejectsWith(
+    checked(
+      { '9100': { pk: '9200', username: 'someone.else' } },
+      'sessionid=9100%3Afixture%3Atoken; csrftoken=c',
+    ),
+    status.UNAVAILABLE,
+  )
+  await rejectsWith(
+    checked(reader, 'sessionid=opaque; csrftoken=c'),
+    status.INVALID_ARGUMENT,
+  )
+  // A cookie whose login is gone: the home page signs in nobody.
+  await assert.rejects(
+    createThreadsPlatform(
+      undefined,
+      webFixture({ signedIn: false }),
+    ).checkConnection(SESSION_PROVIDER, prepared, signal()),
+    (error: ProviderError) => error.code === status.UNAUTHENTICATED,
+  )
+})
+
+test('a query answer behind Meta’s script guard is read; a refusal says its codes', async () => {
+  const profiles = { '9100': { pk: '9100', username: 'fixture.reader' } }
+  const web = webFixture({ profiles })
+  // Every query answered as some Meta endpoints answer: `for (;;);` first.
+  const guarded: typeof fetch = async (input, init) => {
+    const response = await web(input, init)
+    if (new URL(String(input)).pathname !== '/graphql/query') return response
+    return new Response(`for (;;);${await response.text()}`, {
+      status: response.status,
+      headers: response.headers,
+    })
+  }
+  const check = (fetcher: typeof fetch) =>
+    createThreadsPlatform(undefined, fetcher).checkConnection(
+      SESSION_PROVIDER,
+      { data: Buffer.from(JSON.stringify(credential)) },
+      signal(),
+    )
+  assert.deepEqual(await check(guarded), {
+    accountId: '9100',
+    username: 'fixture.reader',
+  })
+  const refused = (answer: () => Response) =>
+    check(webFixture({ profiles, answers: { '/graphql/query': answer } }))
+  await rejectsWith(
+    refused(() =>
+      Response.json({
+        errors: [{ code: 1675030, message: 'Query error', severity: 'x' }],
+      }),
+    ),
+    status.UNAVAILABLE,
+    (error) =>
+      error.message === 'Threads 拒绝了查询（错误 1675030）' &&
+      isDeepStrictEqual(error.details, { graphqlErrors: [1675030] }),
+  )
+  await rejectsWith(
+    refused(
+      () =>
+        new Response('for (;;);{"error":1357001,"errorSummary":"x"}', {
+          headers: { 'content-type': 'application/x-javascript' },
+        }),
+    ),
+    status.UNAVAILABLE,
+    (error) => error.message === 'Threads 拒绝了查询（错误 1357001）',
+  )
+  await rejectsWith(
+    refused(
+      () =>
+        new Response('<!DOCTYPE html><html></html>', {
+          headers: { 'content-type': 'text/html' },
+        }),
+    ),
+    status.UNAVAILABLE,
+    (error) => error.message === 'Threads 返回的数据无效（不是 JSON）',
   )
 })
 
@@ -1088,36 +977,4 @@ test('a count an account answer lacks stays unknown, never 0', () => {
     assert.ok(!('followers' in unknown))
     assert.ok(!('following' in unknown))
   }
-})
-
-test('a follower count of 0 from the query is checked against the profile page', async () => {
-  const read = async (pages?: Record<string, Node>) => {
-    const seen: Seen[] = []
-    const result = await anonymous(
-      {
-        profiles: { '9001': profile({ follower_count: 0 }) },
-        pages,
-      },
-      seen,
-    ).fetch(
-      request(profileURL, { externalId: '9001', automatic: true }),
-      signal(),
-    )
-    return { metadata: data(result, 'author').metadata, seen }
-  }
-  const page = (follower_count?: number, pk = '9001') => ({
-    'fixture.writer': { pk, follower_count },
-  })
-  assert.equal((await read(page(37))).metadata.followers, 37)
-  assert.equal((await read(page(0))).metadata.followers, 0)
-  // No page, a page without the count, or another account's: unknown.
-  for (const pages of [undefined, page(), page(37, '9002')])
-    assert.ok(!('followers' in (await read(pages)).metadata))
-  // A count the query does give needs no page.
-  const seen: Seen[] = []
-  await anonymous({ profiles: { '9001': profile() } }, seen).fetch(
-    request(profileURL, { externalId: '9001', automatic: true }),
-    signal(),
-  )
-  assert.ok(seen.every((s) => !s.url.endsWith('/@fixture.writer')))
 })
