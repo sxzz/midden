@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import { previewURL, type Asset, type Collection } from '../api'
 import { articleOf, mediaBesideArticle, withoutArticleLink } from '../article'
+import { linkedAccount } from '../linked-account'
 import { platform } from '../platforms'
 import { pollOf } from '../poll'
 import {
@@ -62,6 +63,11 @@ const props = defineProps<{
    * menu), so the posts and accounts quoting or reposting it follow it too.
    */
   captured?: boolean
+  /**
+   * Its author's thread goes on above it (PostThread): a line joins its
+   * avatar to the post before.
+   */
+  threadAbove?: boolean
 }>()
 const emit = defineEmits<{ restore: [asset: Asset] }>()
 const view = computed(() =>
@@ -179,6 +185,10 @@ const platformInfo = computed(() =>
 const accountLine = computed(() =>
   view.value.handle ? `@${view.value.handle}` : platformInfo.value?.name,
 )
+/** The same person's account on another platform, under the profile's own. */
+const linked = computed(() =>
+  props.history ? undefined : linkedAccount(props.collection),
+)
 const warnings = computed(() =>
   props.history ? [] : warningList(props.collection.warnings),
 )
@@ -187,7 +197,12 @@ const warnings = computed(() =>
 <template>
   <article
     class="post px-inset pb-4"
-    :class="covered ? 'with-cover pt-0' : 'pt-3.5'"
+    :class="[
+      covered ? 'with-cover pt-0' : 'pt-3.5',
+      threadAbove &&
+        !covered &&
+        'relative before:(content-empty absolute left-[calc(var(--inset)+1.3125rem)] top-0 h-[0.625rem] w-0.5 bg-separator)',
+    ]"
   >
     <!-- The box keeps the platform's 3:1 before the image arrives. -->
     <div v-if="covered" class="cover bg-fill aspect-3 -mx-inset">
@@ -345,6 +360,19 @@ const warnings = computed(() =>
               class="mr-1"
               :aria-hidden="view.handle ? undefined : 'true'"
             />{{ accountLine }}</span
+          >
+          <AppLink
+            v-if="linked"
+            :class="[ACCOUNT_LINE, 'linked-account pressable mt-0.5']"
+            :href="linked.href"
+            ><PlatformIcon
+              :type="linked.type"
+              class="text-subtle mr-1"
+              aria-hidden="true"
+            />{{ linked.label }} {{ linked.handle
+            }}<span v-if="linked.external" class="ml-1" aria-hidden="true"
+              >↗</span
+            ></AppLink
           >
         </template>
         <small v-else-if="view.handle" :class="HANDLE"

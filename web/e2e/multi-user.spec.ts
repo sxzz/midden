@@ -258,7 +258,7 @@ test.describe('a user', () => {
 
   for (const path of [
     '/',
-    '/?entity_type=x.profile,instagram.profile,telegram.profile',
+    '/?entity_type=x.profile,instagram.profile,threads.profile,telegram.profile',
     `/folder/${folders[0]!.id}`,
     `/collection/${POST_ID}`,
     `/collection/${PROFILE_ID}`,

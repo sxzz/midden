@@ -41,6 +41,9 @@ const relations = computed(() => {
   }).filter(
     (card) =>
       card.outgoing !== !!props.incoming &&
+      // The author's thread is drawn as posts around this one
+      // (PostThread), not as cards.
+      card.type !== 'thread' &&
       (card.type === 'replied') === !!props.replied,
   )
   // Quotes first, then reposts, each in the order found.

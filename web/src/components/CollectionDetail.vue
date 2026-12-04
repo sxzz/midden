@@ -1,5 +1,5 @@
 <script setup vapor lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, watch } from 'vue'
 import { menuOpener, type MenuOpener } from '../action-menu'
 import {
   call,
@@ -16,9 +16,11 @@ import {
 import { useAside } from '../aside'
 import { profileHandle } from '../captures'
 import { useCollectionDetail } from '../composables/useCollectionDetail'
+import { useThreadPosts } from '../composables/useThreadPosts'
 import { toast, toastFailure } from '../composables/useToast'
 import { useVideoRemoval } from '../composables/useVideoRemoval'
 import { useWatch } from '../composables/useWatch'
+import { useEntryState } from '../entry-state'
 import { hasSidebar } from '../layout'
 import {
   mediaRemovals,
@@ -26,10 +28,11 @@ import {
   withRemovedMedia,
 } from '../media-removals'
 import { DEFAULT_PLATFORM, platformIdOf } from '../platforms'
-import { incomingTitle, relationCards } from '../post-relations'
+import { incomingTitle, relationCards, threadCards } from '../post-relations'
 import { isRemoved, isUnavailable, present } from '../presentation'
 import { accountKey, relationQuery, type Rel } from '../relation-filter'
 import { isProfileEntity } from '../relations'
+import { scrollToElement } from '../scroll-restore'
 import { collectionRoute, shareSlug } from '../share'
 import { rememberKind } from '../titles'
 import { can } from '../user'
@@ -39,6 +42,7 @@ import DeleteSheet from './DeleteSheet.vue'
 import LinkRows from './LinkRows.vue'
 import MediaRemovalSheet from './MediaRemovalSheet.vue'
 import PostRelations from './PostRelations.vue'
+import PostThread from './PostThread.vue'
 import ProfileCollections from './ProfileCollections.vue'
 import RevisionTimeline from './RevisionTimeline.vue'
 import ShareSheet from './ShareSheet.vue'
@@ -167,6 +171,41 @@ const profileChanged = computed(
  */
 const quotedBy = computed(() =>
   collection.value ? incomingTitle(relationCards(collection.value)) : '',
+)
+/**
+ * The author's own thread around the post, drawn as posts above and below
+ * it (PostThread), each read from its own saved collection.
+ */
+const thread = computed(() =>
+  collection.value ? threadCards(collection.value) : { before: [], after: [] },
+)
+const { posts: threadPosts } = useThreadPosts(() =>
+  [...thread.value.before, ...thread.value.after].flatMap((card) =>
+    card.collectionId ? [card.collectionId] : [],
+  ),
+)
+/**
+ * A post opened inside a thread is brought to the top of the window, its
+ * thread's earlier posts above it, once: the entry of history keeps that
+ * it was, so coming back to the page leaves it where the reader was
+ * (scroll-restore). Kept by the page, not the collection, so the same post
+ * opened again from a link starts at the post again.
+ */
+const placed = useEntryState(`thread-placed:${props.id}`, false)
+watch(
+  () => !!collection.value && thread.value.before.length > 0,
+  async (inThread) => {
+    if (!inThread || placed.value) return
+    placed.value = true
+    await nextTick()
+    // The page's own post: other pages kept in the page cache are out of
+    // the document.
+    const element = document.querySelector(
+      `[data-thread-main="${CSS.escape(props.id)}"]`,
+    )
+    if (element) scrollToElement(element)
+  },
+  { immediate: true },
 )
 const handle = computed(() =>
   collection.value
@@ -441,12 +480,25 @@ const CARD_BUTTON =
       </p>
     </ListSection>
     <ListSection>
+      <PostThread
+        v-if="thread.before.length"
+        :cards="thread.before"
+        :posts="threadPosts"
+        side="before"
+        :show-sensitive="showSensitive"
+      />
       <!-- The collection stays on screen while the timeline fetches a
            point, so what changed between the two reads as a change. -->
       <CollectionPost
+        :data-thread-main="id"
         :captured="captured"
+        class="scroll-mt-[calc(var(--app-inset-top)+0.75rem)] rail:scroll-mt-[calc(var(--app-inset-top)+4.25rem)]"
         :class="
           loadingPoint && 'opacity-60 transition-opacity delay-100 duration-200'
+        "
+        :thread-above="thread.before.length > 0"
+        :aria-current="
+          thread.before.length + thread.after.length > 0 ? 'true' : undefined
         "
         :collection="collection"
         :saved-at="savedAt"
@@ -517,6 +569,14 @@ const CARD_BUTTON =
           </button>
         </template>
       </CollectionPost>
+      <PostThread
+        v-if="thread.after.length"
+        :cards="thread.after"
+        :posts="threadPosts"
+        side="after"
+        :show-sensitive="showSensitive"
+        class="relative before:(bg-separator h-px content-empty left-inset right-0 top-0 absolute)"
+      />
     </ListSection>
     <ListSection v-if="quotedBy" :title="quotedBy" class="quoted-by">
       <PostRelations

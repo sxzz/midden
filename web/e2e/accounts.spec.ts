@@ -23,6 +23,8 @@ test('Instagram and X choose their accounts independently', async ({
         can_add: true,
         selected_account_id: '',
         help: 'Base64 Cookie，需包含 sessionid。',
+        // Threads reads through the account chosen here.
+        reads_for: ['Threads'],
       },
     ],
     accounts: [
@@ -120,6 +122,13 @@ test('Instagram and X choose their accounts independently', async ({
   })
   await expect(
     source.getByRole('button', { name: '公共来源', exact: true }),
+  ).toHaveCount(0)
+  await expect(source.locator('.section-footnote')).toHaveText(
+    'Threads不登录读不到的内容，也用这里选择的账号读取。',
+  )
+  // Threads has no section of its own.
+  await expect(
+    page.getByRole('heading', { name: 'Threads 采集来源' }),
   ).toHaveCount(0)
   await expect(x).toHaveAttribute('aria-pressed', 'true')
   await ig.click()

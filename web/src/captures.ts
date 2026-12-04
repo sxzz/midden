@@ -7,6 +7,7 @@ import type {
   ProfilePart,
 } from './api'
 
+const LEADING_AT = /^@/
 const LINK_SEPARATOR = /[\s<>"'，。；、（）]+/
 const TRAILING_PUNCTUATION = /[),.;!?]+$/
 const HTTP_SCHEME = /^https?:\/\//i
@@ -263,13 +264,14 @@ export const groupNamesDay = (label: string) =>
 
 /**
  * A profile as its handle, `@name`: the username when known, else the first
- * path segment of an X or Instagram profile link; otherwise the link.
+ * path segment of an X, Instagram or Threads (`/@name`) profile link;
+ * otherwise the link.
  */
 export function profileHandle(url: string, username?: string) {
   if (username) return `@${username}`
   try {
     const [name, ...rest] = new URL(url).pathname.split('/').filter(Boolean)
-    if (name && !rest.length) return `@${name}`
+    if (name && !rest.length) return `@${name.replace(LEADING_AT, '')}`
   } catch {}
   return linkTitle(url)
 }

@@ -27,7 +27,9 @@ it('saves the API query of what the list shows, in the server’s form', () => {
   // A folder holds both kinds: the accounts tab's types are no filter, and a
   // platform keeps both of its kinds.
   expect(
-    folderFilter('entity_type=x.profile,instagram.profile,telegram.profile'),
+    folderFilter(
+      'entity_type=x.profile,instagram.profile,threads.profile,telegram.profile',
+    ),
   ).toBe('')
   expect(folderFilter('entity_type=instagram.profile&q=a')).toBe(
     'entity_type=instagram.post%2Cinstagram.profile&q=a',
@@ -109,7 +111,7 @@ it('splits a folder into the kinds its results hold', () => {
   expect(folderKinds({})).toEqual(['post'])
   // Each tab asks for its own kind, within the filter's types.
   expect(apiQuery('q=a&tab=profile', 'profile')).toBe(
-    'q=a&entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    'q=a&entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
   expect(apiQuery('entity_type=x.post,x.profile', 'post')).toBe(
     'entity_type=x.post',
@@ -124,12 +126,14 @@ it('knows which tab and which filters a query has', () => {
   expect(listTab('entity_type=instagram.profile')).toBe('profile')
   expect(listTab('q=a')).toBe('post')
   expect(apiQuery('layout=album', 'post')).toBe(
-    'entity_type=x.post%2Cinstagram.post%2Ctelegram.post',
+    'entity_type=x.post%2Cinstagram.post%2Cthreads.post%2Ctelegram.post',
   )
   expect(apiQuery('layout=album')).toBe('')
   expect(hasFilters('')).toBe(false)
   expect(
-    hasFilters('layout=album&entity_type=x.post,instagram.post,telegram.post'),
+    hasFilters(
+      'layout=album&entity_type=x.post,instagram.post,threads.post,telegram.post',
+    ),
   ).toBe(false)
   expect(hasFilters('q=')).toBe(false)
   // One platform is a filter; both of them are just the tab.
@@ -207,14 +211,14 @@ it('asks a tab for its own kind, and counts by the types asked for', () => {
 it('says posts or accounts typed in a query with the tab instead', () => {
   // A home tab by its entity types, the platforms named kept.
   expect(kindlessAddress('q=type%3Aprofile+cat', false)).toBe(
-    'q=cat&entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    'q=cat&entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
   expect(
     kindlessAddress('entity_type=x.profile&q=-type%3Aprofile+cat', false),
   ).toBe('entity_type=x.post&q=cat')
   expect(
     kindlessAddress(
-      'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile&q=type%3Apost',
+      'entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile&q=type%3Apost',
       false,
     ),
   ).toBe('')
@@ -238,7 +242,7 @@ it('says posts or accounts typed in a query with the tab instead', () => {
   expect(kindlessAddress('q=%28', false)).toBeUndefined()
   // Switching the tab, a typed kind carries the order as a tab does.
   expect(kindlessAddress('q=type%3Aprofile&sort=published', false)).toBe(
-    'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    'entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
   // Home's tabs as their entity types.
   expect(onKind('entity_type=instagram.post&tag=t', 'profile')).toBe(
@@ -246,18 +250,18 @@ it('says posts or accounts typed in a query with the tab instead', () => {
   )
   expect(
     onKind(
-      'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+      'entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
       'post',
     ),
   ).toBe('')
   expect(onKind('q=a', 'profile')).toBe(
-    'q=a&entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    'q=a&entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
 })
 
 it('carries the filters to the other tab, with an order it has', () => {
   const PROFILES =
-    'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile'
+    'entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile'
   // Every other filter, the layout and a platform go along.
   expect(onTab('q=cat&media_type=image&visibility=public', 'profile')).toBe(
     `q=cat&media_type=image&visibility=public&${PROFILES}`,

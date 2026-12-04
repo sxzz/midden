@@ -27,15 +27,18 @@ export const MAX_NESTED = 3
 // (incoming). PostRelations draws them; the post's page heads the incoming
 // ones with their counts (`incomingTitle`). A Telegram post's reply is one
 // too: the post it replies to, drawn above its text. The channel posts
-// that forward a post are its reposts.
+// that forward a post are its reposts. A post's author's own thread
+// around it (`thread`, Threads') is drawn as posts above and below it, in
+// order (`threadCards`, PostThread).
 
 export interface RelationCard {
   key: string
   /**
    * `embedded`: a post an X Article embeds, shown where the article does.
    * `replied`: the post a Telegram post replies to, shown above its text.
+   * `thread`: a post of the author's own thread around a Threads post.
    */
-  type: 'quoted' | 'reposted' | 'embedded' | 'replied'
+  type: 'quoted' | 'reposted' | 'embedded' | 'replied' | 'thread'
   outgoing: boolean
   assets: Asset[]
   collectionId?: string
@@ -142,10 +145,13 @@ export function relationCards(
     if (
       relation.type !== 'quoted' &&
       relation.type !== 'reposted' &&
-      relation.type !== 'replied'
+      relation.type !== 'replied' &&
+      relation.type !== 'thread'
     )
       return []
     const outgoing = relation.source === graph.root
+    // A list row shows the post alone, not its thread.
+    if (relation.type === 'thread' && (compact || !outgoing)) return []
     // Only the post's own reply: what replies to it is not listed.
     if (relation.type === 'replied' && !outgoing) return []
     // A Telegram forward is its own copy of the post it reposts and names
@@ -202,7 +208,8 @@ function buildCards(
       type !== 'quoted' &&
       type !== 'reposted' &&
       type !== 'embedded' &&
-      type !== 'replied'
+      type !== 'replied' &&
+      type !== 'thread'
     )
       continue
     const postLink = isPostEntity(entity)
@@ -342,6 +349,33 @@ function nestedCard(
     level + 1,
   )
   return nested ? { nested } : {}
+}
+
+/**
+ * The author's own thread around a post, in order: the posts before it and
+ * those after it, by when each was published, which the server saves with
+ * each.
+ */
+export function threadCards(collection: Collection): {
+  before: RelationCard[]
+  after: RelationCard[]
+} {
+  const cards = relationCards(collection).filter(
+    (card) => card.type === 'thread',
+  )
+  const root = collection.graph?.entities.find(
+    (entity) => entity.key === collection.graph?.root,
+  )
+  const at =
+    typeof root?.data.published_at === 'string' ? root.data.published_at : ''
+  const time = (card: RelationCard) => Date.parse(card.published)
+  const sorted = cards.toSorted((a, b) => (time(a) || 0) - (time(b) || 0))
+  if (!at) return { before: [], after: sorted }
+  const own = Date.parse(at)
+  return {
+    before: sorted.filter((card) => time(card) < own),
+    after: sorted.filter((card) => !(time(card) < own)),
+  }
 }
 
 /**

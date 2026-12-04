@@ -250,7 +250,9 @@ it('dates and groups a list by the time it is ordered by', () => {
 it('orders posts by posting time and accounts by when they were added', () => {
   expect(listSort('')).toBe('published')
   expect(
-    listSort('entity_type=x.profile,instagram.profile,telegram.profile'),
+    listSort(
+      'entity_type=x.profile,instagram.profile,threads.profile,telegram.profile',
+    ),
   ).toBe('saved')
   expect(listSort('sort=storage')).toBe('storage')
   expect(listSort('entity_type=x.profile&sort=updated')).toBe('updated')
@@ -300,7 +302,9 @@ it('orders a public list only by times the owner shares', () => {
   try {
     expect(listSort('')).toBe('published')
     expect(
-      listSort('entity_type=x.profile,instagram.profile,telegram.profile'),
+      listSort(
+        'entity_type=x.profile,instagram.profile,threads.profile,telegram.profile',
+      ),
     ).toBe('updated')
     expect(listSort('sort=updated')).toBe('updated')
     expect(listSort('sort=storage')).toBe('published')

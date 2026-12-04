@@ -199,11 +199,17 @@ test.describe('at 1280px', () => {
     // An excluded platform from the box is the others.
     await box(page).fill('-platform:instagram')
     await box(page).press('Enter')
-    await expect.poll(param('entity_type')).toBe('x.post,telegram.post')
-    await expect(box(page)).toHaveValue('(platform:x OR platform:telegram)')
+    await expect
+      .poll(param('entity_type'))
+      .toBe('x.post,threads.post,telegram.post')
+    await expect(box(page)).toHaveValue(
+      '(platform:x OR platform:threads OR platform:telegram)',
+    )
     await box(page).fill('-platform:x')
     await box(page).press('Enter')
-    await expect.poll(param('entity_type')).toBe('instagram.post,telegram.post')
+    await expect
+      .poll(param('entity_type'))
+      .toBe('instagram.post,threads.post,telegram.post')
     await expect(toggle(page, '平台', 'X')).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -224,7 +230,7 @@ test.describe('at 1280px', () => {
     await state.getByText('已删除').click()
     await expect.poll(param('source_state')).toBe('deleted')
     await expect(box(page)).toHaveValue(
-      '(platform:instagram OR platform:telegram) state:deleted',
+      '(platform:instagram OR platform:threads OR platform:telegram) state:deleted',
     )
     await page.screenshot({ path: 'test-results/filter-card-controls.png' })
     await state.getByText('全部').click()
@@ -243,7 +249,7 @@ test.describe('at 1280px', () => {
     await expect(kindTab(page, '动态')).toHaveAttribute('aria-current', 'page')
     await kindTab(page, '账号').click()
     await expect(page).toHaveURL(
-      /\/\?entity_type=x\.profile,instagram\.profile,telegram\.profile$/,
+      /\/\?entity_type=x\.profile,instagram\.profile,threads\.profile,telegram\.profile$/,
     )
     await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
     // An account has no post type to filter by; one card at a time.

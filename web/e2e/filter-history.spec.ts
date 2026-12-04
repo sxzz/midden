@@ -186,7 +186,7 @@ test('tapping Explore again clears the filters of both tabs', async ({
   page,
 }) => {
   await page.goto(
-    '/?q=cat&entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    '/?q=cat&entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
   await expect(box(page)).toHaveValue('cat')
   await page
@@ -198,7 +198,7 @@ test('tapping Explore again clears the filters of both tabs', async ({
   await expect(box(page)).toHaveValue('')
   await expect(kindTab(page, '账号')).toHaveAttribute(
     'href',
-    '/?entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile',
+    '/?entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile',
   )
   await kindTab(page, '账号').click()
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')

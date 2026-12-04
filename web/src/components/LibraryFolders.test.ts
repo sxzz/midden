@@ -193,7 +193,7 @@ it('lists every folder and saves the current filters as one', async () => {
 it('saves the accounts tab as a folder of both kinds, opened on accounts', async () => {
   counts = { 'x.post': 4, 'x.profile': 7 }
   const el = await mount(
-    '/?entity_type=x.profile,instagram.profile,telegram.profile&q=cat',
+    '/?entity_type=x.profile,instagram.profile,threads.profile,telegram.profile&q=cat',
   )
   await vi.waitFor(() => expect(button(el, '存为收藏夹')).toBeDefined())
   button(el, '存为收藏夹').click()
@@ -207,7 +207,7 @@ it('saves the accounts tab as a folder of both kinds, opened on accounts', async
   expect(router.currentRoute.value.query.tab).toBe('profile')
   await vi.waitFor(() =>
     expect(listQueries().at(-1)?.get('entity_type')).toBe(
-      'x.profile,instagram.profile,telegram.profile',
+      'x.profile,instagram.profile,threads.profile,telegram.profile',
     ),
   )
   expect(el.querySelector('.folder-status')).toBeNull()
@@ -364,7 +364,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
   )
   await vi.waitFor(() =>
     expect(listQueries().at(-1)?.get('entity_type')).toBe(
-      'x.post,instagram.post,telegram.post',
+      'x.post,instagram.post,threads.post,telegram.post',
     ),
   )
   expect(listQueries().at(-1)?.get('visibility')).toBe('private')
@@ -374,7 +374,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
   el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="类型"] a')[1]!.click()
   await vi.waitFor(() =>
     expect(listQueries().at(-1)?.get('entity_type')).toBe(
-      'x.profile,instagram.profile,telegram.profile',
+      'x.profile,instagram.profile,threads.profile,telegram.profile',
     ),
   )
   expect(tabs(el)).toEqual([
@@ -392,7 +392,7 @@ it('splits a folder of posts and accounts into tabs, as a view', async () => {
   await vi.waitFor(() => expect(tabs(el)).toEqual([]))
   await vi.waitFor(() =>
     expect(listQueries().at(-1)?.get('entity_type')).toBe(
-      'x.profile,instagram.profile,telegram.profile',
+      'x.profile,instagram.profile,threads.profile,telegram.profile',
     ),
   )
   expect(kindCounts()).toHaveLength(1)
@@ -421,7 +421,7 @@ it("shows each tab's own total, counted again for other filters", async () => {
   el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="类型"] a')[1]!.click()
   await vi.waitFor(() => expect(total(el)).toBe('56个账号'))
   expect(totals().at(-1)?.get('entity_type')).toBe(
-    'x.profile,instagram.profile,telegram.profile',
+    'x.profile,instagram.profile,threads.profile,telegram.profile',
   )
 
   // Back on a tab already shown: neither its list nor its total is asked again.
@@ -464,7 +464,7 @@ it('lists a folder holding one kind without tabs', async () => {
   const el = await mount(`/folder/${MIXED}`)
   await vi.waitFor(() =>
     expect(listQueries().at(-1)?.get('entity_type')).toBe(
-      'x.profile,instagram.profile,telegram.profile',
+      'x.profile,instagram.profile,threads.profile,telegram.profile',
     ),
   )
   expect(tabs(el)).toEqual([])

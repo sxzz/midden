@@ -86,7 +86,7 @@ const perspectiveCalls = () =>
 
 it('reads a filter from the address by handle, with its note', async () => {
   const { el } = await mount(
-    `rel_of=${encodeURIComponent(OWNER)}&rel=followers&entity_type=x.profile,instagram.profile,telegram.profile`,
+    `rel_of=${encodeURIComponent(OWNER)}&rel=followers&entity_type=x.profile,instagram.profile,threads.profile,telegram.profile`,
   )
   await vi.waitFor(() => expect(summary(el)).toBe('关注 @owner 的'))
   // Only the chosen account is looked up until the list is opened.
@@ -107,7 +107,7 @@ it('reads a filter from the address by handle, with its note', async () => {
 
 it('takes one-way follows, which read both lists', async () => {
   const { el, search } = await mount(
-    `rel_of=${encodeURIComponent(FRIEND)}&rel=following-only&entity_type=x.profile,instagram.profile,telegram.profile`,
+    `rel_of=${encodeURIComponent(FRIEND)}&rel=following-only&entity_type=x.profile,instagram.profile,threads.profile,telegram.profile`,
   )
   await vi.waitFor(() => expect(summary(el)).toBe('@friend 单向关注的'))
   // Whether they follow back is in the other list.

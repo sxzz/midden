@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { call, client, type Asset, type Collection } from '../api'
 import { toastFailure } from '../composables/useToast'
 import { mediaRemovals } from '../media-removals'
+import { platformOf } from '../platforms'
 import {
   isRemoved,
   isRestoring,
@@ -24,8 +25,9 @@ import {
 import { can } from '../user'
 import CustomEmoji from './ui/CustomEmoji.vue'
 // Below a post's media: the files attached to it (documents that are
-// neither image nor video, each to download or, for sound, to play), and
-// for a Telegram post its link preview and its reactions.
+// neither image nor video, each to download or, for sound, to play), its
+// link preview (Telegram, Threads), a Threads post's topic, and a Telegram
+// post's reactions.
 const props = defineProps<{
   collection: Collection
   /**
@@ -35,10 +37,26 @@ const props = defineProps<{
   compact?: boolean
 }>()
 const post = computed(() => telegramPost(props.collection))
+const root = computed(() =>
+  props.collection.graph?.entities.find(
+    (entity) => entity.key === props.collection.graph?.root,
+  ),
+)
 const files = computed(() => postFiles(props.collection))
 const preview = computed(() =>
-  props.compact || !post.value ? undefined : linkPreview(post.value),
+  props.compact || !root.value ? undefined : linkPreview(root.value),
 )
+/** A Threads post's topic, linked to its posts on the platform. */
+const topic = computed(() => {
+  const value = root.value?.data.topic
+  const name =
+    value && typeof value === 'object' && 'name' in value ? value.name : ''
+  if (props.compact || typeof name !== 'string' || !name) return
+  return {
+    name,
+    href: platformOf(root.value!.type)?.text.hashtagURL?.(name),
+  }
+})
 const reacted = computed(() => (post.value ? reactions(post.value) : []))
 const top = computed(() => topReactions(reacted.value))
 // A reaction's emoji, at the size and height the text's emoji take
@@ -180,6 +198,17 @@ const ACTION =
       preview.url
     }}</span>
   </a>
+  <a
+    v-if="topic"
+    class="topic text-link mt-3 px-2.5 py-0.75 rounded-full bg-fill pressable no-underline inline-flex gap-1 items-center text-13"
+    :href="topic.href"
+    target="_blank"
+    rel="noopener noreferrer"
+    :aria-label="`话题：${topic.name}`"
+    ><span class="i-lucide-hash size-3.5" aria-hidden="true" />{{
+      topic.name
+    }}</a
+  >
   <ul
     v-if="compact && reacted.length"
     class="reactions text-subtle m-0 mt-1.5 p-0 list-none flex flex-wrap gap-x-2.5 gap-y-1 tabular-nums text-13"

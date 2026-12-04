@@ -92,7 +92,8 @@ const pressed = (el: HTMLElement, group: string) =>
       `[aria-label="${CSS.escape(group)}"] button[aria-pressed="true"]`,
     ),
   ].map((button) => button.textContent?.trim())
-const ACCOUNTS = 'entity_type=x.profile%2Cinstagram.profile%2Ctelegram.profile'
+const ACCOUNTS =
+  'entity_type=x.profile%2Cinstagram.profile%2Cthreads.profile%2Ctelegram.profile'
 /** Type a query into the owner's box and press Enter. */
 async function searchFor(el: HTMLElement, q: string) {
   const input = el.querySelector<HTMLInputElement>(
@@ -358,6 +359,8 @@ it('filters by any of the platforms chosen, all of them none', async () => {
   expect(el.querySelector('.filter-summary')?.textContent).toBe(
     'Instagram、Telegram',
   )
+  chip('Threads').click()
+  await nextTick()
   chip('X').click()
   await nextTick()
   expect(search).toHaveBeenLastCalledWith('')
@@ -366,10 +369,12 @@ it('filters by any of the platforms chosen, all of them none', async () => {
   // An excluded platform is the others.
   await searchFor(el, 'cat -platform:x')
   expect(search).toHaveBeenLastCalledWith(
-    `q=cat&entity_type=${encodeURIComponent('instagram.post,telegram.post')}`,
+    `q=cat&entity_type=${encodeURIComponent('instagram.post,threads.post,telegram.post')}`,
   )
-  expect(pressed(el, '平台')).toEqual(['Instagram', 'Telegram'])
-  expect(box().value).toBe('cat (platform:instagram OR platform:telegram)')
+  expect(pressed(el, '平台')).toEqual(['Instagram', 'Threads', 'Telegram'])
+  expect(box().value).toBe(
+    'cat (platform:instagram OR platform:threads OR platform:telegram)',
+  )
   unmount()
 
   // An account tab's platforms are its accounts'.

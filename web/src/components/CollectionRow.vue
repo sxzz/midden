@@ -48,6 +48,12 @@ const props = defineProps<{
    * nothing and is left out (query.ts, `listPlatform`).
    */
   hidePlatform?: boolean
+  /**
+   * A post of its author's thread, drawn around the post a page opens
+   * (PostThread): its whole text and its counts, no menu, and the line
+   * that joins its avatar to the post above and below it.
+   */
+  thread?: { above: boolean; below: boolean }
 }>()
 const emit = defineEmits<{
   toggle: [id: string]
@@ -125,7 +131,12 @@ const parts = computed(() =>
   richText(text.value, richContext(props.collection), props.highlight),
 )
 // Kept by the page of history, so coming back shows what was unfolded.
-const expanded = useEntryState(`expanded:${props.collection.id}`, false)
+const unfolded = useEntryState(`expanded:${props.collection.id}`, false)
+// A thread's posts are read in full, as the post they lead to is.
+const expanded = computed({
+  get: () => !!props.thread || unfolded.value,
+  set: (value) => (unfolded.value = value),
+})
 // A search's first match past what six lines show: the preview starts a
 // little before it.
 const LEAD_CHARS = 100
@@ -174,8 +185,16 @@ const meta = computed(() =>
     .filter(Boolean)
     .join(' · '),
 )
+const stats = computed(() =>
+  props.thread
+    ? (view.value.stats?.items ?? []).map(
+        (stat) => `${stat.value} ${stat.label}`,
+      )
+    : [],
+)
+// A thread's post is read for what it says, as the post it leads to.
 const storage = computed(() =>
-  props.collection.storage_bytes === undefined
+  props.thread || props.collection.storage_bytes === undefined
     ? ''
     : storageSize(props.collection.storage_bytes),
 )
@@ -183,8 +202,19 @@ const storage = computed(() =>
 
 <template>
   <div
-    class="row px-gutter py-2.75 bg-transparent hairline-between flex flex-col w-full cursor-pointer focus-visible:outline-offset--2 hover:bg-[color-mix(in_srgb,var(--text)_3%,var(--card))]"
-    :class="{ selected }"
+    class="row py-2.75 bg-transparent flex flex-col w-full cursor-pointer focus-visible:outline-offset--2 hover:bg-[color-mix(in_srgb,var(--text)_3%,var(--card))]"
+    :class="[
+      { selected },
+      thread
+        ? [
+            'thread-post relative px-inset',
+            thread.above &&
+              'before:(content-empty absolute left-[calc(var(--inset)+1.3125rem)] top-0 h-[0.4375rem] w-0.5 bg-separator)',
+            thread.below &&
+              'after:(content-empty absolute left-[calc(var(--inset)+1.3125rem)] top-[3.6875rem] bottom-0 w-0.5 bg-separator)',
+          ]
+        : 'px-gutter hairline-between',
+    ]"
     :role="selectable ? 'checkbox' : undefined"
     :aria-checked="selectable ? selected : undefined"
     :tabindex="selectable ? 0 : undefined"
@@ -210,7 +240,9 @@ const storage = computed(() =>
       :class="
         selectable
           ? 'grid-cols-[1.375rem_2.5rem_minmax(0,1fr)_auto]'
-          : 'grid-cols-[2.5rem_minmax(0,1fr)_auto]'
+          : thread
+            ? 'grid-cols-[2.75rem_minmax(0,1fr)_auto]'
+            : 'grid-cols-[2.5rem_minmax(0,1fr)_auto]'
       "
     >
       <span
@@ -225,17 +257,20 @@ const storage = computed(() =>
       </span>
       <AppLink
         :href="view.profileHref"
-        class="avatar-link flex-shrink-0 row-[1/span_2] size-10 block self-start"
+        class="avatar-link flex-shrink-0 row-[1/span_2] block self-start"
+        :class="thread ? 'size-11' : 'size-10'"
         :aria-label="`查看${view.name}的主页`"
         ><LoadingImage
           v-if="view.avatar && (!view.avatar.sensitive || showSensitive)"
-          class="avatar rounded-full bg-fill flex-shrink-0 size-10 object-cover !min-h-0"
+          class="avatar rounded-full bg-fill flex-shrink-0 object-cover !min-h-0"
+          :class="thread ? 'size-11' : 'size-10'"
           :src="previewURL(view.avatar)"
           alt=""
           loading="lazy"
         /><span
           v-else
-          class="avatar initials text-link font-semibold rounded-full bg-fill flex-shrink-0 grid size-10 place-items-center text-17"
+          class="avatar initials text-link font-semibold rounded-full bg-fill flex-shrink-0 grid place-items-center text-17"
+          :class="thread ? 'size-11' : 'size-10'"
           aria-hidden="true"
           :lang="view.nameLang"
           >{{ view.name.slice(0, 1) }}</span
@@ -280,7 +315,7 @@ const storage = computed(() =>
       <!-- Beside both lines, centred on them; its hit area overhangs them
            without making a single line taller. -->
       <button
-        v-if="!selectable"
+        v-if="!selectable && !thread"
         type="button"
         class="more icon-button size-8 -my-1.5 -mr-1.5 focus-visible:outline-offset-0"
         aria-label="更多操作"
@@ -353,6 +388,16 @@ const storage = computed(() =>
           :show-sensitive="showSensitive"
           compact
         />
+        <span
+          v-if="stats.length"
+          class="stats text-subtle mt-1.5 flex flex-wrap tabular-nums text-13 [&>*+*]:before:(mx-1.25 content-['·'])"
+          ><span
+            v-for="stat in stats"
+            :key="stat"
+            class="stat whitespace-nowrap"
+            >{{ stat }}</span
+          ></span
+        >
       </span>
     </span>
   </div>

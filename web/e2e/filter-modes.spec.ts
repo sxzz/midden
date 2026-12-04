@@ -127,13 +127,23 @@ test('basic: platforms and post types are chips of any of them, a condition chip
 
   // Exclusions from a link are the others, still basic: no syntax left.
   await page.goto(`/?q=${encodeURIComponent('-is:original -platform:x')}`)
-  await expect(chips).toHaveText(['Instagram', 'Telegram', '引用', '转发'])
+  await expect(chips).toHaveText([
+    'Instagram',
+    'Threads',
+    'Telegram',
+    '引用',
+    '转发',
+  ])
   await expect(page.getByRole('combobox', { name: '搜索或筛选' })).toHaveCount(
     0,
   )
   await expect
     .poll(last)
-    .toEqual(['instagram.post,telegram.post', 'quote,repost', null])
+    .toEqual([
+      'instagram.post,threads.post,telegram.post',
+      'quote,repost',
+      null,
+    ])
   // Nothing left of the types is no selection: the query keeps it.
   await page.goto(
     `/?q=${encodeURIComponent('-is:original -is:quote -is:repost')}`,

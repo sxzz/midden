@@ -88,7 +88,8 @@ afterEach(() => {
   at('collections', '/')
 })
 
-const ACCOUNTS = '/?entity_type=x.profile,instagram.profile,telegram.profile'
+const ACCOUNTS =
+  '/?entity_type=x.profile,instagram.profile,threads.profile,telegram.profile'
 const CENTRE = '/relations?of=x%2Fx.profile%2F1'
 /** Each tab as it was left: Explore on a post, Settings on a sub-page. */
 function leftOn() {

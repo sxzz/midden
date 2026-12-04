@@ -196,10 +196,12 @@ it('keeps exclusions no selection can say in the query', () => {
     q: '-platform:x',
   })
   expect(
-    split('-platform:x -platform:instagram -platform:telegram cat'),
+    split(
+      '-platform:x -platform:instagram -platform:threads -platform:telegram cat',
+    ),
   ).toEqual({
     controls: {},
-    q: 'cat -platform:x -platform:instagram -platform:telegram',
+    q: 'cat -platform:x -platform:instagram -platform:threads -platform:telegram',
   })
 })
 
@@ -254,7 +256,7 @@ it('reads excluded post types and platforms as the others, which write back', ()
   // `-platform:x` is the other platforms.
   const platforms = split('cat -platform:x')
   expect(platforms).toEqual({
-    controls: { platforms: ['instagram', 'telegram'] },
+    controls: { platforms: ['instagram', 'threads', 'telegram'] },
     q: 'cat',
   })
   const platformsShown = composeQuery(
@@ -262,7 +264,9 @@ it('reads excluded post types and platforms as the others, which write back', ()
     { ...NONE, ...platforms.controls },
     { tagName },
   )
-  expect(platformsShown).toBe('cat (platform:instagram OR platform:telegram)')
+  expect(platformsShown).toBe(
+    'cat (platform:instagram OR platform:threads OR platform:telegram)',
+  )
   expect(split(platformsShown)).toEqual(platforms)
   // A platform wanted and another excluded: the one wanted.
   expect(
@@ -270,7 +274,9 @@ it('reads excluded post types and platforms as the others, which write back', ()
   ).toEqual({ platforms: ['x'] })
   // All of them wanted, or one excluded beside it, is no filter or the rest.
   expect(
-    split('platform:x OR platform:instagram OR platform:telegram'),
+    split(
+      'platform:x OR platform:instagram OR platform:threads OR platform:telegram',
+    ),
   ).toEqual({ controls: { platforms: [] }, q: '' })
   expect(split('is:original OR is:quote OR is:repost').controls).toEqual({
     postTypes: [],

@@ -202,6 +202,51 @@ const instagram = {
   },
 } as const satisfies PlatformInfo
 
+const threads = {
+  id: 'threads',
+  name: 'Threads',
+  icon: 'i-ri-threads-line',
+  // No follow lists are captured for Threads.
+  relations: false,
+  // Threads usernames are Instagram's.
+  handleURL: (handle) =>
+    INSTAGRAM_USERNAME.test(handle)
+      ? `https://www.threads.com/@${handle.toLowerCase()}`
+      : undefined,
+  profileURL: ({ username }) =>
+    username
+      ? `https://www.threads.com/@${encodeURIComponent(username)}`
+      : undefined,
+  // A post by its shortcode, which Threads sends on to its author's page.
+  referenceURL: ({ kind, data }) => {
+    if (kind === 'post') {
+      const shortcode = text(data.shortcode)
+      return INSTAGRAM_SHORTCODE.test(shortcode)
+        ? `https://www.threads.com/t/${shortcode}`
+        : undefined
+    }
+    const handle = text(data.username)
+    return INSTAGRAM_HANDLE.test(handle)
+      ? `https://www.threads.com/@${handle}`
+      : undefined
+  },
+  text: {
+    mention: instagram.text.mention,
+    // A tag's posts, as Threads' search lists them.
+    hashtagURL: (tag) =>
+      `https://www.threads.com/search?q=${encodeURIComponent(tag)}&serp_type=tags`,
+  },
+  counts: {
+    post: [
+      ['replies', '回复'],
+      ['reposts', '转发'],
+      ['quotes', '引用'],
+      ['likes', '点赞'],
+    ],
+    profile: x.counts.profile.slice(0, 2),
+  },
+} as const satisfies PlatformInfo
+
 /** A Telegram post's id: its channel's and the message's. */
 const TELEGRAM_POST = /^(\d+):(\d+)$/
 
@@ -250,7 +295,7 @@ const telegram = {
 } as const satisfies PlatformInfo
 
 /** The platforms, in the order the app lists them. */
-export const PLATFORMS = [x, instagram, telegram] as const
+export const PLATFORMS = [x, instagram, threads, telegram] as const
 
 export type PlatformId = (typeof PLATFORMS)[number]['id']
 

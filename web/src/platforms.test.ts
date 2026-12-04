@@ -14,16 +14,18 @@ import {
 } from './platforms'
 
 it('names every platform once, with its entity types of both kinds', () => {
-  expect(PLATFORM_IDS).toEqual(['x', 'instagram', 'telegram'])
+  expect(PLATFORM_IDS).toEqual(['x', 'instagram', 'threads', 'telegram'])
   expect(PLATFORM_IDS).toContain(DEFAULT_PLATFORM)
   expect(ENTITY_TYPES.post).toEqual([
     'x.post',
     'instagram.post',
+    'threads.post',
     'telegram.post',
   ])
   expect(ENTITY_TYPES.profile).toEqual([
     'x.profile',
     'instagram.profile',
+    'threads.profile',
     'telegram.profile',
   ])
   expect(platformName('instagram')).toBe('Instagram')
@@ -54,6 +56,12 @@ it('links an account to its page by handle, or by id where the platform can', ()
   ).toBe('https://www.instagram.com/orla.fixture/')
   expect(
     profileURL({ type: 'instagram.profile', external_id: '42' }),
+  ).toBeUndefined()
+  expect(
+    profileURL({ type: 'threads.profile', username: 'orla.fixture' }),
+  ).toBe('https://www.threads.com/@orla.fixture')
+  expect(
+    profileURL({ type: 'threads.profile', external_id: '42' }),
   ).toBeUndefined()
   expect(profileURL({ type: 'telegram.profile', username: 'harbor' })).toBe(
     'https://t.me/harbor',
@@ -89,6 +97,15 @@ it('links a post or account kept by reference, by what its platform names it', (
   expect(instagram({ kind: 'profile', data: { username: 'orla.fx' } })).toBe(
     'https://www.instagram.com/orla.fx/',
   )
+  // A Threads post by its shortcode, which Threads sends to its page.
+  const threads = platform('threads')!.referenceURL!
+  expect(threads({ kind: 'post', data: { shortcode: 'Dx-1' } })).toBe(
+    'https://www.threads.com/t/Dx-1',
+  )
+  expect(threads({ kind: 'post', external_id: '7', data: {} })).toBe(undefined)
+  expect(threads({ kind: 'profile', data: { username: 'orla.fx' } })).toBe(
+    'https://www.threads.com/@orla.fx',
+  )
   const telegram = platform('telegram')!.referenceURL!
   expect(telegram({ kind: 'post', external_id: '15:204', data: {} })).toBe(
     'https://t.me/c/15/204',
@@ -105,10 +122,14 @@ it('gives each platform its own mentions and hashtag pages', () => {
     [...text.matchAll(platform(id)!.text.mention)].map((m) => m[1])
   expect(handles('x', '@orla_fixture @a.b')).toEqual(['orla_fixture', 'a'])
   expect(handles('instagram', '@orla.fixture')).toEqual(['orla.fixture'])
+  expect(handles('threads', 'hi @orla.fixture.')).toEqual(['orla.fixture'])
   // A Telegram username is at least five characters.
   expect(handles('telegram', '@abc @harbor')).toEqual(['harbor'])
   expect(platform('x')!.text.hashtagURL!('猫')).toBe(
     'https://x.com/hashtag/%E7%8C%AB',
+  )
+  expect(platform('threads')!.text.hashtagURL!('猫')).toBe(
+    'https://www.threads.com/search?q=%E7%8C%AB&serp_type=tags',
   )
   expect(platform('telegram')!.text.hashtagURL).toBeUndefined()
 })
@@ -134,6 +155,10 @@ it('a bare handle is an account link where the platform allows it', () => {
   )
   for (const bad of ['.tide', 'tide.', 'tide..office'])
     expect(url('instagram', bad)).toBeUndefined()
+  expect(url('threads', 'Tide.Office')).toBe(
+    'https://www.threads.com/@tide.office',
+  )
+  expect(url('threads', 'tide..office')).toBeUndefined()
   expect(url('telegram', 'harbor_notes')).toBe('https://t.me/harbor_notes')
   // A letter first, four characters at least.
   expect(url('telegram', '1harbor')).toBeUndefined()
@@ -146,6 +171,7 @@ it('draws each platform with its Remix Icon logo', () => {
   ).toEqual({
     x: 'i-ri-twitter-line',
     instagram: 'i-ri-instagram-line',
+    threads: 'i-ri-threads-line',
     telegram: 'i-ri-telegram-2-line',
   })
   // Each is an icon the collection has, so UnoCSS draws it.

@@ -37,7 +37,7 @@ for (const width of [390, 1280]) {
     for (const [address, toolbar, loaded] of [
       ['/', 'main .layout-bar', 'main .row'],
       [
-        '/?entity_type=x.profile,instagram.profile,telegram.profile',
+        '/?entity_type=x.profile,instagram.profile,threads.profile,telegram.profile',
         'main .layout-bar',
         'main .row',
       ],
