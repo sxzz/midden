@@ -273,13 +273,16 @@ export function collectionMessage(
     sections.push({ text: `未完整保存原因：${reason}` })
 
   const source = isProfile(collection) ? hostLabel(options.platform) : '原帖'
+  // One row: the original beside the way into midden.
   const keyboard: Keyboard = [
-    [{ text: source, url: collection.url }],
-    ...miniAppButton(
-      options.miniApp,
-      '在小程序中打开',
-      startParam.collection(collection.id),
-    ),
+    [
+      { text: source, url: collection.url },
+      ...miniAppButton(
+        options.miniApp,
+        '在小程序中打开',
+        startParam.collection(collection.id),
+      ).flat(),
+    ],
   ]
   return { ...rendered(sections, keyboard), keyboard }
 }

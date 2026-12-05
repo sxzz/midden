@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { GrammyError } from 'grammy'
+import { ALBUM, evenly, type Media, type Representation } from './media.ts'
 import {
   setStorageProblem,
   STORAGE_PROBLEM,
@@ -9,7 +10,6 @@ import { isUnusableChat } from './storage-check.ts'
 import type { Database } from '#db/client.ts'
 import type { AssetView } from '#library/views.ts'
 import type { Logger } from '#log.ts'
-import type { Media, Representation } from './media.ts'
 
 /** Uploads at once; Telegram allows a chat about 20 messages a minute. */
 const CONCURRENCY = 3
@@ -75,12 +75,15 @@ export class StorageUploads {
       // `missing` never has documents: they are no rich message's media.
       else fresh.set(key, { asset, kind: kind as Item['kind'] })
     }
-    if (fresh.size) {
-      const task = this.#send(chat.id, [...fresh.values()]).finally(() => {
-        for (const key of fresh.keys())
+    for (const group of evenly([...fresh], ALBUM)) {
+      const task = this.#send(
+        chat.id,
+        group.map(([, item]) => item),
+      ).finally(() => {
+        for (const [key] of group)
           if (this.#inFlight.get(key) === task) this.#inFlight.delete(key)
       })
-      for (const key of fresh.keys()) this.#inFlight.set(key, task)
+      for (const [key] of group) this.#inFlight.set(key, task)
       waits.add(task)
     }
     await Promise.all(waits)

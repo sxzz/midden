@@ -6,8 +6,8 @@ import type { Rendered } from './presentation.ts'
 import type { Message } from 'grammy/types'
 
 // Sending and editing the bot's text messages: as rich messages (Bot API
-// 10.x), their buttons inside, falling back to a plain message with an
-// inline keyboard when Telegram refuses the rich one; in groups, as
+// 10.x), falling back to a plain message when Telegram refuses the rich
+// one; their buttons an inline keyboard under either. In groups, as
 // ephemeral messages when only the person who asked should see them.
 
 /** Who alone sees a message: the asker, or whoever pressed a button. */
@@ -36,6 +36,11 @@ export interface Sent {
 export interface SendOptions {
   /** False once Telegram refused a rich message for this delivery. */
   rich?: boolean
+  /**
+   * False: no plain message when Telegram refuses the rich one; the refusal
+   * is thrown (the caller splits a text too long for one plain message).
+   */
+  plain?: boolean
   logger?: Logger
 }
 
@@ -52,7 +57,6 @@ export const isRefused = (error: unknown): boolean =>
 function richOf(rendered: Rendered) {
   return richMessage(
     rendered.sections ?? sectionsOf(rendered.text, rendered.entities),
-    rendered.keyboard,
   )
 }
 
@@ -100,8 +104,8 @@ const keyboardOf = (rendered: Rendered) =>
   rendered.keyboard?.length ? { inline_keyboard: rendered.keyboard } : undefined
 
 /**
- * Send text as a rich message, or plain when Telegram refuses that (with
- * the buttons as an inline keyboard); link previews are always off.
+ * Send text as a rich message, or plain when Telegram refuses that, its
+ * buttons an inline keyboard under it; link previews are always off.
  */
 export async function sendText(
   api: Api,
@@ -112,6 +116,7 @@ export async function sendText(
   const common = {
     ...ephemeralParameters(target.ephemeral),
     ...replyParameters(target),
+    reply_markup: keyboardOf(rendered),
   }
   if (fitsRich(rendered, options))
     try {
@@ -119,14 +124,13 @@ export async function sendText(
         await api.sendRichMessage(target.chatId, richOf(rendered), common),
       )
     } catch (error) {
-      if (!isRefused(error)) throw error
+      if (!isRefused(error) || options.plain === false) throw error
       richRefused(options, 'sendRichMessage', error)
     }
   return sentOf(
     await api.sendMessage(target.chatId, rendered.text, {
       entities: validEntities(rendered.text, rendered.entities),
       link_preview_options: { is_disabled: true },
-      reply_markup: keyboardOf(rendered),
       ...common,
     }),
   )
@@ -148,12 +152,14 @@ async function editOnce(
   rich: boolean,
 ): Promise<void> {
   const body = rich ? richOf(content) : content.text
+  // Always the keyboard: an edit without one drops the message's.
+  const keyboard = { reply_markup: { inline_keyboard: content.keyboard ?? [] } }
   const other = rich
-    ? { reply_markup: { inline_keyboard: [] } }
+    ? keyboard
     : {
         entities: validEntities(content.text, content.entities),
         link_preview_options: { is_disabled: true },
-        reply_markup: { inline_keyboard: content.keyboard ?? [] },
+        ...keyboard,
       }
   const receiver = receiverOf(target)
   if (message.ephemeral) {
@@ -180,8 +186,9 @@ export const gone = (error: unknown): boolean => {
 }
 
 /**
- * Edit a message in place, rich or else plain; one that is gone (or an
- * ephemeral one Telegram no longer takes edits of) is sent anew.
+ * Edit a message in place, rich or else plain, its keyboard given again;
+ * one that is gone (or an ephemeral one Telegram no longer takes edits of)
+ * is sent anew.
  */
 export async function editText(
   api: Api,
@@ -196,7 +203,13 @@ export async function editText(
         await editOnce(api, target, message, rendered, true)
         return message
       } catch (error) {
-        if (!isRefused(error) || unchanged(error) || gone(error)) throw error
+        if (
+          !isRefused(error) ||
+          unchanged(error) ||
+          gone(error) ||
+          options.plain === false
+        )
+          throw error
         richRefused(options, 'editMessageText', error)
       }
     await editOnce(api, target, message, rendered, false)

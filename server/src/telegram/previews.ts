@@ -7,7 +7,7 @@ import { getCollection } from '#library/read.ts'
 import { listShares, openShare } from '#library/shares.ts'
 import { sees, type Principal } from '#users/principal.ts'
 import { appURL, startParam } from './links.ts'
-import { sendableAssets } from './parts.ts'
+import { deliveryParts, sendableAssets, withOversized } from './parts.ts'
 import {
   collectionMessage,
   messageAssets,
@@ -20,6 +20,7 @@ import {
   description,
   isRefused,
   replyParameters,
+  RICH_TEXT,
   sendText,
   type TextTarget,
 } from './send.ts'
@@ -205,15 +206,18 @@ export function previewMessage(
     platform: p.ctx.platforms.nameOf(view.url),
   })
   const share = publicLink(p, view.id)
+  // One row: the original beside the way into midden.
   const keyboard = [
-    ...message.keyboard,
-    ...(share
-      ? [[{ text: '打开公开页面', url: share }]]
-      : miniAppButton(
-          p.miniApp,
-          '在小程序中打开',
-          startParam.collection(view.id),
-        )),
+    [
+      ...message.keyboard.flat(),
+      ...(share
+        ? [{ text: '打开公开页面', url: share }]
+        : miniAppButton(
+            p.miniApp,
+            '在小程序中打开',
+            startParam.collection(view.id),
+          ).flat()),
+    ],
   ]
   return { ...rendered(message.sections!, keyboard), keyboard }
 }
@@ -237,8 +241,10 @@ export interface GroupPreview {
 
 /**
  * Preview midden links posted in a group: each collection the poster may
- * see, as a reply everyone sees (media too, where one rich message holds
- * them); the others get one note for the poster alone, which Telegram
+ * see, as replies everyone sees, laid out as a capture's result is: one
+ * rich message (photos and videos, text, buttons under it) where it fits,
+ * else in parts (`deliveryParts`: media first, the text and buttons
+ * last); the others get one note for the poster alone, which Telegram
  * takes from a bot that is the group's admin, else nobody sees it.
  */
 export async function previewInGroup(
@@ -258,13 +264,16 @@ export async function previewInGroup(
   for (const id of [...ids].slice(0, PREVIEWS)) {
     const view = getCollection(p.ctx, id)
     const message = previewMessage(p, view)
-    const media = g.media.richMedia(sendableAssets(messageAssets(view)).assets)
-    if (media)
+    const keyboard = { inline_keyboard: message.keyboard }
+    const { assets, oversized } = sendableAssets(messageAssets(view))
+    const sections = withOversized(message.sections!, oversized)
+    const media = assets.length ? g.media.richMedia(assets) : undefined
+    if (media && rendered(sections).text.length <= RICH_TEXT)
       try {
         const sent = await g.api.sendRichMessage(
           g.chatId,
-          richMessage(message.sections!, message.keyboard, media.block),
-          replyParameters(target),
+          richMessage(sections, media.blocks),
+          { ...replyParameters(target), reply_markup: keyboard },
         )
         media.learn(sent)
         continue
@@ -272,10 +281,24 @@ export async function previewInGroup(
         if (!isRefused(error)) throw error
         logger.warn(
           { description: description(error) },
-          'telegram refused a preview with media; sending its text',
+          'telegram refused a preview with media; sending it in parts',
         )
       }
-    await sendText(g.api, target, message, { logger })
+    for (const part of deliveryParts(sections, assets)) {
+      if (part.kind === 'media')
+        await (part.assets.length === 1
+          ? g.media.sendItem(target, part.assets[0]!)
+          : g.media.sendAlbum(target, part.assets))
+      else if (part.kind === 'captioned')
+        await g.media.sendItem(target, part.asset, { ...part, keyboard })
+      else {
+        // The text whole, rich or else plain, rather than its plain parts.
+        await sendText(g.api, target, rendered(sections, message.keyboard), {
+          logger,
+        })
+        break
+      }
+    }
   }
   if (unseen)
     await sendText(

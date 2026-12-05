@@ -56,7 +56,6 @@ interface RichBlockLike {
   text?: unknown
   summary?: unknown
   blocks?: RichBlockLike[]
-  buttons?: { text: string; url?: string; callback_data?: string }[]
 }
 
 /** Rich text as the plain text it shows. */
@@ -71,24 +70,26 @@ export function richPlain(text: unknown): string {
 /**
  * A message as a person reads it, rich or plain: its text (a rich
  * message's paragraphs, a collapsed one under its summary, as the plain
- * message has them) and its buttons, in the message or under it.
+ * message has them) and its buttons, the keyboard under it.
  */
 export function readMessage(body: Record<string, unknown>): {
   text: string
   buttons: { text: string; url?: string; callback_data?: string }[][]
   rich: boolean
 } {
-  const rich = body.rich_message as { blocks: RichBlockLike[] } | undefined
+  // An upload's fields are JSON text.
+  const field = <T>(value: unknown) =>
+    (typeof value === 'string' ? JSON.parse(value) : value) as T | undefined
+  const rich = field<{ blocks: RichBlockLike[] }>(body.rich_message)
+  const buttons =
+    field<{ inline_keyboard?: [] }>(body.reply_markup)?.inline_keyboard ?? []
   if (!rich)
     return {
       text: String(body.text ?? body.caption ?? ''),
-      buttons:
-        (body.reply_markup as { inline_keyboard?: [] } | undefined)
-          ?.inline_keyboard ?? [],
+      buttons,
       rich: false,
     }
   const paragraphs: string[] = []
-  const buttons: NonNullable<RichBlockLike['buttons']>[] = []
   for (const block of rich.blocks) {
     switch (block.type) {
       case 'paragraph':
@@ -99,9 +100,6 @@ export function readMessage(body: Record<string, unknown>): {
         paragraphs.push(`${richPlain(block.summary)}：\n${inner.join('\n\n')}`)
         break
       }
-      case 'buttons':
-        buttons.push(block.buttons ?? [])
-        break
     }
   }
   return { text: paragraphs.join('\n\n'), buttons, rich: true }

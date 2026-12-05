@@ -330,7 +330,7 @@ describe('the bot', () => {
     await untilSent(5)
     const [owner, viewer, save, ...stranger] = sent()
     expect(owner!.text).toContain('/usage — 查看收藏库统计')
-    // Rich messages, the buttons in them.
+    // Rich messages, the buttons under them.
     expect(owner!.rich).toBe(true)
     expect(owner!.buttons).toEqual([
       [{ text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' }],
@@ -645,8 +645,12 @@ describe('the bot', () => {
       text: expect.stringContaining('https://fake.test/p/1'),
     })
     expect(progress!.text).not.toMatch(UUID)
+    // It keeps the ephemeral message's own id, to edit and delete it, once
+    // Telegram answered.
+    await expect
+      .poll(() => ctx!.db.select().from(telegramDeliveries).get()?.messageId)
+      .toEqual(expect.any(Number))
     const delivery = ctx!.db.select().from(telegramDeliveries).get()!
-    // It keeps the ephemeral message's own id, to edit and delete it.
     expect(delivery).toMatchObject({
       receiverId: String(VIEWER),
       ephemeral: true,
@@ -675,12 +679,12 @@ describe('the bot', () => {
     expect(result).not.toHaveProperty('ephemeral_message_parameters')
     expect(result.text).not.toMatch(UUID)
     expect(JSON.stringify(result.rich_message)).not.toContain('blockquote')
-    // Its buttons are in it: links, the ids in them alone.
+    // Its buttons are under it, not in it: links, the ids in them alone.
     expect(result.buttons.flat().map((b) => b.text)).toEqual([
       '原帖',
       '在小程序中打开',
     ])
-    expect(result.reply_markup).toBeUndefined()
+    expect(JSON.stringify(result.rich_message)).not.toContain('"buttons"')
     // An error is the asker's alone too.
     send(OWNER, groupChat, '/login@MiddenBot', true)
     await untilSent(3)
@@ -1080,7 +1084,8 @@ describe('the library in other chats', () => {
     expect(JSON.stringify(after.blocks[0])).toMatch(
       /"collage".*"stored-\d+".*"stored-\d+"/,
     )
-    expect(edit!.body).not.toHaveProperty('reply_markup')
+    // Its buttons again, or the edit would drop them.
+    expect(edit!.body.reply_markup).toEqual(result!.reply_markup)
 
     // Telegram has them now: the next answer carries them, nothing to edit.
     const [again] = (await answer(inline(OWNER, 'https://fake.test/p/2')))
@@ -1299,5 +1304,28 @@ describe('the library in other chats', () => {
     send(OWNER, groupChat, '/help@MiddenBot', true)
     await untilSent(3)
     expect(sent()[2]!.text).toContain('/help')
+  })
+
+  test('a midden link in a group with pictures: one rich message, a collage of them, the text and its buttons under it', async () => {
+    const [first] = await saved(2)
+    const asked = post(VIEWER, `${WEB}collection/${first}`)
+    await untilSent(1)
+    const [preview] = sent()
+    expect(preview).toMatchObject({
+      chat_id: String(GROUP),
+      rich: true,
+      text: 'Author：\nhello',
+      // An upload: its fields are JSON text.
+      reply_parameters: JSON.stringify({ message_id: asked }),
+    })
+    const blocks = (
+      JSON.parse(String(preview!.rich_message)) as {
+        blocks: { type: string }[]
+      }
+    ).blocks
+    expect(blocks.map((b) => b.type)).toEqual(['collage', 'paragraph'])
+    expect(JSON.stringify(blocks)).not.toContain('"buttons"')
+    expect(preview!.buttons.flat().map((b) => b.text)).toContain('原帖')
+    expect(calls('sendMediaGroup')).toEqual([])
   })
 })

@@ -18,6 +18,7 @@ import { Media } from './media.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
+const GIF = Buffer.from('GIF89a\u{1}\u{0}\u{1}\u{0}\u{0}\u{0}\u{0}', 'latin1')
 const WEB = 'https://midden.test/'
 let ctx: AccountsContext | undefined
 afterEach(async () => {
@@ -42,17 +43,32 @@ function richBlocks(rich: unknown): unknown[] {
   return (rich as { blocks: { type: string }[] }).blocks.map(photo)
 }
 
+const hasMedia = (rich: unknown) =>
+  (rich as { blocks: { type: string }[] }).blocks.some(
+    (b) => b.type === 'photo' || b.type === 'collage',
+  )
+
 /** Telegram refusing a request, as it does a rich message it won't take. */
-const refusal = (method: string) =>
+const refusal = (method: string, code = 400) =>
   new GrammyError(
     `Call to ${method} failed!`,
-    { ok: false, error_code: 400, description: 'Bad Request: refused' },
+    { ok: false, error_code: code, description: 'Bad Request: refused' },
     method,
     {},
   )
 
 /** A Telegram API that records calls and hands out message ids. */
-function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
+function fakeApi(
+  options: {
+    refuseRich?: boolean
+    refuseEphemeral?: boolean
+    /** Files that fail (Telegram down) before one goes. */
+    fileOutages?: number
+    /** Telegram will not edit a text message into one with media. */
+    refuseMediaEdit?: boolean
+  } = {},
+) {
+  let outages = options.fileOutages ?? 0
   const calls: { method: string; args: unknown[] }[] = []
   let next = 100
   const record =
@@ -70,7 +86,7 @@ function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
     const ephemeral = (
       args[2] as { ephemeral_message_parameters?: unknown } | undefined
     )?.ephemeral_message_parameters
-    if (ephemeral && refuseEphemeral) throw refusal('sendMessage')
+    if (ephemeral && options.refuseEphemeral) throw refusal('sendMessage')
     return ephemeral
       ? { message_id: 0, ephemeral_message_id: next++ }
       : { message_id: next++ }
@@ -78,24 +94,24 @@ function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
   const api = {
     sendMessage: record('sendMessage', sentId),
     sendRichMessage: record('sendRichMessage', (args) => {
-      if (refuseRich.size && refuseRich.has('sendRichMessage'))
-        throw refusal('sendRichMessage')
-      return {
-        ...sentId(args),
-        rich_message: { blocks: richBlocks(args[1]) },
-      }
+      if (options.refuseRich) throw refusal('sendRichMessage')
+      return { ...sentId(args), rich_message: { blocks: richBlocks(args[1]) } }
     }),
     // A rich edit answers with the message, as Telegram does: its media
     // with their file ids.
     editMessageText: record('editMessageText', (args) => {
       const rich = args[2]
       if (typeof rich !== 'object') return true
-      const media = (rich as { blocks: { type: string }[] }).blocks.some(
-        (b) => b.type === 'photo' || b.type === 'collage',
-      )
-      if (refuseRich.has('editMessageText') && media)
+      if (options.refuseRich || (options.refuseMediaEdit && hasMedia(rich)))
         throw refusal('editMessageText')
       return { message_id: args[1], rich_message: { blocks: richBlocks(rich) } }
+    }),
+    editMessageMedia: record('editMessageMedia', (args) => {
+      if (options.refuseMediaEdit) throw refusal('editMessageMedia')
+      return {
+        message_id: args[1],
+        photo: [{ file_id: 'edited-id', width: 1, height: 1 }],
+      }
     }),
     editEphemeralMessageText: record('editEphemeralMessageText', () => true),
     deleteEphemeralMessage: record('deleteEphemeralMessage', () => true),
@@ -105,6 +121,13 @@ function fakeApi(refuseRich = new Set<string>(), refuseEphemeral = false) {
       message_id: next++,
       photo: [{ file_id: 'photo-id', width: 1, height: 1 }],
     })),
+    sendDocument: record('sendDocument', () => {
+      if (outages-- > 0) throw refusal('sendDocument', 502)
+      return {
+        message_id: next++,
+        document: { file_id: 'document-id', file_unique_id: 'd' },
+      }
+    }),
     sendMediaGroup: record('sendMediaGroup', (args) =>
       (args[1] as unknown[]).map(() => ({ message_id: next++ })),
     ),
@@ -118,10 +141,14 @@ function setup(
     fail?: boolean
     refuseRich?: boolean
     refuseEphemeral?: boolean
-    /** Telegram will not edit a text message into one with media. */
+    fileOutages?: number
     refuseMediaEdit?: boolean
+    text?: string
+    /** GIFs after the images: files, which no rich message holds. */
+    gifs?: number
   } = {},
 ) {
+  const total = images + (options.gifs ?? 0)
   ctx = testContext({
     platforms: [
       fakePlatform({
@@ -129,10 +156,10 @@ function setup(
           if (options.fail)
             throw new FakeFailure(status.PERMISSION_DENIED, 'no access')
           return {
-            text: 'hello',
+            text: options.text ?? 'hello',
             authorName: 'Author',
-            resources: Array.from({ length: images }, (_, i) => ({
-              url: `https://m.test/${i}.jpg`,
+            resources: Array.from({ length: total }, (_, i) => ({
+              url: `https://m.test/${i}.${i < images ? 'jpg' : 'gif'}`,
               kind: 'image',
               immutableKey: '',
               altText: '',
@@ -140,7 +167,7 @@ function setup(
               purpose: '',
             })),
             graph: postGraph(req.externalId, {}, undefined, {
-              resourceIndices: Array.from({ length: images }, (_, i) => i),
+              resourceIndices: Array.from({ length: total }, (_, i) => i),
             }),
           }
         },
@@ -148,16 +175,15 @@ function setup(
     ],
     handlers: captureHandlers,
     fetch: async (input) =>
-      new Response(Buffer.concat([JPEG, Buffer.from(String(input))])),
+      new Response(
+        Buffer.concat([
+          String(input).endsWith('.gif') ? GIF : JPEG,
+          Buffer.from(String(input)),
+        ]),
+      ),
   })
   ctx.queue.start()
-  const { api, calls } = fakeApi(
-    new Set([
-      ...(options.refuseRich ? ['sendRichMessage'] : []),
-      ...(options.refuseMediaEdit ? ['editMessageText'] : []),
-    ]),
-    options.refuseEphemeral,
-  )
+  const { api, calls } = fakeApi(options)
   const worker = new DeliveryWorker({
     ctx,
     api,
@@ -219,6 +245,21 @@ function read(call: {
 const buttons = (call: { method: string; args: unknown[] }) =>
   read(call).buttons.flat()
 
+/** The kinds of blocks of a rich message sent or edited. */
+const blockTypes = (call: { method: string; args: unknown[] }) =>
+  (
+    call.args[CONTENT[call.method]!] as { blocks: { type: string }[] }
+  ).blocks.map((b) => b.type)
+
+/** Run the deliveries again now, as their next turn would. */
+async function again(ctx: AccountsContext, worker: DeliveryWorker) {
+  ctx.db
+    .update(telegramDeliveries)
+    .set({ nextAt: new Date(0) })
+    .run()
+  await worker.runDue()
+}
+
 const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
 
 describe('telegram delivery', () => {
@@ -236,14 +277,14 @@ describe('telegram delivery', () => {
     expect(read(calls[0]!).text).toBe('正在采集…\nhttps://fake.test/p/1')
     const submission = ctx.db.select().from(telegramDeliveries).get()!.ref
     // Its progress is in the Mini App, and nothing else to press; the
-    // button is in the message.
+    // button is under the message, not in it.
     expect(buttons(calls[0]!)).toEqual([
       {
         text: '在小程序查看进度',
         url: `https://t.me/MiddenBot?startapp=r_${submission}`,
       },
     ])
-    expect(read(calls[0]!).reply_markup).toBeUndefined()
+    expect(blockTypes(calls[0]!)).toEqual(['paragraph'])
     await ctx.queue.drain()
     ctx.db
       .update(telegramDeliveries)
@@ -252,10 +293,11 @@ describe('telegram delivery', () => {
     await worker.runDue()
     const edit = calls.at(-1)!
     expect(edit.method).toBe('editMessageText')
-    // The post as it is: no id, no quote; the buttons in it, none under.
+    // The post as it is: no id, no quote; its buttons under it, given
+    // again with the edit.
     expect(read(edit).text).toBe('Author：\nhello')
     expect(JSON.stringify(edit.args[2])).not.toContain('blockquote')
-    expect(read(edit).reply_markup).toEqual({ inline_keyboard: [] })
+    expect(blockTypes(edit)).toEqual(['paragraph'])
     expect(buttons(edit).map((b) => b.text)).toEqual(['原帖', '在小程序中打开'])
     for (const call of calls) expect(read(call).text).not.toMatch(UUID)
     expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
@@ -355,61 +397,69 @@ describe('telegram delivery', () => {
     expect(ctx.db.select().from(telegramDeliveries).get()!.state).toBe('done')
   })
 
-  test('one photo: one rich message with it, the text and the buttons', async () => {
-    const { ctx, worker, calls } = setup(1)
-    submit(ctx, { userId: adminId(ctx.db), url: 'https://fake.test/p/1' })
-    await ctx.queue.drain()
-    const job = submit(ctx, {
-      userId: adminId(ctx.db),
+  /** A capture saved already, then delivered: no status message first. */
+  async function delivered(
+    images: number,
+    options: Parameters<typeof setup>[1] = {},
+  ) {
+    const t = setup(images, options)
+    const job = submit(t.ctx, {
+      userId: adminId(t.ctx.db),
       url: 'https://fake.test/p/1',
     })
-    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
-    const rich = calls[0]!.args[1] as { blocks: { type: string }[] }
-    expect(rich.blocks.map((b) => b.type)).toEqual([
-      'photo',
-      'paragraph',
-      'buttons',
-      'buttons',
-    ])
-    expect(read(calls[0]!).text).toBe('Author：\nhello')
+    await t.ctx.queue.drain()
+    enqueueDelivery(t.ctx, { ref: job.submissionId, chatId: '42', replyTo: 5 })
+    await t.worker.runDue()
+    return t
+  }
+
+  /** A capture asked for in the chat: its status message, then the result. */
+  async function asked(
+    images: number,
+    options: Parameters<typeof setup>[1] = {},
+  ) {
+    const t = setup(images, options)
+    handle(
+      { ctx: t.ctx, version: 'dev' },
+      request(t.admin, { links: ['https://fake.test/p/1'] }),
+    )
+    await Promise.resolve()
+    await t.worker.runDue()
+    expect(t.calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    const status = t.ctx.db.select().from(telegramDeliveries).get()!.messageId
+    await t.ctx.queue.drain()
+    await again(t.ctx, t.worker)
+    return { ...t, status }
+  }
+
+  const methods = (calls: { method: string }[]) => calls.map((c) => c.method)
+  const LABELS = ['原帖', '在小程序中打开']
+
+  test('one photo: one rich message, the photo first, then the text, the buttons under it', async () => {
+    const { calls, ctx } = await delivered(1)
+    expect(methods(calls)).toEqual(['sendRichMessage'])
+    expect(blockTypes(calls[0]!)).toEqual(['photo', 'paragraph'])
+    expect(read(calls[0]!)).toMatchObject({
+      text: 'Author：\nhello',
+      reply_parameters: { message_id: 5 },
+    })
+    expect(buttons(calls[0]!).map((b) => b.text)).toEqual(LABELS)
     // Its file id is kept, for the next time.
     expect(
       ctx.db.$client.prepare('SELECT file_id FROM telegram_media').all(),
     ).toEqual([{ file_id: 'rich-photo' }])
   })
 
-  test('a photo post: the status message the chat saw is edited into the result, photo and all', async () => {
-    const { ctx, worker, calls, admin } = setup(1)
-    handle(
-      { ctx, version: 'dev' },
-      request(admin, { links: ['https://fake.test/p/1'] }),
-    )
-    await Promise.resolve()
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
-    const status = ctx.db.select().from(telegramDeliveries).get()!.messageId
-    await ctx.queue.drain()
-    ctx.db
-      .update(telegramDeliveries)
-      .set({ nextAt: new Date(0) })
-      .run()
-    await worker.runDue()
+  test('a photo post: the status message the chat saw is edited into the result, photo, buttons and all', async () => {
+    const { calls, ctx, status } = await asked(1)
     // Nothing deleted, nothing new: the same message, now the post.
-    expect(calls.map((c) => c.method)).toEqual([
-      'sendRichMessage',
-      'editMessageText',
-    ])
+    expect(methods(calls)).toEqual(['sendRichMessage', 'editMessageText'])
     const edit = calls[1]!
     expect(edit.args[1]).toBe(status)
-    expect(
-      (edit.args[2] as { blocks: { type: string }[] }).blocks.map(
-        (b) => b.type,
-      ),
-    ).toEqual(['photo', 'paragraph', 'buttons', 'buttons'])
+    expect(blockTypes(edit)).toEqual(['photo', 'paragraph'])
     expect(read(edit).text).toBe('Author：\nhello')
-    // The photo's file id, from the edited message, for the next time.
+    // The keyboard given again with the edit.
+    expect(buttons(edit).map((b) => b.text)).toEqual(LABELS)
     expect(
       ctx.db.$client.prepare('SELECT file_id FROM telegram_media').all(),
     ).toEqual([{ file_id: 'rich-photo' }])
@@ -420,85 +470,148 @@ describe('telegram delivery', () => {
   })
 
   test('a status message Telegram will not edit into media goes, and the result is sent anew', async () => {
-    const { ctx, worker, calls, admin } = setup(1, { refuseMediaEdit: true })
-    handle(
-      { ctx, version: 'dev' },
-      request(admin, { links: ['https://fake.test/p/1'] }),
-    )
-    await Promise.resolve()
-    await worker.runDue()
-    await ctx.queue.drain()
-    ctx.db
-      .update(telegramDeliveries)
-      .set({ nextAt: new Date(0) })
-      .run()
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual([
+    const { calls, ctx, status } = await asked(1, { refuseMediaEdit: true })
+    expect(methods(calls)).toEqual([
       'sendRichMessage',
       'editMessageText',
       'deleteMessage',
       'sendRichMessage',
     ])
-    expect(read(calls[3]!).text).toBe('Author：\nhello')
+    expect(calls[2]!.args).toEqual(['42', status])
+    expect(blockTypes(calls[3]!)).toEqual(['photo', 'paragraph'])
+    expect(buttons(calls[3]!).map((b) => b.text)).toEqual(LABELS)
     expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
   })
 
-  test('a rich message Telegram refuses: one photo with its caption, then the buttons under it', async () => {
-    const { ctx, worker, calls } = setup(1, { refuseRich: true })
-    const job = submit(ctx, {
-      userId: adminId(ctx.db),
-      url: 'https://fake.test/p/1',
-    })
-    await ctx.queue.drain()
-    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual([
-      'sendRichMessage',
-      'sendPhoto',
-      'editMessageReplyMarkup',
-    ])
-    expect((calls[1]!.args[2] as { caption: string }).caption).toBe(
-      'Author：\nhello',
-    )
-    expect(buttons(calls[2]!).map((b) => b.text)).toEqual([
-      '原帖',
-      '在小程序中打开',
-    ])
-  })
-
-  test('an album is a collage in the rich message; refused, it goes first and the text follows with the buttons', async () => {
-    const { ctx, worker, calls } = setup(3)
-    const job = submit(ctx, {
-      userId: adminId(ctx.db),
-      url: 'https://fake.test/p/1',
-    })
-    await ctx.queue.drain()
-    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
-    await worker.runDue()
-    expect(calls.map((c) => c.method)).toEqual(['sendRichMessage'])
+  test('several photos: one collage of up to twelve, more in as even collages', async () => {
+    const three = await delivered(3)
+    expect(methods(three.calls)).toEqual(['sendRichMessage'])
     const [collage] = (
-      calls[0]!.args[1] as { blocks: { type: string; blocks?: unknown[] }[] }
+      three.calls[0]!.args[1] as {
+        blocks: { type: string; blocks?: unknown[] }[]
+      }
     ).blocks
     expect(collage).toMatchObject({ type: 'collage' })
     expect(collage!.blocks).toHaveLength(3)
 
-    const refused = setup(3, { refuseRich: true })
-    const again = submit(refused.ctx, {
-      userId: adminId(refused.ctx.db),
-      url: 'https://fake.test/p/1',
-    })
-    await refused.ctx.queue.drain()
-    enqueueDelivery(refused.ctx, { ref: again.submissionId, chatId: '42' })
-    await refused.worker.runDue()
-    // Plain from there on: no second rich try for the text.
-    expect(refused.calls.map((c) => c.method)).toEqual([
+    const shapes = async (images: number) => {
+      const { calls } = await delivered(images)
+      return (
+        calls[0]!.args[1] as { blocks: { type: string; blocks?: unknown[] }[] }
+      ).blocks.map((b) => (b.type === 'collage' ? b.blocks!.length : b.type))
+    }
+    expect(await shapes(12)).toEqual([12, 'paragraph'])
+    expect(await shapes(13)).toEqual([7, 6, 'paragraph'])
+  })
+
+  test('a rich message Telegram refuses: in parts, one photo with the text as its caption and the buttons', async () => {
+    const { calls } = await delivered(1, { refuseRich: true })
+    expect(methods(calls)).toEqual(['sendRichMessage', 'sendPhoto'])
+    expect(calls[1]!.args[2]).toMatchObject({ caption: 'Author：\nhello' })
+    expect(
+      buttons({ method: 'sendPhoto', args: [calls[1]!.args[2]] }).map(
+        (b) => b.text,
+      ),
+    ).toEqual(LABELS)
+  })
+
+  test('refused with an album: the album first, then the text plain with the buttons, no second rich try', async () => {
+    const { calls } = await delivered(3, { refuseRich: true })
+    expect(methods(calls)).toEqual([
       'sendRichMessage',
       'sendMediaGroup',
       'sendMessage',
     ])
-    expect(refused.calls[2]!.args[2]).toMatchObject({
-      reply_markup: { inline_keyboard: expect.any(Array) },
+    expect(read(calls[2]!).text).toBe('Author：\nhello')
+    expect(buttons(calls[2]!).map((b) => b.text)).toEqual(LABELS)
+  })
+
+  test('a file (a GIF): no rich message; the status message becomes the file, the text its caption, the buttons under it', async () => {
+    const { calls, status } = await asked(0, { gifs: 1 })
+    expect(methods(calls)).toEqual(['sendRichMessage', 'editMessageMedia'])
+    const [chat, id, input, other] = calls[1]!.args as [
+      string,
+      number,
+      Record<string, unknown>,
+      { reply_markup: { inline_keyboard: { text: string }[][] } },
+    ]
+    expect([chat, id]).toEqual(['42', status])
+    expect(input).toMatchObject({
+      type: 'document',
+      caption: 'Author：\nhello',
     })
+    expect(
+      other.reply_markup.inline_keyboard.flat().map((b) => b.text),
+    ).toEqual(LABELS)
+  })
+
+  test('a status message Telegram will not turn into the file goes, and the file is sent anew', async () => {
+    const { calls, status } = await asked(0, {
+      gifs: 1,
+      refuseMediaEdit: true,
+    })
+    expect(methods(calls)).toEqual([
+      'sendRichMessage',
+      'editMessageMedia',
+      'deleteMessage',
+      'sendDocument',
+    ])
+    expect(calls[2]!.args).toEqual(['42', status])
+    expect(calls[3]!.args[2]).toMatchObject({ caption: 'Author：\nhello' })
+  })
+
+  test('a caption too long to merge: the status becomes the file alone, the text follows with the buttons', async () => {
+    const { calls } = await asked(0, { gifs: 1, text: 'x'.repeat(1100) })
+    expect(methods(calls)).toEqual([
+      'sendRichMessage',
+      'editMessageMedia',
+      'sendRichMessage',
+    ])
+    const [, , input, other] = calls[1]!.args as [
+      unknown,
+      unknown,
+      Record<string, unknown>,
+      unknown,
+    ]
+    expect(input).not.toHaveProperty('caption')
+    // The status message's buttons go with it.
+    expect(other).toEqual({ reply_markup: { inline_keyboard: [] } })
+    expect(read(calls[2]!).text).toBe(`Author：\n${'x'.repeat(1100)}`)
+    expect(buttons(calls[2]!).map((b) => b.text)).toEqual(LABELS)
+  })
+
+  test('photos with a file: in parts, the status message goes, the photos an album, the file last with the caption and buttons', async () => {
+    const { calls, status } = await asked(2, { gifs: 1 })
+    expect(methods(calls)).toEqual([
+      'sendRichMessage',
+      'deleteMessage',
+      'sendMediaGroup',
+      'sendDocument',
+    ])
+    expect(calls[1]!.args).toEqual(['42', status])
+    expect(calls[2]!.args[1]).toHaveLength(2)
+    for (const item of calls[2]!.args[1] as object[])
+      expect(item).not.toHaveProperty('caption')
+    expect(calls[3]!.args[2]).toMatchObject({ caption: 'Author：\nhello' })
+  })
+
+  test('a part that fails is tried again, what went is not sent twice', async () => {
+    const { ctx, worker, calls } = await delivered(2, {
+      gifs: 1,
+      fileOutages: 1,
+    })
+    expect(ctx.db.select().from(telegramDeliveries).get()).toMatchObject({
+      state: 'pending',
+      progress: 1,
+      failures: 1,
+    })
+    await again(ctx, worker)
+    expect(methods(calls)).toEqual([
+      'sendMediaGroup',
+      'sendDocument',
+      'sendDocument',
+    ])
+    expect(ctx.db.select().from(telegramDeliveries).get()?.state).toBe('done')
   })
 })
 

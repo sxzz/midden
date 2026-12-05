@@ -284,19 +284,24 @@ export function richEntryMedia(entries: readonly InlineEntry[]): AssetView[][] {
 
 const richResult = (
   message: InlineEntry['message'],
-  block: InputRichBlock | undefined,
+  media: readonly InputRichBlock[] | undefined,
 ) =>
   richMessage(
     message.sections!,
-    message.keyboard,
-    block,
+    media,
   ) as InputRichMessageContent['rich_message']
+
+/** An inline result's buttons, under its message. */
+export const inlineKeyboard = (entry: Pick<InlineEntry, 'message'>) => ({
+  inline_keyboard: entry.message.keyboard,
+})
 
 /**
  * The results for these collections: each one's message, rich or, once
- * Telegram refused that, plain with the buttons under it. A rich one has
- * the media Telegram already has, all of them or none, as an inline answer
- * can upload nothing; one without them is marked to get them once chosen.
+ * Telegram refused that, plain; either with its buttons under it, without
+ * which `chosen_inline_result` names no message. A rich one has the media
+ * Telegram already has, all of them or none, as an inline answer can
+ * upload nothing; one without them is marked to get them once chosen.
  */
 export function inlineResults(
   p: PreviewContext,
@@ -312,6 +317,7 @@ export function inlineResults(
       id: view.id,
       ...inlineListing(view, p.ctx.platforms.nameOf(view.url)),
       ...(thumbnail ? { thumbnail_url: thumbnail } : {}),
+      reply_markup: inlineKeyboard({ message }),
     }
     if (rich && message.text.length <= RICH_TEXT) {
       // Its media are file ids alone (`uploaded`): nothing to upload.
@@ -321,7 +327,7 @@ export function inlineResults(
         ...common,
         ...(later ? { id: `${view.id}${ADD_MEDIA}` } : {}),
         input_message_content: {
-          rich_message: richResult(message, shown?.block),
+          rich_message: richResult(message, shown?.blocks),
         },
       }
     }
@@ -337,7 +343,6 @@ export function inlineResults(
         ),
         link_preview_options: { is_disabled: true },
       },
-      reply_markup: { inline_keyboard: message.keyboard },
     }
   })
 }
@@ -365,5 +370,5 @@ export function withInlineMedia(
 ): InputRichMessageContent['rich_message'] | undefined {
   if (entry.message.text.length > RICH_TEXT) return undefined
   const shown = media.richMedia(entry.media, { uploaded: true })
-  return shown && richResult(entry.message, shown.block)
+  return shown && richResult(entry.message, shown.blocks)
 }

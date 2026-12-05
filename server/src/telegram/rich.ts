@@ -1,14 +1,13 @@
 import type {
-  InlineKeyboardButton,
   InputRichBlock,
   InputRichMessage,
   MessageEntity,
-  RichMessageButton,
   RichText,
 } from 'grammy/types'
 
-// Rich messages (Bot API 10.x): the same content as a plain message, with its
-// buttons inside it rather than in a keyboard under it.
+// Rich messages (Bot API 10.x): the same content as a plain message, with
+// secondary parts folded away. Their buttons stay an inline keyboard under
+// the message, never `buttons` blocks in it, which Telegram renders poorly.
 
 /**
  * A part of a message: a paragraph, or one collapsed under `summary` in a
@@ -22,9 +21,13 @@ export interface Section {
 
 /**
  * The plain text of sections: paragraphs, a collapsed one under its summary
- * as a heading; entities moved along.
+ * as a heading; entities moved along. With `collapse`, a collapsed one is
+ * also an expandable quote, as a caption folds what a rich message would.
  */
-export function joinSections(sections: readonly Section[]): {
+export function joinSections(
+  sections: readonly Section[],
+  { collapse = false } = {},
+): {
   text: string
   entities: MessageEntity[]
 } {
@@ -34,6 +37,12 @@ export function joinSections(sections: readonly Section[]): {
     if (!section.text) continue
     if (text) text += '\n\n'
     if (section.summary) text += `${section.summary}：\n`
+    if (section.summary && collapse)
+      entities.push({
+        type: 'expandable_blockquote',
+        offset: text.length,
+        length: section.text.length,
+      })
     for (const entity of section.entities ?? [])
       entities.push({ ...entity, offset: entity.offset + text.length })
     text += section.text
@@ -104,28 +113,15 @@ function richNode(entity: MessageEntity, text: string): RichText | undefined {
   }
 }
 
-/** A keyboard button as a button in a rich message; undefined if none. */
-function richButton(
-  button: InlineKeyboardButton,
-): RichMessageButton | undefined {
-  if ('url' in button && button.url)
-    return { text: button.text, url: button.url }
-  if ('callback_data' in button && button.callback_data)
-    return { text: button.text, callback_data: button.callback_data }
-  return undefined
-}
-
 /**
- * A rich message of sections and a keyboard: its media first, then each
- * section a paragraph (or a collapsed `details` block), each keyboard row a
- * row of buttons.
+ * A rich message of sections: its media first (a photo or video, or
+ * collages), then each section a paragraph or a collapsed `details` block.
  */
 export function richMessage(
   sections: readonly Section[],
-  keyboard: readonly InlineKeyboardButton[][] = [],
-  media?: InputRichBlock,
+  media: readonly InputRichBlock[] = [],
 ): InputRichMessage & { blocks: InputRichBlock[] } {
-  const blocks: InputRichBlock[] = media ? [media] : []
+  const blocks: InputRichBlock[] = [...media]
   for (const section of sections) {
     if (!section.text) continue
     const paragraph = {
@@ -137,12 +133,6 @@ export function richMessage(
         ? { type: 'details', summary: section.summary, blocks: [paragraph] }
         : paragraph,
     )
-  }
-  for (const row of keyboard) {
-    const buttons = row
-      .map(richButton)
-      .filter((b): b is RichMessageButton => !!b)
-    if (buttons.length) blocks.push({ type: 'buttons', buttons })
   }
   // Bare links, mentions and hashtags in a post stay clickable, as in a
   // plain message, where clients find them.

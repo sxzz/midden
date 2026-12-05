@@ -22,6 +22,7 @@ import {
   INLINE_PLACEHOLDER,
   inlineCollections,
   inlineEntries,
+  inlineKeyboard,
   inlineResults,
   richEntryMedia,
   withInlineMedia,
@@ -610,7 +611,10 @@ export async function startBot(
       // No storage chat, or an upload failed (logged): it stays as it is.
       if (!rich) return
       try {
-        await bot.api.editMessageTextInline(messageId, rich)
+        // Its buttons again: an edit without them drops them.
+        await bot.api.editMessageTextInline(messageId, rich, {
+          reply_markup: inlineKeyboard(entry!),
+        })
         return
       } catch (error) {
         // A file id learnt earlier and no longer good: uploaded once more.

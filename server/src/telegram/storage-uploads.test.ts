@@ -128,9 +128,9 @@ test('missing media go to the storage chat silently, an album at once, and are t
   expect(calls.find((c) => c.method === 'sendPhoto')!.args[2]).toEqual({
     disable_notification: true,
   })
-  expect(media.richMedia(album, { uploaded: true })?.block).toMatchObject({
-    type: 'collage',
-  })
+  expect(media.richMedia(album, { uploaded: true })?.blocks).toMatchObject([
+    { type: 'collage' },
+  ])
   expect(media.richMedia(single, { uploaded: true })).toBeDefined()
   // All there: nothing more.
   await uploads.upload(album)
@@ -141,13 +141,35 @@ test('missing media go to the storage chat silently, an album at once, and are t
 test('what no rich message could hold is not uploaded', async () => {
   const { calls, uploads } = setup()
   const gif = asset(1, { kind: 'image', mime: 'image/gif' })
-  const many = Array.from({ length: 11 }, (_, i) => asset(i + 10))
+  const many = Array.from({ length: 37 }, (_, i) => asset(i + 10))
   const large = [
     asset(30, { size: 30_000_000 }),
     asset(31, { size: 30_000_000 }),
   ]
   for (const list of [[gif], many, large]) await uploads.upload(list)
   expect(calls).toEqual([])
+})
+
+test('more than an album holds: albums of at most ten, as even as can be; collages of at most twelve', async () => {
+  const { calls, media, uploads } = setup()
+  // Twenty-one: three albums; two collages.
+  const list = Array.from({ length: 21 }, (_, i) => asset(i + 1))
+  await uploads.upload(list)
+  expect(calls.map((c) => [c.method, (c.args[1] as unknown[]).length])).toEqual(
+    [
+      ['sendMediaGroup', 7],
+      ['sendMediaGroup', 7],
+      ['sendMediaGroup', 7],
+    ],
+  )
+  const blocks = media.richMedia(list, { uploaded: true })!.blocks as {
+    type: string
+    blocks: unknown[]
+  }[]
+  expect(blocks.map((b) => [b.type, b.blocks.length])).toEqual([
+    ['collage', 11],
+    ['collage', 10],
+  ])
 })
 
 test('a file under way is not uploaded again: a second result waits for the same upload', async () => {

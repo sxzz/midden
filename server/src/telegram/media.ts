@@ -6,6 +6,7 @@ import type { Database } from '#db/client.ts'
 import type { AssetView } from '#library/views.ts'
 import type {
   InlineKeyboardMarkup,
+  InputMedia,
   InputRichBlock,
   Message,
   MessageEntity,
@@ -26,14 +27,36 @@ export interface Target {
   replyTo?: number
 }
 
-/** A rich message holds this many media in one collage, as an album would. */
-const RICH_MEDIA = 10
+/** A medium's caption, and the keyboard under it. */
+export interface Captioned {
+  text?: string
+  entities?: MessageEntity[]
+  keyboard?: InlineKeyboardMarkup
+}
+
+const captionFields = (caption: Captioned) =>
+  caption.text
+    ? { caption: caption.text, caption_entities: caption.entities ?? [] }
+    : {}
+
+/**
+ * A collage holds at most this many media. Telegram takes more, but its
+ * clients show a collage of twenty badly and one of thirty not at all;
+ * twelve still look right.
+ */
+export const COLLAGE = 12
+/**
+ * A rich message holds at most this many media, in three full collages;
+ * a message of more grows too long to read past. More go as albums
+ * instead (the parts, `parts.ts`).
+ */
+export const RICH_MEDIA = 3 * COLLAGE
 /** What one rich message uploads at most, Telegram's limit for one file. */
 const RICH_UPLOAD = 50_000_000
 
 /** The media a rich message carries, and how to learn their file ids. */
 export interface RichMedia {
-  block: InputRichBlock
+  blocks: InputRichBlock[]
   learn: (message: Message) => void
 }
 
@@ -51,6 +74,29 @@ function richFileIds(blocks: readonly RichBlock[]): string[] {
     return []
   })
 }
+
+/** Items in as few groups of at most `max` as they need, as even as can be. */
+export function evenly<T>(items: readonly T[], max: number): T[][] {
+  const count = Math.ceil(items.length / max)
+  const out: T[][] = []
+  let at = 0
+  for (let i = 0; i < count; i++) {
+    const size = Math.ceil((items.length - at) / (count - i))
+    out.push(items.slice(at, at + size))
+    at += size
+  }
+  return out
+}
+
+/**
+ * Items in collages: with twelve at most, 12 in one, 13 as 7 and 6, 25 as
+ * 9, 8 and 8 (never a collage of one left over).
+ */
+export const collages = <T>(items: readonly T[]): T[][] =>
+  evenly(items, COLLAGE)
+
+/** An album holds this many at most (Bot API). */
+export const ALBUM = 10
 
 const EXTENSIONS: Record<string, string> = {
   'video/webm': '.webm',
@@ -202,15 +248,13 @@ export class Media {
     target: Target,
     asset: AssetView,
     kind: Representation,
-    caption: { text: string; entities: MessageEntity[] },
-    keyboard: InlineKeyboardMarkup | undefined,
+    caption: Captioned,
     useCache: boolean,
   ): Promise<Message> {
     const input = this.#input(asset, kind, useCache)
     const common = {
-      caption: caption.text || undefined,
-      caption_entities: caption.text ? caption.entities : undefined,
-      reply_markup: keyboard,
+      ...captionFields(caption),
+      reply_markup: caption.keyboard,
       ...(target.replyTo
         ? { reply_parameters: { message_id: target.replyTo } }
         : {}),
@@ -235,18 +279,18 @@ export class Media {
     } catch (error) {
       if (input.cached && isInvalidFileId(error)) {
         this.#forget(asset.sha256!, kind, input.cached)
-        return this.#sendOne(target, asset, kind, caption, keyboard, false)
+        return this.#sendOne(target, asset, kind, caption, false)
       }
       throw error
     }
   }
 
   /**
-   * Photos and videos as the media of a rich message: one block, or a
-   * collage of up to ten. None when they don't fit one: files, GIFs and
-   * WebM (sent as documents), more than ten, or too much to upload at once.
-   * With `uploaded`, only media Telegram already has (an inline result can
-   * upload nothing).
+   * Photos and videos as the media of a rich message: one block, or
+   * collages (`collages`). None when they don't fit one:
+   * files, GIFs and WebM (sent as documents), more than `RICH_MEDIA`, or
+   * too much to upload at once. With `uploaded`, only media Telegram
+   * already has (an inline result can upload nothing).
    */
   richMedia(
     assets: readonly AssetView[],
@@ -269,7 +313,13 @@ export class Media {
     })
     if (upload > RICH_UPLOAD || (uploaded && uncached)) return undefined
     return {
-      block: blocks.length === 1 ? blocks[0]! : { type: 'collage', blocks },
+      blocks:
+        blocks.length === 1
+          ? blocks
+          : collages(blocks).map((group): InputRichBlock => ({
+              type: 'collage',
+              blocks: group,
+            })),
       learn: (message) => {
         const ids = richFileIds(message.rich_message?.blocks ?? [])
         if (ids.length !== assets.length) return
@@ -346,26 +396,52 @@ export class Media {
     this.#learn(assets, kinds, messages)
   }
 
-  /** Send one media item; photos and videos Telegram refuses go as files. */
+  /**
+   * Send one media item, with a caption and keyboard if given; photos and
+   * videos Telegram refuses go as files.
+   */
   async sendItem(
     target: Target,
     asset: AssetView,
-    caption: { text: string; entities: MessageEntity[] },
+    caption: Captioned = {},
   ): Promise<Message> {
     const kind = representation(asset)
     try {
-      return await this.#sendOne(target, asset, kind, caption, undefined, true)
+      return await this.#sendOne(target, asset, kind, caption, true)
     } catch (error) {
       if (kind !== 'document' && isBadRequest(error))
-        return this.#sendOne(
-          target,
-          asset,
-          'document',
-          caption,
-          undefined,
-          true,
-        )
+        return this.#sendOne(target, asset, 'document', caption, true)
       throw error
+    }
+  }
+
+  /**
+   * Turn a message the bot sent (a text or rich one) into this media item,
+   * with a caption and keyboard if given; without a keyboard, the
+   * message's goes. Telegram's refusal is the caller's to handle.
+   */
+  async editItem(
+    chatId: string,
+    messageId: number,
+    asset: AssetView,
+    caption: Captioned = {},
+  ): Promise<void> {
+    const kind = representation(asset)
+    for (const useCache of [true, false]) {
+      const { cached, ...input } = this.#input(asset, kind, useCache)
+      try {
+        const message = await this.#s.api.editMessageMedia(
+          chatId,
+          messageId,
+          { ...input, ...captionFields(caption) } as InputMedia,
+          { reply_markup: caption.keyboard ?? { inline_keyboard: [] } },
+        )
+        if (message !== true) this.#learn([asset], [kind], [message])
+        return
+      } catch (error) {
+        if (!cached || !isInvalidFileId(error)) throw error
+        this.#forget(asset.sha256!, kind, cached)
+      }
     }
   }
 

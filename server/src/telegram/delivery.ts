@@ -17,16 +17,22 @@ import {
 import { readJobControl } from '#jobs/control.ts'
 import { getCaptureCollection } from '#library/read.ts'
 import { startParam } from './links.ts'
-import { deliveryParts, OVERSIZED, sendableAssets, type Part } from './parts.ts'
+import {
+  deliveryParts,
+  sendableAssets,
+  withOversized,
+  type Part,
+} from './parts.ts'
 import {
   collectionMessage,
   messageAssets,
   miniAppButton,
   progressMessage,
   waitLabel,
+  type Keyboard,
   type Rendered,
 } from './presentation.ts'
-import { richMessage } from './rich.ts'
+import { joinSections, richMessage, type Section } from './rich.ts'
 import {
   deleteSent,
   description,
@@ -42,8 +48,9 @@ import {
   type TextTarget,
 } from './send.ts'
 import type { CaptureContext } from '#capture/context.ts'
+import type { AssetView } from '#library/views.ts'
 import type { Media } from './media.ts'
-import type { Message, MessageEntity } from 'grammy/types'
+import type { InlineKeyboardMarkup, Message } from 'grammy/types'
 
 const POLL = 5000
 const MIN_BACKOFF = 5000
@@ -425,8 +432,12 @@ export class DeliveryWorker {
 
   /**
    * The collection itself, which everyone in the chat sees: one rich
-   * message (media, text and buttons) where Telegram takes it; otherwise
-   * media first, then the text, resumable by part.
+   * message (its photos and videos, the text, the keyboard under it) where
+   * it fits (`#rich`); otherwise in parts (`deliveryParts`): media first,
+   * the text last with the keyboard, the status message the chat saw
+   * becoming the first of them where Telegram edits it so (a text, or one
+   * medium) or going. One the asker alone saw goes first. Resumable by
+   * part.
    */
   async #final(
     delivery: Delivery,
@@ -437,125 +448,115 @@ export class DeliveryWorker {
       miniApp: this.#d.miniApp,
       platform: this.#d.ctx.platforms.nameOf(collection.url),
     })
-    const { keyboard } = message
-    const assets = messageAssets(collection)
-    const parts: Part[] = deliveryParts(
-      message.text,
-      message.entities as MessageEntity[],
-      assets,
-    )
+    const keyboard = { inline_keyboard: message.keyboard }
+    const { assets, oversized } = sendableAssets(messageAssets(collection))
+    const sections = withOversized(message.sections!, oversized)
+    const parts = deliveryParts(sections, assets)
     const target = this.#target(delivery, 'chat')
-    const api = this.#d.api
+    const { api, media } = this.#d
     const options = this.#options
-    const status = this.#current(delivery)
-    let header = delivery.messageId
-    const progress = delivery.progress
-    if (progress === 0 && status?.ephemeral) {
-      // The asker's progress goes; the result is everyone's.
-      await deleteSent(api, this.#target(delivery, 'sender'), status)
-      this.#sent(delivery, undefined)
-      header = null
+    let from = delivery.progress
+    if (from === 0) {
+      const status = this.#current(delivery)
+      if (status?.ephemeral) {
+        // The asker's progress goes; the result is everyone's.
+        await deleteSent(api, this.#target(delivery, 'sender'), status)
+        this.#sent(delivery, undefined)
+      }
+      const rich = await this.#rich(
+        delivery,
+        sections,
+        message.keyboard,
+        assets,
+      )
+      if (rich === 'sent') return
+      // Telegram refused the rich message: plain from here on.
+      if (rich === 'refused') options.rich = false
+      const first = parts[0]!
+      if (first.kind !== 'text' && this.#current(delivery)) {
+        if (await this.#editIntoMedium(delivery, first, keyboard)) {
+          from = 1
+          this.#update(delivery.id, { progress: from })
+        } else {
+          await deleteSent(api, target, this.#current(delivery)!)
+          this.#sent(delivery, undefined)
+        }
+      }
     }
-    const rich = progress === 0 && (await this.#rich(delivery, message, assets))
-    if (rich === 'sent') return
-    if (progress === 0 && parts[0]?.kind === 'media' && header) {
-      // The album goes below the user's link, so the status message goes.
-      await deleteSent(api, target, { id: header, ephemeral: false })
-      this.#sent(delivery, undefined)
-      header = null
-    }
-    // Telegram refused the rich message: plain from here on.
-    if (rich === 'refused') options.rich = false
-    // The header is the first part with text; its message gets the keyboard.
-    const headerIndex = parts.findIndex(
-      (p) =>
-        p.kind === 'text' ||
-        (p.kind === 'media' && p.assets.length === 1 && !!p.caption),
-    )
-    for (let i = progress; i < parts.length; i++) {
+    const textFrom = parts.findIndex((p) => p.kind === 'text')
+    for (let i = from; i < parts.length; i++) {
       const part = parts[i]!
       if (part.kind === 'media') {
-        if (part.assets.length === 1) {
-          const sent = await this.#d.media.sendItem(target, part.assets[0]!, {
-            text: part.caption,
-            entities: part.entities,
-          })
-          if (i === headerIndex) header = sent.message_id
-        } else {
-          await this.#d.media.sendAlbum(target, part.assets)
-        }
-      } else if (part.kind === 'buttons') {
-        if (header)
-          try {
-            await api.editMessageReplyMarkup(delivery.chatId, header, {
-              reply_markup: { inline_keyboard: keyboard },
-            })
-          } catch (error) {
-            if (!description(error).includes('message is not modified'))
-              throw error
-          }
-      } else if (i === headerIndex) {
-        const rendered = { text: part.text, entities: part.entities, keyboard }
-        header = (
-          header && i === 0
-            ? await editText(
-                api,
-                target,
-                { id: header, ephemeral: false },
-                rendered,
-                options,
-              )
-            : await sendText(api, target, rendered, options)
-        ).id
+        await (part.assets.length === 1
+          ? media.sendItem(target, part.assets[0]!)
+          : media.sendAlbum(target, part.assets))
+      } else if (part.kind === 'captioned') {
+        await media.sendItem(target, part.asset, { ...part, keyboard })
       } else {
-        await sendText(
-          api,
-          target,
-          { text: part.text, entities: part.entities },
-          options,
+        // A status message left is the text's to become.
+        const status = i === 0 ? this.#current(delivery) : undefined
+        if (
+          i === textFrom &&
+          options.rich !== false &&
+          (await this.#richText(delivery, sections, message.keyboard, status))
+        ) {
+          this.#update(delivery.id, { progress: parts.length })
+          return
+        }
+        // Plain from here on, the keyboard under the last.
+        options.rich = false
+        const rendered = {
+          text: part.text,
+          entities: part.entities,
+          keyboard: i === parts.length - 1 ? message.keyboard : undefined,
+        }
+        this.#sent(
+          delivery,
+          status
+            ? await editText(api, target, status, rendered, options)
+            : await sendText(api, target, rendered, options),
         )
       }
-      this.#update(delivery.id, {
-        progress: i + 1,
-        messageId: header,
-        ephemeral: false,
-      })
+      this.#update(delivery.id, { progress: i + 1 })
     }
   }
 
   /**
-   * The whole result as one rich message: its media (one, or a collage of
-   * up to ten photos and videos), text and buttons. It takes the place of
-   * the status message the chat saw, edited into it media and all
-   * (`editMessageText` takes a rich message, uploads included, since Bot
-   * API 10.4); a new message follows only when that one is gone or
-   * Telegram will not edit it so. `unfit` when it does not fit one,
-   * `refused` when Telegram refused it: the parts follow then.
+   * The whole result as one rich message: its photos and videos (one
+   * block, or collages: `collages`), the text and its keyboard under it.
+   * It takes the place of the status message the chat saw, edited into it
+   * media and all (`editMessageText` takes a rich message, uploads
+   * included, since Bot API 10.4); a new message follows only when that
+   * one is gone or Telegram will not edit it so. `unfit` when it does not
+   * fit one (files, too many media or too much to upload, too long a
+   * text), `refused` when Telegram refused it: the parts follow then.
    */
   async #rich(
     delivery: Delivery,
-    message: ReturnType<typeof collectionMessage>,
-    assets: ReturnType<typeof messageAssets>,
+    sections: Section[],
+    keyboard: Keyboard,
+    assets: AssetView[],
   ): Promise<'sent' | 'unfit' | 'refused'> {
     const { api } = this.#d
-    const sendable = sendableAssets(assets)
-    const media = sendable.assets.length
-      ? this.#d.media.richMedia(sendable.assets)
-      : undefined
-    if ((sendable.assets.length && !media) || message.text.length > RICH_TEXT)
+    const media = assets.length ? this.#d.media.richMedia(assets) : undefined
+    if (
+      (assets.length && !media) ||
+      joinSections(sections).text.length > RICH_TEXT
+    )
       return 'unfit'
-    const sections = [
-      ...message.sections!,
-      ...Array.from({ length: sendable.oversized }, () => ({
-        text: OVERSIZED,
-      })),
-    ]
-    const rich = richMessage(sections, message.keyboard, media?.block)
+    const rich = richMessage(sections, media?.blocks)
+    const markup = { reply_markup: { inline_keyboard: keyboard } }
     const target = this.#target(delivery, 'chat')
     const status = this.#current(delivery)
     try {
       if (status) {
-        const edited = await this.#editRich(delivery, status, rich, !!media)
+        const edited = await this.#editRich(
+          delivery,
+          status,
+          rich,
+          markup,
+          !!media,
+        )
         if (edited) {
           if (edited !== true) media?.learn(edited)
           return this.#richDone(delivery)
@@ -568,11 +569,10 @@ export class DeliveryWorker {
         await deleteSent(api, target, left)
         this.#sent(delivery, undefined)
       }
-      const sent = await api.sendRichMessage(
-        delivery.chatId,
-        rich,
-        replyParameters(target),
-      )
+      const sent = await api.sendRichMessage(delivery.chatId, rich, {
+        ...replyParameters(target),
+        ...markup,
+      })
       media?.learn(sent)
       this.#sent(delivery, { id: sent.message_id, ephemeral: false })
       return this.#richDone(delivery)
@@ -587,15 +587,16 @@ export class DeliveryWorker {
   }
 
   /**
-   * Edit the status message into the result: the edited message (whose
-   * media's file ids are learnt), true when there is nothing to learn,
-   * false when it is gone, or, with media, when Telegram refused the edit
-   * and a new message is to be tried.
+   * Edit the status message into the result, its keyboard given again: the
+   * edited message (whose media's file ids are learnt), true when there is
+   * nothing to learn, false when it is gone, or, with media, when Telegram
+   * refused the edit and a new message is to be tried.
    */
   async #editRich(
     delivery: Delivery,
     status: Sent,
     rich: ReturnType<typeof richMessage>,
+    markup: { reply_markup: InlineKeyboardMarkup },
     withMedia: boolean,
   ): Promise<Message | boolean> {
     try {
@@ -603,7 +604,7 @@ export class DeliveryWorker {
         delivery.chatId,
         status.id,
         rich,
-        { reply_markup: { inline_keyboard: [] } },
+        markup,
       )
     } catch (error) {
       if (unchanged(error)) return true
@@ -624,5 +625,81 @@ export class DeliveryWorker {
     // Nothing left to send, should the delivery run again.
     this.#update(delivery.id, { progress: Number.MAX_SAFE_INTEGER })
     return 'sent'
+  }
+
+  /**
+   * Edit the status message into the result's first medium, with the
+   * caption and keyboard if it has them; false when it is gone or Telegram
+   * will not, as when it is the first of an album.
+   */
+  async #editIntoMedium(
+    delivery: Delivery,
+    part: Exclude<Part, { kind: 'text' }>,
+    keyboard: InlineKeyboardMarkup,
+  ): Promise<boolean> {
+    const status = this.#current(delivery)!
+    const asset =
+      part.kind === 'captioned'
+        ? part.asset
+        : part.assets.length === 1
+          ? part.assets[0]
+          : undefined
+    if (!asset) return false
+    try {
+      await this.#d.media.editItem(
+        delivery.chatId,
+        status.id,
+        asset,
+        part.kind === 'captioned' ? { ...part, keyboard } : {},
+      )
+      return true
+    } catch (error) {
+      if (unchanged(error)) return true
+      if (gone(error)) {
+        this.#sent(delivery, undefined)
+        return false
+      }
+      if (!isRefused(error)) throw error
+      this.#d.ctx.logger.info(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused editing the status into a medium; sending it anew',
+      )
+      return false
+    }
+  }
+
+  /**
+   * The result's text as one rich message, its secondary parts folded,
+   * with its buttons under it: edited into the status message if given, or
+   * sent. False when it is too long for one or Telegram refused it: the
+   * text goes as plain parts then.
+   */
+  async #richText(
+    delivery: Delivery,
+    sections: Section[],
+    keyboard: Keyboard,
+    status: Sent | undefined,
+  ): Promise<boolean> {
+    const rendered: Rendered = { ...joinSections(sections), sections, keyboard }
+    if (rendered.text.length > RICH_TEXT) return false
+    const { api } = this.#d
+    const target = this.#target(delivery, 'chat')
+    const options: SendOptions = { ...this.#options, plain: false }
+    try {
+      this.#sent(
+        delivery,
+        status
+          ? await editText(api, target, status, rendered, options)
+          : await sendText(api, target, rendered, options),
+      )
+      return true
+    } catch (error) {
+      if (!isRefused(error)) throw error
+      this.#d.ctx.logger.warn(
+        { delivery: delivery.id, description: description(error) },
+        'telegram refused a rich result; sending it in parts',
+      )
+      return false
+    }
   }
 }

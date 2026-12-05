@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { appURL, miniAppLink, startParam } from './links.ts'
-import { videoSize } from './media.ts'
-import { deliveryParts } from './parts.ts'
+import { collages, videoSize } from './media.ts'
+import {
+  deliveryParts,
+  sendableAssets,
+  withOversized,
+  type Part,
+} from './parts.ts'
 import {
   collectionMessage,
   commandsFor,
@@ -178,35 +183,22 @@ describe('presentation', () => {
     // The source and the Mini App: links, so groups show them too. The id
     // is in the link alone.
     expect(message.keyboard).toEqual([
-      [{ text: '原帖', url: 'https://x.com/a/status/1' }],
       [
+        { text: '原帖', url: 'https://x.com/a/status/1' },
         {
           text: '在小程序中打开',
           url: `https://t.me/MiddenBot?startapp=c_${id}`,
         },
       ],
     ])
-    // As a rich message: a paragraph, then the buttons in it.
-    expect(richMessage(message.sections!, message.keyboard)).toEqual({
+    // As a rich message: a paragraph; the buttons stay a keyboard under it.
+    expect(richMessage(message.sections!)).toEqual({
       blocks: [
         {
           type: 'paragraph',
           text: [
             { type: 'url', text: 'Author', url: 'https://x.com/someone' },
             '：\nhello',
-          ],
-        },
-        {
-          type: 'buttons',
-          buttons: [{ text: '原帖', url: 'https://x.com/a/status/1' }],
-        },
-        {
-          type: 'buttons',
-          buttons: [
-            {
-              text: '在小程序中打开',
-              url: `https://t.me/MiddenBot?startapp=c_${id}`,
-            },
           ],
         },
       ],
@@ -264,8 +256,6 @@ describe('presentation', () => {
           text: '在 Instagram 查看',
           url: 'https://www.instagram.com/someone/',
         },
-      ],
-      [
         {
           text: '在小程序中打开',
           url: `https://t.me/MiddenBot?startapp=c_${profile.id}`,
@@ -422,11 +412,11 @@ describe('presentation', () => {
     )
     // The reasons fold away in a rich message.
     const rendered = progressMessage(base, { platform: 'X' })
-    expect(
-      richMessage(rendered.sections!, rendered.keyboard).blocks.map(
-        (b) => b.type,
-      ),
-    ).toEqual(['paragraph', 'paragraph', 'details', 'buttons', 'buttons'])
+    expect(richMessage(rendered.sections!).blocks.map((b) => b.type)).toEqual([
+      'paragraph',
+      'paragraph',
+      'details',
+    ])
     // Of those in progress, the ones waiting for a rate limit.
     const limited = { ...base, complete: 0, limited: 2 }
     expect(progressMessage(limited).text).toContain('进行中 2（限流中 2）')
@@ -434,49 +424,132 @@ describe('presentation', () => {
 })
 
 describe('deliveryParts', () => {
-  test('one item carries the caption and then the keyboard', () => {
-    const text = 'x'.repeat(5000)
+  const kinds = (parts: Part[]) =>
+    parts.map((p) => (p.kind === 'media' ? p.assets.length : p.kind))
+
+  test('no media: the text alone, in plain parts of 3500', () => {
     const parts = deliveryParts(
-      text,
-      [{ type: 'bold', offset: 1000, length: 100 }],
+      [
+        {
+          text: 'x'.repeat(5000),
+          entities: [{ type: 'bold', offset: 3450, length: 100 }],
+        },
+      ],
+      [],
+    )
+    expect(kinds(parts)).toEqual(['text', 'text'])
+    expect(parts[0]).toMatchObject({
+      text: 'x'.repeat(3500),
+      entities: [{ type: 'bold', offset: 3450, length: 50 }],
+    })
+    expect(parts[1]).toMatchObject({
+      text: 'x'.repeat(1500),
+      entities: [{ type: 'bold', offset: 0, length: 50 }],
+    })
+  })
+
+  test('one medium carries the text as its caption, a folded part as an expandable quote', () => {
+    const parts = deliveryParts(
+      [
+        { text: 'A：\nhi', entities: [{ type: 'bold', offset: 0, length: 1 }] },
+        { summary: '媒体描述', text: '媒体 1：a cat' },
+      ],
       [asset('a')],
     )
-    expect(parts.map((p) => p.kind)).toEqual([
-      'media',
-      'buttons',
-      'text',
-      'text',
-    ])
-    const caption = parts[0] as { caption: string; entities: unknown[] }
-    expect(caption.caption).toHaveLength(1024)
-    expect(caption.entities).toEqual([
-      { type: 'bold', offset: 1000, length: 24 },
-    ])
-    expect((parts[2] as { entities: unknown[] }).entities).toEqual([
-      { type: 'bold', offset: 0, length: 76 },
-    ])
-  })
-
-  test('albums hold ten, never mix webm, and carry no caption', () => {
-    const many = [
-      ...Array.from({ length: 11 }, (_, i) => asset(`p${i}`)),
-      asset('w', { mime: 'video/webm' }),
-    ]
-    const parts = deliveryParts('text', [], many)
-    expect(
-      parts.map((p) => (p.kind === 'media' ? p.assets.length : p.kind)),
-    ).toEqual([10, 1, 1, 'text'])
-  })
-
-  test('oversized files become a notice', () => {
-    const parts = deliveryParts('t', [], [asset('big', { size: 50_000_001 })])
     expect(parts).toEqual([
+      {
+        kind: 'captioned',
+        asset: asset('a'),
+        text: 'A：\nhi\n\n媒体描述：\n媒体 1：a cat',
+        entities: [
+          { type: 'bold', offset: 0, length: 1 },
+          { type: 'expandable_blockquote', offset: 13, length: 10 },
+        ],
+      },
+    ])
+  })
+
+  test('a caption over 1024 characters: the medium alone, then the text', () => {
+    const parts = deliveryParts([{ text: 'x'.repeat(1025) }], [asset('a')])
+    expect(kinds(parts)).toEqual([1, 'text'])
+    expect(
+      deliveryParts([{ text: 'x'.repeat(1024) }], [asset('a')]).map(
+        (p) => p.kind,
+      ),
+    ).toEqual(['captioned'])
+  })
+
+  test('two to ten: an album, then the text', () => {
+    const parts = deliveryParts(
+      [{ text: 't' }],
+      Array.from({ length: 4 }, (_, i) => asset(`p${i}`)),
+    )
+    expect(kinds(parts)).toEqual([4, 'text'])
+  })
+
+  test('over ten: albums of ten, one left over takes the caption, more an album and the text', () => {
+    const photos = (n: number) =>
+      Array.from({ length: n }, (_, i) => asset(`p${i}`))
+    expect(kinds(deliveryParts([{ text: 't' }], photos(11)))).toEqual([
+      10,
+      'captioned',
+    ])
+    expect(kinds(deliveryParts([{ text: 't' }], photos(13)))).toEqual([
+      10,
+      3,
+      'text',
+    ])
+  })
+
+  test('files never share an album with photos and videos: theirs follow, each in order', () => {
+    const parts = deliveryParts(
+      [{ text: 't' }],
+      [
+        asset('w', { mime: 'video/webm' }),
+        asset('p1'),
+        asset('g', { mime: 'image/gif' }),
+        asset('v', { kind: 'video', mime: 'video/mp4' }),
+        asset('f', { kind: 'file', mime: 'application/pdf' }),
+      ],
+    )
+    expect(
+      parts.map((p) =>
+        p.kind === 'media'
+          ? p.assets.map((a) => a.id)
+          : p.kind === 'captioned'
+            ? [p.asset.id, p.kind]
+            : p.kind,
+      ),
+    ).toEqual([['p1', 'v'], ['w', 'g', 'f'], 'text'])
+  })
+
+  test('oversized files become a notice in the text', () => {
+    const { assets, oversized } = sendableAssets([
+      asset('big', { size: 50_000_001 }),
+    ])
+    expect(
+      deliveryParts(withOversized([{ text: 't' }], oversized), assets),
+    ).toEqual([
       {
         kind: 'text',
         text: 't\n\n文件超过 Telegram 大小限制，请在网页查看。',
         entities: [],
       },
     ])
+  })
+})
+
+describe('collages', () => {
+  test('one up to twelve, more as even as can be, never a lone one', () => {
+    const sizes = (n: number) =>
+      collages(Array.from({ length: n }, (_, i) => i)).map((c) => c.length)
+    expect(sizes(1)).toEqual([1])
+    expect(sizes(11)).toEqual([11])
+    expect(sizes(12)).toEqual([12])
+    expect(sizes(13)).toEqual([7, 6])
+    expect(sizes(20)).toEqual([10, 10])
+    expect(sizes(25)).toEqual([9, 8, 8])
+    expect(sizes(36)).toEqual([12, 12, 12])
   })
 })
 
@@ -524,7 +597,7 @@ describe('rich messages', () => {
     ])
   })
 
-  test('a plain reply splits at its blank lines; callback buttons stay buttons', () => {
+  test('a plain reply splits at its blank lines', () => {
     const sections = sectionsOf('one\n\ntwo x', [
       { type: 'code', offset: 9, length: 1 },
     ])
@@ -532,19 +605,12 @@ describe('rich messages', () => {
       { text: 'one', entities: [] },
       { text: 'two x', entities: [{ type: 'code', offset: 4, length: 1 }] },
     ])
-    expect(
-      richMessage(sections, [
-        [
-          { text: '中止', callback_data: '/collection_stop s' },
-          { text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' },
-        ],
-      ]).blocks.at(-1),
-    ).toEqual({
-      type: 'buttons',
-      buttons: [
-        { text: '中止', callback_data: '/collection_stop s' },
-        { text: '打开小程序', url: 'https://t.me/MiddenBot?startapp' },
-      ],
-    })
+    expect(richMessage(sections).blocks).toEqual([
+      { type: 'paragraph', text: 'one' },
+      {
+        type: 'paragraph',
+        text: ['two ', { type: 'code', text: 'x' }],
+      },
+    ])
   })
 })
