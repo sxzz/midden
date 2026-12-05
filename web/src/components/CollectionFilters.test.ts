@@ -383,3 +383,41 @@ it('filters by any of the platforms chosen, all of them none', async () => {
   await nextTick()
   expect(accounts.search).toHaveBeenLastCalledWith('entity_type=x.profile')
 })
+
+it('says a searched link is not saved, over its words’ results', async () => {
+  const saved = 'https://x.com/orla_fixture/status/1860000000000000001'
+  const other = 'https://x.com/orla_fixture/status/1860000000000000002'
+  const api = mockApi((path) => {
+    const url = new URL(path, 'http://localhost')
+    if (url.pathname === '/collections/by-link')
+      return { id: url.searchParams.get('q') === saved ? 'c1' : null }
+    return path === '/tags' ? [] : { items: [] }
+  })
+  const note = '收藏库中没有这个链接的内容，以下是按文字搜索的结果'
+  const said = (el: HTMLElement) =>
+    [...el.querySelectorAll('[role="status"]')].some(
+      (p) => p.textContent?.trim() === note,
+    )
+  for (const mode of ['basic', 'advanced'] as const) {
+    filterMode.value = mode
+    const missing = await mount(`q=${encodeURIComponent(other)}`)
+    await vi.waitFor(() => expect(said(missing.el)).toBe(true))
+    unmount()
+  }
+  // Saved (it was opened from the box), or words: nothing to say.
+  for (const q of [saved, 'cats']) {
+    const { el } = await mount(`q=${encodeURIComponent(q)}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(said(el)).toBe(false)
+    unmount()
+  }
+  // Behind a share a link is words alone, never looked up.
+  shareSlug.value = 'my-cats'
+  api.mockClear()
+  const { el } = await mount(`q=${encodeURIComponent(other)}`)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(said(el)).toBe(false)
+  expect(
+    api.mock.calls.some(([path]) => path.startsWith('/collections/by-link')),
+  ).toBe(false)
+})

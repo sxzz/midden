@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
 import { composing } from '../composing'
+import { useLinkSearch } from '../link-search'
 import { looksLikeSyntax } from '../query'
 // The basic mode's search box: words for the full-text search, nothing
 // more. No completion, help or reading of syntax: what looks like a term
@@ -13,11 +14,13 @@ const emit = defineEmits<{
   advanced: []
 }>()
 const syntax = computed(() => looksLikeSyntax(text.value))
+// A link opens what it names, when saved (link-search.ts).
+const links = useLinkSearch(text)
 function enter(event: KeyboardEvent) {
   // The input method's Enter picks its text; it searches nothing yet.
   if (composing(event)) return
   event.preventDefault()
-  emit('submit', text.value)
+  links.submit(text.value, (value) => emit('submit', value))
 }
 function clear() {
   text.value = ''
@@ -42,6 +45,7 @@ function clear() {
         aria-label="搜索"
         enterkeyhint="search"
         @keydown.enter="enter"
+        @input="links.input"
       />
       <button
         v-if="text"

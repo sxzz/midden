@@ -26,6 +26,7 @@ import { FILTER_CARD, type Condition } from '../filter-card'
 import { FILTER_MODES, filterMode, type FilterMode } from '../filter-mode'
 import { folderFilter, localDay, onTab, PROFILE_TYPES } from '../folders'
 import { hasSidebar } from '../layout'
+import { isLink, linkedCollection, NOT_SAVED } from '../link-search'
 import {
   entityType,
   isPlatformId,
@@ -449,6 +450,27 @@ watch(
     words.value = wordsShown()
     modeNote.value = ''
   },
+)
+/**
+ * The search is one link the library lacks (the box opens a saved one,
+ * link-search.ts): said over its results, which are those of its words.
+ */
+const linkMissing = shallowRef(false)
+let linkAsked = 0
+watch(
+  () => form.q,
+  async (q) => {
+    const asked = ++linkAsked
+    linkMissing.value = false
+    if (shared || !isLink(q)) return
+    try {
+      const id = await linkedCollection(q)
+      if (asked === linkAsked) linkMissing.value = !id
+    } catch {
+      // Unsaid: the results are the search's either way.
+    }
+  },
+  { immediate: true },
 )
 /** Search the basic box's text as words, whatever they look like. */
 function searchWords(text: string) {
@@ -1089,6 +1111,14 @@ const MODE_INPUT =
       @submit="searchWords"
       @advanced="mode = 'advanced'"
     />
+    <!-- As the query box's own notes under it. -->
+    <p
+      v-if="linkMissing"
+      class="text-subtle mx-0.5 mb-0 mt-1 text-13"
+      role="status"
+    >
+      {{ NOT_SAVED }}
+    </p>
     <!-- Beside the sidebar the controls are its filter card (below). -->
     <template v-if="!inAside">
       <!-- Filter summary and sort share one line; the sort pickers are named

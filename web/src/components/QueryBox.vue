@@ -17,6 +17,7 @@ import {
 import { call, client } from '../api'
 import { useAnchoredPopover } from '../composables/useAnchoredPopover'
 import { composing } from '../composing'
+import { useLinkSearch } from '../link-search'
 import { PLATFORM_NAMES } from '../platforms'
 import {
   completing,
@@ -62,6 +63,8 @@ const suggest = (
     : client.query.suggest.$get({ query: { kind, prefix } })
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{ submit: [query: string] }>()
+// A link opens what it names, when saved (link-search.ts).
+const links = useLinkSearch(text)
 const AT = /^@/
 /** Text a new term starts right after: nothing, a space or a ( . */
 const OPEN_END = /[\s(]$/
@@ -246,6 +249,10 @@ function complete() {
     }
   }, 120)
 }
+function typed(event: Event) {
+  complete()
+  links.input(event)
+}
 function show(found: Option[]) {
   options.value = found
   active.value = found.length ? 0 : -1
@@ -312,7 +319,9 @@ function submit() {
     input.value?.setSelectionRange(problem.position, problem.position + 1)
     return
   }
-  emit('submit', (input.value?.value ?? text.value).trim())
+  links.submit((input.value?.value ?? text.value).trim(), (query) =>
+    emit('submit', query),
+  )
 }
 /**
  * Focus gone elsewhere in the page closes the list; the window losing it
@@ -436,7 +445,7 @@ const BUTTON =
         "
         :aria-invalid="!!error"
         :aria-describedby="error || parsed ? `${id}-note` : undefined"
-        @input="complete"
+        @input="typed"
         @click="complete"
         @keyup.left="caretMoved"
         @keyup.right="caretMoved"
