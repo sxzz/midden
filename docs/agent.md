@@ -549,6 +549,8 @@ Syntax:
 | `type:post` `type:profile`                                               | Posts or accounts. `GET /aggregate` counts posts unless its query names a type; `/posts` and `/accounts` hold one kind already.                                                                                                                                                                                                                                                         |
 | `sensitive:yes` `sensitive:no`                                           | As `sensitive`.                                                                                                                                                                                                                                                                                                                                                                         |
 
+`sort:` orders the results rather than selecting them: `sort:published`, `sort:published-asc` or `sort:published-desc`, with the orders of the `sort` parameter (`relevance`, `published`, `saved`, `updated`, `storage`, `followers`, `following`). Without a direction it is the order's default, newest, largest or most first; `parsed` writes `-asc` only, since `-desc` is that default. It goes at the top level, once: inside `OR` or after `-` it is `400 query_invalid` (kind `sort_placement`), twice is kind `sort_twice`, and an order not in the list is kind `bad_value`. It wins over the `sort` and `order` parameters and over the folder's order. An order the list cannot take is ignored, and the parameters, the folder's order or the default apply as if it were not there: `followers` and `following` on `/posts`, `published` on `/accounts`, `relevance` without words. On `relevance`, which has no direction, only a direction is ignored. `applied` shows the order used. `GET /aggregate` does not order anything, so there `sort:` has no effect.
+
 Limits, so that one query cannot read everything many times over: at most 16 terms; operators (AND, OR, `-`) nested at most 4 deep; at most 8 alternatives in one `OR`; values of at most 64 characters. A query of nothing but exclusions (`-#ad`) needs something to start from: a term that is not excluded, or the `author`, `tag`, `folder`, `saved_*`, `rel_of` or `related_to` parameters.
 
 Errors are `400 query_invalid` with the offset of the problem:
@@ -570,6 +572,7 @@ from:@alice (is:quote OR is:repost) -mentions:@bob
 rel:mutual:@alice -from:@alice saved:7d
 folder:猫 -tag:seen
 (#art OR #illustration) -sensitive:yes
+cat sort:saved-asc
 ```
 
 Hashtags, mentions, domains, `from:`, `tag:`, `rel:` and words are looked up in indexes; `lang:`, `has:`, dates and the like are tested on each row the others leave. On a large archive, start with one of the former.

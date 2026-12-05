@@ -29,7 +29,7 @@ import {
   image,
   libraryContext,
 } from '#testing/library.ts'
-import { SYSTEM, systemFor, type Principal } from '#users/principal.ts'
+import { PUBLIC, SYSTEM, systemFor, type Principal } from '#users/principal.ts'
 import { adminId } from '#users/users.ts'
 import {
   OWNER_LIMITS,
@@ -453,6 +453,9 @@ function matches(row: Row, node: QueryNode, all: Row[]): boolean {
                 : row.video
     case 'platform':
       return v === 'fake'
+    // An order, which selects everything.
+    case 'sort':
+      return true
     case 'type': {
       const profile = v === 'profile'
       return row.profile === profile
@@ -937,6 +940,77 @@ describe('what the filter can say', () => {
     ).toBe('image')
   })
 
+  test('sort: orders the list, unless the list cannot take it', () => {
+    const compile = (
+      text: string,
+      entityType: string[],
+      principal: Principal = OWNER,
+    ) =>
+      compileQuery(text, {
+        db: ctx.db,
+        types: reader.types,
+        kind: 'all',
+        principal,
+        filter: { entityType: entityType.join(','), sort: 'saved' },
+        scoped: true,
+      })!
+    const { posts, accounts } = reader.types
+    const both = [...posts, ...accounts]
+    const order = (text: string, types: string[], who?: Principal) => {
+      const c = compile(text, types, who)
+      return [c.filter.sort, c.filter.order, c.sortIgnored?.reason]
+    }
+    // The query's order wins over the request's.
+    expect(order('cat sort:published-asc', posts)).toEqual([
+      'published',
+      'asc',
+      undefined,
+    ])
+    expect(order('sort:updated', posts)).toEqual([
+      'updated',
+      undefined,
+      undefined,
+    ])
+    expect(order('sort:followers', accounts)).toEqual([
+      'followers',
+      undefined,
+      undefined,
+    ])
+    // Not for this list: the request's order stays, and the query says why.
+    for (const [text, types, reason] of [
+      ['sort:followers', posts, 'accounts_only'],
+      ['sort:following-asc', both, 'accounts_only'],
+      ['sort:published', accounts, 'posts_only'],
+      ['sort:relevance', posts, 'no_words'],
+    ] as const)
+      expect(order(text, [...types]), text).toEqual([
+        'saved',
+        undefined,
+        reason,
+      ])
+    expect(order('cat sort:storage', posts, PUBLIC)).toEqual([
+      'saved',
+      undefined,
+      'not_public',
+    ])
+    // Relevance keeps, without the direction.
+    expect(order('cat sort:relevance-asc', posts)).toEqual([
+      'relevance',
+      undefined,
+      'no_direction',
+    ])
+    // The term selects nothing: the same rows, the canonical query kept.
+    const sorted = compile('has:image sort:saved-asc', posts)
+    expect(members(sorted.filter, sorted.extra)).toEqual(
+      members(compile('has:image', posts).filter),
+    )
+    expect(sorted.parsed).toBe('has:image sort:saved-asc')
+    expect(compile('sort:storage', posts).filter).toEqual({
+      entityType: posts.join(','),
+      sort: 'storage',
+    })
+  })
+
   test('folder: in the query reads as folder= does', () => {
     const folder = ctx.db.get<{ id: string }>(sql`SELECT id FROM folders`)!.id
     const a = readSearch(reader, 'posts', { q: ['folder:imgs cat'] })
@@ -944,6 +1018,28 @@ describe('what the filter can say', () => {
     expect(a.extra).toBeUndefined()
     expect(b.extra).toBeUndefined()
     expect(a.filter).toEqual(b.filter)
+  })
+
+  test('sort: over the request’s order, over the folder’s', () => {
+    const folder = createFolder(ctx.db, adminId(ctx.db), {
+      name: 'ordered',
+      filter: 'entity_type=fake.post&sort=storage&order=asc',
+    })
+    const order = (params: Record<string, string[]>) => {
+      const { filter } = readSearch(reader, 'posts', {
+        folder: [folder.id],
+        ...params,
+      })
+      return [filter.sort, filter.order]
+    }
+    expect(order({})).toEqual(['storage', 'asc'])
+    expect(order({ sort: ['saved'] })).toEqual(['saved', 'asc'])
+    expect(order({ q: ['sort:published'] })).toEqual(['published', undefined])
+    expect(
+      order({ q: ['sort:updated-asc'], sort: ['saved'], order: ['desc'] }),
+    ).toEqual(['updated', 'asc'])
+    // Not for this list: as if unsaid.
+    expect(order({ q: ['sort:followers'] })).toEqual(['storage', 'asc'])
   })
 
   test('only exclusions need a scope', () => {

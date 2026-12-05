@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import { newId } from '#db/id.ts'
 import { collections, library } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
+import { capture, entity, graph, libraryContext } from '#testing/library.ts'
 import { adminPrincipal } from '#testing/principals.ts'
 import { inlineCollections, inlineListing, inlineThumbnail } from './inline.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
@@ -190,4 +191,42 @@ test('a link is the one collection it names, as the web app’s search box finds
   expect(find('https://x.com/mountain_log/status/1860000000000000002')).toEqual(
     [],
   )
+})
+
+test('without words, the web app’s order: posts as published, accounts as saved; sort: as written', async () => {
+  const published: Record<string, string> = {
+    p1: '2026-01-01T00:00:00Z',
+    p2: '2026-01-03T00:00:00Z',
+    p3: '2026-01-02T00:00:00Z',
+  }
+  const made = libraryContext((req) => {
+    const id = req.externalId
+    const type = id.startsWith('p') ? 'fake.post' : 'fake.profile'
+    return {
+      text: id,
+      graph: graph([entity('root', type, id)]),
+      ...(published[id] ? { publishedAt: published[id] } : {}),
+    }
+  })
+  ctx = made.ctx as AccountsContext
+  const ids: Record<string, string> = {}
+  for (const id of ['p1', 'p2', 'p3'])
+    ids[id] = (await capture(ctx, `https://fake.test/p/${id}`)).collectionId
+  for (const id of ['701', '702'])
+    ids[id] = (await capture(ctx, `https://fake.test/u/${id}`)).collectionId
+  // Captured again: updated last, saved first.
+  await capture(ctx, 'https://fake.test/u/701')
+  const names = Object.fromEntries(Object.entries(ids).map(([k, v]) => [v, k]))
+  const find = (text: string) =>
+    inlineCollections({ ctx: ctx! }, adminPrincipal(ctx!.db), text).map(
+      (id) => names[id],
+    )
+  expect(find('type:post')).toEqual(['p2', 'p3', 'p1'])
+  expect(find('type:profile')).toEqual(['702', '701'])
+  expect(find('type:post sort:updated')).toEqual(['p3', 'p2', 'p1'])
+  expect(find('type:post sort:published-asc')).toEqual(['p1', 'p3', 'p2'])
+  expect(find('type:profile sort:updated')).toEqual(['701', '702'])
+  // Not for this list: left out quietly, the default order kept.
+  expect(find('type:post sort:followers')).toEqual(['p2', 'p3', 'p1'])
+  expect(find('type:profile sort:published')).toEqual(['702', '701'])
 })

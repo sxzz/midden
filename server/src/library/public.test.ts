@@ -857,6 +857,25 @@ describe('public lists', () => {
     expect(posts.items.map((item) => item.id)).toEqual(byName('a1', 'r1', 'm1'))
   })
 
+  test('sort: in the visitor’s query orders the list, unless it is the owner’s', async () => {
+    const all = ['a1', 'm1', 'r1', 'x1', 'q1', 'e3']
+    const { list } = await tagged(...all)
+    const q = (text: string) => `?q=${encodeURIComponent(text)}`
+    expect(await list(q('sort:published-asc'))).toEqual(
+      await list('?order=asc'),
+    )
+    // Over the visitor's own order.
+    expect(await list(`${q('sort:updated')}&sort=published&order=asc`)).toEqual(
+      await list('?sort=updated'),
+    )
+    // Save time and size are left out, not refused: the visitor's order
+    // stays.
+    for (const sort of ['saved', 'storage-asc'])
+      expect(await list(`${q(`sort:${sort}`)}&order=asc`)).toEqual(
+        await list('?order=asc'),
+      )
+  })
+
   test('accounts updated last first by default', async () => {
     const { c, ids, read } = await setup()
     const folder = createFolder(c.db, adminId(c.db), {

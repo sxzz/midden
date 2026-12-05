@@ -68,8 +68,8 @@ const PLAIN = 4096
  * The collections an inline query asks for: the one a midden link or a
  * platform's link names, as the web app's search box finds it
  * (`collectionOfLink`), else what the words find as its search would (the
- * same query language, the asker's own notes and tags), newest first
- * without any.
+ * same query language, the asker's own notes and tags, `sort:` included),
+ * in the web's default order without words (`defaultOrder`).
  */
 export function inlineCollections(
   p: PreviewContext & { bot?: string },
@@ -110,14 +110,33 @@ export function inlineCollections(
     throw error
   }
   if (compiled?.contradiction) return []
+  // A `sort:` the list cannot take is left out quietly (`sortIgnored`).
+  const filter = { ...compiled?.filter }
+  if (!filter.sort && !filter.q?.trim()) filter.sort = defaultOrder(ctx, filter)
   return listCollections(
     ctx,
-    compiled?.filter ?? {},
+    filter,
     undefined,
     undefined,
     INLINE_RESULTS,
     compiled?.extra,
   ).items.map((view) => view.id)
+}
+
+/**
+ * The web app's order of a list without words (`listSort`): accounts
+ * alone by when they were saved, anything with posts by when it was
+ * published, as the posts tab, the default, is.
+ */
+function defaultOrder(
+  ctx: PreviewContext['ctx'],
+  filter: { entityType?: string },
+): string {
+  const accounts = ctx.platforms.types().accounts
+  const types = filter.entityType?.split(',') ?? []
+  return types.length && types.every((t) => accounts.includes(t))
+    ? 'saved'
+    : 'published'
 }
 
 function cut(value: string, max: number): string {

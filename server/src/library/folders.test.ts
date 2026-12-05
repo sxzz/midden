@@ -359,6 +359,35 @@ describe('folders', () => {
     ).toThrow(/never closed/)
   })
 
+  test('a sort: in its query is its order, kept apart', () => {
+    const c = setup()
+    const filtered = createFolder(c.db, adminId(c.db), {
+      name: 'f',
+      filter: 'q=cat+sort%3Apublished-asc&sort=saved&order=desc',
+    })
+    expect(filtered).toMatchObject({
+      query: 'cat',
+      sort: 'published',
+      order: 'asc',
+    })
+    const queried = createFolder(c.db, adminId(c.db), {
+      name: 'q',
+      query: 'sort:storage has:image',
+    })
+    expect(queried).toMatchObject({ query: 'has:image', sort: 'storage' })
+    expect(queried.order ?? '').toBe('')
+    // Only the order: no query left.
+    const edited = updateFolder(c.db, adminId(c.db), queried.id, {
+      query: 'sort:updated-asc',
+    })
+    expect(edited).toMatchObject({ query: '', sort: 'updated', order: 'asc' })
+    // Malformed, as anywhere.
+    for (const query of ['a OR sort:saved', 'sort:saved sort:updated'])
+      expect(() =>
+        createFolder(c.db, adminId(c.db), { name: query, query }),
+      ).toThrow()
+  })
+
   test('reject what the list rejects, and bad names', () => {
     const c = setup()
     for (const filter of [

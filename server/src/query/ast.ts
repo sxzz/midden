@@ -6,6 +6,7 @@
 import { domainOf, foldHashtag } from '#library/facet-values.ts'
 import { KEYS, type Key } from './keys.ts'
 import { parse, SyntaxError as PeggySyntaxError } from './parser.generated.ts'
+import { readSort, SORTS, sortValue } from './sort.ts'
 
 const ENDS_IN_OR = /\bOR\s*$/
 const EMPTY_GROUP = /^\(\s*\)/
@@ -45,6 +46,9 @@ export const QUERY_ERROR_KINDS = [
   'unknown_account',
   'ambiguous_account',
   'only_exclusions',
+  // The order (`sort:`)
+  'sort_placement',
+  'sort_twice',
   // What a share's visitor may not ask
   'not_public',
 ] as const
@@ -396,6 +400,16 @@ function canonicalValue(key: Key, raw: string): string | BadValue {
             error:
               'saved: takes a date (YYYY-MM-DD) or a number of days or hours (7d, 12h).',
           }
+    case 'sort': {
+      const sort = readSort(value)
+      const allowed = SORTS.join(', ')
+      return sort
+        ? sortValue(sort)
+        : {
+            error: `sort: takes ${allowed}, each with -asc or -desc for its direction if not the default.`,
+            detail: { key, value, allowed },
+          }
+    }
     case 'tag':
     case 'note':
     case 'folder':
@@ -568,7 +582,33 @@ export function parseQuery(
   if (raw.type === 'empty') return undefined
   const node = build(raw)
   checkLimits(node, limits)
+  checkSort(node)
   return node
+}
+
+/**
+ * `sort:` orders the whole list: one, at the top level (a group there is
+ * the top level), never inside OR or `-`.
+ */
+function checkSort(node: QueryNode): void {
+  const top = node.type === 'and' ? node.items : [node]
+  let seen = false
+  for (const { leaf } of leaves(node)) {
+    if (leaf.type !== 'atom' || leaf.key !== 'sort') continue
+    if (!top.includes(leaf))
+      throw new QueryError(
+        'sort: orders the whole query: write it at the top level, not inside OR or after -.',
+        leaf.start,
+        'sort_placement',
+      )
+    if (seen)
+      throw new QueryError(
+        'Only one sort: in a query.',
+        leaf.start,
+        'sort_twice',
+      )
+    seen = true
+  }
 }
 
 /** Whether a query asks for nothing but exclusions. */

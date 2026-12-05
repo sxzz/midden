@@ -39,7 +39,9 @@ const TEXT: Record<QueryErrorKind, (d: QueryErrorDetail) => string> = {
   bad_hashtag: (d) => `#${d.value ?? ''} 不是话题：只能有文字、数字和 _`,
   bad_value: (d) =>
     d.allowed
-      ? `${d.key}: 只能是 ${String(d.allowed).replaceAll(', ', '、')}`
+      ? `${d.key}: 只能是 ${String(d.allowed).replaceAll(', ', '、')}${
+          d.key === 'sort' ? '，可加-asc或-desc' : ''
+        }`
       : `${d.key}: 要写${TAKES[String(d.key)] ?? '有效的值'}`,
   no_replies: () => '收藏库不记录哪些动态是回复，没有is:reply',
   too_many_terms: (d) => `最多${d.max}项，这里有${d.count}项`,
@@ -56,6 +58,8 @@ const TEXT: Record<QueryErrorKind, (d: QueryErrorDetail) => string> = {
   ambiguous_account: (d) =>
     `${d.value} 对应${d.count}个账号，请写成x:@用户名或账号键`,
   not_public: (d) => `分享中不能用${d.key}:`,
+  sort_placement: () => 'sort: 不能放在OR或-里',
+  sort_twice: () => '只能有一个sort:',
   only_exclusions: () =>
     '只有排除（-）的查询需要一个起点：since:、until:、within:、saved:、from:、folder:或tag:',
 }

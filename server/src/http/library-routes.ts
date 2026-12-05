@@ -257,13 +257,19 @@ function listQuery(
       })
     : undefined
   const extra = bothExtras(inFolder?.extra, compiled?.extra)
+  const ordered = !!compiled?.sort
   return {
     ignored: ignoredOf(ignored, compiled?.ignored),
     filter: {
       ...(compiled?.filter ?? base),
-      // The folder's order unless the request gives one.
-      ...(folder && !own.sort && folder.sort ? { sort: folder.sort } : {}),
-      ...(folder && !own.order && folder.order ? { order: folder.order } : {}),
+      // The folder's order unless the request or the query's `sort:` gives
+      // one.
+      ...(folder && !ordered && !own.sort && folder.sort
+        ? { sort: folder.sort }
+        : {}),
+      ...(folder && !ordered && !own.order && folder.order
+        ? { order: folder.order }
+        : {}),
     },
     ...(extra ? { extra } : {}),
   }

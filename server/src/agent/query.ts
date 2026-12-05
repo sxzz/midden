@@ -630,11 +630,17 @@ export function readSearch(r: AgentReader, kind: Kind, params: Params): Search {
         ...timeZone,
       })
     : undefined
+  const ordered = !!compiled?.sort
   const filter: CollectionFilter = {
     ...(compiled?.filter ?? base),
-    // The folder's order unless the request gives one.
-    ...(folder && !own.sort && folder.sort ? { sort: folder.sort } : {}),
-    ...(folder && !own.order && folder.order ? { order: folder.order } : {}),
+    // The folder's order unless the request or the query's `sort:` gives
+    // one.
+    ...(folder && !ordered && !own.sort && folder.sort
+      ? { sort: folder.sort }
+      : {}),
+    ...(folder && !ordered && !own.order && folder.order
+      ? { order: folder.order }
+      : {}),
   }
   const extra = bothExtras(inFolder?.extra, compiled?.extra)
   const searching = !!filter.q?.trim()

@@ -4,6 +4,8 @@ import { folders } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { OWNER_LIMITS, parseQuery } from '#query/ast.ts'
 import { filterToQuery } from '#query/convert.ts'
+import { printQuery } from '#query/print.ts'
+import { withoutSort, type SortTerm } from '#query/sort.ts'
 import { sees, type Seeing } from '#users/principal.ts'
 import { pruneTags } from './annotations.ts'
 import { parseFilterQuery } from './filter-query.ts'
@@ -107,7 +109,25 @@ function platformsOnly(raw: string): string {
   return params.toString()
 }
 
-/** What a user's folder keeps of its input; absent parts stay as they are. */
+/**
+ * A query without its `sort:`, which a folder keeps as its order instead,
+ * and that order; the text as given without one.
+ */
+function apart(text: string): { query: string; sort?: SortTerm } {
+  const { node, sort } = withoutSort(parseQuery(text, OWNER_LIMITS))
+  return sort ? { query: printQuery(node), sort } : { query: text }
+}
+
+/** The folder's order a query's `sort:` names. */
+const orderOf = (sort: SortTerm) => ({
+  sort: sort.sort,
+  order: sort.order ?? '',
+})
+
+/**
+ * What a user's folder keeps of its input; absent parts stay as they are.
+ * A `sort:` in its query is its order, over the input's own.
+ */
 function stored(
   db: Executor,
   userId: string,
@@ -123,8 +143,8 @@ function stored(
     const rest = new URLSearchParams(canonical)
     rest.delete('q')
     const converted = filterToQuery(rest.toString())
-    const q = filter.q?.trim()
-    if (q) parseQuery(q, OWNER_LIMITS)
+    const own = filter.q?.trim() ? apart(filter.q.trim()) : undefined
+    const q = own?.query
     const query = q ? `(${q}) ${converted.query}`.trim() : converted.query
     // The query's own dates (`since:`, `saved:7d`) count days where the
     // list did: its zone.
@@ -133,6 +153,7 @@ function stored(
     const tz = converted.tz || (q ? zone : '')
     return {
       ...converted,
+      ...(own?.sort ? orderOf(own.sort) : {}),
       tz,
       query: storedQuery(db, userId, types, query, tz, self),
     }
@@ -159,7 +180,9 @@ function stored(
   }
   if (input.query !== undefined) {
     if (input.query.length > MAX_QUERY) throw new AppError('invalid_filter')
-    out.query = storedQuery(db, userId, types, input.query, out.tz ?? '', self)
+    const own = apart(input.query)
+    if (own.sort) Object.assign(out, orderOf(own.sort))
+    out.query = storedQuery(db, userId, types, own.query, out.tz ?? '', self)
   }
   return out
 }

@@ -26,6 +26,16 @@ function shape(node: QueryNode | undefined): unknown {
 }
 
 const read = (text: string) => shape(parseQuery(text))
+
+function thrown(text: string): QueryError {
+  try {
+    parseQuery(text)
+  } catch (error_) {
+    if (error_ instanceof QueryError) return error_
+    throw error_
+  }
+  throw new Error(`${text} parsed`)
+}
 const canonical = (text: string) => printQuery(parseQuery(text))
 
 function error(text: string): { message: string; position: number } {
@@ -68,6 +78,8 @@ const PARSE_ERRORS: Partial<
     ),
     { max: LIMITS.alternatives },
   ],
+  sort_placement: ['a OR sort:published', {}],
+  sort_twice: ['sort:published a sort:saved', {}],
 }
 
 describe('errors', () => {
@@ -115,6 +127,48 @@ describe('errors', () => {
     expect(
       [...Object.keys(PARSE_ERRORS), ...archive, ...unreached].toSorted(),
     ).toEqual([...QUERY_ERROR_KINDS].toSorted())
+  })
+})
+
+describe('sort:', () => {
+  test('an order and its direction, the default one left unsaid', () => {
+    expect(read('sort:published')).toBe('sort:published')
+    expect(read('sort:Published-DESC')).toBe('sort:published')
+    expect(read('sort:saved-asc')).toBe('sort:saved-asc')
+    expect(read('cats sort:followers-asc has:image')).toEqual({
+      and: ['word cats', 'sort:followers-asc', 'has:image'],
+    })
+    // Relevance has no direction: one written stays, to be ignored.
+    expect(read('sort:relevance-desc')).toBe('sort:relevance-desc')
+    expect(canonical('a  sort:updated-desc')).toBe('a sort:updated')
+    expect(canonical('sort:storage-asc')).toBe('sort:storage-asc')
+    // A group at the top level is the top level.
+    expect(read('a (b sort:storage)')).toEqual({
+      and: ['word a', 'word b', 'sort:storage'],
+    })
+  })
+
+  test('one, at the top level, naming an order', () => {
+    for (const [text, kind] of [
+      ['sort:likes', 'bad_value'],
+      ['sort:published-up', 'bad_value'],
+      ['sort:-published', 'bad_value'],
+      ['-sort:published', 'sort_placement'],
+      ['a -(b sort:saved)', 'sort_placement'],
+      ['(a sort:saved) OR b', 'sort_placement'],
+      ['sort:saved sort:saved', 'sort_twice'],
+    ] as const)
+      expect([text, thrown(text).kind]).toEqual([text, kind])
+    expect(thrown('a sort:likes')).toMatchObject({
+      position: 2,
+      detail: {
+        key: 'sort',
+        value: 'likes',
+        allowed:
+          'relevance, published, saved, updated, storage, followers, following',
+      },
+    })
+    expect(thrown('a OR sort:saved')).toMatchObject({ position: 5 })
   })
 })
 

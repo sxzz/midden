@@ -12,7 +12,8 @@
     'reposted-by', 'saved-since', 'saved-until', 'sensitive', 'protected',
     'mentions', 'platform', 'related',
     'reposts', 'quotes', 'domain', 'folder', 'within', 'saved', 'since',
-    'until', 'state', 'from', 'lang', 'type', 'note', 'has', 'rel', 'tag',
+    'until', 'state', 'from', 'lang', 'type', 'note', 'sort', 'has', 'rel',
+    'tag',
     'is', 'by',
   ]
 

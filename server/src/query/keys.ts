@@ -28,6 +28,8 @@ export const KEYS = [
   'state',
   'type',
   'sensitive',
+  // The list's order, not a condition (`sort.ts`).
+  'sort',
 ] as const
 
 export type Key = (typeof KEYS)[number]

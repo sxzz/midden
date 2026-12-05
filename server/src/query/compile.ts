@@ -52,6 +52,7 @@ import { filterConditions, withoutContradictions } from './contradiction.ts'
 import { BEYOND_SHARE } from './keys.ts'
 import { dropTerms, orderPostOnly, postOnly, type PostOnly } from './kind.ts'
 import { printQuery } from './print.ts'
+import { applySort, readSort, type SortIgnored, type SortTerm } from './sort.ts'
 import type { Executor } from '#db/client.ts'
 import type { Contradiction } from '@midden/shared'
 
@@ -129,6 +130,13 @@ export interface CompiledQuery {
   ignored?: PostOnly[]
   /** Two of its conditions exclude each other: it selects nothing. */
   contradiction?: Contradiction
+  /**
+   * The order its `sort:` gives, in `filter` too (over the request's),
+   * when the list takes it; none without one, or for one it ignored.
+   */
+  sort?: SortTerm
+  /** Its `sort:` (or the direction of it) the list did not take, and why. */
+  sortIgnored?: { value: string; reason: SortIgnored }
 }
 
 /**
@@ -702,6 +710,9 @@ class Compiler {
         }
       case 'platform':
         return { where: rootTypeSQL(this.typesOf(value, at)), cost: 4 }
+      // The order leaves the tree before it is compiled (`sortOf`).
+      case 'sort':
+        return TRUE
       case 'type':
         return {
           where: rootTypeSQL(
@@ -948,6 +959,43 @@ function mediaKind(node: Expanded): string | undefined {
 }
 
 /**
+ * The order a `sort:` term gives the list the filter now selects, set in
+ * the filter over the request's own; or why the list ignores it. Accounts
+ * alone, posts alone or both, by the entity types the list and the query
+ * leave.
+ */
+function sortOf(
+  leaf: Leaf,
+  filter: CollectionFilter,
+  o: CompileOptions,
+): Pick<CompiledQuery, 'sort' | 'sortIgnored'> {
+  const term = readSort(leaf.value)!
+  const types = filter.entityType
+    ? filter.entityType.split(',')
+    : o.kind === 'posts'
+      ? o.types.posts
+      : o.kind === 'accounts'
+        ? o.types.accounts
+        : [...o.types.posts, ...o.types.accounts]
+  const accounts = types.every((t) => o.types.accounts.includes(t))
+  const posts = types.every((t) => o.types.posts.includes(t))
+  const { sort, ignored } = applySort(term, {
+    kind: accounts ? 'profile' : posts ? 'post' : 'all',
+    searching: !!filter.q?.trim(),
+    shared: !sees(o.principal).wholeLibrary,
+  })
+  if (sort) {
+    filter.sort = sort.sort
+    if (sort.order) filter.order = sort.order
+    else delete filter.order
+  }
+  return {
+    ...(sort ? { sort } : {}),
+    ...(ignored ? { sortIgnored: { value: leaf.value, reason: ignored } } : {}),
+  }
+}
+
+/**
  * Compile a query: its canonical form, the filter with what it says in the
  * filter's own terms, and SQL for the rest. Throws `QueryError`.
  */
@@ -1166,6 +1214,16 @@ function compileNode(
     }
   }
   let expanded = c.expand(node, o.within ? [o.within] : [])
+  // The order is no condition: it leaves the tree before anything reads
+  // it (`checkSort` keeps it to the top level, once).
+  const sortAtom = conjuncts(expanded).find((n) => atom(n, 'sort')) as
+    Leaf | undefined
+  if (sortAtom)
+    expanded = dropTerms(expanded, (n) => n === sortAtom) ?? {
+      type: 'all',
+      start: node.start,
+      end: node.end,
+    }
   const left = new Set<PostOnly>()
   if (o.ignorePostTerms) {
     // Nothing left of it selects what the list does without it.
@@ -1227,14 +1285,16 @@ function compileNode(
   } else if (theirs.length) filter.q = theirs.join(' ')
   for (const { text, notes } of phrases)
     parts.push({ where: holdsOrNoted('k', fold(text), notes), cost: 5 })
+  const ordered = sortAtom ? sortOf(sortAtom, filter, o) : {}
   // Only what the filter cannot say makes SQL of its own: a query the
   // filter says all of runs as the filter does.
-  if (!parts.length) return { node, parsed, filter, ...ignored }
+  if (!parts.length) return { node, parsed, filter, ...ignored, ...ordered }
   return {
     node,
     parsed,
     filter,
     ...ignored,
+    ...ordered,
     extra: {
       ctes: c.ctes,
       where: sql.join(

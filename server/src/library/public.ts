@@ -23,6 +23,7 @@ import {
   listCollections,
   type Author,
   type AuthorFilter,
+  type CollectionFilter,
   type FilterCounts,
   type Narrowing,
   type QueryExtra,
@@ -38,6 +39,7 @@ import {
 import { openShare, type OpenShare, type ShareTarget } from './shares.ts'
 import { suggestWithin, type Suggestion, type SuggestKind } from './suggest.ts'
 import type { PostOnly } from '#query/kind.ts'
+import type { SortTerm } from '#query/sort.ts'
 import type {
   CollectionView,
   EntityVersionView,
@@ -270,7 +272,12 @@ const said = (value: unknown) =>
 function visitorNarrowing(
   ctx: ReadContext,
   params: Omit<PublicListQuery, 'related_to' | 'cursor'>,
-): { narrow: Narrowing; extra?: QueryExtra; ignored: PostOnly[] } {
+): {
+  narrow: Narrowing
+  extra?: QueryExtra
+  ignored: PostOnly[]
+  sort?: SortTerm
+} {
   const given = collectionFilter(params)
   // On the accounts tab what only posts have is left out, the visitor's
   // own conditions alone: the share's are its reach, never widened.
@@ -298,7 +305,12 @@ function visitorNarrowing(
         ...(visitor.timeZone ? { timeZone: visitor.timeZone } : {}),
       })
     : undefined
-  const filter = compiled?.filter ?? own
+  // The query's `sort:` orders the list, as the visitor's own order would.
+  const {
+    sort: _sort,
+    order: _order,
+    ...filter
+  }: CollectionFilter = compiled?.filter ?? own
   const narrow: Narrowing = {}
   for (const [key, value] of Object.entries(filter)) {
     if (!said(value)) continue
@@ -310,6 +322,7 @@ function visitorNarrowing(
     narrow,
     ...(compiled?.extra ? { extra: compiled.extra } : {}),
     ignored: ignoredOf(ignored, compiled?.ignored),
+    ...(compiled?.sort ? { sort: compiled.sort } : {}),
   }
 }
 
@@ -334,9 +347,14 @@ function publicSelection(
     ...(contradiction ? { contradiction } : {}),
     base: {
       ...base,
+      // The query's `sort:` first, then the visitor's order.
       sort:
-        params.sort || (visitor.narrow.q?.trim() ? 'relevance' : PUBLIC_SORT),
-      order: params.order || 'desc',
+        visitor.sort?.sort ||
+        params.sort ||
+        (visitor.narrow.q?.trim() ? 'relevance' : PUBLIC_SORT),
+      order: visitor.sort
+        ? (visitor.sort.order ?? 'desc')
+        : params.order || 'desc',
     },
     narrow: visitor.narrow,
     extra: bothExtras(extra, visitor.extra),
