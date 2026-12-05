@@ -1,12 +1,19 @@
 import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
+import * as v from 'valibot'
 import { afterEach, describe, expect, test } from 'vitest'
 import { collections, relationFetches, submissions } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
 import { adminId } from '#users/users.ts'
 import { captureHandlers } from './handlers.ts'
-import { DEFAULT_OPTIONS, resolveOptions, type OptionsBody } from './options.ts'
+import {
+  DEFAULT_OPTIONS,
+  OptionsBody,
+  resolveOptions,
+  storedOptions,
+  type CaptureOptions,
+} from './options.ts'
 import { captureURL, recordDetail, recordPage } from './records.ts'
 import {
   continueTimeline,
@@ -167,30 +174,30 @@ describe.each(['submit', 'update'] as const)('options when %s', (path) => {
 
   test('the newest N count posts as listed', async () => {
     const c = setup()
-    await run(c, { count: 3, media_only: true })
-    expect(saved(c).posts).toEqual([1, 3])
+    await run(c, { count: 3, capture_references: false })
+    // The repost 3, the original itself, is left out but counts.
+    expect(saved(c).posts).toEqual([1, 2])
   })
 
   test('at most N count the posts kept, reading on until them', async () => {
     const c = setup()
-    await run(c, { posts: 'max', count: 3, media_only: true })
-    // 1 and 3 on the first page, 5 on the second; the page is kept whole.
-    expect(saved(c).posts).toEqual([1, 3, 5, 6])
+    await run(c, { posts: 'max', count: 3, capture_references: false })
+    // 1 and 2 on the first page, 4 on the second; the page is kept whole.
+    expect(saved(c).posts).toEqual([1, 2, 4, 5, 6])
   })
 
-  test('media only', async () => {
+  test('media only and without shared posts are no longer options', async () => {
     const c = setup()
-    await run(c, { media_only: true })
+    // Older callers may still send them: accepted, and ignored.
+    const record = await run(
+      c,
+      v.parse(OptionsBody, { media_only: true, include_shared: false }),
+    )
     expect(saved(c)).toEqual({
-      posts: [1, 3, 5, 6],
-      references: [1003, 1006],
+      posts: [1, 2, 3, 4, 5, 6],
+      references: [1002, 1003, 1006],
     })
-  })
-
-  test('without quotes and reposts', async () => {
-    const c = setup()
-    await run(c, { include_shared: false })
-    expect(saved(c)).toEqual({ posts: [1, 4, 5], references: [] })
+    expect(record.options).toEqual(DEFAULT_OPTIONS)
   })
 
   test('without the posts they refer to', async () => {
@@ -246,11 +253,11 @@ describe('until saved posts, from a link', () => {
 })
 
 describe('continuing keeps the options', () => {
-  // Media on odd posts; a cap of 3 stops each read after a page.
+  // Pure reposts on even posts; a cap of 3 stops each read after a page.
   const timeline = Array.from({ length: 12 }, (_, i) => ({
     id: i + 1,
-    type: 'post' as const,
-    media: i % 2 === 0,
+    type: i % 2 === 0 ? ('post' as const) : ('repost' as const),
+    media: true,
     age: i,
   }))
 
@@ -258,7 +265,7 @@ describe('continuing keeps the options', () => {
     const c = setup(timeline, 3)
     const record = await paths.submit(c, {
       posts: 'until_existing',
-      media_only: true,
+      capture_references: false,
     })
     expect(record.pages).toMatchObject({ capped: true })
     expect(saved(c).posts).toEqual([1, 3])
@@ -271,7 +278,7 @@ describe('continuing keeps the options', () => {
       .where(eq(submissions.parentSubmission, record.id))
       .all()
       .filter((row) => row.options?.posts === 'until_existing')
-    expect(pages.map((p) => p.options?.mediaOnly)).toContain(true)
+    expect(pages.map((p) => p.options?.captureReferences)).toContain(false)
     expect(recordDetail(c.db, record.id).options).toEqual(record.options)
   })
 
@@ -279,7 +286,7 @@ describe('continuing keeps the options', () => {
     const c = setup(timeline, 3)
     const record = await paths.update(c, {
       posts: 'until_existing',
-      media_only: true,
+      capture_references: false,
     })
     const profile = updateDetail(c.db, record.id).profiles[0]!
     expect(profile.posts).toMatchObject({ capped: true })
@@ -288,7 +295,7 @@ describe('continuing keeps the options', () => {
     expect(saved(c).posts).toEqual([1, 3, 5])
     expect(updateRecord(c.db, record.id).options).toMatchObject({
       posts: 'until_existing',
-      mediaOnly: true,
+      captureReferences: false,
     })
   })
 })
@@ -341,12 +348,15 @@ describe('older posts', () => {
       { target: 'collection', id: collectionId },
       {
         userId: adminId(c.db),
-        options: resolveOptions({ media_only: true }),
+        options: resolveOptions({ capture_references: false }),
         older: true,
       },
     )
     await c.queue.drain()
-    expect(saved(c).posts).toEqual([1, 2, 3, 5, 6])
+    expect(saved(c)).toEqual({
+      posts: [1, 2, 3, 4, 5, 6],
+      references: [1002, 1003],
+    })
     expect(() =>
       startUpdate(
         c,
@@ -359,4 +369,44 @@ describe('older posts', () => {
       ),
     ).toThrow('不支持')
   })
+})
+
+describe('options stored before media only and shared posts were dropped', () => {
+  // As a watch or an update made then holds them.
+  const old = {
+    ...DEFAULT_OPTIONS,
+    mediaOnly: true,
+    includeShared: false,
+  } as CaptureOptions
+
+  test('read without them', () => {
+    expect(storedOptions(old)).toEqual(DEFAULT_OPTIONS)
+    expect(storedOptions({ ...old, since: 'x' })).toEqual({
+      ...DEFAULT_OPTIONS,
+      since: 'x',
+    })
+  })
+
+  test('keep every post', async () => {
+    const c = setup()
+    const { collectionId } = captureURL(
+      c,
+      PROFILE,
+      adminId(c.db),
+      undefined,
+      resolveOptions({ posts: 'none' }),
+    )
+    await c.queue.drain()
+    startUpdate(
+      c,
+      { target: 'collection', id: collectionId },
+      { userId: adminId(c.db), options: old },
+    )
+    await c.queue.drain()
+    expect(saved(c).posts).toEqual([1, 2, 3, 4, 5, 6])
+  })
+})
+
+test('the request body still rejects names it does not know', () => {
+  expect(() => v.parse(OptionsBody, { media: true })).toThrow()
 })

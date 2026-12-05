@@ -605,7 +605,7 @@ Lists take commas or repeated keys (`tag=a,b` or `tag=a&tag=b`). Times are RFC 3
 
 Writes need the admin's `rw` token; with `ro`, or another user's token, they answer `403 forbidden`. Send JSON bodies with `Content-Type: application/json`. Captures and updates accept an `Idempotency-Key` header: the same key returns the same record instead of starting another.
 
-Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `media_only`, `include_shared`, `capture_references`, `relations` (also read following and followers lists), `max_file_mb` (the largest media file to download, in MiB; default `0`, no limit; with a limit, a larger file keeps only its thumbnail and can be downloaded by hand in the web app).
+Capture options (`options`, all optional, the same as the web app's update sheet): `posts` (`latest` with `count`, `until_existing`, `max` with optional `count`, or `none`), `since_days` (1, 7, 30, 90 or 365), `capture_references`, `relations` (also read following and followers lists), `max_file_mb` (the largest media file to download, in MiB; default `0`, no limit; with a limit, a larger file keeps only its thumbnail and can be downloaded by hand in the web app). Every post on a timeline page that was read is saved (but pure reposts without `capture_references`): `posts` and `since_days` only decide whether another page is read. `media_only` and `include_shared` are no longer options; they are accepted and ignored.
 
 ### POST /agent/v1/captures
 

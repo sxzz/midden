@@ -5,11 +5,11 @@ import type { CaptureContext } from './context.ts'
 /**
  * How much of a profile's timeline a capture reads:
  * - `none`: the profile alone;
- * - `latest`: its newest `count` posts as listed, filtered or not;
+ * - `latest`: its newest `count` posts as listed;
  * - `until_existing`: pages until one lists a post saved before, then one
  *   page more, at most `TIMELINE_CAP` posts (continuable);
- * - `max`: until `count` posts pass the filters and the date range, or all
- *   of them.
+ * - `max`: until `count` posts are kept within the date range, or all of
+ *   them.
  *
  * These and the date range only decide whether to read another page: every
  * post a page read lists is saved (`runRelated`).
@@ -49,10 +49,10 @@ export interface CaptureOptions {
    * Older posts on a page read are saved too, without their references.
    */
   sinceDays?: (typeof sinceDays)[number]
-  mediaOnly: boolean
-  /** Keep quotes and pure reposts. */
-  includeShared: boolean
-  /** Capture the posts quotes and reposts refer to. */
+  /**
+   * Capture the posts quotes and reposts refer to. Without them a pure
+   * repost, which is the original itself, is left out too.
+   */
   captureReferences: boolean
   /** Also fetch the following and followers lists. */
   relations: boolean
@@ -76,28 +76,31 @@ export interface StoredOptions extends CaptureOptions {
 export const DEFAULT_OPTIONS: CaptureOptions = Object.freeze({
   posts: 'latest',
   count: DEFAULT_LATEST,
-  mediaOnly: false,
-  includeShared: true,
   captureReferences: true,
   relations: false,
   maxFileMb: DEFAULT_MAX_FILE_MB,
 })
 
 /** The request body both `/captures` and `/updates` take; all optional. */
-export const OptionsBody = v.strictObject({
-  posts: v.optional(v.picklist(postModes)),
-  count: v.optional(
-    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_POSTS)),
-  ),
-  since_days: v.optional(v.picklist(sinceDays)),
-  media_only: v.optional(v.boolean()),
-  include_shared: v.optional(v.boolean()),
-  capture_references: v.optional(v.boolean()),
-  relations: v.optional(v.boolean()),
-  max_file_mb: v.optional(
-    v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_FILE_MB)),
-  ),
-})
+export const OptionsBody = v.pipe(
+  v.strictObject({
+    posts: v.optional(v.picklist(postModes)),
+    count: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_POSTS)),
+    ),
+    since_days: v.optional(v.picklist(sinceDays)),
+    capture_references: v.optional(v.boolean()),
+    relations: v.optional(v.boolean()),
+    max_file_mb: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_FILE_MB)),
+    ),
+    // Dropped, since every post a page lists is kept: still accepted from
+    // older callers, and ignored.
+    media_only: v.optional(v.boolean()),
+    include_shared: v.optional(v.boolean()),
+  }),
+  v.transform(({ media_only: _, include_shared: __, ...options }) => options),
+)
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- schema and type share the name
 export type OptionsBody = v.InferOutput<typeof OptionsBody>
 
@@ -110,8 +113,6 @@ export function resolveOptions(body: OptionsBody = {}): CaptureOptions {
     posts,
     count: body.count,
     sinceDays: body.since_days,
-    mediaOnly: body.media_only ?? DEFAULT_OPTIONS.mediaOnly,
-    includeShared: body.include_shared ?? DEFAULT_OPTIONS.includeShared,
     captureReferences:
       body.capture_references ?? DEFAULT_OPTIONS.captureReferences,
     relations: body.relations ?? DEFAULT_OPTIONS.relations,
@@ -121,7 +122,7 @@ export function resolveOptions(body: OptionsBody = {}): CaptureOptions {
 
 /** One spelling for each choice, so equal options compare equal. */
 function normalize(options: CaptureOptions): CaptureOptions {
-  const { count, sinceDays, maxFileMb, ...rest } = options
+  const { count, sinceDays, maxFileMb, ...rest } = withoutDropped(options)
   return {
     ...rest,
     ...(rest.posts === 'latest' ? { count: count ?? DEFAULT_LATEST } : {}),
@@ -161,7 +162,21 @@ export function publicOptions(stored: StoredOptions): CaptureOptions {
 
 /** A submission's stored options; none stored means the defaults. */
 export function storedOptions(value: unknown): StoredOptions {
-  return (value as StoredOptions | null) ?? DEFAULT_OPTIONS
+  return value ? withoutDropped(value as StoredOptions) : DEFAULT_OPTIONS
+}
+
+/**
+ * Options stored before `mediaOnly` and `includeShared` were dropped (every
+ * post a page lists is kept) still name them; they mean nothing now.
+ */
+function withoutDropped<T extends CaptureOptions>(options: T): T {
+  if (!('mediaOnly' in options) && !('includeShared' in options)) return options
+  const {
+    mediaOnly: _,
+    includeShared: __,
+    ...rest
+  } = options as T & { mediaOnly?: boolean; includeShared?: boolean }
+  return rest as T
 }
 
 /** Fix the date cutoff of a run that starts now; its pages keep it. */
@@ -202,8 +217,6 @@ export function optionsJson(options: CaptureOptions): OptionsBody {
     ...(options.sinceDays === undefined
       ? {}
       : { since_days: options.sinceDays }),
-    media_only: options.mediaOnly,
-    include_shared: options.includeShared,
     capture_references: options.captureReferences,
     relations: options.relations,
     max_file_mb: options.maxFileMb ?? DEFAULT_MAX_FILE_MB,
@@ -212,27 +225,19 @@ export function optionsJson(options: CaptureOptions): OptionsBody {
 
 export interface ListedTarget {
   publishedAt: string
-  mediaTypes: string[]
   postType: string
 }
 
 /**
- * Whether a listed timeline post passes the options' content filters. They
- * choose what a run keeps; posts that fail them are not submitted.
+ * Whether a listed timeline post is kept: everything a page lists is, but
+ * a pure repost without the posts reposts refer to, as it is the original
+ * itself.
  */
-export function matchesFilters(
+export function keepsListed(
   options: StoredOptions,
   target: ListedTarget,
 ): boolean {
-  if (
-    !options.includeShared &&
-    (target.postType === 'quote' || target.postType === 'repost')
-  )
-    return false
-  // A pure repost is the original itself.
-  if (!options.captureReferences && target.postType === 'repost') return false
-  if (options.mediaOnly && target.mediaTypes.length === 0) return false
-  return true
+  return options.captureReferences || target.postType !== 'repost'
 }
 
 /**

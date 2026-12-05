@@ -188,7 +188,7 @@ describe('watches (scheduled updates)', () => {
         userId: adminId(ctx.db),
         admin: true,
         every: DAILY,
-        options: resolveOptions({ count: 3, include_shared: false }),
+        options: resolveOptions({ count: 3, capture_references: false }),
       },
     )
     // Not due yet.
@@ -206,7 +206,7 @@ describe('watches (scheduled updates)', () => {
       watchId: id,
       target: 'collection',
       targetId: profile,
-      options: { posts: 'latest', count: 3, includeShared: false },
+      options: { posts: 'latest', count: 3, captureReferences: false },
     })
     // Its jobs rank as a watch's.
     expect(

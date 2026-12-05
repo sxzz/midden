@@ -13,12 +13,7 @@ import { markRepostedBy } from '#library/catalog.ts'
 import { pastCutoff } from '#platforms/listing.ts'
 import { provider as findProvider, supports } from '#platforms/registry.ts'
 import { pace, type CaptureContext } from './context.ts'
-import {
-  budget,
-  matchesFilters,
-  storedOptions,
-  withinDates,
-} from './options.ts'
+import { budget, keepsListed, storedOptions, withinDates } from './options.ts'
 import { MAX_QUOTE_DEPTH, quotedPosts, quoteKey } from './quote-chain.ts'
 import { unsaveIfEmpty } from './scope.ts'
 import { dropStaging, loadStaging } from './staging.ts'
@@ -54,9 +49,9 @@ const expanding = new Set<string>()
 /**
  * Submit what a capture page lists (members and references) and, while the
  * budget lasts, the next page. The budget and the date range only decide
- * whether to read on: what a page read lists is saved, also past them (the
- * content filters still leave posts out), since the next page starts after
- * it and nothing would read the rest again.
+ * whether to read on: what a page read lists is saved, also past them (but
+ * pure reposts when the originals are not captured), since the next page
+ * starts after it and nothing would read the rest again.
  * Each member is its own transaction, with a pause every few (`pace`).
  */
 export async function runRelated(ctx: CaptureContext, job: Job): Promise<void> {
@@ -219,7 +214,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
   }
   const prefetches = loadStaging(db, capture.id)?.targetPrefetch ?? []
   let keepsListing: boolean | undefined
-  // Timeline posts as listed, and those that passed the filters and dates.
+  // Timeline posts as listed, and those kept within the date range.
   let listed = 0
   let kept = 0
   const memberSubmissions: string[] = []
@@ -234,7 +229,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
     if (member) {
       if (capture.isCollection) {
         listed++
-        if (!matchesFilters(options, target)) continue
+        if (!keepsListed(options, target)) continue
         if (withinDates(options, target)) kept++
         // One the listing gave no copy of would be asked for on its own.
         else if (
@@ -264,8 +259,8 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
   }
 
   const next = capture.nextPageCursor
-  // `max` budgets the posts that pass the filters and the date range; the
-  // other modes the posts listed.
+  // `max` budgets the posts kept within the date range; the other modes the
+  // posts listed.
   const counted = options.posts === 'max' ? kept : listed
   let more =
     capture.isCollection &&

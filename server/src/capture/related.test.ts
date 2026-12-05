@@ -37,6 +37,7 @@ function setup(
   pages: number,
   size: number,
   onFetch?: (req: FetchRequest) => void,
+  posts: Partial<RelatedTarget> = {},
 ) {
   ctx = testContext({
     platforms: [
@@ -53,7 +54,7 @@ function setup(
             text: 'profile',
             relatedTargets: [
               ...Array.from({ length: size }, (_, i) =>
-                member(page * size + i + 1),
+                member(page * size + i + 1, posts),
               ),
               // An account mentioned on the page: a reference, not a member.
               member(0, { url: 'https://fake.test/u/friend', postType: '' }),
@@ -130,15 +131,16 @@ describe('related', () => {
     ).toHaveLength(2)
   })
 
-  test('filtered members neither count nor stop the paging', async () => {
-    const c = setup(3, 2)
+  test('members left out neither count nor stop the paging', async () => {
+    const c = setup(3, 2, undefined, { postType: 'repost' })
     submit(c, {
       userId: adminId(c.db),
       url: 'https://fake.test/u/someone',
-      options: resolveOptions({ posts: 'max', media_only: true }),
+      options: resolveOptions({ posts: 'max', capture_references: false }),
     })
     await c.queue.drain()
-    // No member has media: none are submitted, yet every page is read.
+    // Every member is a pure repost, the original itself: none are
+    // submitted, yet every page is read.
     expect(memberIds(c)).toEqual([])
     expect(
       c.db.select().from(captures).where(eq(captures.isCollection, true)).all(),

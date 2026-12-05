@@ -716,10 +716,9 @@ export class CaptureStrategy {
               publishedAt,
               ...entry,
               mediaTypes: mediaTypes(channel, post),
-              // A forward is the channel's own message of another's post: kept
-              // or left out with quotes and reposts (`include_shared`), but
-              // not dropped with the originals as an X repost, which is the
-              // original itself, is.
+              // A forward is the channel's own message of another's post, a
+              // quote: not dropped with the originals as an X repost, which
+              // is the original itself, is.
               postType: first.fwdFrom ? 'quote' : 'post',
               updatedAt: editedAt(post) || publishedAt,
               ...(prefetch ? { prefetch } : {}),

@@ -268,8 +268,6 @@ describe('api', () => {
       options: {
         posts: 'latest',
         count: 100,
-        media_only: false,
-        include_shared: true,
         capture_references: true,
         relations: false,
       },
@@ -1129,10 +1127,14 @@ describe('api', () => {
       id: profile,
       every: { count: 1, unit: 'day' },
       time_zone: 'Asia/Tokyo',
-      options: { posts: 'until_existing', relations: true },
+      // A dropped option an older caller may still send: ignored.
+      options: { posts: 'until_existing', relations: true, media_only: true },
     })
     expect(created.status).toBe(200)
-    const watch = (await created.json()) as { id: string }
+    const watch = (await created.json()) as {
+      id: string
+      options: Record<string, unknown>
+    }
     expect(watch).toMatchObject({
       target: 'collection',
       target_id: profile,
@@ -1140,9 +1142,10 @@ describe('api', () => {
       every: { count: 1, unit: 'day' },
       time_zone: 'Asia/Tokyo',
       enabled: true,
-      options: { posts: 'until_existing', relations: true, media_only: false },
+      options: { posts: 'until_existing', relations: true },
       next_run_at: expect.any(String),
     })
+    expect(watch.options).not.toHaveProperty('media_only')
     expect(watch).not.toHaveProperty('last_run')
     expect(
       await (await call(`/watches?target=collection&id=${profile}`)).json(),
