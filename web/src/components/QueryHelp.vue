@@ -152,6 +152,20 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
       },
     ],
   },
+  {
+    title: '排序',
+    rows: [
+      {
+        example: 'sort:published-asc',
+        text: '排序',
+        insert: 'sort:',
+        // A share's list has no save times or sizes to order by.
+        more: shareSlug.value
+          ? 'relevance、published、updated、followers、following；加-asc为反向'
+          : 'relevance、published、saved、updated、storage、followers、following；加-asc为反向',
+      },
+    ],
+  },
 ]
 
 /** The key a row puts in, if it is one (`from:`). */

@@ -179,8 +179,10 @@ test('browse, filter, history, refresh and remove a saved post', async ({
   await order.selectOption('published')
   await expect(page).toHaveURL(/sort=published/)
   await expect.poll(() => sorts.at(-1)).toBe('published')
+  // Chosen back, the default is named: the address keeps it.
   await order.selectOption('relevance')
-  await expect(page).not.toHaveURL(/sort=/)
+  await expect(page).toHaveURL(/sort=relevance/)
+  await expect.poll(() => sorts.at(-1)).toBe('relevance')
   await page.getByRole('combobox', { name: '搜索或筛选' }).fill('')
   await page.getByRole('combobox', { name: '搜索或筛选' }).press('Enter')
   await openRow()

@@ -298,7 +298,7 @@ test('the open tab, tapped: back to its root page as it was, then reset, then to
   const lists = await mock(page)
   await page.goto('/?q=%E6%94%B6%E8%97%8F&sort=saved&order=asc')
   const box = page.getByRole('combobox').first()
-  await expect(box).toHaveValue('收藏')
+  await expect(box).toHaveValue('收藏 sort:saved-asc')
   await expect(page.locator('.row')).toHaveCount(30)
   // Both pages of the list, and some way down it.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
@@ -316,7 +316,7 @@ test('the open tab, tapped: back to its root page as it was, then reset, then to
   // First tap: the list as it was left, filters, pages and scroll.
   await tab(page, '探索').click()
   await expect(page).toHaveURL(/\/\?q=.*sort=saved&order=asc$/)
-  await expect(box).toHaveValue('收藏')
+  await expect(box).toHaveValue('收藏 sort:saved-asc')
   await expect(page.locator('.row')).toHaveCount(60)
   await expect.poll(() => scrollY(page)).toBe(left)
   expect(lists.length).toBe(read)
@@ -336,7 +336,7 @@ test('the open tab, tapped: back to its root page as it was, then reset, then to
   // where it was, then the post the first tap left.
   await page.goBack()
   await expect(page).toHaveURL(/\/\?q=.*sort=saved&order=asc$/)
-  await expect(box).toHaveValue('收藏')
+  await expect(box).toHaveValue('收藏 sort:saved-asc')
   await expect(page.locator('.row')).toHaveCount(60)
   await expect.poll(() => scrollY(page)).toBe(left)
   await page.goBack()

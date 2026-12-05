@@ -153,7 +153,8 @@ test('the library’s two tabs show one set of filters', async ({ page }) => {
   )
   await expect(page).toHaveURL(/media_type=image/)
   await expect(page).toHaveURL(/sort=updated/)
-  await expect(box(page)).toHaveValue('cat has:image')
+  // The order the box says goes along too.
+  await expect(box(page)).toHaveValue('cat has:image sort:updated')
   // Accounts to posts, with what was changed there; their followers sort is not
   // the posts', which go back to their default order.
   await box(page).fill('dog')
@@ -269,7 +270,7 @@ test('a share’s other tab keeps the filters, but not an order it has not', asy
   page,
 }) => {
   await page.goto(`/s/${SLUG}?q=cat&media_type=image&sort=published&order=asc`)
-  await expect(box(page)).toHaveValue('cat has:image')
+  await expect(box(page)).toHaveValue('cat has:image sort:published-asc')
   await kindTab(page, '账号').click()
   await expect(kindTab(page, '账号')).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveURL(/q=cat/)

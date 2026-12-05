@@ -46,16 +46,29 @@ import {
   joinQuery,
   plainWords,
   POST_TYPES,
+  printQuery,
   readQuery,
+  searchesWords,
   selection,
   splitQuery,
   takeExclusions,
   takeKind,
+  withoutSort,
   wordsQuery,
+  type Controls,
 } from '../query'
 import { readAuthors } from '../reads'
 import { defaultRelMin, isRel, relMinOf, type Rel } from '../relation-filter'
 import { shareSlug } from '../share'
+import {
+  orderNames as namesOf,
+  SORT_NAMES,
+  sortTerm,
+  sortValues,
+  submittedSort,
+  withOrder,
+  type SortTerm,
+} from '../sort-term'
 import { can } from '../user'
 import ConditionChips from './ConditionChips.vue'
 import FilterCard from './FilterCard.vue'
@@ -172,6 +185,11 @@ function read(query: string) {
     layout: params.get('layout') === 'album' ? 'album' : '',
     order: params.get('order') || 'desc',
     sort: listSort(params),
+    /**
+     * The order was named (`sort:` written, or the control used): the box
+     * says it and the address keeps it, default or not.
+     */
+    sortSet: params.has('sort') || params.has('order'),
     q: own.q,
     // Which tab this form belongs to; it rides along.
     entity: params.get('entity_type') || '',
@@ -211,22 +229,7 @@ const posts = computed(() => shownKind(form) === 'post')
 const defaultSort = (f: Form, q = f.q) =>
   listSort(new URLSearchParams({ tab: shownKind(f), q }))
 /** How the two directions of the chosen order read. */
-const SORT_NAMES: Record<string, string> = {
-  relevance: '相关度',
-  published: '发布时间',
-  saved: '添加时间',
-  updated: '更新时间',
-  storage: '存储空间',
-  followers: '粉丝数',
-  following: '关注数',
-}
-const orderNames = computed(() =>
-  form.sort === 'storage'
-    ? { desc: '从大到小', asc: '从小到大' }
-    : form.sort === 'followers' || form.sort === 'following'
-      ? { desc: '从多到少', asc: '从少到多' }
-      : { desc: '从新到旧', asc: '从旧到新' },
-)
+const orderNames = computed(() => namesOf(form.sort))
 /**
  * The entity types the form selects. A home tab's kind is fixed and its
  * posts are the default, left out of the address; a folder covers both
@@ -433,11 +436,7 @@ const mode = computed<FilterMode>({
     forced.value = false
     filterMode.value = value
     recompose()
-    if (typed)
-      boxText.value = composeQuery(words.value, form, {
-        tagName,
-        authorTerm: (key) => authorTerms.value[key],
-      })
+    if (typed) boxText.value = compose(words.value)
   },
 })
 const advanced = computed(() => mode.value === 'advanced')
@@ -577,9 +576,18 @@ function stringify(f: Form) {
     ['q', joinQuery(f.q, exclusionTerms(f))],
     ['layout', f.layout],
     ['tab', f.tab],
-    // The default order stays out of the address; relevance is the default
-    // and only means something while searching.
-    ['sort', f.sort === defaultSort(f) || f.sort === 'relevance' ? '' : f.sort],
+    // The default order stays out of the address unless it was named;
+    // relevance is the default and only means something while searching.
+    [
+      'sort',
+      f.sortSet
+        ? f.sort === 'relevance' && !f.q.trim()
+          ? ''
+          : f.sort
+        : f.sort === defaultSort(f) || f.sort === 'relevance'
+          ? ''
+          : f.sort,
+    ],
     // Relevance has no direction.
     ['order', f.order === 'desc' || f.sort === 'relevance' ? '' : f.order],
     ['media_type', f.media.join(',')],
@@ -608,28 +616,38 @@ const searching = shallowRef(searches(settled))
 const usable = () => !form.from || !form.to || !(form.from > form.to)
 /**
  * Show what the form says; `to`, on the other tab of a home or share list,
- * which carries it there as its tab does (`onTab`).
+ * which carries it there as its tab does (`onTab`). `ordered`: the order a
+ * submitted query gave (its `sort:`, none for the default), set as it is.
  */
-function search(to?: Kind) {
+function search(to?: Kind, ordered?: { sort?: string; order?: string }) {
   if (!usable()) return
   // Starting or ending a search moves a default order to the new default;
-  // an order the user chose stays.
+  // an order named stays, and one the box gave is set as it is.
   const before = new URLSearchParams(settled).get('q') || ''
-  if (form.sort === defaultSort(form, before)) form.sort = defaultSort(form)
-  else if (form.sort === 'relevance' && !form.q.trim())
+  if (!ordered && form.sort === 'relevance' && !form.q.trim()) {
+    form.sort = defaultSort(form)
+    form.sortSet = false
+  } else if (
+    !ordered &&
+    !form.sortSet &&
+    form.sort === defaultSort(form, before)
+  )
     form.sort = defaultSort(form)
   const query = build()
   if (to) {
-    emit('search', onTab(query, to))
+    const moved = onTab(query, to)
+    const shown = ordered ? withOrder(moved, ordered) : moved
+    emit('search', shown)
     // This tab stays as it was until the address shows the other.
     restore()
-    return
+    return shown
   }
   searching.value = searches(query)
   recompose()
-  if (query === settled) return
+  if (query === settled) return query
   settled = query
   emit('search', query)
+  return query
 }
 
 // --- The query box ----------------------------------------------------------
@@ -648,11 +666,54 @@ const tagId = (ref: string) =>
 const authorTerms = shallowRef<Record<string, string>>({})
 const authorKeyOf = (term: string) =>
   Object.entries(authorTerms.value).find(([, t]) => t === term)?.[0]
-const compose = () =>
-  composeQuery(form.q, form, {
-    tagName,
-    authorTerm: (key) => authorTerms.value[key],
-  })
+const compose = (q = form.q) =>
+  composeQuery(
+    q,
+    form,
+    { tagName, authorTerm: (key) => authorTerms.value[key] },
+    [sortTerm(form.sort, form.order, defaultSort(form, q), form.sortSet)],
+  )
+/**
+ * Why the order a submitted `sort:` named is not the list's: said for the
+ * address it was submitted to (`noteFor`), gone once the list is another.
+ */
+const sortNote = shallowRef('')
+let noteFor = ''
+function noteSort(note: string, query: string | undefined) {
+  sortNote.value = note
+  noteFor = query ?? ''
+}
+/** The same address, however the router encodes or orders it. */
+function sameAddress(a: string, b: string) {
+  const [x, y] = [new URLSearchParams(a), new URLSearchParams(b)]
+  x.sort()
+  y.sort()
+  return x.toString() === y.toString()
+}
+/** The order a submitted `sort:` gives a list of this kind and `q`. */
+const sortOf = (term: SortTerm | undefined, kind: Kind, q: string) =>
+  submittedSort(term, { kind, searching: searchesWords(q), shared })
+/** The `sort:` values the list a query in the box would show takes. */
+function sortCompletions(key: string, rest: string) {
+  if (key !== 'sort') return undefined
+  const kind = (!props.withinProfile && takeKind(rest)?.kind) || shownKind(form)
+  return sortValues({ kind, searching: searchesWords(rest), shared })
+}
+/** The sort control and its direction, as the user sets them: named. */
+const sortModel = computed({
+  get: () => form.sort,
+  set(sort: string) {
+    form.sort = sort
+    form.sortSet = true
+  },
+})
+const orderModel = computed({
+  get: () => form.order,
+  set(order: string) {
+    form.order = order
+    form.sortSet = true
+  },
+})
 const boxText = shallowRef(compose())
 /** What the box was last given; anything else there is being typed. */
 let composed = boxText.value
@@ -692,22 +753,26 @@ function submitQuery(text: string) {
   // go, and the tab they ask for opens. One account's list has no tabs.
   const taken = props.withinProfile ? undefined : takeKind(text)
   const { node } = readQuery(taken ? taken.q : text)
-  const { controls, q } = splitQuery(node, tagId, authorKeyOf)
+  const { controls, q, sort } = splitQuery(node, tagId, authorKeyOf)
   const kind = taken?.kind
   const switched = !!kind && kind !== shownKind(form)
-  // The order this kind of list has by default moves to the other's.
-  const defaultOrder =
-    form.sort === defaultSort(form, new URLSearchParams(settled).get('q') || '')
   Object.assign(form, structuredClone(NO_CONTROLS), controls, { q })
   customRange.value = !form.within && !!(form.from || form.to)
-  // A home or share list's tab is its entity types, and its order follows
-  // as the tab carries it; a folder's tab is its own, the order the folder's.
-  if (switched && !props.folder) return search(kind)
-  if (switched) {
-    form.tab = kind
-    if (defaultOrder) form.sort = defaultSort(form)
+  // The box shows the order as `sort:` unless it is the default: without
+  // one, the list's default order; one the list cannot take is said and
+  // left for it.
+  const order = sortOf(sort, kind ?? shownKind(form), q)
+  form.sortSet = !!order.sort
+  // A home or share list's tab is its entity types, and the order is set
+  // on the tab it opens; a folder's tab is its own.
+  if (switched && !props.folder) {
+    noteSort(order.note, search(kind, order))
+    return
   }
-  search()
+  if (switched) form.tab = kind
+  form.sort = order.sort ?? defaultSort(form)
+  form.order = order.sort ? order.order! : 'desc'
+  noteSort(order.note, search(undefined, order))
 }
 /** The form as the list shown has it. */
 function restore() {
@@ -720,21 +785,34 @@ function restore() {
 /**
  * A query that arrives whole (from the sidebar, a link) moves its terms to
  * the controls that say them, in place of the address it came with. Not in
- * a folder, whose saved query is shown as it was saved.
+ * a folder, whose saved query is shown as it was saved; its `sort:` moves
+ * everywhere, over the address's order, as the server reads it.
  */
 function absorb() {
-  if (props.folder) return
-  const { node, error } = readQuery(form.q)
-  if (error || !node) return
-  const { controls, q } = splitQuery(node, tagId, authorKeyOf)
-  const fields = Object.keys(controls) as (keyof typeof controls)[]
-  if (!fields.length) return
+  const whole = readQuery(form.q)
+  if (whole.error || !whole.node) return
+  const { node, sort } = withoutSort(whole.node)
+  let note = ''
+  if (sort) {
+    form.q = printQuery(node)
+    const order = sortOf(sort, shownKind(form), form.q)
+    note = order.note
+    form.sortSet = !!order.sort
+    form.sort = order.sort ?? defaultSort(form)
+    form.order = order.order ?? 'desc'
+  }
+  const split = props.folder ? undefined : splitQuery(node, tagId, authorKeyOf)
+  const fields = Object.keys(split?.controls ?? {}) as (keyof Controls)[]
   // Only into controls the address leaves empty.
   const empty = (value: unknown) =>
     Array.isArray(value) ? !value.length : !value
-  if (!fields.every((field) => empty(form[field]))) return
-  Object.assign(form, controls, { q })
-  if (form.from || form.to) customRange.value = true
+  const moved =
+    !!split && !!fields.length && fields.every((field) => empty(form[field]))
+  if (!moved && !sort) return
+  if (moved) {
+    Object.assign(form, split.controls, { q: split.q })
+    if (form.from || form.to) customRange.value = true
+  }
   // The query box was there for terms the controls now say: with words
   // alone left (`-platform:x` read as the other platforms), the mode
   // chosen holds again.
@@ -743,6 +821,7 @@ function absorb() {
   settled = query
   searching.value = searches(query)
   recompose()
+  if (sort) noteSort(note, query)
   emit('search', query)
 }
 function clear() {
@@ -808,6 +887,8 @@ watch(
 watch(
   () => props.query,
   (query) => {
+    // A note on an order is the list's it was given for, never another's.
+    if (!sameAddress(query, noteFor)) noteSort('', '')
     const incoming = read(query)
     if (stringify(incoming) === settled) return
     settled = stringify(incoming)
@@ -1006,6 +1087,8 @@ provide(FILTER_CARD, {
   withinProfile: computed(() => !!props.withinProfile),
   searching,
   orderNames,
+  sortModel,
+  orderModel,
   tags,
   tagError,
   loadTags,
@@ -1098,11 +1181,19 @@ const MODE_INPUT =
         ref="queryBox"
         v-model="boxText"
         :related-to="relatedTo"
+        :values="sortCompletions"
         @submit="submitQuery"
       />
       <!-- Where the query is written, which can say it otherwise. -->
       <p v-if="conflict" :class="CONFLICT" class="mt-1.5" role="status">
         {{ conflict }}
+      </p>
+      <p
+        v-if="sortNote"
+        class="text-subtle mx-0.5 mb-0 mt-1 text-13"
+        role="status"
+      >
+        {{ sortNote }}
       </p>
     </template>
     <WordSearchBox
@@ -1150,7 +1241,7 @@ const MODE_INPUT =
             ><span class="sort-value" aria-hidden="true">{{
               SORT_NAMES[form.sort] ?? form.sort
             }}</span
-            ><select v-model="form.sort" :class="SORT_FIELD" aria-label="排序">
+            ><select v-model="sortModel" :class="SORT_FIELD" aria-label="排序">
               <option v-if="searching" value="relevance">相关度</option>
               <option v-if="posts" value="published">发布时间</option>
               <option v-if="!shared" value="saved">添加时间</option>
@@ -1163,7 +1254,7 @@ const MODE_INPUT =
             ><ChevronIcon :class="CHEVRON" /></span
           ><OrderToggle
             v-if="form.sort !== 'relevance'"
-            v-model="form.order"
+            v-model="orderModel"
             class="text-link px-1 rounded-md pressable min-h-10"
             :names="orderNames"
         /></span>

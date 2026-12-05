@@ -49,6 +49,9 @@ export interface FilterCardContext {
   withinProfile: ComputedRef<boolean>
   searching: Ref<boolean>
   orderNames: ComputedRef<{ desc: string; asc: string }>
+  /** The sort control and its direction, as the user sets them. */
+  sortModel: WritableComputedRef<string>
+  orderModel: WritableComputedRef<string>
   tags: Ref<Tag[]>
   tagError: Ref<string>
   loadTags: () => void

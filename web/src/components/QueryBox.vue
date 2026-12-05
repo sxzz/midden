@@ -28,6 +28,7 @@ import {
   type Completing,
 } from '../query'
 import { shareSlug } from '../share'
+import { orderNames, SORT_NAMES } from '../sort-term'
 import { can } from '../user'
 import QueryHelp from './QueryHelp.vue'
 import QueryTerm from './QueryTerm.vue'
@@ -37,6 +38,11 @@ const props = withDefaults(
     label?: string
     /** Behind a share: the profile whose attached posts the list shows. */
     relatedTo?: string
+    /**
+     * A key's values for the query around the term completed, in place
+     * of the fixed ones (`KEY_VALUES`): the orders the list can take.
+     */
+    values?: (key: string, rest: string) => string[] | undefined
   }>(),
   {
     placeholder: '搜索收藏',
@@ -118,7 +124,19 @@ const KEY_TEXT: Record<string, string> = {
   state: '原站状态',
   type: '动态或账号',
   sensitive: '敏感内容',
+  sort: '排序',
 }
+/** An order's two directions, `sort:`'s values (relevance has none). */
+const SORT_TEXT = Object.fromEntries(
+  Object.entries(SORT_NAMES).flatMap(([sort, name]) => {
+    if (sort === 'relevance') return [[sort, name]]
+    const { desc, asc } = orderNames(sort)
+    return [
+      [sort, `${name} · ${desc}`],
+      [`${sort}-asc`, `${name} · ${asc}`],
+    ]
+  }),
+)
 /** What each fixed value means. */
 const VALUE_TEXT: Record<string, string> = {
   original: '原创',
@@ -150,6 +168,7 @@ const VALUE_TEXT: Record<string, string> = {
   'mutual:': '互关',
   'following-only:': '单向关注',
   'followers-only:': '单向粉丝',
+  ...SORT_TEXT,
 }
 
 interface Option {
@@ -183,7 +202,7 @@ function complete() {
   if (!el || document.activeElement !== el) return close()
   // The field itself: the model follows it a render later.
   const caret = el.selectionStart ?? el.value.length
-  target = completing(el.value, caret, keys())
+  target = completing(el.value, caret, keys(), props.values)
   clearTimeout(timer)
   const c = target
   if (!c) return close()
@@ -214,6 +233,9 @@ function complete() {
           ...done(v.endsWith(':') ? v : `${v} `),
           detail: VALUE_TEXT[v],
         })),
+      // A value already whole (`sort:published`, `lang:zh`) is meant:
+      // Enter runs it rather than taking a longer one (`published-asc`).
+      !c.source.values.includes(prefix),
     )
   }
   const { remote } = c.source
@@ -253,9 +275,10 @@ function typed(event: Event) {
   complete()
   links.input(event)
 }
-function show(found: Option[]) {
+/** Offer these, the first ready for Enter unless `ready` says not. */
+function show(found: Option[], ready = true) {
   options.value = found
-  active.value = found.length ? 0 : -1
+  active.value = found.length && ready ? 0 : -1
 }
 function close() {
   options.value = []
@@ -294,11 +317,13 @@ function keydown(event: KeyboardEvent) {
     event.preventDefault()
     active.value =
       (active.value - 1 + options.value.length) % options.value.length
-  } else if ((event.key === 'Enter' || event.key === 'Tab') && open) {
-    const option = options.value[active.value]
-    if (!option) return
+  } else if (
+    (event.key === 'Enter' || event.key === 'Tab') &&
+    options.value[active.value]
+  ) {
+    // None chosen: Enter runs the query, Tab leaves the field.
     event.preventDefault()
-    accept(option)
+    accept(options.value[active.value]!)
   } else if (event.key === 'Escape') {
     // Closes the list; never empties the field, as a search field's Esc
     // would (its ✕ does that).

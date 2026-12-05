@@ -10,11 +10,14 @@ import {
   parseQuery,
   printQuery,
   QueryError,
+  SORTS,
   withoutKind,
+  withoutSort,
   wordTerm,
   type Leaf,
   type QueryKind,
   type QueryNode,
+  type SortTerm,
 } from '@midden/server/query'
 import { isPlatformId, PLATFORM_IDS, platformIdOf } from './platforms'
 import { queryErrorText } from './query-errors'
@@ -23,6 +26,7 @@ export {
   KEYS,
   printQuery,
   SHARE_KEYS,
+  withoutSort,
   type QueryNode,
 } from '@midden/server/query'
 
@@ -470,11 +474,19 @@ export function controlTerms(
   return terms.filter(Boolean)
 }
 
-/** The whole query the box shows: the search's own part, then the controls'. */
-export function composeQuery(q: string, c: Controls, names: Names): string {
+/**
+ * The whole query the box shows: the search's own part, then the
+ * controls', then `after` (the order, `sort-term.ts`).
+ */
+export function composeQuery(
+  q: string,
+  c: Controls,
+  names: Names,
+  after: string[] = [],
+): string {
   // An OR keeps its parentheses even alone (the parser echoes it without):
   // words typed after it would otherwise join its last side.
-  return joinQuery(q, controlTerms(c, names))
+  return joinQuery(q, [...controlTerms(c, names), ...after].filter(Boolean))
 }
 
 const PLATFORM_TERMS: Record<string, string> = Object.fromEntries(
@@ -492,15 +504,17 @@ const atomOf = (n: QueryNode, key: string) =>
 
 /**
  * Split a query into what the controls show and the rest (`q`): each
- * top-level term a control says exactly, once, goes to it. `tagId` knows
- * the tags by name or id; `authorKey` the authors by the terms the box
- * wrote for them (a key is one already).
+ * top-level term a control says exactly, once, goes to it, and `sort:` to
+ * the sort control (`sort`). `tagId` knows the tags by name or id;
+ * `authorKey` the authors by the terms the box wrote for them (a key is
+ * one already).
  */
 export function splitQuery(
-  node: QueryNode | undefined,
+  whole: QueryNode | undefined,
   tagId: (ref: string) => string | undefined,
   authorKey: (term: string) => string | undefined = () => undefined,
-): { controls: Partial<Controls>; q: string } {
+): { controls: Partial<Controls>; q: string; sort?: SortTerm } {
+  const { node, sort } = withoutSort(whole)
   const c: Partial<Controls> = {}
   const rest: QueryNode[] = []
   const tagsAnd: string[] = []
@@ -692,7 +706,7 @@ export function splitQuery(
   const q = printQuery(
     rest.length > 1 ? { type: 'and', items: rest, start: 0, end: 0 } : rest[0],
   )
-  return { controls: c, q }
+  return { controls: c, q, ...(sort ? { sort } : {}) }
 }
 
 // --- Highlighting -------------------------------------------------------------
@@ -806,6 +820,10 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
     'following-only:',
     'followers-only:',
   ],
+  // Each order, then its other direction (relevance has none).
+  sort: SORTS.flatMap((sort) =>
+    sort === 'relevance' ? [sort] : [sort, `${sort}-asc`],
+  ),
 }
 
 /** Keys whose value is an account. */
@@ -845,11 +863,14 @@ const SPACES = /\s+/
 /**
  * The term the caret is in or right after, and what can complete it;
  * undefined when nothing can (inside a phrase, a word with no key).
+ * `valuesOf` may give a key's values for the query around the term
+ * (`rest`), in place of `KEY_VALUES`: the orders a list can take.
  */
 export function completing(
   text: string,
   caret: number,
   keys: readonly string[],
+  valuesOf?: (key: string, rest: string) => string[] | undefined,
 ): Completing | undefined {
   const head = text.slice(0, caret)
   // In quotes: a value (`tag:"to r`) is completed, a phrase is not.
@@ -930,7 +951,9 @@ export function completing(
       prefix: value,
       source: { kind: 'remote', remote: key },
     }
-  const values = KEY_VALUES[key]
+  const values =
+    valuesOf?.(key, `${text.slice(0, start)}${text.slice(end)}`) ??
+    KEY_VALUES[key]
   return values
     ? {
         start,

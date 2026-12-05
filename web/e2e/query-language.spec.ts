@@ -558,6 +558,7 @@ for (const scheme of ['light', 'dark'] as const) {
       '内容',
       '时间',
       '整理和状态',
+      '排序',
     ])
     const row = help.getByRole('button', { name: /^rel:following:@alice/ })
     const line = await row.evaluate((el) => el.getBoundingClientRect().height)

@@ -8,6 +8,7 @@ import {
   hasTerms,
   highlight,
   joinQuery,
+  KEY_VALUES,
   KEYS,
   listPlatform,
   readQuery,
@@ -85,6 +86,36 @@ it('shows the controls as terms after the search’s own', () => {
       { tagName },
     ),
   ).toBe('tag:猫 -tag:"to read" saved-since:2026-11-01 saved-until:2026-11-06')
+})
+
+it('takes sort: apart for the sort control, and puts it last', () => {
+  expect(split('cat sort:published-asc has:image')).toEqual({
+    controls: { media: ['image'] },
+    q: 'cat',
+    sort: { sort: 'published', order: 'asc' },
+  })
+  expect(split('a OR b').sort).toBeUndefined()
+  expect(
+    composeQuery('cat OR dog', { ...NONE, media: ['image'] }, { tagName }, [
+      'sort:saved',
+      '',
+    ]),
+  ).toBe('(cat OR dog) has:image sort:saved')
+  expect(KEY_VALUES.sort).toEqual([
+    'relevance',
+    'published',
+    'published-asc',
+    'saved',
+    'saved-asc',
+    'updated',
+    'updated-asc',
+    'storage',
+    'storage-asc',
+    'followers',
+    'followers-asc',
+    'following',
+    'following-asc',
+  ])
 })
 
 it('gives each control the terms it says, and keeps the rest', () => {

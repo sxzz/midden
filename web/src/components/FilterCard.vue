@@ -42,6 +42,8 @@ const {
   withinProfile,
   searching,
   orderNames,
+  sortModel,
+  orderModel,
   tags,
   tagError,
   loadTags,
@@ -145,7 +147,7 @@ const setRange = (event: Event) =>
       <span :class="LABEL">排序</span>
       <div class="flex gap-1.5">
         <span :class="SELECT"
-          ><select v-model="form.sort" :class="FIELD" aria-label="排序">
+          ><select v-model="sortModel" :class="FIELD" aria-label="排序">
             <option v-if="searching" value="relevance">相关度</option>
             <option v-if="posts" value="published">发布时间</option>
             <option v-if="!shared" value="saved">添加时间</option>
@@ -159,7 +161,7 @@ const setRange = (event: Event) =>
             class="pointer-events-none right-2 top-1/2 absolute -translate-y-1/2" /></span
         ><OrderToggle
           v-if="form.sort !== 'relevance'"
-          v-model="form.order"
+          v-model="orderModel"
           :class="TOGGLE"
           :names="orderNames"
         />

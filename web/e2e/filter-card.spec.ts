@@ -186,16 +186,20 @@ test.describe('at 1280px', () => {
     await order.click()
     await expect.poll(param('order')).toBe('asc')
     await expect(order).toHaveAccessibleName('排序方向：从旧到新')
-    await expect(box(page)).toHaveValue('')
+    // The box says the order once it is chosen, and keeps saying it.
+    await expect(box(page)).toHaveValue('sort:published-asc')
     await order.click()
     await expect.poll(param('order')).toBeNull()
+    await expect(box(page)).toHaveValue('sort:published')
 
     await card(page).getByText('更多条件').click()
     // Platforms are chips with their logos, any of those chosen.
     await toggle(page, '平台', 'X').click()
     await toggle(page, '平台', 'Telegram').click()
     await expect.poll(param('entity_type')).toBe('x.post,telegram.post')
-    await expect(box(page)).toHaveValue('(platform:x OR platform:telegram)')
+    await expect(box(page)).toHaveValue(
+      '(platform:x OR platform:telegram) sort:published',
+    )
     // An excluded platform from the box is the others.
     await box(page).fill('-platform:instagram')
     await box(page).press('Enter')

@@ -335,7 +335,7 @@ test('the open tab, tapped again, resets it; the first tap still restores it', a
   await mock(page)
   await page.goto('/?q=%E6%94%B6%E8%97%8F&sort=saved&order=asc')
   const box = page.getByRole('combobox').first()
-  await expect(box).toHaveValue('收藏')
+  await expect(box).toHaveValue('收藏 sort:saved-asc')
   await page.mouse.move(195, 400)
   await page.mouse.wheel(0, 800)
   await expect.poll(() => scrollY(page)).toBeGreaterThan(300)
@@ -346,7 +346,7 @@ test('the open tab, tapped again, resets it; the first tap still restores it', a
   await expect(page.locator('h1')).toHaveText('采集')
   await tab(page, '探索').click()
   await expect(page).toHaveURL(/\/\?q=.*sort=saved/)
-  await expect(box).toHaveValue('收藏')
+  await expect(box).toHaveValue('收藏 sort:saved-asc')
   // Tapped again: the plain list, its search box empty, at the top.
   await expect(tab(page, '探索')).toHaveAttribute('href', '/')
   await tab(page, '探索').click()
