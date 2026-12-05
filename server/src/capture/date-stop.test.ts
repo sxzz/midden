@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
-import { collections } from '#db/schema.ts'
+import { collections, revisions } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
 import { fakePlatform, fakeProfile, postGraph } from '#testing/fake-platform.ts'
 import { adminId } from '#users/users.ts'
@@ -28,6 +28,10 @@ interface Entry {
   published?: number
   pinned?: boolean
   repost?: boolean
+  /** The listing hands the post over (a prefetch). */
+  copy?: boolean
+  /** The post it quotes, by id. */
+  quotes?: number
 }
 
 const post = (id: number, listed: number | null, extra = {}): Entry => ({
@@ -44,12 +48,35 @@ function setup(pages: Entry[][], timelineCap?: number) {
       ? ''
       : new Date(now - days * DAY).toISOString()
   const reads: { cursor: string; since: string }[] = []
+  const entries = new Map(pages.flat().map((entry) => [entry.id, entry]))
+  // What each post says when it is read; change it to see it read again.
+  const text = { value: 'post' }
   const c = testContext({
     platforms: [
       fakePlatform({
         current: (req) => {
-          if (req.kind === 'post')
-            return { text: 'post', graph: postGraph(req.externalId, {}) }
+          if (req.kind === 'post') {
+            const quotes = entries.get(Number(req.externalId))?.quotes
+            return {
+              text: text.value,
+              graph: postGraph(req.externalId, { text: text.value }),
+              relatedTargets: quotes
+                ? [
+                    {
+                      url: `https://fake.test/p/${quotes}`,
+                      refreshAfterSeconds: 0,
+                      updatedAt: '',
+                      publishedAt: '',
+                      listedAt: '',
+                      pinned: false,
+                      mediaTypes: [],
+                      postType: 'post',
+                      prefetch: Buffer.alloc(0),
+                    },
+                  ]
+                : [],
+            }
+          }
           const page = Number(req.pageCursor || 0)
           reads.push({ cursor: req.pageCursor, since: req.since })
           return {
@@ -62,8 +89,14 @@ function setup(pages: Entry[][], timelineCap?: number) {
               listedAt: iso(entry.listed),
               pinned: !!entry.pinned,
               mediaTypes: [],
-              postType: entry.repost ? 'repost' : 'post',
-              prefetch: Buffer.alloc(0),
+              postType: entry.repost
+                ? 'repost'
+                : entry.quotes
+                  ? 'quote'
+                  : 'post',
+              prefetch: entry.copy
+                ? Buffer.from(JSON.stringify({ id: entry.id }))
+                : Buffer.alloc(0),
             })),
             nextPageCursor: page + 1 < pages.length ? String(page + 1) : '',
             maxBatchSize: 1000,
@@ -76,7 +109,7 @@ function setup(pages: Entry[][], timelineCap?: number) {
   })
   ctx = c
   c.queue.start()
-  return { c, reads }
+  return { c, reads, text }
 }
 
 function saved(c: CaptureContext) {
@@ -87,6 +120,17 @@ function saved(c: CaptureContext) {
     .all()
     .map((row) => Number(row.id))
     .toSorted((a, b) => a - b)
+}
+
+/** How many versions of a saved post were stored. */
+function readings(c: CaptureContext, id: number) {
+  const rows = c.db
+    .select({ id: revisions.id })
+    .from(revisions)
+    .innerJoin(collections, eq(collections.id, revisions.collectionId))
+    .where(eq(collections.externalId, String(id)))
+    .all()
+  return rows.length
 }
 
 async function capture(c: CaptureContext, body: OptionsBody) {
@@ -250,5 +294,110 @@ describe('until saved posts with a date range', () => {
     const { c } = setup([[post(1, 1), post(2, 10)], [post(3, 11)]], 2)
     const record = await capture(c, { posts: 'until_existing' })
     expect(record.pages).toMatchObject({ capped: true })
+  })
+})
+
+describe('posts a page lists outside the bounds are kept', () => {
+  test('older posts on the page crossing the cutoff, as listed', async () => {
+    const { c, reads } = setup([
+      [post(1, 1, { copy: true }), post(2, 2, { copy: true })],
+      [
+        post(3, 3, { copy: true }),
+        post(4, 10, { copy: true, quotes: 900 }),
+        post(5, 11, { copy: true }),
+        // Listed without a copy: saving it would ask for it on its own.
+        post(6, 12),
+      ],
+      [post(7, 13, { copy: true })],
+    ])
+    await capture(c, ALL)
+    // No page more than before.
+    expect(reads.map((r) => r.cursor)).toEqual(['', '1'])
+    // Without what they refer to: asking for it is what the range saves.
+    expect(saved(c)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  test('their references only within the range', async () => {
+    const { c } = setup([
+      [post(1, 1, { copy: true, quotes: 901 })],
+      [post(2, 10, { copy: true, quotes: 902 })],
+    ])
+    await capture(c, ALL)
+    expect(saved(c)).toEqual([1, 2, 901])
+  })
+
+  test('an old repost within the range', async () => {
+    const { c } = setup([
+      [post(1, 1, { published: 300, repost: true, copy: true })],
+      [post(2, 10, { copy: true })],
+    ])
+    await capture(c, ALL)
+    expect(saved(c)).toEqual([1, 2])
+  })
+
+  test('a saved post outside the range is read again from the page', async () => {
+    const { c, text } = setup([
+      [post(1, 1, { copy: true })],
+      [post(2, 10, { copy: true })],
+    ])
+    captureURL(c, 'https://fake.test/p/2', adminId(c.db))
+    await c.queue.drain()
+    expect(readings(c, 2)).toBe(1)
+    text.value = 'edited'
+    await capture(c, ALL)
+    expect(readings(c, 2)).toBe(2)
+  })
+
+  test('`max` counts only posts within the range', async () => {
+    const { c, reads } = setup([
+      [post(1, 1, { copy: true }), post(2, 2, { published: 30, copy: true })],
+      [post(3, 3, { copy: true })],
+      [post(4, 4, { copy: true })],
+      [post(5, 5, { copy: true })],
+    ])
+    await capture(c, { posts: 'max', count: 3, since_days: 7 })
+    expect(reads.map((r) => r.cursor)).toEqual(['', '1', '2'])
+    expect(saved(c)).toEqual([1, 2, 3, 4])
+  })
+
+  test('the newest N count every post listed', async () => {
+    const { c, reads } = setup([
+      [post(1, 1, { copy: true }), post(2, 2, { published: 30, copy: true })],
+      [post(3, 3, { copy: true })],
+      [post(4, 4, { copy: true })],
+    ])
+    await capture(c, { count: 3, since_days: 7 })
+    expect(reads.map((r) => r.cursor)).toEqual(['', '1'])
+    expect(saved(c)).toEqual([1, 2, 3])
+  })
+
+  test('until saved posts: all of every page read, saved ones read again', async () => {
+    const { c, reads, text } = setup([
+      [post(1, 1, { copy: true })],
+      [post(2, 2, { copy: true }), post(3, 3, { copy: true })],
+      [post(4, 4, { copy: true }), post(5, 20, { copy: true })],
+      [post(6, 21, { copy: true })],
+    ])
+    captureURL(c, 'https://fake.test/p/3', adminId(c.db))
+    await c.queue.drain()
+    text.value = 'edited'
+    await capture(c, { posts: 'until_existing', since_days: 7 })
+    // The page with the saved 3, one more, which also crosses the cutoff.
+    expect(reads.map((r) => r.cursor)).toEqual(['', '1', '2'])
+    expect(saved(c)).toEqual([1, 2, 3, 4, 5])
+    expect(readings(c, 3)).toBe(2)
+  })
+
+  test('a saved post outside the range does not end the run', async () => {
+    const { c, reads } = setup([
+      [post(1, 1, { copy: true }), post(2, 2, { published: 30, copy: true })],
+      [post(3, 3, { copy: true })],
+      [post(4, 4, { copy: true })],
+    ])
+    captureURL(c, 'https://fake.test/p/2', adminId(c.db))
+    await c.queue.drain()
+    await capture(c, { posts: 'until_existing', since_days: 7 })
+    expect(reads.map((r) => r.cursor)).toEqual(['', '1', '2'])
+    expect(saved(c)).toEqual([1, 2, 3, 4])
   })
 })

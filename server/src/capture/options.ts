@@ -8,7 +8,11 @@ import type { CaptureContext } from './context.ts'
  * - `latest`: its newest `count` posts as listed, filtered or not;
  * - `until_existing`: pages until one lists a post saved before, then one
  *   page more, at most `TIMELINE_CAP` posts (continuable);
- * - `max`: until `count` posts pass the filters, or all of them.
+ * - `max`: until `count` posts pass the filters and the date range, or all
+ *   of them.
+ *
+ * These and the date range only decide whether to read another page: every
+ * post a page read lists is saved (`runRelated`).
  */
 export const postModes = ['none', 'latest', 'until_existing', 'max'] as const
 export type PostMode = (typeof postModes)[number]
@@ -40,7 +44,10 @@ export interface CaptureOptions {
   posts: PostMode
   /** `latest`: how many; `max`: at most how many, none for all. */
   count?: number
-  /** Only posts published in the last this many days. */
+  /**
+   * Read on only while the timeline is within the last this many days.
+   * Older posts on a page read are saved too, without their references.
+   */
   sinceDays?: (typeof sinceDays)[number]
   mediaOnly: boolean
   /** Keep quotes and pure reposts. */
@@ -209,8 +216,11 @@ export interface ListedTarget {
   postType: string
 }
 
-/** Whether a listed timeline post passes the options' filters. */
-export function matchesOptions(
+/**
+ * Whether a listed timeline post passes the options' content filters. They
+ * choose what a run keeps; posts that fail them are not submitted.
+ */
+export function matchesFilters(
   options: StoredOptions,
   target: ListedTarget,
 ): boolean {
@@ -222,10 +232,19 @@ export function matchesOptions(
   // A pure repost is the original itself.
   if (!options.captureReferences && target.postType === 'repost') return false
   if (options.mediaOnly && target.mediaTypes.length === 0) return false
-  if (options.since) {
-    const published = Date.parse(target.publishedAt)
-    if (Number.isNaN(published) || published < Date.parse(options.since))
-      return false
-  }
   return true
+}
+
+/**
+ * Whether a listed timeline post was published within the run's date range.
+ * The range bounds what a run asks for, not what it keeps: a post a page
+ * read lists from before it is still saved (`runRelated`).
+ */
+export function withinDates(
+  options: StoredOptions,
+  target: ListedTarget,
+): boolean {
+  if (!options.since) return true
+  const published = Date.parse(target.publishedAt)
+  return !Number.isNaN(published) && published >= Date.parse(options.since)
 }

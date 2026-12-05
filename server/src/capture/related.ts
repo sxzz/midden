@@ -11,8 +11,14 @@ import { inJson } from '#db/sql.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { markRepostedBy } from '#library/catalog.ts'
 import { pastCutoff } from '#platforms/listing.ts'
+import { provider as findProvider, supports } from '#platforms/registry.ts'
 import { pace, type CaptureContext } from './context.ts'
-import { budget, matchesOptions, storedOptions } from './options.ts'
+import {
+  budget,
+  matchesFilters,
+  storedOptions,
+  withinDates,
+} from './options.ts'
 import { MAX_QUOTE_DEPTH, quotedPosts, quoteKey } from './quote-chain.ts'
 import { unsaveIfEmpty } from './scope.ts'
 import { dropStaging, loadStaging } from './staging.ts'
@@ -47,8 +53,10 @@ const expanding = new Set<string>()
 
 /**
  * Submit what a capture page lists (members and references) and, while the
- * budget lasts, the next page. The budget is soft: a page is always submitted
- * whole, since the next page starts after it and would skip what is left.
+ * budget lasts, the next page. The budget and the date range only decide
+ * whether to read on: what a page read lists is saved, also past them (the
+ * content filters still leave posts out), since the next page starts after
+ * it and nothing would read the rest again.
  * Each member is its own transaction, with a pause every few (`pace`).
  */
 export async function runRelated(ctx: CaptureContext, job: Job): Promise<void> {
@@ -210,20 +218,31 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
     return
   }
   const prefetches = loadStaging(db, capture.id)?.targetPrefetch ?? []
-  // Timeline posts as listed, and those that passed the filters.
+  let keepsListing: boolean | undefined
+  // Timeline posts as listed, and those that passed the filters and dates.
   let listed = 0
   let kept = 0
   const memberSubmissions: string[] = []
   for (const [index, target] of targets.entries()) {
     if (index % PACE_EVERY === PACE_EVERY - 1) await pace(ctx)
     let member = true
+    // Listed before the date range: the page brought it, so it is saved,
+    // as listed and without its references, which would cost requests.
+    let outside = false
     if (capture.isCollection || !options.captureReferences)
       member = !ctx.platforms.resolve(target.url).target.collection
     if (member) {
       if (capture.isCollection) {
         listed++
-        if (!matchesOptions(options, target)) continue
-        kept++
+        if (!matchesFilters(options, target)) continue
+        if (withinDates(options, target)) kept++
+        // One the listing gave no copy of would be asked for on its own.
+        else if (
+          prefetches[index] ||
+          (keepsListing ??= keepsListings(ctx, capture))
+        )
+          outside = true
+        else continue
         // The author's own thread around a post is part of the post.
       } else if (!options.captureReferences && target.postType !== 'thread')
         continue
@@ -236,14 +255,17 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
         ? Buffer.from(prefetches[index], 'base64')
         : undefined,
       ...(onChain(target.url) ? { quoteLevel: level + 1 } : {}),
+      ...(outside ? { references: false } : {}),
       key: `related:${submission.id}:${index}`,
     })
     if (!submitted) return
-    if (member) memberSubmissions.push(submitted.submissionId)
+    // Only posts within the range end an `until_existing` run.
+    if (member && !outside) memberSubmissions.push(submitted.submissionId)
   }
 
   const next = capture.nextPageCursor
-  // `max` budgets the posts it keeps; the other modes the posts listed.
+  // `max` budgets the posts that pass the filters and the date range; the
+  // other modes the posts listed.
   const counted = options.posts === 'max' ? kept : listed
   let more =
     capture.isCollection &&
@@ -252,7 +274,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
   let nextOptions = options
   let capped = false
   // The timeline is newest first: once it has moved past the date cutoff,
-  // later pages hold only posts the filter drops. Whichever of this and
+  // later pages hold only posts before the range. Whichever of this and
   // `until_existing`'s saved posts comes first ends the run, complete.
   const dated =
     capture.isCollection &&
@@ -336,6 +358,26 @@ export function continuePages(
     .where(eq(submissions.id, last.submission.id))
     .run()
   return page
+}
+
+/**
+ * Whether the capture's adapter builds a listed post from what its listing
+ * read without a prefetch: one without prefetches (Instagram) keeps the
+ * listing in the process instead.
+ */
+function keepsListings(
+  ctx: CaptureContext,
+  capture: { adapterId: string; providerId: string },
+): boolean {
+  try {
+    const platform = ctx.platforms.byId(capture.adapterId)
+    return !supports(
+      findProvider(platform, capture.providerId),
+      'capture.prefetch',
+    )
+  } catch {
+    return false
+  }
 }
 
 /** Whether any of these member submissions found its post already saved. */

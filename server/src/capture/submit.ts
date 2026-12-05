@@ -69,6 +69,12 @@ export interface SubmitInput {
   quoteLevel?: number
   prefetch?: Buffer
   /**
+   * False for a post a page listed outside its run's bounds: saved as
+   * listed, without capturing what it refers to (its author, quote,
+   * mentions), since asking for those is what the bounds save.
+   */
+  references?: boolean
+  /**
    * How a profile expands, what its timeline keeps and whether its lists
    * are fetched; a page or member without them inherits its parent's, a
    * top-level request without them gets the defaults.
@@ -552,8 +558,9 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
       // (`runRelated` submits only that) until the deepest card shown.
       const level = input.quoteLevel ?? 0
       expandRelated =
-        hydratesReferences(tx, input.parentSubmission) ||
-        (level > 0 && level < MAX_QUOTE_DEPTH && stored.captureReferences)
+        input.references !== false &&
+        (hydratesReferences(tx, input.parentSubmission) ||
+          (level > 0 && level < MAX_QUOTE_DEPTH && stored.captureReferences))
     }
     if (expandRelated && supports(policy, 'capture.related')) {
       tx.update(submissions)
