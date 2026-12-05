@@ -167,7 +167,6 @@ async function start(
     client: { apiRoot: telegram.apiRoot },
     requestTimeoutMs: 1000,
     stopTimeoutMs: 200,
-    inlineBudgetMs: 500,
   })
   await bot.settled
   expect(bot.state()).toBe('running')
@@ -909,6 +908,7 @@ describe('the library in other chats', () => {
     expect(calls('setMySettings')[0]!.body).toEqual({
       supports_inline_queries: true,
       inline_query_placeholder: '链接或搜索词',
+      inline_feedback_share_denominator: 1,
     })
   })
 
@@ -998,65 +998,215 @@ describe('the library in other chats', () => {
     ])
   })
 
-  test('inline: media nobody sent yet go to the storage chat first, silently; late ones next time', async () => {
-    const [, second] = await saved(2)
-    // Without a storage chat: the post without its pictures.
-    const before = await answer(inline(OWNER, ''))
-    expect(JSON.stringify(before.results[0])).not.toContain('"photo"')
-    expect(calls('sendMediaGroup')).toEqual([])
+  /** A result `from` picked, now a message in some chat. */
+  function choose(from: number, resultId: string, messageId?: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      chosen_inline_result: {
+        result_id: resultId,
+        from: person(from),
+        query: '',
+        ...(messageId ? { inline_message_id: messageId } : {}),
+      },
+    })
+  }
 
+  /** The storage chat set, and Telegram storing albums there. */
+  function storing() {
     setStorageChat(ctx!.db, { id: STORE, type: 'channel', title: '存图' })
-    let hang = false
     let next = 500
     telegram.reply = (call) =>
       call.method === 'getUpdates'
         ? { result: pending.splice(0) }
         : call.method === 'sendMediaGroup'
-          ? hang
-            ? 'hang'
-            : {
-                result: (JSON.parse(String(call.body.media)) as []).map(() => ({
-                  message_id: next,
-                  date: 0,
-                  chat: { id: Number(STORE), type: 'channel' },
-                  photo: [{ file_id: `stored-${next++}`, width: 1, height: 1 }],
-                })),
-              }
+          ? {
+              result: (JSON.parse(String(call.body.media)) as []).map(() => ({
+                message_id: next,
+                date: 0,
+                chat: { id: Number(STORE), type: 'channel' },
+                photo: [{ file_id: `stored-${next++}`, width: 1, height: 1 }],
+              })),
+            }
           : defaultReply(call)
+  }
+
+  /** Waits until the update loop got past everything pushed so far. */
+  async function settled() {
+    send(OWNER, privateChat(OWNER), '/help')
+    const count = sent().length + 1
+    await untilSent(count)
+  }
+
+  test('inline: answered at once with no upload; a result whose media Telegram lacks goes without them, marked', async () => {
+    const [, second] = await saved(2)
+    storing()
+    const answered = await answer(inline(OWNER, 'https://fake.test/p/2'))
+    expect(answered).toMatchObject({ cache_time: 30, is_personal: true })
+    expect(calls('sendMediaGroup')).toEqual([])
+    expect(calls('sendPhoto')).toEqual([])
+    const [result] = answered.results
+    expect(result!.id).toBe(`${second}:media`)
+    expect(JSON.stringify(result)).not.toContain('"photo"')
+    // Its buttons, which make Telegram name the message once sent.
+    expect(
+      shown(result!)
+        .buttons.flat()
+        .map((b) => b.text),
+    ).toEqual(['原帖', '在小程序中打开'])
+  })
+
+  test('inline: a chosen result gets its media: stored silently, then the message edited to the same one with them', async () => {
+    const [, second] = await saved(2)
+    storing()
     const [result] = (await answer(inline(OWNER, 'https://fake.test/p/2')))
       .results
-    expect(calls('sendMediaGroup')).toHaveLength(1)
+    choose(OWNER, result!.id, 'inline-1')
+    await until('editMessageText', 1)
     const [upload] = calls('sendMediaGroup')
     expect(upload!.body).toMatchObject({
       chat_id: STORE,
       disable_notification: 'true',
     })
     expect(JSON.parse(String(upload!.body.media))).toHaveLength(2)
-    // The answer's pictures are the files just stored.
-    expect(result!.id).toBe(second)
-    expect(JSON.stringify(result!.input_message_content.rich_message)).toMatch(
+    const [edit] = calls('editMessageText')
+    expect(edit!.body.inline_message_id).toBe('inline-1')
+    const before = result!.input_message_content.rich_message as {
+      blocks: unknown[]
+    }
+    const after = edit!.body.rich_message as { blocks: unknown[] }
+    // The same message, its pictures first: the files just stored.
+    expect(after.blocks.slice(1)).toEqual(before.blocks)
+    expect(JSON.stringify(after.blocks[0])).toMatch(
       /"collage".*"stored-\d+".*"stored-\d+"/,
     )
+    expect(edit!.body).not.toHaveProperty('reply_markup')
 
-    // Telegram too slow for the other post: answered in time without its
-    // pictures, and not kept; the one stored keeps its own.
-    hang = true
-    const asked = inline(OWNER, 'hello')
-    // Meanwhile the bot answers other updates.
-    send(OWNER, privateChat(OWNER), '/help')
+    // Telegram has them now: the next answer carries them, nothing to edit.
+    const [again] = (await answer(inline(OWNER, 'https://fake.test/p/2')))
+      .results
+    expect(again!.id).toBe(second)
+    expect(JSON.stringify(again)).toContain('stored-')
+    choose(OWNER, again!.id, 'inline-2')
+    await settled()
+    expect(calls('editMessageText')).toHaveLength(1)
+    expect(calls('sendMediaGroup')).toHaveLength(1)
+  })
+
+  test('inline: no edit without a storage chat, for a plain result, or with no message to edit', async () => {
+    const [first] = await saved(1)
+    const [result] = (await answer(inline(OWNER, 'https://fake.test/p/1')))
+      .results
+    expect(result!.id).toBe(`${first}:media`)
+    choose(OWNER, result!.id, 'inline-1')
+    await settled()
+
+    // Plain, as Telegram refused rich ones: never marked.
+    storing()
+    const storingReply = telegram.reply
+    telegram.reply = (call) =>
+      call.method === 'answerInlineQuery' &&
+      JSON.stringify(call.body).includes('rich_message')
+        ? { error_code: 400, description: 'Bad Request: refused' }
+        : storingReply(call)
+    const id = inline(OWNER, 'https://fake.test/p/1')
     await expect
-      .poll(() => sent().some((m) => String(m.text).includes('/help')))
-      .toBe(true)
-    expect(
-      calls('answerInlineQuery').some((c) => c.body.inline_query_id === asked),
-    ).toBe(false)
-    const late = await answer(asked)
-    expect(late.cache_time).toBe(0)
-    const [stored, other] = late.results
-    expect(stored!.id).toBe(second)
-    expect(JSON.stringify(stored)).toContain('stored-')
-    expect(JSON.stringify(other)).not.toContain('"photo"')
-    expect(calls('sendMediaGroup')).toHaveLength(2)
+      .poll(() =>
+        calls('answerInlineQuery').filter((c) => c.body.inline_query_id === id),
+      )
+      .toHaveLength(2)
+    const [plain] = (await answer(id)).results
+    expect(plain!.id).toBe(first)
+    choose(OWNER, plain!.id, 'inline-2')
+    // Telegram named no message.
+    choose(OWNER, result!.id)
+    await settled()
+    expect(calls('sendPhoto')).toEqual([])
+    expect(calls('editMessageText')).toEqual([])
+  })
+
+  test('inline: an upload or edit that fails is logged, and the message left as it is', async () => {
+    const [first] = await saved(1)
+    setStorageChat(ctx!.db, { id: STORE, type: 'channel', title: '存图' })
+    let upload = false
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'sendPhoto'
+          ? upload
+            ? {
+                result: {
+                  message_id: 1,
+                  date: 0,
+                  chat: { id: Number(STORE), type: 'channel' },
+                  photo: [{ file_id: 'stored', width: 1, height: 1 }],
+                },
+              }
+            : { error_code: 500, description: 'Internal Server Error' }
+          : call.method === 'editMessageText'
+            ? {
+                error_code: 400,
+                description: 'Bad Request: MESSAGE_ID_INVALID',
+              }
+            : defaultReply(call)
+    const marked = `${first}:media`
+    choose(OWNER, marked, 'inline-1')
+    await until('sendPhoto', 1)
+    await settled()
+    expect(calls('editMessageText')).toEqual([])
+    expect(logged.join('')).toContain('telegram storage upload failed')
+
+    upload = true
+    choose(OWNER, marked, 'inline-2')
+    await until('editMessageText', 1)
+    await expect
+      .poll(() => logged.join(''))
+      .toContain('telegram inline result not given its media')
+    // The bot goes on.
+    await settled()
+  })
+
+  test('inline: an edit refusing a file id learnt earlier stores them all again, and edits once more', async () => {
+    const [, second] = await saved(2)
+    // One picture known from an earlier message, and no longer good.
+    const asset = getCollection(ctx!, second!).assets[0]!
+    ctx!.db
+      .insert(telegramMedia)
+      .values({
+        botId: '42',
+        hash: asset.sha256!,
+        representation: 'photo',
+        fileId: 'stale',
+      })
+      .run()
+    storing()
+    const storingReply = telegram.reply
+    telegram.reply = (call) =>
+      call.method === 'sendPhoto'
+        ? {
+            result: {
+              message_id: 1,
+              date: 0,
+              chat: { id: Number(STORE), type: 'channel' },
+              photo: [{ file_id: 'stored-one', width: 1, height: 1 }],
+            },
+          }
+        : call.method === 'editMessageText' &&
+            JSON.stringify(call.body).includes('stale')
+          ? {
+              error_code: 400,
+              description:
+                'Bad Request: wrong file identifier/HTTP URL specified',
+            }
+          : storingReply(call)
+    choose(OWNER, `${second}:media`, 'inline-1')
+    await until('editMessageText', 2)
+    // The missing one alone, then both.
+    expect(calls('sendPhoto')).toHaveLength(1)
+    expect(calls('sendMediaGroup')).toHaveLength(1)
+    const last = JSON.stringify(calls('editMessageText')[1]!.body)
+    expect(last).not.toContain('stale')
+    expect(last).toMatch(/"stored-\d+".*"stored-\d+"/)
   })
 
   test('inline: a file id Telegram no longer takes is forgotten, and the answer goes without it', async () => {
@@ -1098,8 +1248,8 @@ describe('the library in other chats', () => {
   test('chats the admin makes the bot an administrator of are tracked', async () => {
     await start()
     await until('getUpdates', 1)
-    expect(calls('getUpdates')[0]!.body.allowed_updates).toContain(
-      'my_chat_member',
+    expect(calls('getUpdates')[0]!.body.allowed_updates).toEqual(
+      expect.arrayContaining(['chosen_inline_result', 'my_chat_member']),
     )
     const id = nextId++
     pending.push({

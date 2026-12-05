@@ -33,7 +33,11 @@ import { RICH_TEXT } from './send.ts'
 import { clipEntities, prefix, validEntities } from './text.ts'
 import type { Principal } from '#users/principal.ts'
 import type { Media } from './media.ts'
-import type { InlineQueryResult, InputRichMessageContent } from 'grammy/types'
+import type {
+  InlineQueryResult,
+  InputRichBlock,
+  InputRichMessageContent,
+} from 'grammy/types'
 
 // Inline mode (`@<bot> <words>` in any chat): a bound person's library, as
 // the web app's search finds it, sent as the posts and accounts themselves.
@@ -45,6 +49,13 @@ export const INLINE_RESULTS = 5
  * library changes under a search.
  */
 export const INLINE_CACHE = 30
+/**
+ * Ends the id of a result sent without media it could carry: chosen, it
+ * gets them (`chosenResult`). The id is what Telegram hands back, so even
+ * an answer it kept says what went out, and a plain one, never marked,
+ * is left as it is.
+ */
+const ADD_MEDIA = ':media'
 /** What the input field shows after the bot's name. */
 export const INLINE_PLACEHOLDER = '链接或搜索词'
 /** Offered to someone the bot does not know: their chat with the bot. */
@@ -271,10 +282,21 @@ export function richEntryMedia(entries: readonly InlineEntry[]): AssetView[][] {
     .map((e) => e.media)
 }
 
+const richResult = (
+  message: InlineEntry['message'],
+  block: InputRichBlock | undefined,
+) =>
+  richMessage(
+    message.sections!,
+    message.keyboard,
+    block,
+  ) as InputRichMessageContent['rich_message']
+
 /**
- * The results for these collections: each one's message, rich (with the
- * media Telegram already has, as an inline result uploads nothing) or, once
- * Telegram refused that, plain with the buttons under it.
+ * The results for these collections: each one's message, rich or, once
+ * Telegram refused that, plain with the buttons under it. A rich one has
+ * the media Telegram already has, all of them or none, as an inline answer
+ * can upload nothing; one without them is marked to get them once chosen.
  */
 export function inlineResults(
   p: PreviewContext,
@@ -292,16 +314,14 @@ export function inlineResults(
       ...(thumbnail ? { thumbnail_url: thumbnail } : {}),
     }
     if (rich && message.text.length <= RICH_TEXT) {
+      // Its media are file ids alone (`uploaded`): nothing to upload.
       const shown = media.richMedia(assets, { uploaded: true })
+      const later = !shown && !!media.missing(assets)?.length
       return {
         ...common,
+        ...(later ? { id: `${view.id}${ADD_MEDIA}` } : {}),
         input_message_content: {
-          // Its media are file ids alone (`uploaded`): nothing to upload.
-          rich_message: richMessage(
-            message.sections!,
-            message.keyboard,
-            shown?.block,
-          ) as InputRichMessageContent['rich_message'],
+          rich_message: richResult(message, shown?.block),
         },
       }
     }
@@ -320,4 +340,30 @@ export function inlineResults(
       reply_markup: { inline_keyboard: message.keyboard },
     }
   })
+}
+
+/** The collection a chosen result is, and whether it awaits its media. */
+export function chosenResult(resultId: string): {
+  id: string
+  addMedia: boolean
+} {
+  const addMedia = resultId.endsWith(ADD_MEDIA)
+  return {
+    id: addMedia ? resultId.slice(0, -ADD_MEDIA.length) : resultId,
+    addMedia,
+  }
+}
+
+/**
+ * A rich result as it reads with its media, now that Telegram has them:
+ * the same message, its media first by file id, as an inline message is
+ * edited with no upload. None while some still lack one.
+ */
+export function withInlineMedia(
+  media: Media,
+  entry: InlineEntry,
+): InputRichMessageContent['rich_message'] | undefined {
+  if (entry.message.text.length > RICH_TEXT) return undefined
+  const shown = media.richMedia(entry.media, { uploaded: true })
+  return shown && richResult(entry.message, shown.block)
 }

@@ -17,12 +17,14 @@ import { DeliveryWorker } from './delivery.ts'
 import { forwardOf } from './forwards.ts'
 import {
   BIND_BUTTON,
+  chosenResult,
   INLINE_CACHE,
   INLINE_PLACEHOLDER,
   inlineCollections,
   inlineEntries,
   inlineResults,
   richEntryMedia,
+  withInlineMedia,
 } from './inline.ts'
 import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
@@ -36,7 +38,7 @@ import {
 } from './send.ts'
 import { chatMemberChanged, type StorageChat } from './storage-chat.ts'
 import { checkStorageChat } from './storage-check.ts'
-import { INLINE_BUDGET, StorageUploads } from './storage-uploads.ts'
+import { StorageUploads } from './storage-uploads.ts'
 import {
   addressedText,
   chunks,
@@ -48,6 +50,7 @@ import type { AccountsContext } from '#accounts/accounts.ts'
 import type {
   BotCommand,
   BotCommandScope,
+  ChosenInlineResult,
   InlineQuery,
   Message,
 } from 'grammy/types'
@@ -62,8 +65,6 @@ export interface BotOptions {
   client?: ApiClientOptions
   /** After each message or button handled, which may have written. */
   onWrite?: () => void
-  /** How long an inline answer waits for uploads; tests shorten it. */
-  inlineBudgetMs?: number
 }
 
 // grammY types its signals with an AbortSignal shim of its own.
@@ -223,6 +224,7 @@ export async function startBot(
     botId,
   })
   const uploads = new StorageUploads({ db: ctx.db, logger, media })
+  let stopping = false
   const worker = new DeliveryWorker({ ctx, api: bot.api, media, miniApp })
 
   // Each person sees the commands they may use (commandsFor): the admin and
@@ -264,13 +266,16 @@ export async function startBot(
     ),
   )
 
-  // Inline mode, which BotFather's /setinline also turns on. Best effort:
-  // the bot works without it.
+  // Inline mode, which BotFather's /setinline also turns on, and every
+  // chosen result reported (BotFather's /setinlinefeedback 100%), for those
+  // sent without their media to get them. Best effort: the bot works
+  // without it.
   await request('setMySettings', (s) =>
     bot.api.setMySettings(
       {
         supports_inline_queries: true,
         inline_query_placeholder: INLINE_PLACEHOLDER,
+        inline_feedback_share_denominator: 1,
       },
       s,
     ),
@@ -551,19 +556,12 @@ export async function startBot(
     }
     const ids = inlineCollections(previews, principalOf(sender), query.query)
     const entries = inlineEntries(previews, ids)
-    const lists = richEntryMedia(entries)
-    // Media Telegram has no file id of go to the storage chat first, for a
-    // few seconds at most; an answer missing some is not kept, so asking
-    // again soon finds them.
-    let done = await uploads.prepare(
-      lists,
-      options.inlineBudgetMs ?? INLINE_BUDGET,
-    )
+    // No upload here: a result without its media gets them once chosen.
     const answer = (rich: boolean) =>
       bot.api.answerInlineQuery(
         query.id,
         inlineResults(previews, media, entries, rich),
-        { cache_time: done ? INLINE_CACHE : 0, is_personal: true },
+        { cache_time: INLINE_CACHE, is_personal: true },
       )
     try {
       try {
@@ -571,13 +569,12 @@ export async function startBot(
       } catch (error) {
         if (!isInvalidFileId(error)) throw error
         // Which file id Telegram no longer takes, it doesn't say: all of
-        // the answer's go, and are uploaded again for the next query.
+        // the answer's go, and are uploaded again when a result is chosen.
         logger.warn(
           { description: description(error) },
           'telegram refused a file id of inline results; answering without their media',
         )
-        for (const list of lists) media.forget(list)
-        done = await uploads.prepare(lists, 0)
+        for (const list of richEntryMedia(entries)) media.forget(list)
         await answer(true)
       }
     } catch (error) {
@@ -589,11 +586,46 @@ export async function startBot(
       await answer(false)
     }
   }
-  // Apart from the update loop, which handles one update at a time:
-  // waiting for uploads must not hold up everyone else's messages.
+  // Apart from the update loop, which handles one update at a time: a slow
+  // answer must not hold up everyone else's messages.
   bot.on('inline_query', (update) => {
     answerInline(update.inlineQuery).catch((error: unknown) =>
       logger.error(loggedFailure(error), 'telegram update failed'),
+    )
+  })
+
+  // A result sent without its media, now in some chat: they go to the
+  // storage chat, then the message is edited to show them by file id (an
+  // inline message can't be edited with an upload). Telegram names the
+  // message only when it has buttons, which every result has.
+  async function addInlineMedia(chosen: ChosenInlineResult) {
+    const { id, addMedia } = chosenResult(chosen.result_id)
+    const messageId = chosen.inline_message_id
+    if (!addMedia || !messageId || !senderOf(ctx, chosen.from.id, owner)) return
+    const [entry] = inlineEntries(previews, [id])
+    for (let attempt = 0; ; attempt++) {
+      await uploads.upload(entry!.media)
+      if (stopping) return
+      const rich = withInlineMedia(media, entry!)
+      // No storage chat, or an upload failed (logged): it stays as it is.
+      if (!rich) return
+      try {
+        await bot.api.editMessageTextInline(messageId, rich)
+        return
+      } catch (error) {
+        // A file id learnt earlier and no longer good: uploaded once more.
+        if (attempt > 0 || !isInvalidFileId(error)) throw error
+        media.forget(entry!.media)
+      }
+    }
+  }
+  // Apart from the update loop too: uploads take a while.
+  bot.on('chosen_inline_result', (update) => {
+    addInlineMedia(update.chosenInlineResult).catch((error: unknown) =>
+      logger.warn(
+        loggedFailure(error),
+        'telegram inline result not given its media',
+      ),
     )
   })
 
@@ -618,6 +650,7 @@ export async function startBot(
         'message',
         'callback_query',
         'inline_query',
+        'chosen_inline_result',
         'my_chat_member',
       ],
     })
@@ -626,6 +659,7 @@ export async function startBot(
   for (const account of boundAccounts(ctx.db)) accountChanged(account)
   return {
     stop: async () => {
+      stopping = true
       worker.stop()
       uploads.close()
       await bot.stop()

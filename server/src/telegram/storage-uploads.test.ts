@@ -95,9 +95,9 @@ function setup(options: Options = {}) {
   return { calls, media, uploads, logged, db: ctx.db }
 }
 
-test('without a storage chat nothing is uploaded, and nothing waited for', async () => {
+test('without a storage chat nothing is uploaded', async () => {
   const { calls, uploads } = setup({ storage: false })
-  expect(await uploads.prepare([[asset(1)]], 1000)).toBe(true)
+  await uploads.upload([asset(1)])
   expect(calls).toEqual([])
 })
 
@@ -112,7 +112,7 @@ test('missing media go to the storage chat silently, an album at once, and are t
   const album = [asset(1), asset(2), video]
   const single = [asset(4)]
   expect(media.richMedia(album, { uploaded: true })).toBeUndefined()
-  expect(await uploads.prepare([album, single], 1000)).toBe(true)
+  await Promise.all([uploads.upload(album), uploads.upload(single)])
   expect(calls.map((c) => c.method).toSorted()).toEqual([
     'sendMediaGroup',
     'sendPhoto',
@@ -133,7 +133,8 @@ test('missing media go to the storage chat silently, an album at once, and are t
   })
   expect(media.richMedia(single, { uploaded: true })).toBeDefined()
   // All there: nothing more.
-  expect(await uploads.prepare([album, single], 1000)).toBe(true)
+  await uploads.upload(album)
+  await uploads.upload(single)
   expect(calls).toHaveLength(2)
 })
 
@@ -145,27 +146,26 @@ test('what no rich message could hold is not uploaded', async () => {
     asset(30, { size: 30_000_000 }),
     asset(31, { size: 30_000_000 }),
   ]
-  expect(await uploads.prepare([[gif], many, large], 1000)).toBe(true)
+  for (const list of [[gif], many, large]) await uploads.upload(list)
   expect(calls).toEqual([])
 })
 
-test('a file under way is not uploaded again; an answer gives up waiting while it goes on', async () => {
+test('a file under way is not uploaded again: a second result waits for the same upload', async () => {
   let release = () => {}
   const held = new Promise((resolve) => (release = () => resolve(undefined)))
   const { calls, media, uploads } = setup({ gate: () => held })
   const list = [asset(1), asset(2)]
-  // The budget runs out: answered without them.
-  expect(await uploads.prepare([list], 20)).toBe(false)
-  // Another query meanwhile, with one of the same files and a new one.
-  const later = uploads.prepare([[asset(2), asset(3)]], 1000)
+  const first = uploads.upload(list)
+  // Another post chosen meanwhile, with one of the same files and a new one.
+  const second = uploads.upload([asset(2), asset(3)])
   release()
-  expect(await later).toBe(true)
+  await Promise.all([first, second])
   expect(calls.map((c) => c.method)).toEqual(['sendMediaGroup', 'sendPhoto'])
   expect(calls[0]!.args[1]).toHaveLength(2)
-  // The first upload finished after its answer: the next query has it.
-  await expect
-    .poll(() => media.richMedia(list, { uploaded: true }))
-    .toBeDefined()
+  expect(media.richMedia(list, { uploaded: true })).toBeDefined()
+  expect(
+    media.richMedia([asset(2), asset(3)], { uploaded: true }),
+  ).toBeDefined()
 })
 
 test('an album Telegram refuses goes file by file; a refused file is not tried again soon', async () => {
@@ -179,7 +179,7 @@ test('an album Telegram refuses goes file by file; a refused file is not tried a
   })
   const list = [asset(1), asset(2)]
   // Only the album is refused: each one goes by itself.
-  expect(await uploads.prepare([list], 1000)).toBe(true)
+  await uploads.upload(list)
   expect(calls.map((c) => c.method)).toEqual([
     'sendMediaGroup',
     'sendPhoto',
@@ -188,8 +188,8 @@ test('an album Telegram refuses goes file by file; a refused file is not tried a
   expect(media.richMedia(list, { uploaded: true })).toBeDefined()
   // A file Telegram refuses: logged, and left alone afterwards.
   bad = true
-  expect(await uploads.prepare([[asset(5)]], 1000)).toBe(true)
-  expect(await uploads.prepare([[asset(5)]], 1000)).toBe(true)
+  await uploads.upload([asset(5)])
+  await uploads.upload([asset(5)])
   expect(calls.filter((c) => c.method === 'sendPhoto')).toHaveLength(3)
   expect(logged.join('')).toContain('telegram refused a storage upload')
   expect(logged.join('')).not.toContain(CHAT)
@@ -201,7 +201,7 @@ test('Telegram saying to wait: the upload waits and goes again', async () => {
     fail: (method) =>
       limited-- > 0 ? refusal(method, 429, 'Too Many Requests') : undefined,
   })
-  expect(await uploads.prepare([[asset(1)]], 1000)).toBe(true)
+  await uploads.upload([asset(1)])
   expect(calls).toHaveLength(2)
   expect(media.richMedia([asset(1)], { uploaded: true })).toBeDefined()
 })
@@ -215,9 +215,9 @@ test('a storage chat the bot was removed from is marked, and no longer used', as
         'Forbidden: bot is not a member of the channel chat',
       ),
   })
-  expect(await uploads.prepare([[asset(1)]], 1000)).toBe(true)
+  await uploads.upload([asset(1)])
   expect(storageChat(db)).toMatchObject({ problem: STORAGE_PROBLEM.gone })
   expect(logged.join('')).toContain('telegram storage chat unusable')
-  expect(await uploads.prepare([[asset(2)]], 1000)).toBe(true)
+  await uploads.upload([asset(2)])
   expect(calls).toHaveLength(1)
 })

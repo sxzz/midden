@@ -11,13 +11,6 @@ import type { AssetView } from '#library/views.ts'
 import type { Logger } from '#log.ts'
 import type { Media, Representation } from './media.ts'
 
-/**
- * How long an inline answer waits for uploads. Telegram documents no
- * deadline for answerInlineQuery, but a query is reported to expire after
- * about ten seconds, and the person is watching the list load: a few
- * seconds, after which what is not uploaded yet is answered without media.
- */
-export const INLINE_BUDGET = 4000
 /** Uploads at once; Telegram allows a chat about 20 messages a minute. */
 const CONCURRENCY = 3
 /** Attempts after Telegram said to wait (429) before giving up on one. */
@@ -43,10 +36,9 @@ export interface StorageUploadsOptions {
 
 /**
  * Uploads for inline results through the storage chat (`storage-chat.ts`),
- * so they can carry media Telegram has no file id of yet. A file being
- * uploaded is never uploaded again at the same time: a later query waits
- * for the same upload. Uploads go on after an answer gave up waiting, for
- * the next query to have them.
+ * so a sent result can be given media Telegram has no file id of yet. A
+ * file being uploaded is never uploaded again at the same time: a second
+ * result chosen with it waits for the same upload.
  */
 export class StorageUploads {
   readonly #o: StorageUploadsOptions
@@ -64,40 +56,14 @@ export class StorageUploads {
   }
 
   /**
-   * Upload what these results' media lack, waiting at most `budgetMs`.
-   * True when nothing is left to wait for (or there is no usable storage
-   * chat): the results now have all the media they can.
+   * Upload what one rich message of these media lacks. Settles once that
+   * is done or failed (logged), never rejecting; does nothing without a
+   * usable storage chat.
    */
-  async prepare(
-    lists: readonly (readonly AssetView[])[],
-    budgetMs: number,
-  ): Promise<boolean> {
+  async upload(assets: readonly AssetView[]): Promise<void> {
     const chat = storageChat(this.#o.db)
-    if (!chat || chat.problem || this.#abort.signal.aborted) return true
-    const tasks = lists.flatMap((list) => this.#upload(chat.id, list) ?? [])
-    if (!tasks.length) return true
-    if (budgetMs <= 0) return false
-    const all = Promise.all(tasks).then(() => true)
-    const timer = new AbortController()
-    const late = sleep(budgetMs, false, { signal: timer.signal }).catch(
-      () => false,
-    )
-    try {
-      return await Promise.race([all, late])
-    } finally {
-      timer.abort()
-    }
-  }
-
-  /** Stop waiting for Telegram; what is under way ends. */
-  close(): void {
-    this.#abort.abort()
-    for (const wake of this.#waiting.splice(0)) wake()
-  }
-
-  /** One result's missing media: those under way already, and the rest. */
-  #upload(chatId: string, list: readonly AssetView[]) {
-    const missing = this.#o.media.missing(list)
+    if (!chat || chat.problem || this.#abort.signal.aborted) return
+    const missing = this.#o.media.missing(assets)
     if (!missing?.length) return
     const waits = new Set<Promise<void>>()
     const fresh = new Map<string, Item>()
@@ -110,14 +76,20 @@ export class StorageUploads {
       else fresh.set(key, { asset, kind: kind as Item['kind'] })
     }
     if (fresh.size) {
-      const task = this.#send(chatId, [...fresh.values()]).finally(() => {
+      const task = this.#send(chat.id, [...fresh.values()]).finally(() => {
         for (const key of fresh.keys())
           if (this.#inFlight.get(key) === task) this.#inFlight.delete(key)
       })
       for (const key of fresh.keys()) this.#inFlight.set(key, task)
       waits.add(task)
     }
-    return waits.size ? Promise.all(waits).then(() => {}) : undefined
+    await Promise.all(waits)
+  }
+
+  /** Stop waiting for Telegram; what is under way ends. */
+  close(): void {
+    this.#abort.abort()
+    for (const wake of this.#waiting.splice(0)) wake()
   }
 
   /** Never rejects: a failure is logged, and remembered where it helps. */
