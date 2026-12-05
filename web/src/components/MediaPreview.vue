@@ -30,7 +30,9 @@ const image = computed(() =>
 )
 const root = useTemplateRef<HTMLElement>('root')
 // Media shares the visitor's bandwidth with API requests, so it starts only
-// close to the viewport. Native lazy loading begins far earlier.
+// as it comes near: a screen and a half away, so that it is there by the time
+// normal scrolling shows it (200 px left grey boxes). Native lazy loading
+// begins far earlier.
 const near = shallowRef(
   props.eager || typeof IntersectionObserver === 'undefined',
 )
@@ -43,7 +45,7 @@ onMounted(() => {
       near.value = true
       observer?.disconnect()
     },
-    { rootMargin: '200px' },
+    { rootMargin: '150% 0px' },
   )
   observer.observe(root.value)
 })
