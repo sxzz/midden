@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { assets } from '#db/schema.ts'
 import { isAppError } from '#errors.ts'
+import { collectionOfLink, isLink } from '#library/link-lookup.ts'
 import { listCollections } from '#library/list.ts'
 import { getCollection } from '#library/read.ts'
 import {
@@ -21,9 +22,6 @@ import {
   root,
 } from './presentation.ts'
 import {
-  collectionOfURL,
-  linkedCollection,
-  middenLink,
   middenOrigins,
   previewMessage,
   type PreviewContext,
@@ -61,8 +59,6 @@ export const INLINE_PLACEHOLDER = '链接或搜索词'
 /** Offered to someone the bot does not know: their chat with the bot. */
 export const BIND_BUTTON = { text: '先绑定Telegram', start_parameter: 'bind' }
 
-/** A query that is one link and nothing else. */
-const LINK = /^https?:\/\/\S+$/i
 const TITLE = 64
 const DESCRIPTION = 100
 /** A plain message's limit, for when Telegram refuses the rich one. */
@@ -70,9 +66,10 @@ const PLAIN = 4096
 
 /**
  * The collections an inline query asks for: the one a midden link or a
- * platform's link names, else what the words find as the web app's search
- * box would (the same query language, the asker's own notes and tags),
- * newest first without any.
+ * platform's link names, as the web app's search box finds it
+ * (`collectionOfLink`), else what the words find as its search would (the
+ * same query language, the asker's own notes and tags), newest first
+ * without any.
  */
 export function inlineCollections(
   p: PreviewContext & { bot?: string },
@@ -80,14 +77,20 @@ export function inlineCollections(
   text: string,
 ): string[] {
   const query = text.trim()
-  if (LINK.test(query)) {
-    const link = middenLink(query, middenOrigins(p), p.bot)
-    const id = link
-      ? linkedCollection(p, link, principal)
-      : collectionOfURL(p, query)
+  const { ctx } = p
+  if (isLink(query)) {
+    const id = collectionOfLink(
+      {
+        db: ctx.db,
+        platforms: ctx.platforms,
+        origins: middenOrigins(p),
+        ...(p.bot ? { bot: p.bot } : {}),
+      },
+      principal,
+      query,
+    )
     return id ? [id] : []
   }
-  const { ctx } = p
   let compiled: ReturnType<typeof compileQuery>
   try {
     compiled = query

@@ -5,6 +5,7 @@ import {
   type ApiClientOptions,
   type Context,
 } from 'grammy'
+import { middenLink } from '#library/link-lookup.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import {
   handle,
@@ -29,7 +30,7 @@ import {
 } from './inline.ts'
 import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
-import { middenLink, middenOrigins, previewInGroup } from './previews.ts'
+import { middenOrigins, previewInGroup } from './previews.ts'
 import {
   description,
   isRefused,

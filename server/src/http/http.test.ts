@@ -22,6 +22,7 @@ import {
   postGraph,
 } from '#testing/fake-platform.ts'
 import { tokenSecret } from '#testing/tokens.ts'
+import { addUser } from '#testing/users.ts'
 import { adminId } from '#users/users.ts'
 import { createApi, SESSION_COOKIE } from './app.ts'
 import { createSession } from './sessions.ts'
@@ -827,6 +828,50 @@ describe('api', () => {
       `${two}&limit=0`,
     ])
       expect((await call(`/collections/compare?${query}`)).status).toBe(400)
+  })
+
+  test('finds the saved collection a pasted link names, for a user too', async () => {
+    const { ctx, app, call } = setup({
+      bot: { username: () => 'MiddenBot', accountChanged: () => {} },
+    })
+    await call('/captures', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://fake.test/p/1' }),
+    })
+    await ctx.queue.drain()
+    const [{ id }] = (
+      (await (await call('/collections')).json()) as { items: { id: string }[] }
+    ).items as [{ id: string }]
+    const session = createSession(ctx.db, addUser(ctx.db))
+    const asUser = (path: string) =>
+      app.request(path, {
+        headers: {
+          Cookie: `${SESSION_COOKIE}=${session}`,
+          Origin: new URL(WEB).origin,
+        },
+      })
+    const found = async (text: string, ask = call) =>
+      (await (
+        await ask(`/collections/by-link?q=${encodeURIComponent(text)}`)
+      ).json()) as { id: string | null }
+    for (const link of [
+      'https://fake.test/p/1',
+      ` ${WEB}collection/${id} `,
+      `https://t.me/MiddenBot?startapp=c_${id}`,
+    ]) {
+      expect(await found(link)).toEqual({ id })
+      // Every user sees the whole pool.
+      expect(await found(link, asUser)).toEqual({ id })
+    }
+    for (const text of [
+      'https://fake.test/p/2',
+      'https://elsewhere.test/p/1',
+      'https://fake.test/p/1 post',
+      'post',
+      '',
+    ])
+      expect(await found(text)).toEqual({ id: null })
+    expect((await call('/collections/by-link')).status).toBe(200)
   })
 
   test('a list of accounts leaves out what only posts have, and says so', async () => {

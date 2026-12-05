@@ -490,7 +490,10 @@ export function createApi(options: HttpOptions) {
       )
       .route('/', captureRoutes(ctx, read, { dev: !!options.dev }))
       .route('/', accountRoutes(ctx, read, options.accountLogins))
-      .route('/', libraryRoutes(ctx))
+      .route(
+        '/',
+        libraryRoutes(ctx, { origins, bot: () => options.bot?.username() }),
+      )
       .route('/', folderRoutes(ctx, read))
       .route('/', watchRoutes(ctx))
       .route('/', shareRoutes(ctx))

@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from 'vitest'
+import { newId } from '#db/id.ts'
+import { collections, library } from '#db/schema.ts'
 import { testContext } from '#testing/context.ts'
-import { inlineListing, inlineThumbnail } from './inline.ts'
+import { adminPrincipal } from '#testing/principals.ts'
+import { inlineCollections, inlineListing, inlineThumbnail } from './inline.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { AssetView, CollectionView, EntityView } from '#library/views.ts'
 
@@ -159,4 +162,32 @@ test('a result’s picture is one Telegram can fetch', () => {
   expect(
     inlineThumbnail(p, post({ assets: [local] }, account({ assets: [] }))),
   ).toBeUndefined()
+})
+
+test('a link is the one collection it names, as the web app’s search box finds it', () => {
+  ctx = testContext()
+  const id = newId()
+  ctx.db
+    .insert(collections)
+    .values({
+      id,
+      platform: 'x',
+      kind: 'post',
+      externalId: '1860000000000000001',
+      url: 'https://x.com/mountain_log/status/1860000000000000001',
+      providerId: 'p',
+    })
+    .run()
+  ctx.db
+    .insert(library)
+    .values({ collectionId: id, providerId: 'p', adapterId: 'x' })
+    .run()
+  const find = (text: string) =>
+    inlineCollections({ ctx: ctx! }, adminPrincipal(ctx!.db), text)
+  expect(
+    find('https://d.fixupx.com/mountain_log/status/1860000000000000001/ja'),
+  ).toEqual([id])
+  expect(find('https://x.com/mountain_log/status/1860000000000000002')).toEqual(
+    [],
+  )
 })

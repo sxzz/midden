@@ -34,6 +34,7 @@ const V1_FOR_MEMBERS = [
   // their own tags and folders.
   'GET /collections',
   'GET /collections/count',
+  'GET /collections/by-link',
   'GET /query/suggest',
   'GET /collections/authors',
   'GET /collections/perspectives',

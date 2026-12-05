@@ -33,6 +33,7 @@ import {
   typesOfKind,
   withoutPostOnly,
 } from '#library/kind-filter.ts'
+import { collectionOfLink } from '#library/link-lookup.ts'
 import {
   listAuthors,
   listCollections,
@@ -51,6 +52,7 @@ import { OWNER_LIMITS } from '#query/ast.ts'
 import { compileQuery } from '#query/compile.ts'
 import { sees } from '#users/principal.ts'
 import { members, readCtx } from './auth.ts'
+import { inline } from './offload.ts'
 import { Cursor, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Executor } from '#db/client.ts'
@@ -324,7 +326,15 @@ function captureUsers(db: Executor, ids: string[]): Map<string, string | null> {
   )
 }
 
-export function libraryRoutes(ctx: AccountsContext) {
+/** What links are midden's own, for a pasted link (`by-link`). */
+export interface OwnLinks {
+  /** The web app's origins (`allowedOrigins`). */
+  origins: () => readonly string[]
+  /** The running bot's username, for its Mini App links. */
+  bot?: () => string | undefined
+}
+
+export function libraryRoutes(ctx: AccountsContext, links: OwnLinks) {
   return (
     new Hono<Env>()
       .get('/collections', members, query(Filters), (c) => {
@@ -347,6 +357,31 @@ export function libraryRoutes(ctx: AccountsContext) {
       // folder into post and account tabs.
       .get('/collections/count', members, query(ListFilters), (c) =>
         c.json(selectionTotals(readCtx(ctx, c), c.req.valid('query'))),
+      )
+
+      // The saved collection a pasted link names, as inline mode finds it
+      // (link-lookup.ts); `null` for any other text. Here, not on a read
+      // thread: the bot, whose Mini App links count, runs in this process,
+      // and the lookup is a few seeks.
+      .get(
+        '/collections/by-link',
+        inline,
+        members,
+        query(v.object({ q: text })),
+        (c) => {
+          const bot = links.bot?.()
+          const id = collectionOfLink(
+            {
+              db: ctx.db,
+              platforms: ctx.platforms,
+              origins: links.origins(),
+              ...(bot ? { bot } : {}),
+            },
+            c.get('principal'),
+            c.req.valid('query').q ?? '',
+          )
+          return c.json({ id: id ?? null })
+        },
       )
 
       // What the query box offers for the value being typed.
