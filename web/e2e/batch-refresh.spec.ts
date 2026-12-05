@@ -52,8 +52,6 @@ test('select collections and update them as one record', async ({ page }) => {
     options: {
       posts: 'latest',
       count: 100,
-      media_only: false,
-      include_shared: true,
       capture_references: true,
       relations: false,
       max_file_mb: 0,

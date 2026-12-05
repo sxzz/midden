@@ -225,8 +225,6 @@ test('updates a profile with its lists and lists its follow changes', async ({
       options: {
         posts: 'latest',
         count: 100,
-        media_only: false,
-        include_shared: true,
         capture_references: true,
         relations: true,
         max_file_mb: 0,

@@ -169,24 +169,6 @@ const chosen = (event: Event) => (event.target as HTMLSelectElement).value
               ><ChevronIcon
                 class="pointer-events-none right-1 top-[calc(50%-0.75rem)] absolute" /></span
           ></label>
-          <label :class="SUB"
-            ><span>仅采集含图片或视频的动态</span
-            ><input
-              class="switch-control"
-              type="checkbox"
-              role="switch"
-              :checked="model.media_only"
-              @change="set({ media_only: checked($event) })"
-          /></label>
-          <label :class="SUB"
-            ><span>包含引用和转发</span
-            ><input
-              class="switch-control"
-              type="checkbox"
-              role="switch"
-              :checked="model.include_shared"
-              @change="set({ include_shared: checked($event) })"
-          /></label>
         </template>
       </template>
       <label v-if="timeline || posts" :class="ROW"

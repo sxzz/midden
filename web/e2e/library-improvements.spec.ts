@@ -218,8 +218,6 @@ test('capture options are submitted with links, summed up while folded', async (
   const options = page.locator('.capture-options')
   await expect(options.locator('summary')).toContainText('最新100条')
   await options.locator('summary').click()
-  await page.getByLabel('仅采集含图片或视频的动态').check()
-  await page.getByLabel('包含引用和转发').uncheck()
   await page.getByLabel('采集引用、转发的原帖').uncheck()
   await page.getByLabel('抓取范围').selectOption('max')
   await page.getByLabel('条数').fill('42')
@@ -233,7 +231,7 @@ test('capture options are submitted with links, summed up while folded', async (
   await expect(page.getByLabel('抓取范围')).toHaveValue('max')
   await options.locator('summary').click()
   await expect(options.locator('summary')).toContainText(
-    '最多42条 · 仅媒体 · 不含引用和转发 · 不抓原帖 · 最近7天 · 抓关系网',
+    '最多42条 · 不抓原帖 · 最近7天 · 抓关系网',
   )
   await page.getByRole('button', { name: '采集', exact: true }).click()
   await expect.poll(() => body?.options?.count).toBe(42)
@@ -241,8 +239,6 @@ test('capture options are submitted with links, summed up while folded', async (
     posts: 'max',
     count: 42,
     since_days: 7,
-    media_only: true,
-    include_shared: false,
     capture_references: false,
     relations: true,
     max_file_mb: 0,

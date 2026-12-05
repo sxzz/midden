@@ -320,7 +320,7 @@ test('profile update links to its record and shows new posts on return', async (
   await expect(sheet.getByLabel('条数')).toHaveValue('100')
   await sheet.getByLabel('抓取范围').selectOption('until_existing')
   await expect(sheet.getByLabel('条数')).toHaveCount(0)
-  await sheet.getByLabel('仅采集含图片或视频的动态').check()
+  await sheet.getByLabel('采集引用、转发的原帖').uncheck()
   await sheet.getByRole('button', { name: '开始更新' }).click()
   await expect(page.locator('.toast')).toHaveText('已开始更新')
   expect(started).toEqual([
@@ -328,9 +328,7 @@ test('profile update links to its record and shows new posts on return', async (
       target: { target: 'collection', id: profileId },
       options: {
         posts: 'until_existing',
-        media_only: true,
-        include_shared: true,
-        capture_references: true,
+        capture_references: false,
         relations: false,
         max_file_mb: 0,
       },

@@ -325,8 +325,7 @@ it('continues a profile the post cap stopped, inside the same record', async () 
     },
     options: {
       posts: 'until_existing',
-      media_only: true,
-      include_shared: true,
+      since_days: 7,
       capture_references: true,
       relations: false,
     },
@@ -378,7 +377,7 @@ it('continues a profile the post cap stopped, inside the same record', async () 
     expect(el.textContent).toContain('资料 ✓ · 动态1000（未到已有数据）'),
   )
   // What the update ran with stays visible.
-  expect(el.textContent).toContain('选项抓到已有数据为止 · 仅媒体')
+  expect(el.textContent).toContain('选项抓到已有数据为止 · 最近7天')
   const button = [...el.querySelectorAll('button')].find(
     (b) => b.textContent?.trim() === '继续抓取',
   )!
@@ -395,8 +394,6 @@ it('shows the options a link ran with, and continues it where the cap stopped', 
     done: !continued,
     options: {
       posts: 'until_existing',
-      media_only: false,
-      include_shared: true,
       capture_references: false,
       since_days: 30,
       relations: true,
@@ -444,8 +441,7 @@ it('a post shows only its references, and nothing with the defaults', async () =
     options: {
       posts: 'latest',
       count: 100,
-      media_only: true,
-      include_shared: true,
+      since_days: 7,
       capture_references: references,
       relations: false,
     },
@@ -455,7 +451,7 @@ it('a post shows only its references, and nothing with the defaults', async () =
     {},
   )
   await vi.waitFor(() => expect(one.el.textContent).toContain('选项不抓原帖'))
-  expect(one.el.textContent).not.toContain('仅媒体')
+  expect(one.el.textContent).not.toContain('最近7天')
   unmount()
   unmount = () => {}
   document.body.replaceChildren()

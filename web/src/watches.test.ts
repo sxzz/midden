@@ -20,8 +20,6 @@ const watch = (patch: Partial<Watch> = {}): Watch => ({
   options: {
     posts: 'latest',
     count: 100,
-    media_only: false,
-    include_shared: true,
     capture_references: true,
     relations: false,
   },

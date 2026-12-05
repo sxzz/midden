@@ -69,8 +69,6 @@ async function mount(target: UpdateTarget, preview: UpdatePreview) {
 const defaults = {
   posts: 'latest',
   count: 100,
-  media_only: false,
-  include_shared: true,
   capture_references: true,
   relations: false,
   max_file_mb: 0,
@@ -89,20 +87,18 @@ it('a folder: what it covers as the title, every option when it has profiles', a
   expect(label('抓取范围')!.querySelector('select')!.value).toBe('latest')
   expect(label('条数')!.querySelector('input')!.value).toBe('100')
   expect(label('发布日期')).toBeDefined()
-  expect(label('仅采集含图片或视频的动态')).toBeDefined()
-  expect(label('包含引用和转发')).toBeDefined()
   expect(label('采集引用、转发的原帖')).toBeDefined()
   expect(label('抓关系网')!.querySelector('input')!.checked).toBe(false)
   // Sub-options show only under a checked parent.
   await toggle('抓动态')
   expect(label('抓取范围')).toBeUndefined()
-  expect(label('仅采集含图片或视频的动态')).toBeUndefined()
+  expect(label('发布日期')).toBeUndefined()
   await toggle('抓动态')
   const scope = label('抓取范围')!.querySelector('select')!
   scope.value = 'until_existing'
   scope.dispatchEvent(new Event('change'))
   await nextTick()
-  await toggle('仅采集含图片或视频的动态')
+  await toggle('采集引用、转发的原帖')
   await toggle('抓关系网')
   await start()
   expect(sent).toEqual([
@@ -112,7 +108,7 @@ it('a folder: what it covers as the title, every option when it has profiles', a
         ...defaults,
         posts: 'until_existing',
         count: undefined,
-        media_only: true,
+        capture_references: false,
         relations: true,
       },
     },

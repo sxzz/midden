@@ -3,8 +3,16 @@ import type { CaptureOptions } from './api'
 export type PostMode = NonNullable<CaptureOptions['posts']>
 export type SinceDays = NonNullable<CaptureOptions['since_days']>
 
+/**
+ * Names the server still accepts from older callers and ignores: every post
+ * a page lists is kept.
+ */
+type Dropped = 'media_only' | 'include_shared'
+
 /** Every choice spelled out: what the forms edit and the server fills in. */
-export type Options = Required<Omit<CaptureOptions, 'count' | 'since_days'>> &
+export type Options = Required<
+  Omit<CaptureOptions, 'count' | 'since_days' | Dropped>
+> &
   Pick<CaptureOptions, 'count' | 'since_days'>
 
 export const DEFAULT_COUNT = 100
@@ -15,8 +23,6 @@ export const DEFAULT_MAX_FILE_MB = 0
 export const defaultOptions = (): Options => ({
   posts: 'latest',
   count: DEFAULT_COUNT,
-  media_only: false,
-  include_shared: true,
   capture_references: true,
   relations: false,
   max_file_mb: DEFAULT_MAX_FILE_MB,
@@ -112,7 +118,7 @@ function postsText(o: CaptureOptions) {
 }
 
 /**
- * The options in one line (e.g. media only, last 7 days, fetch relations): what differs
+ * The options in one line (e.g. last 7 days, fetch relations): what differs
  * from the defaults among what applies to the target, or the post scope
  * when nothing does. A post with the defaults says nothing.
  */
@@ -122,10 +128,6 @@ export function optionsSummary(o: CaptureOptions, applies: OptionScope) {
   if (applies.profiles) {
     const posts = postsText(o)
     if (posts !== postsText(defaultOptions())) parts.push(posts)
-  }
-  if (timeline) {
-    if (o.media_only) parts.push('仅媒体')
-    if (o.include_shared === false) parts.push('不含引用和转发')
   }
   if ((timeline || applies.posts) && o.capture_references === false)
     parts.push('不抓原帖')

@@ -190,8 +190,6 @@ test('submits links and follows the record until it finishes', async ({
   const options = {
     posts: 'latest',
     count: 100,
-    media_only: false,
-    include_shared: true,
     capture_references: true,
     relations: false,
     max_file_mb: 0,

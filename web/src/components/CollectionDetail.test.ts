@@ -198,8 +198,6 @@ it("puts update and overflow in a profile card's corner, its own line links to i
       options: {
         posts: 'latest',
         count: 100,
-        media_only: false,
-        include_shared: true,
         capture_references: true,
         relations: false,
         max_file_mb: 0,
@@ -262,8 +260,6 @@ it('a watched profile says how often and when next; the row opens its sheet', as
       options: {
         posts: 'latest',
         count: 100,
-        media_only: false,
-        include_shared: true,
         capture_references: true,
         relations: false,
         max_file_mb: 0,

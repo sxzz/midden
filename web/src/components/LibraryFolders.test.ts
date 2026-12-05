@@ -306,8 +306,6 @@ it('updates the open folder from its menu, then links to the progress', async ()
       options: {
         posts: 'latest',
         count: 100,
-        media_only: false,
-        include_shared: true,
         capture_references: true,
         relations: false,
         max_file_mb: 0,

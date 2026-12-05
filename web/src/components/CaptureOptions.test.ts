@@ -56,19 +56,19 @@ describe('on the link form', () => {
     const summary = () => el.querySelector('.summary')?.textContent
     expect(el.querySelector('details')).not.toBeNull()
     expect(summary()).toBe('最新100条')
-    await toggle('仅采集含图片或视频的动态')
+    await toggle('采集引用、转发的原帖')
     await choose('发布日期', '7')
     await toggle('抓关系网')
-    expect(summary()).toBe('仅媒体 · 最近7天 · 抓关系网')
+    expect(summary()).toBe('不抓原帖 · 最近7天 · 抓关系网')
     expect(model.value).toEqual({
       ...defaultOptions(),
-      media_only: true,
+      capture_references: false,
       since_days: 7,
       relations: true,
     })
     await choose('抓取范围', 'until_existing')
     expect(model.value).not.toHaveProperty('count')
-    expect(summary()).toBe('抓到已有数据为止 · 仅媒体 · 最近7天 · 抓关系网')
+    expect(summary()).toBe('抓到已有数据为止 · 不抓原帖 · 最近7天 · 抓关系网')
   })
 
   it('a number for the newest and at most; all needs none', async () => {
@@ -140,8 +140,6 @@ describe('in the update sheet', () => {
       '抓取范围',
       '条数',
       '发布日期',
-      '仅采集含图片或视频的动态',
-      '包含引用和转发',
       '采集引用、转发的原帖',
       '抓关系网',
       '文件大小上限',
@@ -181,7 +179,7 @@ describe('summary', () => {
     const options = {
       ...defaultOptions(),
       posts: 'none' as const,
-      media_only: true,
+      since_days: 7 as const,
       capture_references: false,
       relations: true,
     }
@@ -197,9 +195,9 @@ describe('summary', () => {
     ).toBe('')
     expect(
       optionsSummary(
-        { ...defaultOptions(), include_shared: false, count: 20 },
+        { ...defaultOptions(), capture_references: false, count: 20 },
         all,
       ),
-    ).toBe('最新20条 · 不含引用和转发')
+    ).toBe('最新20条 · 不抓原帖')
   })
 })
