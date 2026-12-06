@@ -1,4 +1,5 @@
 import { expect, test } from './test'
+import type { Locator } from '@playwright/test'
 
 // A Japanese post and an account whose bio is in Chinese: each piece of
 // archived text says its language, and the app's own words stay Chinese.
@@ -64,6 +65,8 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/v1/**', (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === `/v1/collections/${post.id}`) return r.fulfill({ json: post })
+    if (path === `/v1/collections/${profile.id}`)
+      return r.fulfill({ json: profile })
     return r.fulfill({
       json:
         path === '/v1/tags'
@@ -96,4 +99,26 @@ test('a Japanese post and a Chinese bio carry their languages', async ({
   await expect(
     page.locator('.author .name', { hasText: 'ねこ' }).first(),
   ).toHaveAttribute('lang', 'ja')
+})
+
+test('the page names the language beside the UUID, on the card or in the sidebar', async ({
+  page,
+}) => {
+  const fact = (scope: Locator, label: string) =>
+    scope.locator(':scope > *', { has: page.getByText(label, { exact: true }) })
+  await page.goto(`/collection/${post.id}`)
+  const details = page.locator('.post .details').first()
+  await expect(fact(details, '语言')).toHaveText('语言日语')
+  await expect(fact(details, 'UUID')).toBeVisible()
+  // An account's is its bio's.
+  await page.goto(`/collection/${profile.id}`)
+  await expect(fact(page.locator('.post .details').first(), '语言')).toHaveText(
+    '语言简体中文',
+  )
+  // Wide, the card leaves the record's facts to the sidebar.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const aside = page.getByRole('region', { name: '采集信息' }).locator('dl')
+  await expect(fact(aside, '语言')).toHaveText('语言简体中文')
+  await expect(fact(aside, 'UUID')).toBeVisible()
+  await expect(page.locator('.post .details')).toHaveCount(0)
 })

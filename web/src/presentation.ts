@@ -1,5 +1,6 @@
 import { profileVerification } from '@midden/server/verification'
 import { safeURL, type Asset, type Collection, type Entity } from './api'
+import { langName } from './lang-name'
 import {
   isEntityType,
   kindOf,
@@ -99,12 +100,15 @@ function details(
       : []),
   ]
 }
+/** The text's language by name, where it is known (an account's: its bio's). */
+const langDetail = (a: Collection): Detail[] =>
+  a.lang ? [{ key: 'lang', label: '语言', value: langName(a.lang) }] : []
 const generic: Presenter = (a) => ({
   name: a.author_name || '已保存的内容',
   locked: false,
   body: a.text || a.summary || '',
   ...(a.lang ? { lang: a.lang } : {}),
-  details: details(a),
+  details: [...details(a), ...langDetail(a)],
 })
 /** A count the source actually recorded. Zero is a reading; anything else is not. */
 const count = (value: unknown) =>
@@ -211,6 +215,7 @@ const social: Presenter = (a, root, options = {}) => {
         asText(post?.published_at) ?? a.published_at,
         asText(post?.edited_at),
       ),
+      ...langDetail(a),
       ...(isProfile && root?.external_id
         ? [{ key: 'uid', label: 'UID', value: root.external_id }]
         : []),

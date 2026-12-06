@@ -243,6 +243,26 @@ it('says when it was last captured among the card’s details, with no footnote'
   )
 })
 
+it('names the language among the card’s details just before its UUID, when known', async () => {
+  const details = (el: HTMLElement) =>
+    [...el.querySelectorAll('.post .detail')].map((detail) => [
+      detail.querySelector('.label')?.textContent,
+      detail.lastElementChild?.textContent,
+    ])
+  let { el } = await mount({ ...post, lang: 'zh-Hans' })
+  await vi.waitFor(() =>
+    expect(details(el)).toContainEqual(['UUID', 'profile']),
+  )
+  const uuid = details(el).findIndex(([label]) => label === 'UUID')
+  expect(details(el)[uuid - 1]).toEqual(['语言', '简体中文'])
+  unmount()
+  ;({ el } = await mount())
+  await vi.waitFor(() =>
+    expect(details(el)).toContainEqual(['UUID', 'profile']),
+  )
+  expect(details(el).map(([label]) => label)).not.toContain('语言')
+})
+
 it('a watched profile says how often and when next; the row opens its sheet', async () => {
   // A fixed noon (only Date is faked), so 23:05 is today and never minutes away.
   vi.useFakeTimers({ toFake: ['Date'] })

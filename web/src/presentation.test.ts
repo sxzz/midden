@@ -403,6 +403,23 @@ it('shows the exact profile UID and collection UUID in metadata', () => {
   ])
   expect(present(post).body).toBe('text')
 })
+it('names the known language beside the UID and UUID', () => {
+  const profile = { ...xProfile(), lang: 'ja' }
+  expect(present(profile).details).toEqual([
+    { key: 'lang', label: '语言', value: '日语' },
+    { key: 'uid', label: 'UID', value: '1234567890123456789' },
+    { key: 'uuid', label: 'UUID', value: profile.id },
+  ])
+  const post = { ...xPost({}, {}), id: 'post-collection', lang: 'zh-Hant' }
+  expect(present(post).details.map((d) => [d.key, d.value])).toEqual([
+    ['lang', '繁体中文'],
+    ['uuid', 'post-collection'],
+  ])
+  // A collection of no known kind says it too.
+  expect(
+    present(collection({ id: 'generic', lang: 'en' })).details,
+  ).toContainEqual({ key: 'lang', label: '语言', value: '英语' })
+})
 
 it('links saved mention identities in-app and others to X, never e-mails', () => {
   const collection = xProfile()

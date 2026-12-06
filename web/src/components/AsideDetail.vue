@@ -357,6 +357,10 @@ const progressText = computed(() =>
           <dt :class="DT">公开</dt>
           <dd :class="DD" :title="detail.exposure">{{ detail.exposure }}</dd>
         </div>
+        <div v-if="fact('lang')" :class="FACT">
+          <dt :class="DT">{{ fact('lang')!.label }}</dt>
+          <dd :class="DD">{{ fact('lang')!.value }}</dd>
+        </div>
         <div
           v-for="key in ['uid', 'uuid']"
           v-show="fact(key)"
