@@ -115,12 +115,22 @@ const FULL: StorageReport = {
     ],
   },
   cost: {
-    month: '2026-11',
+    start: '2026-11-21',
+    end: '2026-12-21',
     days: 26,
     storage: { used: 20, free: 10, billable: 10, usd: 0.15 },
     class_a: { used: 1_500_000, free: 1_000_000, billable: 500_000, usd: 2.25 },
     class_b: { used: 2_000_000, free: 10_000_000, billable: 0, usd: 0 },
     usd: 2.4,
+  },
+  billing: {
+    anchor: '2026-11-21',
+    cycle: {
+      start: '2026-11-21',
+      end: '2026-12-21',
+      length: 30,
+      anchored: true,
+    },
   },
   local: LOCAL,
   media_store: 'local',
@@ -153,12 +163,18 @@ const FULL: StorageReport = {
 
 function api(report: StorageReport) {
   let alerts = { ...report.alerts }
+  let billing = report.billing
   return mockApi((path, request) => {
+    if (path.startsWith('/storage/billing') && request.method === 'PUT') {
+      const { anchor } = JSON.parse(request.body!) as { anchor: string | null }
+      billing = { ...billing, anchor }
+      return { anchor }
+    }
     if (path.startsWith('/storage/alerts') && request.method === 'PUT') {
       alerts = { ...alerts, ...JSON.parse(request.body!) }
       return alerts
     }
-    if (path.startsWith('/storage')) return { ...report, alerts }
+    if (path.startsWith('/storage')) return { ...report, alerts, billing }
     return
   })
 }
@@ -212,7 +228,7 @@ describe('Storage Usage', () => {
     await settle()
     expect(titles(el)).toEqual([
       'R2',
-      '本月费用',
+      '本期费用',
       '本机',
       '数据库',
       '趋势',
@@ -220,7 +236,7 @@ describe('Storage Usage', () => {
     ])
     const page = text(el)
     expect(page).toContain('midden 存储 40.0 GB 对象 45,678')
-    expect(page).toContain('本月Class A操作 12,345次')
+    expect(page).toContain('本期Class A操作 12,345次')
     expect(page).toContain('private-bucket 存储 11.0 GB')
     expect(page).toContain('存储 20 GB·月，免费额度 10 GB·月，已用 200% $0.15')
     expect(page).toContain(
@@ -257,6 +273,64 @@ describe('Storage Usage', () => {
     ).toEqual(['30天', '90天', '全部'])
   })
 
+  it('names the cycle, and says when it is only the calendar month', async () => {
+    api(FULL)
+    const anchored = mount(StorageView)
+    await settle()
+    expect(text(anchored)).toContain('11-21 – 12-21，26天的数据')
+    expect(text(anchored)).not.toContain('未设置计费周期起始日')
+    api({
+      ...FULL,
+      billing: { ...FULL.billing, anchor: null },
+      cost: { ...FULL.cost!, start: '2026-11-01', end: '2026-12-01' },
+    })
+    const el = mount(StorageView)
+    await settle()
+    expect(text(el)).toContain('2026年11月，26天的数据')
+    expect(text(el)).toContain('未设置计费周期起始日')
+    expect(text(button(el, '计费周期起始日'))).toContain('未设置')
+  })
+
+  it('sets and clears the first day of the billing cycle', async () => {
+    const calls = api({
+      ...FULL,
+      billing: { ...FULL.billing, anchor: null },
+    })
+    const el = mount(StorageView)
+    await settle()
+    button(el, '计费周期起始日').click()
+    await settle()
+    const input = el.querySelector<HTMLInputElement>('dialog[open] input')!
+    const submit = async (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      el.querySelector<HTMLFormElement>('dialog[open] form')!.requestSubmit()
+      await settle()
+      await settle()
+    }
+    await submit('2026-02-30')
+    expect(text(el.querySelector('dialog[open]')!)).toContain('日期')
+    await submit('2026-11-21')
+    expect(calls).toHaveBeenCalledWith(
+      '/storage/billing',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ anchor: '2026-11-21' }),
+      }),
+    )
+    expect(el.querySelector('dialog[open]')).toBeNull()
+    expect(text(button(el, '计费周期起始日'))).toContain('2026-11-21')
+
+    button(el, '计费周期起始日').click()
+    await settle()
+    await submit('')
+    expect(calls).toHaveBeenCalledWith(
+      '/storage/billing',
+      expect.objectContaining({ body: JSON.stringify({ anchor: null }) }),
+    )
+    expect(text(button(el, '计费周期起始日'))).toContain('未设置')
+  })
+
   it('edits the thresholds', async () => {
     const calls = api(FULL)
     const el = mount(StorageView)
@@ -265,12 +339,13 @@ describe('Storage Usage', () => {
       .find((s) => s.querySelector('h2')?.textContent === '提醒阈值')!
       .querySelectorAll('button')
     expect([...rows].map(text)).toEqual([
-      '本月R2费用超过 $5',
+      '计费周期起始日 2026-11-21',
+      '本期R2费用超过 $5',
       'R2操作次数超过免费额度的 80%',
       '可用磁盘低于 10 GB',
       '数据库文件超过 5 GB',
     ])
-    button(el, '本月R2费用超过').click()
+    button(el, '本期R2费用超过').click()
     await settle()
     const input = el.querySelector<HTMLInputElement>('dialog[open] input')!
     expect(input.value).toBe('5')
@@ -294,7 +369,7 @@ describe('Storage Usage', () => {
       }),
     )
     expect(el.querySelector('dialog[open]')).toBeNull()
-    expect(text(button(el, '本月R2费用超过'))).toContain('$7.5')
+    expect(text(button(el, '本期R2费用超过'))).toContain('$7.5')
 
     button(el, '超过免费额度的').click()
     await settle()

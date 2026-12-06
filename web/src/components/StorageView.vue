@@ -109,11 +109,18 @@ const thumbnails = computed(() => report.value?.thumbnails)
 const composition = computed(() => report.value?.composition ?? undefined)
 const counting = computed(() => !!report.value?.composition_job)
 
-const costMonth = computed(() => {
+/** `11-21 – 12-21`: as Cloudflare shows a cycle, its end being the next start. */
+const cyclePeriod = computed(() => {
+  const c = cost.value
+  return c ? `${c.start.slice(5)} – ${c.end.slice(5)}` : ''
+})
+const costNote = computed(() => {
   const c = cost.value
   if (!c) return ''
-  const [year, month] = c.month.split('-').map(Number)
-  return `${year}年${month}月，${c.days}天的数据，按R2标准存储的价格。`
+  const anchored = !!report.value?.billing.anchor
+  return anchored
+    ? `${cyclePeriod.value}，${c.days}天的数据，按R2标准存储的价格。`
+    : `${c.start.slice(0, 7).replace('-', '年')}月，${c.days}天的数据，按R2标准存储的价格。未设置计费周期起始日，暂按自然月计算，实际账单以30天为一期，请在「提醒阈值」中设置。`
 })
 
 // The range chosen stays with the page of history.
@@ -143,7 +150,7 @@ const ALERTS: Record<
   }
 > = {
   cost_usd: {
-    label: '本月R2费用超过',
+    label: '本期R2费用超过',
     format: (v) => `$${v}`,
     min: 0.01,
     max: 10_000,
@@ -180,16 +187,78 @@ const alertRows = computed(() =>
     (name) => !ALERTS[name].r2 || r2.value,
   ),
 )
-const editing = shallowRef<keyof StorageAlerts>()
+/** The cycle's first day is edited in the same sheet as the thresholds. */
+type Editing = keyof StorageAlerts | 'anchor'
+const alertNote = computed(
+  () =>
+    `越过阈值和回落时，Bot各发一条消息。${r2.value ? '计费周期起始日是Cloudflare账单上某一期开始的日期，之后每30天一期；R2的费用、次数和提醒都按期计算。' : ''}`,
+)
+const editing = shallowRef<Editing>()
+const anchor = computed(() => report.value?.billing.anchor ?? null)
+const sheetTitle = computed(() =>
+  editing.value === 'anchor'
+    ? '计费周期起始日'
+    : editing.value
+      ? ALERTS[editing.value].label
+      : '',
+)
+const sheetValue = computed(() => {
+  const name = editing.value
+  if (!name || !report.value) return ''
+  return name === 'anchor'
+    ? (anchor.value ?? '')
+    : String(report.value.alerts[name])
+})
+const isWhole = computed(
+  () =>
+    !!editing.value &&
+    editing.value !== 'anchor' &&
+    ALERTS[editing.value].whole,
+)
+const isDecimal = computed(
+  () =>
+    !!editing.value &&
+    editing.value !== 'anchor' &&
+    !ALERTS[editing.value].whole,
+)
 const busy = shallowRef(false)
 const editError = shallowRef('')
-function edit(name: keyof StorageAlerts) {
+function edit(name: Editing) {
   editError.value = ''
   editing.value = name
+}
+const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/
+/** A real date from 2022, when R2 began; the server checks the same. */
+function validDay(text: string) {
+  return (
+    DAY_FORMAT.test(text) &&
+    new Date(`${text}T00:00:00Z`).toISOString().startsWith(text) &&
+    text >= '2022-01-01'
+  )
+}
+async function saveAnchor(text: string) {
+  // Empty clears it.
+  editError.value = ''
+  if (text && !validDay(text)) {
+    editError.value = '日期，如2026-11-21，2022年起'
+    return
+  }
+  busy.value = true
+  try {
+    await call(client.storage.billing.$put({ json: { anchor: text || null } }))
+    // The cycle, the bill and the figures per bucket all change with it.
+    await fetchReport()
+    editing.value = undefined
+  } catch (e) {
+    editError.value = errorText(e)
+  } finally {
+    busy.value = false
+  }
 }
 async function save(text: string) {
   const name = editing.value
   if (!name || busy.value || !report.value) return
+  if (name === 'anchor') return saveAnchor(text)
   const { min, max, whole } = ALERTS[name]
   const value = Number(text)
   if (
@@ -270,11 +339,11 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
             <span :class="VALUE">{{ formatCount(bucket.objects) }}</span>
           </div>
           <div :class="FACT">
-            <span :class="NAME">本月Class A操作</span>
+            <span :class="NAME">本期Class A操作</span>
             <span :class="VALUE">{{ times(bucket.class_a) }}</span>
           </div>
           <div :class="FACT">
-            <span :class="NAME">本月Class B操作</span>
+            <span :class="NAME">本期Class B操作</span>
             <span :class="VALUE">{{ times(bucket.class_b) }}</span>
           </div>
         </template>
@@ -286,7 +355,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
         />
       </ListSection>
 
-      <ListSection v-if="cost" title="本月费用" :footnote="costMonth">
+      <ListSection v-if="cost" title="本期费用" :footnote="costNote">
         <div :class="FACT">
           <span :class="NAME"
             >存储<small :class="HINT"
@@ -456,10 +525,14 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
         </div>
       </ListSection>
 
-      <ListSection
-        title="提醒阈值"
-        footnote="越过阈值和回落时，Bot各发一条消息。"
-      >
+      <ListSection title="提醒阈值" :footnote="alertNote">
+        <ListButton
+          v-if="r2"
+          label="计费周期起始日"
+          :trailing="anchor ?? '未设置'"
+          chevron
+          @select="edit('anchor')"
+        />
         <ListButton
           v-for="name in alertRows"
           :key="name"
@@ -472,14 +545,15 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
     </template>
     <FolderNameSheet
       :open="!!editing"
-      :title="editing ? ALERTS[editing].label : ''"
+      :title="sheetTitle"
       confirm-label="保存"
-      :name="editing && report ? String(report.alerts[editing]) : ''"
-      placeholder=""
-      label="阈值"
-      :maxlength="8"
-      :numeric="!!editing && ALERTS[editing].whole"
-      :decimal="!!editing && !ALERTS[editing].whole"
+      :name="sheetValue"
+      :placeholder="editing === 'anchor' ? '2026-11-21' : ''"
+      :label="editing === 'anchor' ? '起始日' : '阈值'"
+      :maxlength="editing === 'anchor' ? 10 : 8"
+      :optional="editing === 'anchor'"
+      :numeric="isWhole"
+      :decimal="isDecimal"
       :busy="busy"
       :error="editError"
       @submit="save"

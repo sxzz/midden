@@ -2,8 +2,11 @@ import { Hono } from 'hono'
 import * as v from 'valibot'
 import {
   alertThresholds,
+  billingAnchor,
   setAlertThresholds,
+  setBillingAnchor,
   STORAGE_ALERTS,
+  validAnchor,
   type AlertName,
 } from '#usage/alerts.ts'
 import { inline } from './offload.ts'
@@ -53,6 +56,27 @@ export function storageRoutes(storage: StorageUsage | undefined) {
           const { db } = storage
           setAlertThresholds(db, c.req.valid('json'))
           return c.json(alertThresholds(db))
+        },
+      )
+      // The day a billing cycle started, or null to go back to the calendar
+      // month.
+      .put(
+        '/billing',
+        json(
+          v.strictObject({
+            anchor: v.nullable(
+              v.pipe(
+                v.string(),
+                v.check(validAnchor, '起始日应为 YYYY-MM-DD，2022年起'),
+              ),
+            ),
+          }),
+        ),
+        (c) => {
+          if (!storage) return c.json({ error: '服务器未提供存储用量' }, 404)
+          const { db } = storage
+          setBillingAnchor(db, c.req.valid('json').anchor)
+          return c.json({ anchor: billingAnchor(db) })
         },
       )
   )

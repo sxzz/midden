@@ -7,7 +7,13 @@ import { createApi } from '#http/app.ts'
 import { testContext } from '#testing/context.ts'
 import { levels, recordingLogger } from '#testing/logs.ts'
 import { tokenSecret } from '#testing/tokens.ts'
-import { checkAlerts, setAlertThresholds, type AlertFacts } from './alerts.ts'
+import {
+  billingAnchor,
+  checkAlerts,
+  setAlertThresholds,
+  setBillingAnchor,
+  type AlertFacts,
+} from './alerts.ts'
 import { datasetLimits, fetchR2Usage } from './analytics.ts'
 import {
   compositionDue,
@@ -16,7 +22,13 @@ import {
   markCompositionStale,
   storedComposition,
 } from './composition.ts'
-import { monthCost, operationClass, type R2Day } from './cost.ts'
+import {
+  billingCycle,
+  cycleCost,
+  operationClass,
+  type BillingCycle,
+  type R2Day,
+} from './cost.ts'
 import { snapshots } from './snapshots.ts'
 import { StorageUsage } from './storage.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
@@ -27,18 +39,96 @@ const DAY = 86_400_000
 const ACCOUNT = 'a'.repeat(32)
 const at = (iso: string) => Date.parse(iso)
 
-describe('the month’s R2 bill', () => {
+describe('billing cycles', () => {
+  const cycle = (iso: string, anchor?: string) => billingCycle(at(iso), anchor)
+
+  test('without an anchor the calendar month stands in', () => {
+    expect(cycle('2026-11-15T10:00:00Z')).toEqual({
+      start: '2026-11-01',
+      end: '2026-12-01',
+      length: 30,
+      anchored: false,
+    })
+    expect(cycle('2026-12-31T23:59:59Z')).toMatchObject({
+      start: '2026-12-01',
+      end: '2027-01-01',
+      length: 31,
+    })
+    expect(cycle('2028-02-29T00:00:00Z').length).toBe(29)
+  })
+
+  test('cycles are 30 days from the anchor; 11-21 to 12-21 is one', () => {
+    const anchor = '2026-11-21'
+    // The first day belongs to the cycle it starts; the day before to the
+    // previous one; Cloudflare's "Nov 21 – Dec 21" is [11-21, 12-21).
+    expect(cycle('2026-11-21T00:00:00Z', anchor)).toEqual({
+      start: '2026-11-21',
+      end: '2026-12-21',
+      length: 30,
+      anchored: true,
+    })
+    expect(cycle('2026-12-20T23:59:59Z', anchor).start).toBe('2026-11-21')
+    expect(cycle('2026-12-21T00:00:00Z', anchor)).toMatchObject({
+      start: '2026-12-21',
+      end: '2027-01-20',
+    })
+    expect(cycle('2026-11-20T23:59:59Z', anchor)).toMatchObject({
+      start: '2026-10-22',
+      end: '2026-11-21',
+    })
+  })
+
+  test('an anchor far in the past or in the future gives the same grid', () => {
+    const now = '2026-12-06T12:00:00Z'
+    // 2025-11-21 + 30 × 12 days = 2026-11-16: the cycle now.
+    expect(cycle(now, '2025-11-21')).toMatchObject({
+      start: '2026-11-16',
+      end: '2026-12-16',
+    })
+    // The future counts backwards: 2027-01-05 − 30 days = 2026-12-06.
+    expect(cycle(now, '2027-01-05')).toMatchObject({
+      start: '2026-12-06',
+      end: '2027-01-05',
+    })
+    expect(cycle('2026-12-05T23:59:59Z', '2027-01-05').start).toBe('2026-11-06')
+    // Any day of a cycle is as good an anchor as its first.
+    expect(cycle(now, '2026-12-06').start).toBe('2026-12-06')
+  })
+
+  test('the cycle always fits one analytics query', () => {
+    // 31 days at most; a cycle's start is at most 29 days before its last day.
+    for (let i = 0; i < 400; i++) {
+      const now = at('2026-01-01T00:00:00Z') + i * DAY
+      const { start, end } = billingCycle(now, '2026-03-17')
+      expect((Date.parse(end) - Date.parse(start)) / DAY).toBe(30)
+      expect(now - Date.parse(start)).toBeLessThan(30 * DAY)
+    }
+  })
+
+  test('the anchor is a setting; unset or invalid is the calendar month', () => {
+    const db = openDatabase(':memory:')
+    expect(billingAnchor(db)).toBeNull()
+    setBillingAnchor(db, '2026-11-21')
+    expect(billingAnchor(db)).toBe('2026-11-21')
+    setBillingAnchor(db, null)
+    expect(billingAnchor(db)).toBeNull()
+  })
+})
+
+describe('the cycle’s R2 bill', () => {
   const day = (d: string, bytes: number, classA = 0, classB = 0): R2Day => ({
     day: d,
     bytes,
     classA,
     classB,
   })
+  const november: BillingCycle = billingCycle(at('2026-11-15T00:00:00Z'))
+  const november21 = billingCycle(at('2026-12-01T00:00:00Z'), '2026-11-21')
 
   test('within the free tier it costs nothing', () => {
-    const cost = monthCost(
+    const cost = cycleCost(
       [day('2026-11-01', 5 * GB, 900_000, 9_000_000)],
-      '2026-11',
+      november,
     )
     expect(cost.storage).toEqual({
       used: 5 / 30,
@@ -51,18 +141,36 @@ describe('the month’s R2 bill', () => {
     expect(cost.usd).toBe(0)
   })
 
-  test('GB-months average each day’s peak over the month’s length', () => {
+  test('GB-months average each day’s peak over the cycle’s length', () => {
     // Cloudflare's example: 1 GB for 5 days, then 3 GB for 25 days.
     const days = Array.from({ length: 30 }, (_, i) =>
       day(`2026-11-${String(i + 1).padStart(2, '0')}`, (i < 5 ? 1 : 3) * GB),
     )
-    expect(monthCost(days, '2026-11').storage.used).toBeCloseTo(80 / 30)
-    // A 31-day month divides by 31.
+    expect(cycleCost(days, november).storage.used).toBeCloseTo(80 / 30)
+    // A 31-day calendar month divides by 31.
     const december = days.map((d) => ({ ...d, day: d.day.replace('11', '12') }))
-    expect(monthCost(december, '2026-12').storage.used).toBeCloseTo(80 / 31)
+    expect(
+      cycleCost(december, billingCycle(at('2026-12-10T00:00:00Z'))).storage
+        .used,
+    ).toBeCloseTo(80 / 31)
   })
 
-  test('mid-month, what has accrued so far is billed past the free tier', () => {
+  test('a day belongs to the cycle it starts or lies in, not the next', () => {
+    const days = [
+      day('2026-11-20', 1000 * GB, 5e6, 5e6),
+      day('2026-11-21', 30 * GB, 100, 200),
+      day('2026-12-20', 30 * GB, 100, 200),
+      day('2026-12-21', 1000 * GB, 5e6, 5e6),
+    ]
+    const cost = cycleCost(days, november21)
+    expect(cost.days).toBe(2)
+    expect(cost.storage.used).toBeCloseTo(2)
+    expect(cost.class_a.used).toBe(200)
+    expect(cost.class_b.used).toBe(400)
+    expect([cost.start, cost.end]).toEqual(['2026-11-21', '2026-12-21'])
+  })
+
+  test('mid-cycle, what has accrued so far is billed past the free tier', () => {
     // 15 days of 40 GB in November: 20 GB-months, 10 of them free.
     const days = Array.from({ length: 15 }, (_, i) =>
       day(
@@ -73,16 +181,34 @@ describe('the month’s R2 bill', () => {
       ),
     )
     days.push(day('2026-10-31', 1000 * GB, 9e9, 9e9))
-    const cost = monthCost(days, '2026-11')
+    const cost = cycleCost(days, november)
     expect(cost.days).toBe(15)
     expect(cost.storage.used).toBeCloseTo(20)
     expect(cost.storage.billable).toBeCloseTo(10)
     expect(cost.storage.usd).toBeCloseTo(0.15)
     expect(cost.class_a).toMatchObject({ used: 1_500_000, billable: 500_000 })
-    expect(cost.class_a.usd).toBeCloseTo(2.25)
-    expect(cost.class_b).toMatchObject({ used: 15_000_000 })
+    // 500,000 billable is a started million: the whole $4.50.
+    expect(cost.class_a.usd).toBe(4.5)
+    expect(cost.class_b).toMatchObject({ used: 15_000_000, billable: 5e6 })
     expect(cost.class_b.usd).toBeCloseTo(1.8)
-    expect(cost.usd).toBeCloseTo(0.15 + 2.25 + 1.8)
+    expect(cost.usd).toBeCloseTo(0.15 + 4.5 + 1.8)
+  })
+
+  test('operations are billed per started million', () => {
+    const bill = (classA: number, classB = 0) =>
+      cycleCost([day('2026-11-02', 0, classA, classB)], november)
+    // The real bill: 1.02M Class A, 17.53k billable, $4.50.
+    expect(bill(1_017_530).class_a).toMatchObject({
+      billable: 17_530,
+      usd: 4.5,
+    })
+    expect(bill(1_000_000).class_a.usd).toBe(0)
+    expect(bill(1_000_001).class_a.usd).toBe(4.5)
+    expect(bill(2_000_000).class_a.usd).toBe(4.5)
+    expect(bill(2_000_001).class_a.usd).toBe(9)
+    expect(bill(0, 10_000_001).class_b.usd).toBe(0.36)
+    expect(bill(0, 12_000_000).class_b.usd).toBeCloseTo(0.72)
+    expect(bill(0, 12_000_001).class_b.usd).toBeCloseTo(1.08)
   })
 
   test('operations fall into the classes the pricing page lists', () => {
@@ -265,7 +391,7 @@ describe('alerts', () => {
     const check = (facts: Partial<AlertFacts>) =>
       checkAlerts(
         db,
-        { month: '2026-11', freeBytes: 100 * GiB, dbBytes: GiB, ...facts },
+        { cycle: '2026-11-21', freeBytes: 100 * GiB, dbBytes: GiB, ...facts },
         (text) => sent.push(text),
       )
     return { db, sent, check }
@@ -294,23 +420,23 @@ describe('alerts', () => {
     })
     expect(sent).toEqual([
       '存储用量：数据库文件 5.5 GB，超过 5 GB',
-      '存储用量：本月 R2 费用 $5.12，超过 $5',
-      '存储用量：本月 R2 Class A 操作 812,345 次，超过免费额度 100 万次的 80%',
-      '存储用量：本月 R2 Class B 操作 8,000,001 次，超过免费额度 1000 万次的 80%',
+      '存储用量：本期 R2 费用 $5.12，超过 $5',
+      '存储用量：本期 R2 Class A 操作 812,345 次，超过免费额度 100 万次的 80%',
+      '存储用量：本期 R2 Class B 操作 8,000,001 次，超过免费额度 1000 万次的 80%',
     ])
     // Without the analytics the R2 alerts stay raised, quietly.
     check({ dbBytes: 5.5 * GiB })
     expect(sent).toHaveLength(4)
   })
 
-  test('a new month ends the monthly alerts without a message', () => {
+  test('a new cycle ends the R2 alerts without a message', () => {
     const { sent, check } = setup()
     const r2 = { usd: 6, classA: 0, classB: 0 }
     check({ r2 })
-    check({ month: '2026-12', r2: { usd: 0, classA: 0, classB: 0 } })
-    expect(sent).toEqual(['存储用量：本月 R2 费用 $6.00，超过 $5'])
-    // The new month crosses on its own.
-    check({ month: '2026-12', r2 })
+    check({ cycle: '2026-12-21', r2: { usd: 0, classA: 0, classB: 0 } })
+    expect(sent).toEqual(['存储用量：本期 R2 费用 $6.00，超过 $5'])
+    // The new cycle crosses on its own.
+    check({ cycle: '2026-12-21', r2 })
     expect(sent).toHaveLength(2)
   })
 
@@ -321,8 +447,8 @@ describe('alerts', () => {
     setAlertThresholds(db, { cost_usd: 10 })
     check({ r2 })
     expect(sent).toEqual([
-      '存储用量：本月 R2 费用 $6.00，超过 $5',
-      '存储用量：本月 R2 费用 $6.00，不再超过 $10',
+      '存储用量：本期 R2 费用 $6.00，超过 $5',
+      '存储用量：本期 R2 费用 $6.00，不再超过 $10',
     ])
   })
 
@@ -332,7 +458,7 @@ describe('alerts', () => {
     const again: string[] = []
     checkAlerts(
       db,
-      { month: '2026-11', freeBytes: GiB, dbBytes: GiB },
+      { cycle: '2026-11-21', freeBytes: GiB, dbBytes: GiB },
       (text) => again.push(text),
     )
     expect(sent).toHaveLength(1)
@@ -448,7 +574,20 @@ describe('storage usage', () => {
         },
       ],
     })
-    expect(report.cost).toMatchObject({ month: '2026-11', days: 2 })
+    expect(report.cost).toMatchObject({
+      start: '2026-11-01',
+      end: '2026-12-01',
+      days: 2,
+    })
+    expect(report.billing).toEqual({
+      anchor: null,
+      cycle: {
+        start: '2026-11-01',
+        end: '2026-12-01',
+        length: 30,
+        anchored: false,
+      },
+    })
     expect(report.local.deploy_backups).toEqual({ files: 1, bytes: 10 })
     expect(report.alerts).toEqual({
       cost_usd: 5,
@@ -757,6 +896,14 @@ describe('storage usage', () => {
       ops_percent: 50,
     })
     expect(snapshots(db)).toEqual([])
+    const put = (body: unknown) =>
+      call('/storage/billing', { method: 'PUT', body: JSON.stringify(body) })
+    expect(await (await put({ anchor: '2026-11-21' })).json()).toEqual({
+      anchor: '2026-11-21',
+    })
+    expect(await (await put({ anchor: null })).json()).toEqual({ anchor: null })
+    for (const anchor of ['2026-02-30', '2026-1-1', 'x', '2021-12-31', 5])
+      expect((await put({ anchor })).status).toBe(400)
     for (const body of [{ ops_percent: 101 }, { cost_usd: 0 }, { other: 1 }])
       expect(
         (

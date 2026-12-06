@@ -17,6 +17,10 @@ export function writeSetting(db: Database, key: string, value: string): void {
     .run()
 }
 
+export function deleteSetting(db: Database, key: string): void {
+  db.delete(settings).where(eq(settings.key, key)).run()
+}
+
 /**
  * Minutes without a Litestream heartbeat before the owner is told. Litestream
  * sends one every 5 minutes (litestream.yml); below that, a healthy backup

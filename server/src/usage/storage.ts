@@ -1,4 +1,9 @@
-import { alertThresholds, checkAlerts, type AlertThresholds } from './alerts.ts'
+import {
+  alertThresholds,
+  billingAnchor,
+  checkAlerts,
+  type AlertThresholds,
+} from './alerts.ts'
 import {
   datasetLimits,
   fetchR2Usage,
@@ -16,7 +21,12 @@ import {
   type Composition,
   type CompositionJob,
 } from './composition.ts'
-import { monthCost, type MonthCost } from './cost.ts'
+import {
+  billingCycle,
+  cycleCost,
+  type BillingCycle,
+  type CycleCost,
+} from './cost.ts'
 import {
   localUsage,
   thumbnailUsage,
@@ -24,7 +34,6 @@ import {
   type ThumbnailUsage,
 } from './local.ts'
 import {
-  isoDay,
   r2Days,
   recordLocal,
   recordR2,
@@ -69,7 +78,7 @@ export interface StorageUsageOptions {
   composeWhen?: () => boolean
 }
 
-/** One bucket now: its latest storage reading and the month's operations. */
+/** One bucket now: its latest storage reading and the cycle's operations. */
 export interface BucketUsage {
   name: string
   /** The newest day with a storage reading. */
@@ -83,7 +92,9 @@ export interface BucketUsage {
 export interface StorageReport {
   /** Null when the analytics are not configured or the last read failed. */
   r2: { fetched_at: string; buckets: BucketUsage[] } | null
-  cost: MonthCost | null
+  cost: CycleCost | null
+  /** The billing cycle now, and the day it is counted from (null: unset). */
+  billing: { anchor: string | null; cycle: BillingCycle }
   /** This machine's own: its disk, the database, the deploy's backups. */
   local: LocalUsage
   /** Where media goes: with R2, thumbnails are there once uploaded. */
@@ -182,10 +193,18 @@ export class StorageUsage {
     return this.#refreshing
   }
 
-  /** The month's R2 bill so far, from the history; null without R2. */
-  #cost(history: readonly SnapshotDay[]): MonthCost | null {
+  /** The billing cycle now: the anchor's, or the calendar month. */
+  #cycle(): BillingCycle {
+    return billingCycle(this.#now(), billingAnchor(this.#options.db))
+  }
+
+  /** The cycle's R2 bill so far, from the history; null without R2. */
+  #cost(
+    history: readonly SnapshotDay[],
+    cycle: BillingCycle,
+  ): CycleCost | null {
     if (this.#fetchedAt === undefined) return null
-    return monthCost(r2Days(history), isoDay(this.#now()).slice(0, 7))
+    return cycleCost(r2Days(history), cycle)
   }
 
   /** Every 15 minutes: analytics, local figures, alerts. */
@@ -207,12 +226,12 @@ export class StorageUsage {
     const { db } = this.#options
     const local = await this.#local()
     recordLocal(db, local, thumbnailUsage(db), now)
-    const month = isoDay(now).slice(0, 7)
-    const cost = this.#cost(snapshots(db, `${month}-01`))
+    const cycle = this.#cycle()
+    const cost = this.#cost(snapshots(db, cycle.start), cycle)
     checkAlerts(
       db,
       {
-        month,
+        cycle: cycle.start,
         freeBytes: local.disk.free_bytes,
         dbBytes: local.database.bytes,
         ...(cost
@@ -300,16 +319,18 @@ export class StorageUsage {
       await this.refreshR2()
     const { db } = this.#options
     const history = snapshots(db)
-    const cost = this.#cost(history)
+    const cycle = this.#cycle()
+    const cost = this.#cost(history, cycle)
     return {
       r2:
         this.#fetchedAt === undefined
           ? null
           : {
               fetched_at: new Date(this.#fetchedAt).toISOString(),
-              buckets: buckets(history, isoDay(now).slice(0, 7)),
+              buckets: buckets(history, cycle),
             },
       cost,
+      billing: { anchor: billingAnchor(db), cycle },
       local: await this.#local(),
       media_store: this.#options.mediaStore ?? 'local',
       thumbnails: thumbnailUsage(db),
@@ -321,10 +342,10 @@ export class StorageUsage {
   }
 }
 
-/** Each bucket's latest storage reading and its operations this month. */
+/** Each bucket's latest storage reading and its operations this cycle. */
 function buckets(
   history: readonly SnapshotDay[],
-  month: string,
+  cycle: BillingCycle,
 ): BucketUsage[] {
   const found = new Map<string, BucketUsage>()
   for (const { day, r2 } of history) {
@@ -346,7 +367,7 @@ function buckets(
         bucket.bytes = figures.bytes
         bucket.objects = figures.objects
       }
-      if (day.startsWith(`${month}-`)) {
+      if (day >= cycle.start && day < cycle.end) {
         bucket.class_a += figures.class_a
         bucket.class_b += figures.class_b
       }

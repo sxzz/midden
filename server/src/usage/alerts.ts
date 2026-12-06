@@ -1,4 +1,4 @@
-import { readSetting, writeSetting } from '#settings.ts'
+import { deleteSetting, readSetting, writeSetting } from '#settings.ts'
 import { R2_PRICES } from './cost.ts'
 import type { Database } from '#db/client.ts'
 
@@ -58,10 +58,36 @@ export function setAlertThresholds(
       writeSetting(db, STORAGE_ALERTS[name as AlertName].key, String(value))
 }
 
+const ANCHOR_KEY = 'storage_billing_anchor'
+/** R2 started in 2022; later than the year 2100 is a typo. */
+const ANCHOR_RANGE = ['2022-01-01', '2100-12-31'] as const
+
+const ANCHOR_FORMAT = /^\d{4}-\d{2}-\d{2}$/
+
+export function validAnchor(value: string): boolean {
+  return (
+    ANCHOR_FORMAT.test(value) &&
+    new Date(`${value}T00:00:00Z`).toISOString().startsWith(value) &&
+    value >= ANCHOR_RANGE[0] &&
+    value <= ANCHOR_RANGE[1]
+  )
+}
+
+/** A day the account's billing cycle started (see `billingCycle`), if set. */
+export function billingAnchor(db: Database): string | null {
+  const stored = readSetting(db, ANCHOR_KEY)
+  return stored && validAnchor(stored) ? stored : null
+}
+
+export function setBillingAnchor(db: Database, anchor: string | null): void {
+  if (anchor) writeSetting(db, ANCHOR_KEY, anchor)
+  else deleteSetting(db, ANCHOR_KEY)
+}
+
 /** What the alerts look at; R2's part is absent without the analytics. */
 export interface AlertFacts {
-  /** YYYY-MM, UTC: the month the R2 figures are for. */
-  month: string
+  /** The first day (YYYY-MM-DD) of the billing cycle the R2 figures are for. */
+  cycle: string
   freeBytes: number
   dbBytes: number
   r2?: { usd: number; classA: number; classB: number }
@@ -70,7 +96,7 @@ export interface AlertFacts {
 /** Which alerts are raised, kept across restarts so none repeats. */
 const STATE_KEY = 'storage_alert_state'
 type Condition = 'cost' | 'disk' | 'database' | 'class_a' | 'class_b'
-type AlertState = Partial<Record<Condition, { month?: string }>>
+type AlertState = Partial<Record<Condition, { cycle?: string }>>
 
 const usd = (value: number) => `$${value.toFixed(2)}`
 const threshold = (value: number) =>
@@ -90,8 +116,8 @@ function readState(db: Database): AlertState {
 /**
  * Tell the owner when a figure crosses its threshold, and once more when it
  * is back, like the Litestream heartbeat: never again while it holds. The
- * monthly R2 figures start over each month, so a raised R2 alert ends
- * silently when the month does. Without R2 figures their alerts stay as
+ * R2 figures start over each billing cycle, so a raised R2 alert ends
+ * silently when the cycle does. Without R2 figures their alerts stay as
  * they were.
  */
 export function checkAlerts(
@@ -105,14 +131,14 @@ export function checkAlerts(
   const ops = limits.ops_percent / 100
   const conditions: {
     name: Condition
-    monthly: boolean
+    perCycle: boolean
     on?: boolean
     raised: () => string
     cleared: () => string
   }[] = [
     {
       name: 'disk',
-      monthly: false,
+      perCycle: false,
       on: facts.freeBytes < limits.free_disk_gb * GiB,
       raised: () =>
         `存储用量：数据盘可用 ${gb(facts.freeBytes)}，低于 ${limits.free_disk_gb} GB`,
@@ -121,7 +147,7 @@ export function checkAlerts(
     },
     {
       name: 'database',
-      monthly: false,
+      perCycle: false,
       on: facts.dbBytes > limits.db_gb * GiB,
       raised: () =>
         `存储用量：数据库文件 ${gb(facts.dbBytes)}，超过 ${limits.db_gb} GB`,
@@ -134,12 +160,12 @@ export function checkAlerts(
     conditions.push(
       {
         name: 'cost',
-        monthly: true,
+        perCycle: true,
         on: r2.usd > limits.cost_usd,
         raised: () =>
-          `存储用量：本月 R2 费用 ${usd(r2.usd)}，超过 ${threshold(limits.cost_usd)}`,
+          `存储用量：本期 R2 费用 ${usd(r2.usd)}，超过 ${threshold(limits.cost_usd)}`,
         cleared: () =>
-          `存储用量：本月 R2 费用 ${usd(r2.usd)}，不再超过 ${threshold(limits.cost_usd)}`,
+          `存储用量：本期 R2 费用 ${usd(r2.usd)}，不再超过 ${threshold(limits.cost_usd)}`,
       },
       ...(
         [
@@ -148,23 +174,23 @@ export function checkAlerts(
         ] as const
       ).map(([name, label, used, free]) => ({
         name,
-        monthly: true,
+        perCycle: true,
         on: used > free * ops,
         raised: () =>
-          `存储用量：本月 R2 ${label} 操作 ${count(used)} 次，超过免费额度 ${tenThousands(free)}的 ${limits.ops_percent}%`,
+          `存储用量：本期 R2 ${label} 操作 ${count(used)} 次，超过免费额度 ${tenThousands(free)}的 ${limits.ops_percent}%`,
         cleared: () =>
-          `存储用量：本月 R2 ${label} 操作 ${count(used)} 次，不再超过免费额度 ${tenThousands(free)}的 ${limits.ops_percent}%`,
+          `存储用量：本期 R2 ${label} 操作 ${count(used)} 次，不再超过免费额度 ${tenThousands(free)}的 ${limits.ops_percent}%`,
       })),
     )
 
   for (const condition of conditions) {
     let raised = state[condition.name]
-    if (raised && condition.monthly && raised.month !== facts.month) {
+    if (raised && condition.perCycle && raised.cycle !== facts.cycle) {
       delete state[condition.name]
       raised = undefined
     }
     if (condition.on && !raised) {
-      state[condition.name] = condition.monthly ? { month: facts.month } : {}
+      state[condition.name] = condition.perCycle ? { cycle: facts.cycle } : {}
       notify(condition.raised())
     } else if (!condition.on && raised) {
       delete state[condition.name]
