@@ -40,6 +40,13 @@ import {
   snapshots,
   type SnapshotDay,
 } from './snapshots.ts'
+import {
+  dueMonday,
+  reportCycle,
+  reportWeek,
+  sendWeeklyReport,
+  weeklyDue,
+} from './weekly.ts'
 import type { Database } from '#db/client.ts'
 import type { Logger } from '#log.ts'
 import type {
@@ -220,7 +227,10 @@ export class StorageUsage {
       if (reason && (this.#options.composeWhen?.() ?? true))
         this.compose(reason).catch(() => {})
     }
-    if (now - this.#lastTick < REFRESH_INTERVAL) return
+    // Due on the minute, not with the 15-minute pace: the analytics are
+    // read afresh for it, and a report that finds them unavailable says so.
+    const reporting = weeklyDue(this.#options.db, now)
+    if (!reporting && now - this.#lastTick < REFRESH_INTERVAL) return
     this.#lastTick = now
     await this.refreshR2()
     const { db } = this.#options
@@ -243,6 +253,24 @@ export class StorageUsage {
               },
             }
           : {}),
+      },
+      this.#options.notify,
+    )
+    if (!reporting) return
+    const monday = dueMonday(now)
+    const anchor = billingAnchor(db)
+    const since = [
+      reportWeek(monday).before,
+      reportCycle(monday, anchor).start,
+    ].toSorted()[0]
+    sendWeeklyReport(
+      db,
+      {
+        now,
+        history: snapshots(db, since),
+        anchor,
+        r2: cost !== null,
+        dbBytes: local.database.bytes,
       },
       this.#options.notify,
     )

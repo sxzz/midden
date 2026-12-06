@@ -597,6 +597,36 @@ describe('storage usage', () => {
     })
   })
 
+  test('the weekly report goes out once from the tick, with analytics', async () => {
+    const graphql = fakeGraphQL({
+      storage: [storageRow('2026-11-26', 'midden', 2000)],
+      operations: [opRow('2026-11-26', 'midden', 'PutObject', 5)],
+    })
+    const { storage, sent, advance } = setup({ graphql })
+    // Thursday: the week of Monday 11-23 is due and not yet sent.
+    await storage.tick()
+    const weekly = sent.filter((text) => text.startsWith('存储用量周报'))
+    expect(weekly).toHaveLength(1)
+    expect(weekly[0]).toContain('（11-16 – 11-22）')
+    expect(weekly[0]).toContain('R2 Class A')
+    advance(16 * 60_000)
+    await storage.tick()
+    advance(5 * 86_400_000)
+    await storage.tick()
+    expect(sent.filter((text) => text.startsWith('存储用量周报'))).toHaveLength(
+      2,
+    )
+  })
+
+  test('the weekly report says R2 is unavailable without the analytics', async () => {
+    const { storage, sent } = setup()
+    await storage.tick()
+    const [report] = sent
+    expect(report).toContain('R2 的数据暂时读不到')
+    expect(report).not.toContain('Class A')
+    expect(report).toMatch(/数据库 [\d.]+ GB/)
+  })
+
   test('days the analytics no longer cover keep their figures', async () => {
     const graphql = fakeGraphQL({
       storage: [storageRow('2026-10-01', 'midden', 1000)],

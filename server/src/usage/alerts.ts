@@ -98,10 +98,10 @@ const STATE_KEY = 'storage_alert_state'
 type Condition = 'cost' | 'disk' | 'database' | 'class_a' | 'class_b'
 type AlertState = Partial<Record<Condition, { cycle?: string }>>
 
-const usd = (value: number) => `$${value.toFixed(2)}`
+export const usd = (value: number) => `$${value.toFixed(2)}`
 const threshold = (value: number) =>
   Number.isInteger(value) ? `$${value}` : usd(value)
-const gb = (bytes: number) => `${(bytes / GiB).toFixed(1)} GB`
+export const gb = (bytes: number) => `${(bytes / GiB).toFixed(1)} GB`
 const count = (value: number) => value.toLocaleString('en-US')
 const tenThousands = (value: number) => `${value / 10_000} 万次`
 
