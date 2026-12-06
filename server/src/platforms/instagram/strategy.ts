@@ -1,13 +1,12 @@
 import { Buffer } from 'node:buffer'
-import { createHash } from 'node:crypto'
 import { pastCutoff, recordPinnedPosts } from '../listing.ts'
 import { rateLimitedKey } from '../platform.ts'
 import {
-  FetchResponse,
   RelatedTarget,
   SourceResponse,
   Visibility,
   type FetchRequest,
+  type FetchResponse,
 } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { isSessionProxyError } from '../session-proxy.ts'
@@ -15,6 +14,7 @@ import { recovered } from '../upstream.ts'
 import { InstagramClient, mediaId, type Node } from './client.ts'
 import {
   attachMentions,
+  compactPost,
   postResult,
   profileResult,
   timestamp,
@@ -79,66 +79,98 @@ function continuation(raw: string, id: string): Cursor | undefined {
     )
   }
 }
+/** `capture.prefetch/1` hands back at most 64 KiB. */
+const MAX_PREFETCH = 64 << 10
+/** A listed copy older than this is read again. */
+const PREFETCH_TTL = 60 * 60_000
+
+/**
+ * A post as the profile's timeline listed it: enough to build it without
+ * asking (`postResult`), handed back once to the capture the listing made.
+ */
+interface Prefetch {
+  v: 1
+  /** The account that read it; no other capture may settle for it. */
+  connection: string
+  observed_at: string
+  source_url: string
+  node: Node
+}
+
 export class CaptureStrategy {
-  private listed = new Map<
-    string,
-    { at: number; bytes: number; result: FetchResponse }
-  >()
-  private listedBytes = 0
   private fetcher: typeof fetch
-  constructor(fetcher: typeof fetch = fetch) {
+  private now: () => number
+  constructor(fetcher: typeof fetch = fetch, now = Date.now) {
     this.fetcher = fetcher
+    this.now = now
   }
 
-  private listedKey(
+  /**
+   * The copy of a listed post its capture gets: whole when it fits, else
+   * compacted (`compactPost`), else, with its own author instead of the
+   * profile's fuller one, none at all when even that is too large; such a
+   * post is then read on its own.
+   */
+  private prefetch(
     req: FetchRequest,
-    credential: SessionCredential,
-    id: string,
-  ) {
-    return `${req.connectionId}:${createHash('sha256').update(JSON.stringify(credential)).digest('hex')}:${id}`
-  }
-
-  private remember(
-    req: FetchRequest,
-    credential: SessionCredential,
     user: Node,
     item: Node,
-    client: InstagramClient,
-  ) {
-    const id = mediaId(item)
+    sourceUrl: string,
+  ): Buffer | undefined {
     const author = item.user ?? item.owner
-    const node =
-      String(author?.pk ?? author?.id) === String(user.pk ?? user.id)
-        ? { ...item, user: { ...author, ...user } }
-        : item
-    const result = postResult(node, id, Visibility.VISIBILITY_PRIVATE)
-    result.providerId = req.providerId
-    result.textSource = 'instagram-session'
-    result.sourceResponses = [client.sources[0], client.sources.at(-1)]
-      .filter(
-        (source, index, entries): source is SourceResponse =>
-          !!source && entries.indexOf(source) === index,
+    // The profile response describes its own author more fully.
+    const own = String(author?.pk ?? author?.id) === String(user.pk ?? user.id)
+    const merged = own ? { ...item, user: { ...author, ...user } } : item
+    for (const node of [merged, compactPost(merged), compactPost(item)]) {
+      const body = Buffer.from(
+        JSON.stringify({
+          v: 1,
+          connection: req.connectionId,
+          observed_at: new Date(this.now()).toISOString(),
+          source_url: sourceUrl,
+          node,
+        } satisfies Prefetch),
       )
-      .map((source) => SourceResponse.fromPartial(source))
-    const key = this.listedKey(req, credential, id)
-    const bytes =
-      result.sourceResponses.reduce(
-        (sum, source) => sum + source.body.length,
-        0,
-      ) +
-      Buffer.byteLength(JSON.stringify(result.graph)) +
-      Buffer.byteLength(JSON.stringify(result.resources))
-    const old = this.listed.get(key)
-    if (old) {
-      this.listedBytes -= old.bytes
-      this.listed.delete(key)
+      if (body.length <= MAX_PREFETCH) return body
     }
-    this.listed.set(key, { at: Date.now(), bytes, result })
-    this.listedBytes += bytes
-    while (this.listed.size > 500 || this.listedBytes > 64 << 20) {
-      const first = this.listed.keys().next().value!
-      this.listedBytes -= this.listed.get(first)!.bytes
-      this.listed.delete(first)
+  }
+
+  /** The post its listing handed over, for the capture the listing made. */
+  private listedPost(req: FetchRequest): FetchResponse | undefined {
+    if (!req.automatic || req.kind !== 'post' || !req.prefetch.length) return
+    let listed: Prefetch
+    try {
+      listed = JSON.parse(Buffer.from(req.prefetch).toString('utf8'))
+    } catch {
+      return
+    }
+    if (
+      listed?.v !== 1 ||
+      listed.connection !== req.connectionId ||
+      !listed.node ||
+      mediaId(listed.node) !== req.externalId ||
+      !(this.now() - Date.parse(listed.observed_at) < PREFETCH_TTL)
+    )
+      return
+    try {
+      const result = postResult(
+        listed.node,
+        req.externalId,
+        Visibility.VISIBILITY_PRIVATE,
+      )
+      result.providerId = req.providerId
+      result.textSource = 'instagram-session'
+      result.sourceResponses = [
+        SourceResponse.fromPartial({
+          body: Buffer.from(JSON.stringify(listed.node)),
+          contentType: 'application/json',
+          sourceUrl: listed.source_url,
+          visibility: Visibility.VISIBILITY_PRIVATE,
+        }),
+      ]
+      return result
+    } catch {
+      // Whatever the listing lacks, the post's own response decides.
     }
   }
 
@@ -149,21 +181,18 @@ export class CaptureStrategy {
   ): Promise<FetchResponse> {
     if (req.pageCursor && (req.kind !== 'profile' || req.automatic))
       throw new ProviderError(status.INVALID_ARGUMENT, '翻页信息无效')
+    if (signal.aborted)
+      throw new ProviderError(status.DEADLINE_EXCEEDED, 'Instagram 请求被中断')
+    // As listed, a post needs no account, so a page's posts do not wait for
+    // one another on it.
+    const listed = this.listedPost(req)
+    if (listed) return listed
     if (!credential) {
       if (req.credentialDeferred) credentialRequired()
       throw new ProviderError(
         status.FAILED_PRECONDITION,
         'Instagram 需要登录，请在采集账号中选择 Instagram 账号后重试',
       )
-    }
-    if (signal.aborted)
-      throw new ProviderError(status.DEADLINE_EXCEEDED, 'Instagram 请求被中断')
-    if (req.automatic && req.kind === 'post') {
-      const listed = this.listed.get(
-        this.listedKey(req, credential, req.externalId),
-      )
-      if (listed && Date.now() - listed.at < 30 * 60_000)
-        return FetchResponse.fromPartial(listed.result)
     }
     const client = new InstagramClient(signal, credential, this.fetcher)
     let result: FetchResponse
@@ -223,7 +252,6 @@ export class CaptureStrategy {
           cursor?.cursor ?? '',
           req.pageSize || 100,
           req,
-          credential,
         )
     }
     if (!req.automatic) attachMentions(result, result.text)
@@ -251,7 +279,6 @@ export class CaptureStrategy {
     cursor: string,
     size: number,
     req: FetchRequest,
-    credential: SessionCredential,
   ): Promise<void> {
     const id = result.canonicalTarget!.externalId
     const target = Math.min(size, 100)
@@ -283,10 +310,10 @@ export class CaptureStrategy {
             recordPinnedPosts(result, pinned.map(mediaId))
         }
         const listed: RelatedTarget[] = []
+        const sourceUrl = client.sources.at(-1)?.sourceUrl ?? ''
         for (const item of page.items) {
           const postId = mediaId(item)
           members.set(postId, item)
-          this.remember(req, credential, user, item, client)
           if (members.size > 200)
             throw new ProviderError(
               status.RESOURCE_EXHAUSTED,
@@ -318,6 +345,7 @@ export class CaptureStrategy {
                 updatedAt:
                   timestamp(item.caption?.edited_at ?? item.edited_at) ||
                   timestamp(item.taken_at ?? item.taken_at_timestamp),
+                prefetch: this.prefetch(req, user, item, sourceUrl),
               }),
             )
         }

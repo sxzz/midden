@@ -11,7 +11,6 @@ import { inJson } from '#db/sql.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { markRepostedBy } from '#library/catalog.ts'
 import { pastCutoff } from '#platforms/listing.ts'
-import { provider as findProvider, supports } from '#platforms/registry.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { budget, keepsListed, storedOptions, withinDates } from './options.ts'
 import { MAX_QUOTE_DEPTH, quotedPosts, quoteKey } from './quote-chain.ts'
@@ -213,7 +212,6 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
     return
   }
   const prefetches = loadStaging(db, capture.id)?.targetPrefetch ?? []
-  let keepsListing: boolean | undefined
   // Timeline posts as listed, and those kept within the date range.
   let listed = 0
   let kept = 0
@@ -232,11 +230,7 @@ async function expand(ctx: CaptureContext, job: Job): Promise<void> {
         if (!keepsListed(options, target)) continue
         if (withinDates(options, target)) kept++
         // One the listing gave no copy of would be asked for on its own.
-        else if (
-          prefetches[index] ||
-          (keepsListing ??= keepsListings(ctx, capture))
-        )
-          outside = true
+        else if (prefetches[index]) outside = true
         else continue
         // The author's own thread around a post is part of the post.
       } else if (!options.captureReferences && target.postType !== 'thread')
@@ -353,26 +347,6 @@ export function continuePages(
     .where(eq(submissions.id, last.submission.id))
     .run()
   return page
-}
-
-/**
- * Whether the capture's adapter builds a listed post from what its listing
- * read without a prefetch: one without prefetches (Instagram) keeps the
- * listing in the process instead.
- */
-function keepsListings(
-  ctx: CaptureContext,
-  capture: { adapterId: string; providerId: string },
-): boolean {
-  try {
-    const platform = ctx.platforms.byId(capture.adapterId)
-    return !supports(
-      findProvider(platform, capture.providerId),
-      'capture.prefetch',
-    )
-  } catch {
-    return false
-  }
 }
 
 /** Whether any of these member submissions found its post already saved. */

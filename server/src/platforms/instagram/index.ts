@@ -55,6 +55,7 @@ export function createInstagramPlatform(
             'capture.related',
             'capture.page',
             'capture.canonical',
+            'capture.prefetch',
             'connection.check',
             'credential.prepare',
             'credential.deferred',

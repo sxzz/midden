@@ -7,7 +7,7 @@ import { traceUpstream } from '../upstream.ts'
 import { levels, recordingLogger } from '#testing/logs.ts'
 import { InstagramClient, type Node } from './client.ts'
 import { decodeCredential, prepareCredential } from './credential.ts'
-import { postResult, profileResult } from './entities.ts'
+import { compactPost, postResult, profileResult } from './entities.ts'
 import { ProviderError } from './errors.ts'
 import { resolveTarget, shortcodeFromPk } from './resolve.ts'
 import { CaptureStrategy } from './strategy.ts'
@@ -774,8 +774,9 @@ test('single video keeps its best encode and a missing media URL stays incomplet
   assert.equal(missing.resources.filter((r) => !r.purpose).length, 0)
 })
 
-test('listed posts reuse only their own connection and session; explicit refreshes still fetch', async () => {
+test('listed posts are built from their copy alone, for their own connection only', async () => {
   let calls = 0
+  let now = Date.UTC(2026, 5, 1)
   const fetcher = sessionFixture(async (input, init = {}) => {
     calls++
     const cookie = new Headers(init.headers).get('cookie')!
@@ -784,51 +785,159 @@ test('listed posts reuse only their own connection and session; explicit refresh
     )
     if (name === 'PolarisProfilePageContentQuery') return json({ user })
     return json({
-      items: [{ ...photo(), caption: { text: cookie } }],
+      items: [{ ...photo(), user: fixtureUser, caption: { text: cookie } }],
       more_available: false,
     })
   })
-  const strategy = new CaptureStrategy(fetcher)
-  await strategy.fetch(request('profile'), signal(), { sessionId: 'first' })
-  const before = calls
-  const automatic = request('post', 'instagram-session', { automatic: true })
-  const saved = await strategy.fetch(automatic, signal(), {
+  const strategy = new CaptureStrategy(fetcher, () => now)
+  const profile = await strategy.fetch(request('profile'), signal(), {
     sessionId: 'first',
   })
+  const prefetch = profile.relatedTargets[0]!.prefetch
+  assert.ok(prefetch.length > 0)
+  const before = calls
+  // No account at hand: the copy needs none.
+  const automatic = request('post', 'instagram-session', {
+    automatic: true,
+    credentialDeferred: true,
+    prefetch,
+  })
+  const saved = await strategy.fetch(automatic, signal())
   assert.equal(calls, before)
   assert.equal(saved.text, 'sessionid=first')
+  // The author as the profile response describes it, not as listed.
+  const author = saved.graph!.entities.find((e) => e.key === 'author')!
+  assert.equal(
+    JSON.parse(Buffer.from(author.dataJson).toString()).metadata.description,
+    'Bio',
+  )
+  assert.ok(
+    saved.sourceResponses.length === 1 &&
+      saved.sourceResponses.every(
+        (source) => source.visibility === Visibility.VISIBILITY_PRIVATE,
+      ),
+  )
   const aborted = new AbortController()
   aborted.abort()
   await rejectsCode(
-    strategy.fetch(automatic, aborted.signal, { sessionId: 'first' }),
+    strategy.fetch(automatic, aborted.signal),
     status.DEADLINE_EXCEEDED,
   )
   assert.equal(calls, before)
-  assert.ok(
-    saved.sourceResponses.every(
-      (source) => source.visibility === Visibility.VISIBILITY_PRIVATE,
+  // Another connection, an explicit request, or a copy too old: asked for.
+  for (const req of [
+    request('post', 'instagram-session', {
+      automatic: true,
+      connectionId: 'two',
+      accessScope: 'connection:two',
+      prefetch,
+    }),
+    request('post', 'instagram-session', { prefetch }),
+  ]) {
+    const start = calls
+    const result = await strategy.fetch(req, signal(), { sessionId: 'second' })
+    assert.ok(calls > start)
+    assert.equal(result.text, 'sessionid=second')
+  }
+  now += 60 * 60_000
+  await rejectsCode(
+    strategy.fetch(automatic, signal()),
+    status.FAILED_PRECONDITION,
+  )
+})
+
+test('a listed copy too large is compacted, and left out when even that is', async () => {
+  // Renditions and a manifest past the 64 KiB a copy may take.
+  const versions = Array.from({ length: 300 }, (_, i) => ({
+    url: `https://cdn.test/v${i}.mp4?${'x'.repeat(200)}`,
+    width: 360 + i,
+    height: 640,
+    bandwidth: i,
+  }))
+  const video = {
+    ...photo('2'),
+    media_type: 2,
+    video_versions: versions,
+    video_dash_manifest: `<MPD>${'y'.repeat(20_000)}</MPD>`,
+  }
+  const long = { ...photo('3'), caption: { text: 'z'.repeat(70_000) } }
+  const fetcher = sessionFixture(async (input, init = {}) => {
+    const name = new URLSearchParams(init.body as string).get(
+      'fb_api_req_friendly_name',
+    )
+    if (name === 'PolarisProfilePageContentQuery') return json({ user })
+    return json({ items: [video, long], more_available: false })
+  })
+  const strategy = new CaptureStrategy(fetcher)
+  const profile = await strategy.fetch(request('profile'), signal(), session)
+  const [compacted, none] = profile.relatedTargets
+  assert.ok(compacted!.prefetch.length > 0)
+  assert.ok(compacted!.prefetch.length <= 64 << 10)
+  assert.equal(none!.prefetch.length, 0)
+  const listed = await strategy.fetch(
+    request('post', 'instagram-session', {
+      automatic: true,
+      externalId: '2',
+      prefetch: compacted!.prefetch,
+    }),
+    signal(),
+  )
+  assert.deepEqual(
+    listed.resources.map((r) => r.url),
+    postResult(video, '2', Visibility.VISIBILITY_PRIVATE).resources.map(
+      (r) => r.url,
     ),
   )
-  saved.text = 'changed externally'
-  assert.equal(
-    (await strategy.fetch(automatic, signal(), { sessionId: 'first' })).text,
-    'sessionid=first',
-  )
-  for (const [req, credential] of [
-    [request(), { sessionId: 'first' }],
-    [
-      request('post', 'instagram-session', {
-        automatic: true,
-        connectionId: 'two',
-        accessScope: 'connection:two',
-      }),
-      { sessionId: 'first' },
+})
+
+test('a compacted post reads as the whole one', () => {
+  const node: Node = {
+    ...photo(),
+    media_type: 8,
+    carousel_media: [
+      {
+        ...photo('3'),
+        display_resources: [
+          {
+            src: 'https://cdn.test/d1.jpg',
+            config_width: 320,
+            config_height: 320,
+          },
+          {
+            src: 'https://cdn.test/d2.jpg',
+            config_width: 1080,
+            config_height: 1080,
+          },
+        ],
+      },
+      {
+        pk: '4',
+        media_type: 2,
+        video_duration: 12,
+        video_dash_manifest: '<MPD mediaPresentationDuration="PT12S"/>',
+        video_versions: [
+          {
+            url: 'https://cdn.test/low.mp4',
+            width: 360,
+            height: 360,
+            type: 103,
+          },
+          {
+            url: 'https://cdn.test/best.mp4',
+            width: 1080,
+            height: 1080,
+            bandwidth: 200,
+            type: 101,
+          },
+        ],
+        image_versions2: photo().image_versions2,
+      },
     ],
-    [automatic, { sessionId: 'second' }],
-  ] as const) {
-    const start = calls
-    const result = await strategy.fetch(req, signal(), credential)
-    assert.ok(calls > start)
-    assert.equal(result.text, `sessionid=${credential.sessionId}`)
   }
+  const read = (value: Node) =>
+    postResult(value, '2', Visibility.VISIBILITY_PRIVATE)
+  const compact = compactPost(node)
+  assert.deepEqual(read(compact), read(node))
+  assert.ok(JSON.stringify(compact).length < JSON.stringify(node).length)
+  assert.equal(compact.carousel_media[1].video_dash_manifest, undefined)
 })

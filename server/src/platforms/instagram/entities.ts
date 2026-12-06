@@ -178,18 +178,21 @@ export function profileResult(
   return result
 }
 
+const byQuality = (a: Node, b: Node) =>
+  (Number(b.width) * Number(b.height) || 0) -
+    (Number(a.width) * Number(a.height) || 0) ||
+  (Number(b.bandwidth ?? b.bitrate ?? b.type) || 0) -
+    (Number(a.bandwidth ?? a.bitrate ?? a.type) || 0)
+const bySize = (a: Node, b: Node) =>
+  (b.config_width * b.config_height || 0) -
+  (a.config_width * a.config_height || 0)
+const withURL = (list: Node[]) => list.filter((v) => typeof v?.url === 'string')
+
 function quality(node: Node): Node {
   const result = { ...node }
-  const byQuality = (a: Node, b: Node) =>
-    (Number(b.width) * Number(b.height) || 0) -
-      (Number(a.width) * Number(a.height) || 0) ||
-    (Number(b.bandwidth ?? b.bitrate ?? b.type) || 0) -
-      (Number(a.bandwidth ?? a.bitrate ?? a.type) || 0)
   const image = node.image_versions2?.candidates
   if (Array.isArray(image)) {
-    const sorted = image
-      .filter((v) => typeof v.url === 'string')
-      .toSorted(byQuality)
+    const sorted = withURL(image).toSorted(byQuality)
     result.image_versions2 = { ...node.image_versions2, candidates: sorted }
     if (sorted[0]) {
       result.display_url = sorted[0].url
@@ -197,11 +200,7 @@ function quality(node: Node): Node {
     }
   }
   if (Array.isArray(node.display_resources)) {
-    const best = node.display_resources.toSorted(
-      (a, b) =>
-        (b.config_width * b.config_height || 0) -
-        (a.config_width * a.config_height || 0),
-    )[0]
+    const best = node.display_resources.toSorted(bySize)[0]
     if (best?.src) {
       result.display_url = best.src
       result.dimensions = {
@@ -211,9 +210,7 @@ function quality(node: Node): Node {
     }
   }
   if (Array.isArray(node.video_versions)) {
-    const best = node.video_versions
-      .filter((v: any) => typeof v.url === 'string')
-      .toSorted(byQuality)[0]
+    const best = withURL(node.video_versions).toSorted(byQuality)[0]
     if (best) {
       result.video_url = best.url
       // Atmosphere also ranks variants. Pass only the chosen encode so its
@@ -222,6 +219,44 @@ function quality(node: Node): Node {
       result.dimensions = { width: best.width, height: best.height }
     }
   }
+  return result
+}
+
+/**
+ * A post in fewer bytes that reads the same (`postResult`): each slide keeps
+ * only the renditions `quality` would choose, without its DASH manifest,
+ * which describes those renditions again.
+ */
+export function compactPost(node: Node): Node {
+  const slide = (item: Node): Node => {
+    if (!item || typeof item !== 'object') return item
+    const { video_dash_manifest: _, ...rest } = item
+    const images = item.image_versions2?.candidates
+    if (Array.isArray(images))
+      rest.image_versions2 = {
+        ...item.image_versions2,
+        candidates: withURL(images).toSorted(byQuality).slice(0, 1),
+      }
+    if (Array.isArray(item.display_resources))
+      rest.display_resources = item.display_resources
+        .toSorted(bySize)
+        .slice(0, 1)
+    if (Array.isArray(item.video_versions))
+      rest.video_versions = withURL(item.video_versions)
+        .toSorted(byQuality)
+        .slice(0, 1)
+    return rest
+  }
+  const result = slide(node)
+  if (Array.isArray(node.carousel_media))
+    result.carousel_media = node.carousel_media.map(slide)
+  const edges = node.edge_sidecar_to_children?.edges
+  if (Array.isArray(edges))
+    result.edge_sidecar_to_children = {
+      ...node.edge_sidecar_to_children,
+      edges: edges.map((edge: Node) => ({ ...edge, node: slide(edge?.node) })),
+    }
+  if (Array.isArray(node.children)) result.children = node.children.map(slide)
   return result
 }
 
