@@ -232,9 +232,10 @@ export function indexFacets(db: Executor, ids: readonly number[]): number {
  * again: 2 detects languages with fastText and tells simplified from
  * traditional Chinese; 3 tells Japanese from Chinese written in Han
  * characters alone by kanji sets generated from Unihan and the model, and
- * simplified from traditional by OpenCC's tables.
+ * simplified from traditional by OpenCC's tables; 4 no longer asks the
+ * model there, which took 343 short Chinese texts on prod for Japanese.
  */
-export const FACETS_VERSION = 3
+export const FACETS_VERSION = 4
 
 /**
  * Work out again the next batch of rows (by id, after `after`) whose facets
