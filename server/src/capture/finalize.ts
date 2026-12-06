@@ -15,7 +15,6 @@ import {
 } from '#db/schema.ts'
 import { catalogCollections } from '#library/catalog.ts'
 import { PINNED_POSTS } from '#platforms/listing.ts'
-import { enqueueRawUpload } from '#raw/upload.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
 import { keepKnown, keptPaths } from './kept-paths.ts'
 import {
@@ -514,7 +513,6 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
         .values({ captureId: capture.id, metrics: payload.metrics })
         .run()
     settleStaging(tx, staging)
-    enqueueRawUpload(ctx, tx, capture.id)
     // Read normally: whatever it was found to be is over.
     tx.update(collections)
       .set({ observedAt: now, sourceState: null, sourceStateAt: null })

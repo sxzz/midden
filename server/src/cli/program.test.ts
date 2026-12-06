@@ -62,6 +62,7 @@ describe('parsing and dispatch', () => {
       'media-migrate',
       'media-prune-local',
       'raw-get',
+      'raw-packs reconcile',
       'maintain',
     ]
     for (const name of commands) expect(out.join('\n')).toContain(name)
@@ -94,6 +95,8 @@ describe('parsing and dispatch', () => {
       [['backup'], 'missing required args'],
       [['raw-get', 'c', 'x'], 'position must be a whole number'],
       [['raw-get', 'c', '0', '--json'], '--json is for the listing'],
+      [['raw-packs'], 'raw-packs needs a subcommand'],
+      [['raw-packs', 'tidy'], 'unknown command "raw-packs tidy"'],
       [['media-migrate', '--concurrency', '0'], '--concurrency must be'],
       [['media-prune-local', '--limit', 'many'], '--limit must be'],
     ] as const) {
@@ -467,6 +470,14 @@ describe('raw-get', () => {
     expect(await run('raw-get', 'nope', '0')).toBe(1)
     expect(err.at(-1)).toBe('no raw response 0 for capture nope')
     expect(written).toEqual([])
+  })
+})
+
+describe('raw-packs reconcile', () => {
+  test('needs the raw bucket', async () => {
+    const { err, run } = setup()
+    expect(await run('raw-packs', 'reconcile')).toBe(1)
+    expect(err).toEqual(['raw-packs reconcile needs RAW_R2_BUCKET'])
   })
 })
 

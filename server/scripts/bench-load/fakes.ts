@@ -254,7 +254,9 @@ export function benchOverrides(
         apiBase: `${mediaEndpoint}/client/v4`,
       }),
     }),
-    raw: new RawStore(s3(env('BENCH_S3_RAW'), 'raw')),
+    // Packs as soon as the worker is idle: the update is over within the
+    // hour a pack waits for in production.
+    raw: new RawStore(s3(env('BENCH_S3_RAW'), 'raw'), { packAfterMs: 0 }),
     // Media bytes from memory: the sample with the URL after its end, which
     // decoders ignore, so every file is a distinct blob.
     fetch: async (input: string | URL | Request) => {

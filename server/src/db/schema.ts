@@ -989,10 +989,11 @@ export const mediaGarbage = sqliteTable('media_garbage', {
 /**
  * Raw upstream responses of a capture: what was fetched, its hash and size.
  * The bytes are in `source_response_bodies` while they are kept here; with
- * a raw bucket configured, each body moves there once the capture finished
- * (see `raw/`), compressed, under its hash, and its body row goes. A row
- * without a body row is in the bucket. Delete rows with
- * `deleteSourceResponses`, so that objects nothing uses any more go too.
+ * a raw bucket configured, they move there in packs (`raw_packs`, see
+ * `raw/`) and the body row goes. A row without a body row is in the bucket:
+ * in the pack it points to, or, without one, in an object of its own under
+ * its hash (the layout before packs). Delete rows with
+ * `deleteSourceResponses`, so that what nothing uses any more goes too.
  */
 export const sourceResponses = sqliteTable(
   'source_responses',
@@ -1008,9 +1009,20 @@ export const sourceResponses = sqliteTable(
     sha256: text().notNull(),
     size: integer().notNull(),
     createdAt: createdAt(),
+    // Where the body is in the bucket, when it is in a pack: the pack, and
+    // the byte range of its compressed entry there. Rows with the same
+    // body point to the same entry.
+    packId: integer().references(() => rawPacks.id),
+    packOffset: integer(),
+    packLength: integer(),
   },
   (t) => [
     uniqueIndex('source_responses_position').on(t.captureId, t.position),
+    // A pack's rows, for its rewrite; rows reach a pack shortly after they
+    // are written, so the index grows at its end.
+    index('source_responses_pack')
+      .on(t.packId)
+      .where(sql`${t.packId} IS NOT NULL`),
     // Whether any row still uses an object, and whether one is stored.
     index('source_responses_sha256').on(t.sha256),
     // The space used (`storageUsed`) sums the sizes from this index alone,
@@ -1024,7 +1036,7 @@ export const sourceResponses = sqliteTable(
  * of them without a raw bucket, else those not yet stored there (and ones
  * whose bytes do not match their hash). Storing a body in the bucket
  * deletes its row, which leaves the metadata in `source_responses` alone;
- * the rows here are the sweep's backlog.
+ * the rows here are what waits for a pack.
  */
 export const sourceResponseBodies = sqliteTable('source_response_bodies', {
   responseId: text()
@@ -1034,9 +1046,9 @@ export const sourceResponseBodies = sqliteTable('source_response_bodies', {
 })
 
 /**
- * Raw responses whose upload job gave up: the sweep (`sweepRawUploads`)
- * queues them again after `retryAt`. A body that does not match its hash
- * is never retried (`retryAt` null). Gone once the row is stored.
+ * Raw responses whose pack job gave up: left out of packs until `retryAt`.
+ * A body that does not match its hash is never retried (`retryAt` null).
+ * Gone once the row is stored.
  */
 export const rawUploadFailures = sqliteTable('raw_upload_failures', {
   responseId: text()
@@ -1046,6 +1058,41 @@ export const rawUploadFailures = sqliteTable('raw_upload_failures', {
   failures: integer().notNull(),
   retryAt: timestamp(),
   error: text().notNull(),
+})
+
+/**
+ * Objects in the raw bucket holding many raw responses (`raw/pack.ts`), so
+ * that a body is not a write of its own. `pending` while being uploaded (a
+ * pending row found later is a pack that never made it: its object goes),
+ * `live` once confirmed, `retired` when no row uses it any more (rewritten
+ * or all dead); a retired pack's object is deleted a day later.
+ */
+export const rawPacks = sqliteTable('raw_packs', {
+  id: integer().primaryKey(),
+  key: text().notNull().unique(),
+  // `keep`: bodies of captures that made a revision, kept for good;
+  // `staging`: the others, which pruning mostly deletes after three days.
+  kind: text().$type<'keep' | 'staging'>().notNull(),
+  state: text().$type<'pending' | 'live' | 'retired'>().notNull(),
+  entries: integer().notNull(),
+  // Compressed bytes of the entries; the object adds its index.
+  entryBytes: integer().notNull(),
+  size: integer().notNull(),
+  createdAt: createdAt(),
+  retiredAt: timestamp(),
+})
+
+/**
+ * Packs that lost entries since they were last looked at: rewritten
+ * without them when a removed collection's bodies are among them
+ * (`removed`), or when half their bytes are dead, an hour after `since`.
+ */
+export const rawPackDirty = sqliteTable('raw_pack_dirty', {
+  packId: integer()
+    .primaryKey()
+    .references(() => rawPacks.id, { onDelete: 'cascade' }),
+  removed: bool().notNull(),
+  since: createdAt(),
 })
 
 /**

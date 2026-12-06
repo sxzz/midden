@@ -112,6 +112,19 @@ const META = 'x-amz-meta-'
 const TRAILING_SLASHES = /\/+$/
 const XML_CODE = /<Code>([^<]{1,100})<\/Code>/
 const UPLOAD_ID = /<UploadId>([^<]+)<\/UploadId>/
+const LISTED = /<Contents>([\s\S]*?)<\/Contents>/g
+const NEXT_TOKEN = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/
+const xmlField = (xml: string, name: string) =>
+  new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1] ?? ''
+const XML_ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'",
+}
+const unescapeXml = (text: string) =>
+  text.replaceAll(/&(?:amp|lt|gt|quot|apos);/g, (m) => XML_ENTITIES[m]!)
 
 /**
  * The few S3 calls the media store makes, signed with SigV4 and sent with
@@ -308,6 +321,45 @@ export class S3Bucket {
       throw notFound(key)
     }
     return Readable.fromWeb(response.body as never)
+  }
+
+  /**
+   * Every object under a prefix (ListObjectsV2, a thousand a request): a
+   * Class A operation on R2 each, so only for rare checks.
+   */
+  async list(
+    prefix: string,
+    signal?: AbortSignal,
+  ): Promise<{ key: string; size: number; lastModified: Date }[]> {
+    const objects: { key: string; size: number; lastModified: Date }[] = []
+    let token: string | undefined
+    do {
+      const response = await this.#send(
+        'ListObjectsV2',
+        'GET',
+        '',
+        {},
+        {
+          params: {
+            'list-type': '2',
+            prefix,
+            ...(token ? { 'continuation-token': token } : {}),
+          },
+          signal,
+        },
+      )
+      const body = await response.text()
+      for (const [, item] of body.matchAll(LISTED))
+        objects.push({
+          key: unescapeXml(xmlField(item!, 'Key')),
+          size: Number(xmlField(item!, 'Size')),
+          lastModified: new Date(xmlField(item!, 'LastModified')),
+        })
+      token = body.includes('<IsTruncated>true</IsTruncated>')
+        ? unescapeXml(NEXT_TOKEN.exec(body)?.[1] ?? '')
+        : undefined
+    } while (token)
+    return objects
   }
 
   /** Deleting a missing object succeeds, as in S3. */

@@ -454,7 +454,7 @@ R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没�
 
 ## 原始响应（R2）
 
-默认原始响应在数据库中（正文在 `source_response_bodies`，元数据在 `source_responses`）。设置 `RAW_R2_BUCKET` 后，每次抓取完成即把原始响应移到这个私有存储桶的 `raw/` 下（zstd 压缩，按内容的 SHA-256 命名），数据库只留下 `source_responses` 中的元数据，正文行随之删去，见架构文档「原始响应」。移走之前它们占数据库的大部分（2026-11-25：`source_responses` 878 MB，其中正文 732 MB，128,844 条）。
+默认原始响应在数据库中（正文在 `source_response_bodies`，元数据在 `source_responses`）。设置 `RAW_R2_BUCKET` 后，原始响应分批打成包存进这个私有存储桶的 `raw-packs/` 下（每条单独 zstd 压缩，一个包压缩后最多 8 MiB），数据库只留下 `source_responses` 中的元数据和它在包中的位置，正文行随之删去，见架构文档「原始响应」。2026-12-07 之前每条原始响应是 `raw/` 下的一个对象（按内容的 SHA-256 命名）；那时存下的（243,752 个，原始 2,397 MB）原样保留，照常读取和回收。移到存储桶之前它们占数据库的大部分（2026-11-25：`source_responses` 878 MB，其中正文 732 MB，128,844 条）。
 
 | 变量                            | 说明                                                                                                                              |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -463,40 +463,45 @@ R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没�
 
 部署这一版本时的迁移给 `source_responses` 加 `remote_at` 列和按 `sha256` 的索引，与是否设置这些变量无关；建索引要读一遍整张表，在 128,844 条、757 MB 的合成副本上约 2.3 秒。
 
+迁移 `raw_packs`（2026-12-07）新建 `raw_packs`、`raw_pack_dirty` 两张表，给 `source_responses` 加 `pack_id`、`pack_offset`、`pack_length` 三列（只改表结构，不改写行）和 `pack_id` 的部分索引，并删去还在排队的按抓取的 `raw-upload` 任务（它们的正文仍在数据库中，由新的任务打包）。建索引要读一遍 `source_responses`（生产上约 28 万行、约 100 MB），网页进程启动时持写锁约一秒。
+
 设置了 `RAW_R2_BUCKET` 才启用；还需要 `R2_ACCOUNT_ID` 和 `CF_API_TOKEN`，缺少时启动失败并列出缺少的变量；`RAW_R2_BUCKET` 不能是公开的媒体存储桶 `R2_BUCKET`。服务在开始监听之前验证 `CF_API_TOKEN`（与媒体相同），验证失败就不启动，自动部署因此回滚。启动日志 `raw responses store` 的 `store` 为 `r2`（未启用时为 `database`）。`raw-get` 同样先验证。
 
-- 存储桶必须是私有的（不绑定域名、不开公开访问）：原始响应中有平台给登录账号看的内容。用 `<backup-bucket>` 时，它的生命周期规则不能删除 `raw/` 下的对象（那是原始响应唯一的一份；Litestream 自己管理 `db/` 下的文件）。中止未完成分段上传的规则（见「Litestream」）不删除对象，不受影响；原始响应都是一次上传，不用分段。
+- 存储桶必须是私有的（不绑定域名、不开公开访问）：原始响应中有平台给登录账号看的内容。用 `<backup-bucket>` 时，它的生命周期规则不能删除 `raw-packs/` 和 `raw/` 下的对象（那是原始响应唯一的一份；Litestream 自己管理 `db/` 下的文件）。中止未完成分段上传的规则（见「Litestream」）不删除对象，不受影响；包都是一次上传，不用分段。
 - 不需要新的密钥：S3 密钥由 `CF_API_TOKEN` 派生，它要对这个存储桶有读写权限。R2 的密钥不能限定前缀，所以它也能读写 `db/`。
-- 费用：按 4 倍压缩，现有的约 180 MB，存储每月约 $0.003；移走已有的约 13 万条用了同样多的 PUT 和 HEAD，在每月免费额度内。之后每条新的原始响应一次 PUT、一次 HEAD，删除时一次 DELETE。「存储用量」中 `<backup-bucket>` 的存储和操作次数包括 `raw/`。
-- 读取一条：`docker compose exec -T midden midden raw-get <抓取 id>` 列出这次抓取的原始响应（序号、`bucket` 或 `database`、大小、类型、地址），加上序号输出那一条的原始字节。
+- 费用：以前每条原始响应一次 PUT（Class A）、一次 HEAD：生产上 12-04 新增 17,577 行（14,884 个不同的正文，原始 300 MB），12-06 新增 42,066 行（33,194 个，339 MB），存储桶的 PUT 一天 1.7–3.6 万次，一个月 50–110 万次，光原始响应就用完每月 100 万次的免费额度（与媒体和 Litestream 共用）。打包后：每类（`keep`、`staging`）每小时最多一个包，原始大小每 32 MiB 一个；一天压缩后约 30–140 MB，所以一天约 30–65 次 PUT；包的重写每天几十次以内（删除很少，保留期满的清理大多整包作废，删除不计费）；每次 PUT 之后一次 HEAD（Class B）。合计一天约 40–110 次 Class A，一个月几千次。存储：按 4 倍压缩，以前的单个对象约 600 MB，每月约 $0.01。「存储用量」中 `<backup-bucket>` 的存储和操作次数包括这些。
+- 读取一条：`docker compose exec -T midden midden raw-get <抓取 id>` 列出这次抓取的原始响应（序号、位置、大小、类型、地址；位置是 `pack`（在包中）、`bucket`（以前的单个对象）或 `database`），加上序号输出那一条的原始字节（在包中的只读这一段）。
 - 关闭：删去 `RAW_R2_BUCKET` 即可，之后新的原始响应留在数据库中；已在存储桶中的仍在那里，读取它们（`raw-get`）和回收删除都需要这个存储桶，所以只在不再需要它们时关闭。
 
 ### 启用
 
 1. 在部署目录的 `.env` 中加上 `RAW_R2_BUCKET=<backup-bucket>`（已设置 `R2_ACCOUNT_ID` 与 `CF_API_TOKEN` 时只需这一行）。
-2. `docker compose up -d`（或推送后自动部署），日志中 `raw responses store` 的 `store` 应为 `r2`。此后完成的抓取由 worker 的 `raw-upload` 任务移走。
-3. 已在数据库中的原始响应不需要手动处理。worker 的维护任务每分钟找出一小时以前、仍在数据库中、没有上传任务的原始响应，按抓取排 `raw-upload` 任务，同时等待的最多 500 个；它们在 `raw` 队列中只在 worker 空闲时运行，受节流，优先级与维护相同，所以积压逐步移走，不挤占采集。这一步从只含仍在数据库中的正文的 `source_response_bodies` 查起，全部移走后几乎不花时间。排了任务时记 `queued raw responses still in the database for upload`（`captures` 为这次排的抓取数）。
-   - 同样内容（同一个 SHA-256）的原始响应共用一个对象：任务在这个键的锁内存储，然后把仍在数据库中、内容相同的所有行一起记下并删去正文，所以每个内容只上传一次，同一个键不会同时写入（R2 对同一个键的写入每秒约一次，更快的回答 429）。
-   - 上传任务放弃（12 次后）的原始响应记在 `raw_upload_failures`：一小时后再排，每放弃一次等待加倍，最长一天，存储桶长时间不可用之后会自己恢复。
+2. `docker compose up -d`（或推送后自动部署），日志中 `raw responses store` 的 `store` 应为 `r2`。此后完成的抓取的原始响应由 worker 的 `raw-upload` 任务打包移走，每写一个包记 `raw pack stored`（`kind`、`rows`、`entries`、`bytes`）。
+3. 已在数据库中的原始响应不需要手动处理。worker 的维护任务每分钟对两类（产生了新版本的抓取的 `keep`，其余的 `staging`）各看一次等着打包的原始响应：最早的一条已等了一小时，或原始大小合计达到 32 MiB，就排这一类的 `raw-upload` 任务（`ref` 为 `keep` 或 `staging`，同时最多一个）。它在 `raw` 队列中只在 worker 空闲时运行，受节流，优先级与维护相同，一个包一个包地写，直到剩下的不再满足条件，所以大量积压按整包（8 MiB）逐步移走，不挤占采集。查询从只含仍在数据库中的正文的 `source_response_bodies` 出发，没有积压时几乎不花时间。
+   - 同样内容（同一个 SHA-256）的原始响应只存一份：已在某个包中的不再上传，行直接指向它；与以前的单个对象同样内容的，进包后旧行也指向包，旧对象一天后删除。
+   - 任务放弃（12 次后）时，这一类当时等着的原始响应记在 `raw_upload_failures`：一小时后再打包，每放弃一次等待加倍，最长一天，存储桶长时间不可用之后会自己恢复。日志 `raw pack upload gave up; the bodies stay in the database until maintenance queues them again`（error）。
    - 与哈希不符的原始响应不上传，也不再尝试：记在 `raw_upload_failures`（`retry_at` 为空），记一次 `raw response does not match its hash; it stays in the database and is not retried`（error），字节原样留在数据库中。
+   - 包的回收与重写（维护任务，空闲时）在日志 `raw packs collected` 中给出作废（`retired`）、新写（`written`）和删除（`deleted`）的包数；重写失败记 `raw pack rewrite failed; trying again in an hour`（error）。
+
 4. 抽查：
 
    ```sh
    docker compose run --rm --entrypoint sqlite3 litestream -readonly /data/midden.db \
-     "SELECT r.id NOT IN (SELECT response_id FROM source_response_bodies), count(*), sum(size)
+     "SELECT CASE WHEN r.id IN (SELECT response_id FROM source_response_bodies) THEN 'database'
+          WHEN r.pack_id IS NOT NULL THEN 'pack' ELSE 'bucket' END, count(*), sum(size)
         FROM source_responses r GROUP BY 1;
+      SELECT kind, state, count(*), sum(entries), sum(size) FROM raw_packs GROUP BY 1, 2;
       SELECT retry_at IS NULL, count(*) FROM raw_upload_failures GROUP BY 1;
-      SELECT capture_id FROM source_responses
-        WHERE id NOT IN (SELECT response_id FROM source_response_bodies) LIMIT 1;"
+      SELECT capture_id FROM source_responses WHERE pack_id IS NOT NULL ORDER BY id DESC LIMIT 1;"
    docker compose exec -T midden midden raw-get <抓取 id>
    docker compose exec -T midden midden raw-get <抓取 id> 0 | head -c 300
    ```
 
-   第一条给出仍在数据库中（`0`）和已在存储桶中（`1`）的条数与原始大小，积压移走后前者只剩最近的、正在等待重试的和与哈希不符的；第二条是等待重试（`0`）和与哈希不符（`1`）的条数；第三条是一个已移走的抓取 id，`raw-get` 列出它的原始响应（应为 `bucket`），再输出第一条，应是原始的 JSON。
+   第一条给出仍在数据库中、在包中和在以前的单个对象中的条数与原始大小，数据库中的应只剩最近一小时的、正在等待重试的和与哈希不符的；第二条是各类、各状态的包（`pending` 平时应没有，`retired` 是一天内作废、等着删除的）；第三条是等待重试（`0`）和与哈希不符（`1`）的条数；第四条是一个已打包的抓取 id，`raw-get` 列出它的原始响应（应为 `pack`），再输出第一条，应是原始的 JSON。
 
 5. 数据库变小：清空的原始响应留下的页面成为空闲页面，维护任务每 15 分钟最多还给文件系统 16 MiB（见「维护任务」），不需要 `VACUUM`。在 147,000 条抓取、128,844 条原始响应（757 MB）的合成副本上（迁移后 1,369 MB），全部移走后空闲页面约 877 MB，55 次（约 14 小时）后数据库降到 492 MB，`source_responses` 只剩 27 MB。生产环境的数据库因此应从 2.32 GB 降到约 1.4–1.5 GB（减去 `source_responses` 的约 850 MB），在积压移走之后约 13–14 小时到达。日志 `released free database pages` 的 `free` 逐次减少，降到 1024 以下就停止。这些改动照常经 Litestream 复制：当时每条记下的行移到表尾，并改动它的索引项、原来所在的页面和空闲页面列表（现在正文在自己的表中，记下只删除正文行）；在同一个合成副本上，每批 100 行地移走全部积压写入约 3.2 GB 的 WAL，incremental vacuum 追上又写入约 0.9 GB。Litestream 的每个文件中同一页面只存一次，并以 LZ4 压缩，所以上传的量少于这个数；多出的 L1、L2 文件按保留期在约 9 天后删除。
 
-恢复较早的数据库（见「恢复」）时，那之后被删除的原始响应会回到数据库中，而它们在存储桶中的对象在删除 24 小时后就被回收了，读取这些原始响应会失败；其他原始响应不受影响。原始响应在存储桶中只有这一份，与 R2 中的媒体一样没有其他备份。
+恢复较早的数据库（见「恢复」）时，那之后被删除的原始响应会回到数据库中，而它们所在的包（或以前的单个对象）在作废 24 小时后就被删除了，读取这些原始响应会失败；其他原始响应不受影响。那之后写的包数据库不知道，不会被回收，要用 `raw-packs reconcile` 删除（见「恢复」第 4 步）。原始响应在存储桶中只有这一份，与 R2 中的媒体一样没有其他备份。
 
 ## 采集账号的出口（`SESSION_PROXY`）
 
@@ -698,6 +703,15 @@ Litestream 的恢复在一个临时的 `litestream` 容器中运行（`docker co
 
    原来的数据库连同 WAL 留在 `data/before-restore/`，确认无误后删除。删去 Litestream 的本地状态后，它把换上的数据库整个作为下一个事务上传，换之前的历史仍可恢复。
 
+4. 设置了 `RAW_R2_BUCKET` 时，对照原始响应的包：
+
+   ```sh
+   docker compose exec -T midden midden raw-packs reconcile
+   docker compose exec -T midden midden raw-packs reconcile --delete
+   ```
+
+   第一条列出存储桶中换上的数据库不知道的包（`unknown`：恢复点之后写的，其中的原始响应在换上的数据库中仍有正文行，会重新打包）和数据库用到却已不在的包（`missing`，带指向它的行数：恢复点早于它被删除一天以上，这些原始响应读不到了），最后在 stderr 给出合计；有 `missing` 时退出码为 1。第二条删除 `unknown` 中已存在一天以上的包（更新的可能是正在运行的 worker 刚写的，留着）。它列出 `raw-packs/` 下的全部对象，每 1000 个一次 Class A 操作，所以只在恢复后手动运行。
+
 在另一台机器上恢复：取出仓库，放回 `.env`（同一个 `SECRET_KEY` 和 Litestream 的 token），把第 1 步的 `-o` 换成 `/data/midden.db` 直接恢复到空的数据目录，再 `docker compose up -d`。
 
 部署前的快照（`data/backups/deploy/`）同样按第 3 步换上，把 `mv data/restore/midden.db* data/` 换成 `cp data/backups/deploy/<文件> data/midden.db`（有同名的 `-wal` 时也复制为 `data/midden.db-wal`）。
@@ -811,8 +825,8 @@ worker 每分钟运行一次维护。标 _空闲时_ 的步骤只为腾出空间
 - 删除不再保存、也没有进行中抓取的收藏及其独有内容（_空闲时_；每批之间停一下，让网页进程能写入）；
 - 没有产生新版本的抓取，其原始响应保留 3 天，之后只要不是这个收藏最新一次的抓取就删除；产生了新版本的抓取的原始响应一直保留（_空闲时_）；
 - 不再被引用的媒体文件 24 小时后删除（使用 R2 时同时删除对象并清除边缘缓存）；
-- 不再有任何原始响应使用的存储桶对象 24 小时后删除（见「原始响应（R2）」，_空闲时_）；
-- 设置了 `RAW_R2_BUCKET` 时，为一小时以前仍在数据库中、没有上传任务的原始响应排上传任务，同时等待的最多 500 个（见「原始响应（R2）」）；
+- 不再有任何原始响应使用的以前的单个对象 24 小时后删除；包中有删除时一小时后看一次：没有行再用的包作废，有被回收的收藏的原始响应或作废的字节达到一半时重写，作废的包一天后删除（见「原始响应（R2）」，_空闲时_）；
+- 设置了 `RAW_R2_BUCKET` 时，等着打包的原始响应最早的已等一小时或合计达到 32 MiB 时，排这一类的打包任务（见「原始响应（R2）」）；
 - 删除抓取结束一天以上仍留着的暂存数据（`capture_staging`，没能提交的列表目标的预取）；
 - 查询语言用的话题标签、提及、链接域名与语言的抽取规则变了（`FACETS_VERSION` 提高）后，重新计算版本更低的行（_空闲时_；每批 500 行，做完记 `facets refreshed`；见[架构](architecture.md#查询语言)）；
 - 清理过期的网页会话、通行密钥挑战与 `/passkey`、`/login` 链接；

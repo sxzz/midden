@@ -1,11 +1,13 @@
-import { and, asc, eq, not, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import {
   rawGarbage,
+  rawPackDirty,
+  rawPacks,
   rawUploadFailures,
   sourceResponseBodies,
   sourceResponses,
 } from '#db/schema.ts'
-import type { Database, Executor, Transaction } from '#db/client.ts'
+import type { Executor, Transaction } from '#db/client.ts'
 import type { RawStore } from './store.ts'
 import type { Buffer } from 'node:buffer'
 
@@ -15,63 +17,61 @@ export type SourceResponse = typeof sourceResponses.$inferSelect
 export const isLocal = sql`EXISTS (SELECT 1 FROM ${sourceResponseBodies} WHERE ${sourceResponseBodies.responseId} = ${sourceResponses.id})`
 
 /**
- * Delete the raw responses of these captures, with their bodies. The keys
- * of those stored in the bucket become garbage: maintenance deletes each
- * object once no row uses it (see `collectRawGarbage`).
+ * A row whose body is an object of its own in the bucket, stored before
+ * packs: neither here nor in a pack.
+ */
+export const isLegacy = sql`(${sourceResponses.packId} IS NULL AND NOT ${isLocal})`
+
+/**
+ * Delete the raw responses of these captures, with their bodies. What they
+ * leave unused in the bucket goes later: the packs they were in are marked
+ * for a look (`raw_pack_dirty`, see `collectRawPacks`), and the keys of
+ * bodies stored on their own become garbage (see `collectRawGarbage`).
+ * `pruned`: only the retention of unchanged captures deletes them, which
+ * no one waits for; anything else (a collection removed) rewrites their
+ * packs without them within the hour.
  */
 export function deleteSourceResponses(
   tx: Transaction,
   captureIds: readonly string[],
   now: Date,
+  options: { pruned?: boolean } = {},
 ): void {
   if (!captureIds.length) return
   const ids = JSON.stringify(captureIds)
+  const ofCaptures = sql`${sourceResponses.captureId} IN (SELECT value FROM json_each(${ids}))`
   tx.run(sql`
     INSERT INTO ${rawGarbage} (key, since)
     SELECT DISTINCT ${sourceResponses.sha256}, ${now.getTime()}
     FROM ${sourceResponses}
-    WHERE ${sourceResponses.captureId} IN (SELECT value FROM json_each(${ids}))
-      AND NOT ${isLocal}
+    WHERE ${ofCaptures} AND ${isLegacy}
     ON CONFLICT (key) DO NOTHING`)
-  tx.run(sql`
-    DELETE FROM ${sourceResponses}
-    WHERE ${sourceResponses.captureId} IN (SELECT value FROM json_each(${ids}))`)
+  markDirty(
+    tx,
+    sql`SELECT DISTINCT ${sourceResponses.packId} AS pack_id FROM ${sourceResponses}
+      WHERE ${ofCaptures} AND ${sourceResponses.packId} IS NOT NULL`,
+    !options.pruned,
+    now,
+  )
+  tx.run(sql`DELETE FROM ${sourceResponses} WHERE ${ofCaptures}`)
 }
 
 /**
- * Record a body confirmed in the bucket: its body row goes, the metadata
- * row stays as it is. A row deleted meanwhile leaves its object to garbage
- * collection, which deletes it unless another row uses it. Whether the row
- * was recorded.
+ * Mark packs (a query giving their ids as `pack_id`) as having lost
+ * entries; `removed` once any loss was a removal, and since the first mark.
  */
-function markRow(
+export function markDirty(
   tx: Transaction,
-  row: Pick<SourceResponse, 'id' | 'sha256'>,
+  packIds: ReturnType<typeof sql>,
+  removed: boolean,
   now: Date,
-): boolean {
-  const { changes } = tx.run(sql`
-    DELETE FROM ${sourceResponseBodies}
-    WHERE ${sourceResponseBodies.responseId} = ${row.id}
-      AND EXISTS (SELECT 1 FROM ${sourceResponses}
-        WHERE ${sourceResponses.id} = ${row.id}
-          AND ${sourceResponses.sha256} = ${row.sha256})`)
-  if (changes) {
-    tx.delete(rawUploadFailures)
-      .where(eq(rawUploadFailures.responseId, row.id))
-      .run()
-    return true
-  }
-  const gone = !tx
-    .select({ id: sourceResponses.id })
-    .from(sourceResponses)
-    .where(eq(sourceResponses.id, row.id))
-    .get()
-  if (gone)
-    tx.insert(rawGarbage)
-      .values({ key: row.sha256, since: now })
-      .onConflictDoNothing()
-      .run()
-  return false
+): void {
+  tx.run(sql`
+    INSERT INTO ${rawPackDirty} (pack_id, removed, since)
+    SELECT ids.pack_id, ${removed ? 1 : 0}, ${now.getTime()}
+    FROM (${packIds}) AS ids
+    WHERE true
+    ON CONFLICT (pack_id) DO UPDATE SET removed = max(removed, excluded.removed)`)
 }
 
 /**
@@ -80,41 +80,14 @@ function markRow(
  */
 export const notCorrupt = sql`NOT EXISTS (SELECT 1 FROM ${rawUploadFailures} WHERE ${rawUploadFailures.responseId} = ${sourceResponses.id} AND ${rawUploadFailures.retryAt} IS NULL)`
 
-/** Rows that still hold this body here, but for ones found corrupt. */
-export function localRows(
-  db: Executor,
-  sha256: string,
-): Pick<SourceResponse, 'id' | 'sha256'>[] {
-  return db
-    .select({ id: sourceResponses.id, sha256: sourceResponses.sha256 })
-    .from(sourceResponses)
-    .where(and(eq(sourceResponses.sha256, sha256), isLocal, notCorrupt))
-    .all()
-}
-
-/** Whether a row recorded this body in the bucket already. */
-export function storedBefore(db: Executor, sha256: string): boolean {
-  return !!db
-    .select({ id: sourceResponses.id })
-    .from(sourceResponses)
-    .where(and(eq(sourceResponses.sha256, sha256), not(isLocal)))
-    .get()
-}
-
-/** Record these rows' bodies as in the bucket, in one transaction. */
-export function markStored(
-  db: Database,
-  rows: readonly Pick<SourceResponse, 'id' | 'sha256'>[],
-  now: Date,
-): number {
-  if (!rows.length) return 0
-  return db.transaction(
-    (tx) => rows.filter((row) => markRow(tx, row, now)).length,
-  )
-}
+/** Where a raw response's body is kept. */
+export type RawLocation = 'database' | 'pack' | 'bucket'
 
 /** A raw response as listed: where its body is kept. */
-export type ListedResponse = SourceResponse & { local: boolean }
+export type ListedResponse = Omit<
+  SourceResponse,
+  'packId' | 'packOffset' | 'packLength'
+> & { location: RawLocation }
 
 /** The raw responses of a capture, in order, without their bodies. */
 export function captureResponses(
@@ -131,7 +104,9 @@ export function captureResponses(
       sha256: sourceResponses.sha256,
       size: sourceResponses.size,
       createdAt: sourceResponses.createdAt,
-      local: sql<boolean>`(${isLocal})`.mapWith(Boolean),
+      location: sql<RawLocation>`CASE WHEN ${isLocal} THEN 'database'
+        WHEN ${sourceResponses.packId} IS NOT NULL THEN 'pack'
+        ELSE 'bucket' END`,
     })
     .from(sourceResponses)
     .where(eq(sourceResponses.captureId, captureId))
@@ -139,7 +114,10 @@ export function captureResponses(
     .all()
 }
 
-/** A raw response's body, from the database or the raw bucket. */
+/**
+ * A raw response's body, from the database or the raw bucket: a range of
+ * its pack, or the object it was stored in on its own before packs.
+ */
 export function sourceBody(
   db: Executor,
   raw: RawStore | undefined,
@@ -157,6 +135,28 @@ export function sourceBody(
       new Error(
         `raw response ${row.sha256} is in the raw bucket, but RAW_R2_BUCKET is not set`,
       ),
+    )
+  const packed = db
+    .select({
+      key: rawPacks.key,
+      offset: sourceResponses.packOffset,
+      length: sourceResponses.packLength,
+    })
+    .from(sourceResponses)
+    .innerJoin(rawPacks, eq(rawPacks.id, sourceResponses.packId))
+    .where(
+      and(
+        eq(sourceResponses.id, row.id),
+        eq(sourceResponses.sha256, row.sha256),
+      ),
+    )
+    .get()
+  if (packed)
+    return raw.getEntry(
+      packed.key,
+      { offset: packed.offset!, length: packed.length! },
+      row.sha256,
+      signal,
     )
   return raw.get(row.sha256, signal)
 }

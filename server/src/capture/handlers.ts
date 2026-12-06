@@ -85,7 +85,8 @@ export function captureHandlers(
       run: (job) => runUpload(context(), job),
       fail: (job, error) => failUpload(context(), job.ref, error),
     },
-    // Moves a finished capture's raw responses to the raw bucket, if any.
+    // Packs the raw responses waiting of one kind (its ref) into the raw
+    // bucket, if any; maintenance queues it.
     'raw-upload': {
       queue: 'raw',
       maxAttempts: RAW_ATTEMPTS,

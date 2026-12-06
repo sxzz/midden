@@ -5,6 +5,7 @@ import { cac, type Command } from 'cac'
 import { mediaCommand } from '#blob/migrate.ts'
 import { maintainDatabase } from '#db/maintain.ts'
 import { rawGetCommand } from '#raw/get.ts'
+import { reconcileRawPacks } from '#raw/reconcile.ts'
 import {
   tokenCreate,
   tokenExpires,
@@ -63,14 +64,17 @@ function text(value: unknown, flag: string): string | undefined {
   return String(value)
 }
 
+/** Commands named by two words, by their first. */
+const GROUPS = new Set(['token', 'raw-packs'])
+
 /**
  * cac matches a command by the first word only. `token create` is one
  * command whose name has a space: join the two words before parsing.
  */
-function joinTokenCommand(argv: string[]): string[] {
+function joinGroupCommand(argv: string[]): string[] {
   const [first, second, ...rest] = argv
-  return first === 'token' && second && !second.startsWith('-')
-    ? [`token ${second}`, ...rest]
+  return first && GROUPS.has(first) && second && !second.startsWith('-')
+    ? [`${first} ${second}`, ...rest]
     : argv
 }
 
@@ -225,6 +229,26 @@ function build(ctx: CliContext) {
     )
 
   command(
+    'raw-packs reconcile',
+    'After restoring an older database: list packs of raw responses it does not know, or that it uses and are gone',
+  )
+    .option('--delete', 'Delete the unknown packs more than a day old')
+    .example('  midden raw-packs reconcile --delete')
+    .action(async (options: Record<string, unknown>) => {
+      const raw = await ctx.rawStore()
+      if (!raw) {
+        ctx.err('raw-packs reconcile needs RAW_R2_BUCKET')
+        return 1
+      }
+      return reconcileRawPacks(
+        ctx.db(),
+        raw,
+        { print: ctx.out, error: ctx.err },
+        { delete: !!options.delete, now: ctx.now() },
+      )
+    })
+
+  command(
     'maintain',
     'Check, optionally vacuum, the database; web, worker and Litestream stopped',
   )
@@ -255,7 +279,7 @@ export async function runCli(argv: string[], ctx: CliContext): Promise<number> {
   const info = console.info
   console.info = (...lines: unknown[]) => ctx.out(lines.join(' '))
   try {
-    const parsed = cli.parse(['', '', ...joinTokenCommand(argv)], {
+    const parsed = cli.parse(['', '', ...joinGroupCommand(argv)], {
       run: false,
     })
     if (parsed.options.help || parsed.options.version) return 0
@@ -265,6 +289,8 @@ export async function runCli(argv: string[], ctx: CliContext): Promise<number> {
         throw new UsageError(
           `token needs a subcommand: ${TOKEN_COMMANDS.join(', ')}`,
         )
+      if (name === 'raw-packs')
+        throw new UsageError('raw-packs needs a subcommand: reconcile')
       throw new UsageError(
         name ? `unknown command ${JSON.stringify(name)}` : 'no command given',
       )

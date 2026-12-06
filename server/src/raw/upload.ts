@@ -1,40 +1,40 @@
-import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm'
-import { isBusy, type Transaction } from '#db/client.ts'
+import { and, eq, sql } from 'drizzle-orm'
+import { isBusy, type Executor } from '#db/client.ts'
 import {
-  captures,
   jobs,
   rawGarbage,
+  rawPacks,
   rawUploadFailures,
   sourceResponseBodies,
   sourceResponses,
 } from '#db/schema.ts'
 import { RANK, RetryError, SnoozeError, type Job } from '#jobs/queue.ts'
 import {
-  isLocal,
-  localRows,
-  markStored,
-  notCorrupt,
-  storedBefore,
-} from './responses.ts'
-import { CorruptRawError, RawRateLimitError, type RawStore } from './store.ts'
+  compressBody,
+  CorruptRawError,
+  PACK_BYTES,
+  PackBuilder,
+} from './pack.ts'
+import { isLegacy, markDirty } from './responses.ts'
+import { packKey, RawRateLimitError, type RawStore } from './store.ts'
 import type { CaptureContext } from '#capture/context.ts'
+import type { Buffer } from 'node:buffer'
 
-// Out of attempts after about seven hours; the sweep queues what is left
-// over again later, which stays in the database meanwhile.
+// Out of attempts after about seven hours; the bodies stay in the
+// database meanwhile, and maintenance queues them again later.
 export const RAW_ATTEMPTS = 12
 const FIRST_RETRY = 30_000
 const LONGEST_RETRY = 60 * 60_000
 const BUSY_WAIT = 2000
-// New captures queue their own upload; the sweep looks for bodies an hour
-// old, which no job moved.
-const SWEEP_GRACE = 60 * 60_000
-const SWEEP_QUEUED = 500
 // After a job gave up: an hour, doubling with each time, at most a day.
-const SWEEP_RETRY = 60 * 60_000
-const SWEEP_LONGEST_RETRY = 24 * 60 * 60_000
-// Objects stay a day after their last row went, as media files do: a
-// database restored to a moment before still finds them.
-const RAW_GRACE = 24 * 60 * 60_000
+const GAVE_UP_RETRY = 60 * 60_000
+const GAVE_UP_LONGEST_RETRY = 24 * 60 * 60_000
+/**
+ * Bodies waiting this many bytes (as fetched) make a pack without waiting
+ * for the oldest to age: about `PACK_BYTES` once compressed, at the 4x API
+ * responses compress by.
+ */
+const PACK_RAW_BYTES = 4 * PACK_BYTES
 const BATCH = 100
 // Uploads are background work of their own, whoever queues them: not part
 // of the capture's update (a watch's run would stay open until they ran),
@@ -42,52 +42,103 @@ const BATCH = 100
 const RAW_ORIGIN = { updateId: null, rank: RANK.maintenance }
 
 /**
- * The lock a body's upload and its garbage collection share, in the media
- * locks: collection checks that no row uses a key and deletes the object
- * while an upload cannot be storing it for a new row.
+ * Which pack a body goes to: `keep` when its capture made a revision (kept
+ * for good), `staging` otherwise (pruned after three days unless it stays
+ * the newest), so that staging packs mostly die whole and go without a
+ * rewrite. The job of each kind has the kind as its ref.
  */
-export const rawLock = (sha256: string) => `raw:${sha256}`
+export type PackKind = 'keep' | 'staging'
+export const PACK_KINDS: readonly PackKind[] = ['keep', 'staging']
 
-const now = (ctx: CaptureContext) => new Date(ctx.now?.() ?? Date.now())
+/**
+ * The lock packing, rewriting and deleting packs share, in the media
+ * locks: one of them at a time, so a pending pack seen under it is one
+ * whose upload never finished, and rows point only to live packs.
+ */
+export const RAW_PACKS_LOCK = 'raw:packs'
 
-/** Move a finished capture's raw responses to the bucket, if there is one. */
-export function enqueueRawUpload(
-  ctx: CaptureContext,
-  tx: Transaction,
-  captureId: string,
-): void {
-  if (!ctx.raw) return
-  const any = tx
-    .select({ id: sourceResponses.id })
-    .from(sourceResponses)
-    .where(eq(sourceResponses.captureId, captureId))
-    .get()
-  if (any) ctx.queue.enqueue(tx, 'raw-upload', captureId, RAW_ORIGIN)
+const now = (ctx: CaptureContext) => ctx.now?.() ?? Date.now()
+
+/**
+ * Bodies here that are waiting to be packed, from `source_response_bodies`
+ * (only rows still here are in it): of finished captures of this kind, but
+ * for ones found corrupt and ones waiting after a job gave up.
+ */
+const waiting = (kind: PackKind, at: number) => sql`
+  FROM ${sourceResponseBodies} b
+  CROSS JOIN ${sourceResponses} sr ON sr.id = b.response_id
+  CROSS JOIN captures c ON c.id = sr.capture_id
+  WHERE c.state IN ('complete', 'partial')
+    AND NOT EXISTS (SELECT 1 FROM ${rawUploadFailures} f
+      WHERE f.response_id = sr.id AND (f.retry_at IS NULL OR f.retry_at > ${at}))
+    AND ${kind === 'keep' ? sql`` : sql`NOT`} EXISTS (SELECT 1 FROM revisions r
+      WHERE r.id = c.revision_id AND r.capture_id = c.id)`
+
+/**
+ * Whether a pack of this kind is due: the oldest body waiting has waited
+ * `packAfterMs` (an hour), or enough wait to fill one.
+ */
+export function packDue(
+  db: Executor,
+  raw: RawStore,
+  kind: PackKind,
+  at: number,
+): boolean {
+  const row = db.get<{ oldest: number | null; bytes: number | null }>(
+    sql`SELECT min(sr.created_at) AS oldest, sum(sr.size) AS bytes ${waiting(kind, at)}`,
+  )
+  if (row?.oldest == null) return false
+  return (
+    Number(row.oldest) <= at - raw.packAfterMs ||
+    Number(row.bytes) >= PACK_RAW_BYTES
+  )
 }
 
 /**
- * Store one body in the bucket and record every row holding it here,
- * deleting their bodies: written and read back first, deleted after. Under the
- * key's lock, so no two jobs store one key at once (R2 rejects writes to a
- * key faster than about one a second); a job that finds its row recorded
- * by another meanwhile has nothing left to do, and one whose body another
- * row stored before only checks the object. Returns the rows recorded.
+ * Queue the pack job of each kind that is due and not queued yet, from
+ * maintenance every minute. Returns the jobs queued.
  */
-export function storeResponse(
-  ctx: CaptureContext,
-  raw: RawStore,
-  row: { id: string; sha256: string; body: Uint8Array },
-  signal?: AbortSignal,
-): Promise<number> {
-  return ctx.mediaLocks.run(rawLock(row.sha256), async () => {
-    const rows = localRows(ctx.db, row.sha256)
-    if (rows.every((local) => local.id !== row.id)) return 0
-    await raw.store(row.sha256, row.body, {
-      check: storedBefore(ctx.db, row.sha256),
-      signal,
+export function queueRawPacks(ctx: CaptureContext): number {
+  const raw = ctx.raw
+  if (!raw) return 0
+  const at = now(ctx)
+  let queued = 0
+  for (const kind of PACK_KINDS) {
+    if (!packDue(ctx.db, raw, kind, at)) continue
+    const job = ctx.db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(eq(jobs.type, 'raw-upload'), eq(jobs.ref, kind)))
+      .get()
+    if (job) continue
+    ctx.queue.enqueue(ctx.db, 'raw-upload', kind, RAW_ORIGIN)
+    queued++
+  }
+  return queued
+}
+
+/** Where a body is in the bucket; no pack id yet for the pack being made. */
+interface Pointer {
+  packId?: number
+  offset: number
+  length: number
+}
+
+/** A row with this body already in a pack: where it is. */
+function packed(db: Executor, sha256: string): Pointer | undefined {
+  const row = db
+    .select({
+      packId: sourceResponses.packId,
+      offset: sourceResponses.packOffset,
+      length: sourceResponses.packLength,
     })
-    return markStored(ctx.db, rows, now(ctx))
-  })
+    .from(sourceResponses)
+    .innerJoin(rawPacks, eq(rawPacks.id, sourceResponses.packId))
+    .where(and(eq(sourceResponses.sha256, sha256), eq(rawPacks.state, 'live')))
+    .get()
+  return row
+    ? { packId: row.packId!, offset: row.offset!, length: row.length! }
+    : undefined
 }
 
 /** An error with its causes: Drizzle keeps SQLite's error in `cause`. */
@@ -123,89 +174,228 @@ function markCorrupt(
   )
 }
 
-/** The raw upload job: every body of the capture not yet in the bucket. */
+/**
+ * Make one pack of this kind from the bodies waiting, oldest first, up to
+ * `PACK_BYTES` compressed, and record their rows: uploaded and confirmed
+ * first, then, in one transaction, the pack is live, the rows point to
+ * it, and their body rows go. A body some pack already holds is not
+ * uploaded again; its rows point there. Rows of a body stored on its own
+ * before packs point to the new entry, and that object becomes garbage.
+ * Returns the rows taken, 0 when nothing was waiting.
+ */
+async function packOnce(
+  ctx: CaptureContext,
+  raw: RawStore,
+  kind: PackKind,
+  signal: AbortSignal,
+): Promise<number> {
+  const at = now(ctx)
+  const builder = new PackBuilder()
+  const pointers = new Map<string, Pointer>()
+  const taken: { id: string; sha256: string }[] = []
+  let after = ''
+  let full = false
+  while (!full) {
+    const batch = ctx.db.all<{
+      id: string
+      sha256: string
+      size: number
+      body: Buffer
+    }>(
+      sql`SELECT sr.id, sr.sha256, sr.size, b.body ${waiting(kind, at)}
+        AND sr.id > ${after} ORDER BY sr.id LIMIT ${BATCH}`,
+    )
+    if (!batch.length) break
+    for (const row of batch) {
+      after = row.id
+      if (!pointers.has(row.sha256)) {
+        const there = packed(ctx.db, row.sha256)
+        if (there) pointers.set(row.sha256, there)
+        else {
+          let frame: Buffer
+          try {
+            frame = compressBody(row.body, row.sha256)
+          } catch (error) {
+            if (!(error instanceof CorruptRawError)) throw error
+            markCorrupt(ctx, row, error)
+            continue
+          }
+          full =
+            builder.entries.length > 0 &&
+            builder.bytes + frame.length > PACK_BYTES
+          if (full) break
+          pointers.set(
+            row.sha256,
+            builder.add(row.sha256, frame, Number(row.size)),
+          )
+        }
+      }
+      taken.push({ id: row.id, sha256: row.sha256 })
+    }
+  }
+  if (!taken.length) return 0
+  let packId: number | undefined
+  if (builder.entries.length) {
+    const bytes = builder.finish()
+    const key = packKey()
+    // Recorded before the upload: a pack left pending is one that never
+    // made it, and its object goes (`collectRawPacks`).
+    packId = ctx.db
+      .insert(rawPacks)
+      .values({
+        key,
+        kind,
+        state: 'pending',
+        entries: builder.entries.length,
+        entryBytes: builder.bytes,
+        size: bytes.length,
+        createdAt: new Date(at),
+      })
+      .returning({ id: rawPacks.id })
+      .get().id
+    await raw.putPack(key, bytes, { entries: builder.entries.length, signal })
+  }
+  const newPack = packId
+  const done = new Date(now(ctx))
+  const recorded = ctx.db.transaction((tx) => {
+    if (newPack !== undefined)
+      tx.update(rawPacks)
+        .set({ state: 'live' })
+        .where(eq(rawPacks.id, newPack))
+        .run()
+    const point = (pointer: Pointer) => ({
+      packId: pointer.packId ?? newPack!,
+      packOffset: pointer.offset,
+      packLength: pointer.length,
+    })
+    let count = 0
+    const lost = new Set<number>()
+    for (const row of taken) {
+      const pointer = point(pointers.get(row.sha256)!)
+      const { changes } = tx
+        .update(sourceResponses)
+        .set(pointer)
+        .where(
+          and(
+            eq(sourceResponses.id, row.id),
+            eq(sourceResponses.sha256, row.sha256),
+          ),
+        )
+        .run()
+      if (!changes) {
+        // Deleted meanwhile: its entry may have no row left.
+        lost.add(pointer.packId)
+        continue
+      }
+      tx.delete(sourceResponseBodies)
+        .where(eq(sourceResponseBodies.responseId, row.id))
+        .run()
+      tx.delete(rawUploadFailures)
+        .where(eq(rawUploadFailures.responseId, row.id))
+        .run()
+      count++
+    }
+    for (const entry of builder.entries) {
+      const { changes } = tx
+        .update(sourceResponses)
+        .set(point(entry))
+        .where(and(eq(sourceResponses.sha256, entry.sha256), isLegacy))
+        .run()
+      if (changes)
+        tx.insert(rawGarbage)
+          .values({ key: entry.sha256, since: done })
+          .onConflictDoNothing()
+          .run()
+    }
+    if (lost.size)
+      markDirty(
+        tx,
+        sql`SELECT value AS pack_id FROM json_each(${JSON.stringify([...lost])})`,
+        true,
+        done,
+      )
+    return count
+  })
+  ctx.logger.info(
+    {
+      kind,
+      rows: recorded,
+      ...(newPack === undefined
+        ? {}
+        : { entries: builder.entries.length, bytes: builder.bytes }),
+    },
+    newPack === undefined
+      ? 'raw responses already in packs recorded'
+      : 'raw pack stored',
+  )
+  return taken.length
+}
+
+/**
+ * The raw upload job of a kind (its ref): packs of the bodies waiting, as
+ * long as one is due (`packDue`), one at a time under `RAW_PACKS_LOCK`.
+ */
 export async function runRawUpload(
   ctx: CaptureContext,
   job: Job,
 ): Promise<void> {
   const raw = ctx.raw
   if (!raw) return
+  const kind = job.ref as PackKind
+  if (!PACK_KINDS.includes(kind)) return
   // Waiting out the bucket's pause is no attempt.
   const paused = raw.pausedFor()
   if (paused) throw new SnoozeError(paused)
-  const rows = ctx.db
-    .select({
-      id: sourceResponses.id,
-      sha256: sourceResponses.sha256,
-      body: sourceResponseBodies.body,
+  try {
+    await ctx.mediaLocks.run(RAW_PACKS_LOCK, async () => {
+      while (packDue(ctx.db, raw, kind, now(ctx)))
+        if (!(await packOnce(ctx, raw, kind, job.signal))) break
     })
-    .from(sourceResponses)
-    .innerJoin(
-      sourceResponseBodies,
-      eq(sourceResponseBodies.responseId, sourceResponses.id),
-    )
-    .where(and(eq(sourceResponses.captureId, job.ref), notCorrupt))
-    .orderBy(asc(sourceResponses.position))
-    .all()
-  for (const row of rows) {
-    try {
-      await storeResponse(ctx, raw, row, job.signal)
-    } catch (error) {
-      if (job.signal.aborted) throw error
-      if (error instanceof RawRateLimitError) {
-        if (error.started)
-          ctx.logger.warn(
-            { afterMs: error.afterMs, err: error.cause },
-            'raw bucket rate-limited; pausing raw uploads',
-          )
-        throw new SnoozeError(error.afterMs)
-      }
-      // The capture's other bodies go on; this one is never retried.
-      if (error instanceof CorruptRawError) {
-        markCorrupt(ctx, row, error)
-        continue
-      }
-      // The write lock stayed taken: waiting for it is no attempt.
-      if (isBusy(error)) throw new SnoozeError(BUSY_WAIT)
-      throw new RetryError(
-        `raw response upload failed: ${describe(error)}`,
-        Math.min(FIRST_RETRY * 2 ** (job.attempt - 1), LONGEST_RETRY),
-        { cause: error },
-      )
+  } catch (error) {
+    if (job.signal.aborted) throw error
+    if (error instanceof RawRateLimitError) {
+      if (error.started)
+        ctx.logger.warn(
+          { afterMs: error.afterMs, err: error.cause },
+          'raw bucket rate-limited; pausing raw uploads',
+        )
+      throw new SnoozeError(error.afterMs)
     }
+    // The write lock stayed taken: waiting for it is no attempt.
+    if (isBusy(error)) throw new SnoozeError(BUSY_WAIT)
+    throw new RetryError(
+      `raw pack upload failed: ${describe(error)}`,
+      Math.min(FIRST_RETRY * 2 ** (job.attempt - 1), LONGEST_RETRY),
+      { cause: error },
+    )
   }
 }
 
 /**
- * The job ran out of attempts (or failed outright): its bodies stay here,
- * and the sweep queues them again later, waiting longer after each time
- * (one hour, then doubling, at most a day), so a long outage of the bucket
- * heals by itself.
+ * The job ran out of attempts (or failed outright): the bodies it was to
+ * pack stay here, and are left out of packs for a while that grows with
+ * each time (one hour, then doubling, at most a day), so a long outage of
+ * the bucket heals by itself.
  */
 export function failRawUpload(
   ctx: CaptureContext,
-  captureId: string,
+  kind: string,
   error: unknown,
 ): void {
-  const at = now(ctx).getTime()
+  if (!PACK_KINDS.includes(kind as PackKind)) return
+  const at = now(ctx)
   const message = describe(error)
   ctx.db.transaction((tx) => {
-    const rows = tx
-      .select({
-        id: sourceResponses.id,
-        failures: rawUploadFailures.failures,
-      })
-      .from(sourceResponses)
-      .leftJoin(
-        rawUploadFailures,
-        eq(rawUploadFailures.responseId, sourceResponses.id),
-      )
-      .where(and(eq(sourceResponses.captureId, captureId), isLocal, notCorrupt))
-      .all()
+    const rows = tx.all<{ id: string; failures: number | null }>(
+      sql`SELECT sr.id, (SELECT failures FROM ${rawUploadFailures}
+          WHERE response_id = sr.id) AS failures
+        ${waiting(kind as PackKind, at)}`,
+    )
     for (const row of rows) {
-      const failures = (row.failures ?? 0) + 1
+      const failures = Number(row.failures ?? 0) + 1
       const retryAt = new Date(
-        at + Math.min(SWEEP_RETRY * 2 ** (failures - 1), SWEEP_LONGEST_RETRY),
+        at +
+          Math.min(GAVE_UP_RETRY * 2 ** (failures - 1), GAVE_UP_LONGEST_RETRY),
       )
       tx.insert(rawUploadFailures)
         .values({ responseId: row.id, failures, retryAt, error: message })
@@ -217,115 +407,7 @@ export function failRawUpload(
     }
   })
   ctx.logger.error(
-    { captureId, err: error },
-    'raw response upload gave up; the bodies stay in the database until the sweep queues them again',
+    { kind, err: error },
+    'raw pack upload gave up; the bodies stay in the database until maintenance queues them again',
   )
-}
-
-/**
- * Queue the upload of raw responses that are still here an hour after
- * their capture finished and that no job is moving: ones from before the
- * bucket was configured, from a job that gave up (once its wait is over),
- * or from a job that got lost. A capture's job moves all its bodies. At
- * most `SWEEP_QUEUED` such jobs wait at a time, so a large backlog drains
- * at the pace the worker gives the `raw` queue (idle-only, throttled, at
- * maintenance rank). Returns the captures queued.
- */
-export function sweepRawUploads(ctx: CaptureContext): number {
-  if (!ctx.raw) return 0
-  const at = now(ctx).getTime()
-  const waiting = ctx.db
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(jobs)
-    .where(and(eq(jobs.queue, 'raw'), eq(jobs.type, 'raw-upload')))
-    .get()!.n
-  const room = SWEEP_QUEUED - waiting
-  if (room <= 0) return 0
-  // From the bodies: they are the rows still here, and only those.
-  const captureIds = ctx.db
-    .all<{ id: string }>(
-      sql`
-      SELECT DISTINCT sr.capture_id AS id
-      FROM ${sourceResponseBodies} b
-      CROSS JOIN ${sourceResponses} sr ON sr.id = b.response_id
-      WHERE sr.created_at <= ${at - SWEEP_GRACE}
-        AND NOT EXISTS (SELECT 1 FROM ${rawUploadFailures} f
-          WHERE f.response_id = sr.id AND (f.retry_at IS NULL OR f.retry_at > ${at}))
-        AND NOT EXISTS (SELECT 1 FROM ${jobs} j
-          WHERE j.ref = sr.capture_id AND j.type = 'raw-upload')
-        AND EXISTS (SELECT 1 FROM ${captures} c
-          WHERE c.id = sr.capture_id AND c.state IN ('complete', 'partial'))
-      LIMIT ${room}`,
-    )
-    .map((row) => row.id)
-  if (!captureIds.length) return 0
-  ctx.db.transaction((tx) => {
-    for (const id of captureIds)
-      ctx.queue.enqueue(tx, 'raw-upload', id, RAW_ORIGIN)
-  })
-  ctx.logger.info(
-    { captures: captureIds.length },
-    'queued raw responses still in the database for upload',
-  )
-  return captureIds.length
-}
-
-/**
- * Delete the objects of raw responses no row uses any more, a day after
- * their last row went. A key used again meanwhile (the same body fetched
- * once more) is kept. Returns the objects deleted.
- */
-export async function collectRawGarbage(ctx: CaptureContext): Promise<number> {
-  const raw = ctx.raw
-  if (!raw) return 0
-  const at = now(ctx).getTime()
-  const due = ctx.db
-    .select()
-    .from(rawGarbage)
-    .where(
-      and(
-        lte(rawGarbage.since, new Date(at - RAW_GRACE)),
-        or(isNull(rawGarbage.retryAt), lte(rawGarbage.retryAt, new Date(at))),
-      ),
-    )
-    .limit(BATCH)
-    .all()
-  let deleted = 0
-  const failures: unknown[] = []
-  for (const garbage of due)
-    await ctx.mediaLocks.run(rawLock(garbage.key), async () => {
-      const used = ctx.db
-        .select({ id: sourceResponses.id })
-        .from(sourceResponses)
-        .where(eq(sourceResponses.sha256, garbage.key))
-        .get()
-      if (!used) {
-        try {
-          await raw.delete(garbage.key)
-          deleted++
-        } catch (error) {
-          // The bucket is pausing: the next pass tries again, no attempt lost.
-          if (error instanceof RawRateLimitError) return
-          failures.push(
-            new Error(`raw ${garbage.key}: ${describe(error)}`, {
-              cause: error,
-            }),
-          )
-          ctx.db
-            .update(rawGarbage)
-            .set({
-              attempts: garbage.attempts + 1,
-              retryAt: new Date(
-                at + Math.min(60_000 * 2 ** garbage.attempts, RAW_GRACE),
-              ),
-            })
-            .where(eq(rawGarbage.key, garbage.key))
-            .run()
-          return
-        }
-      }
-      ctx.db.delete(rawGarbage).where(eq(rawGarbage.key, garbage.key)).run()
-    })
-  if (failures.length) throw new AggregateError(failures, 'raw garbage')
-  return deleted
 }

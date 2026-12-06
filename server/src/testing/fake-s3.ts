@@ -23,6 +23,8 @@ export interface FakeObject {
   etag: string
   metadata: Record<string, string>
   checksumSha256?: string
+  /** When it was stored; listings give it. */
+  lastModified?: Date
 }
 
 export interface FakeRequest {
@@ -81,6 +83,10 @@ export class FakeS3 {
   failPurge = false
   /** Held before an upload is stored, while set. */
   gate: Promise<void> | undefined
+  /** Keys a listing gives a page. */
+  pageSize = 1000
+  /** The clock stored objects are dated by. */
+  now: () => number = Date.now
   /** Stored over what uploads send, while set, as a faulty bucket might. */
   overwrite: Partial<FakeObject> | undefined
   #server: Server
@@ -272,6 +278,8 @@ export class FakeS3 {
       this.rateLimitNext--
       return this.#limit()
     }
+    if (!key && req.method === 'GET' && url.searchParams.get('list-type'))
+      return this.#list(url)
     const uploadId = url.searchParams.get('uploadId')
     if (req.method === 'POST' && url.searchParams.has('uploads'))
       return this.#createMultipart(key)
@@ -333,9 +341,31 @@ export class FakeS3 {
       cacheControl: req.headers['cache-control'],
       etag: digest.toString('hex'),
       metadata: metadataOf(req),
+      lastModified: new Date(this.now()),
       ...this.overwrite,
     })
     return { status: 200, headers: { ETag: `"${digest.toString('hex')}"` } }
+  }
+
+  /** ListObjectsV2, `pageSize` keys a page, in key order. */
+  #list(url: URL) {
+    const prefix = url.searchParams.get('prefix') ?? ''
+    const after = url.searchParams.get('continuation-token') ?? ''
+    const keys = [...this.objects.keys()]
+      .filter((key) => key.startsWith(prefix) && key > after)
+      .toSorted()
+    const page = keys.slice(0, this.pageSize)
+    const truncated = keys.length > page.length
+    const contents = page
+      .map((key) => {
+        const object = this.objects.get(key)!
+        return `<Contents><Key>${key}</Key><Size>${object.body.length}</Size><LastModified>${(object.lastModified ?? new Date(0)).toISOString()}</LastModified></Contents>`
+      })
+      .join('')
+    return {
+      status: 200,
+      body: `<ListBucketResult><IsTruncated>${truncated}</IsTruncated>${contents}${truncated ? `<NextContinuationToken>${page.at(-1)}</NextContinuationToken>` : ''}</ListBucketResult>`,
+    }
   }
 
   #createMultipart(key: string) {

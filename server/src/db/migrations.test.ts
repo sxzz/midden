@@ -34,6 +34,7 @@ describe('raw_response_bodies', () => {
       'body',
     ])
     expect(indexes(db, 'source_responses')).toEqual([
+      'source_responses_pack',
       'source_responses_position',
       'source_responses_sha256',
       'source_responses_size',
@@ -104,6 +105,49 @@ describe('raw_response_bodies', () => {
     expect(db.$client.prepare('PRAGMA integrity_check').get()).toEqual({
       integrity_check: 'ok',
     })
+  })
+})
+
+describe('raw_packs', () => {
+  test('rows keep their bodies where they are, and per-capture upload jobs go', () => {
+    const db = migratedBefore('raw_packs')
+    insertRow(db, 'collections', { id: 'c1' })
+    insertRow(db, 'captures', { id: 'k1', collection_id: 'c1' })
+    insertRow(db, 'source_responses', {
+      id: 's1',
+      capture_id: 'k1',
+      position: 0,
+      sha256: 'a'.repeat(64),
+      size: 10,
+      created_at: 1,
+    })
+    const jobs: [string, string, string][] = [
+      ['raw-upload', 'k1', 'raw'],
+      ['upload', 'blob-1', 'upload'],
+    ]
+    for (const [i, [type, ref, queue]] of jobs.entries())
+      insertRow(db, 'jobs', { id: i + 1, type, ref, queue })
+
+    migrateRest(db)
+
+    expect(
+      db.$client
+        .prepare(
+          'SELECT id, pack_id, pack_offset, pack_length FROM source_responses',
+        )
+        .all(),
+    ).toEqual([
+      { id: 's1', pack_id: null, pack_offset: null, pack_length: null },
+    ])
+    expect(db.$client.prepare('SELECT type FROM jobs').all()).toEqual([
+      { type: 'upload' },
+    ])
+    expect(columns(db, 'raw_packs')).toContain('entry_bytes')
+    expect(columns(db, 'raw_pack_dirty')).toEqual([
+      'pack_id',
+      'removed',
+      'since',
+    ])
   })
 })
 

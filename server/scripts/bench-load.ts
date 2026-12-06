@@ -277,11 +277,17 @@ const api = async (route: string, body: unknown) => {
 }
 
 const reader = new DatabaseSync(DB, { readOnly: true })
+// Raw responses waiting for a pack have no job until maintenance queues
+// one, so they count apart.
 const backlog = () =>
   Object.fromEntries(
     (
       reader
-        .prepare('SELECT type, count(*) AS n FROM jobs GROUP BY type')
+        .prepare(
+          `SELECT type, count(*) AS n FROM jobs GROUP BY type
+           UNION ALL SELECT 'raw-waiting', count(*) FROM source_response_bodies
+           HAVING count(*) > 0`,
+        )
         .all() as { type: string; n: number }[]
     ).map((row) => [row.type, row.n]),
   )

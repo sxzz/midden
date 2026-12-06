@@ -1,64 +1,41 @@
 import { Buffer } from 'node:buffer'
-import { createHash } from 'node:crypto'
-import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { isRateLimited, S3Bucket, type ObjectHead } from '#blob/s3.ts'
 import { resolveR2Credentials } from '#cloudflare.ts'
+import { newId } from '#db/id.ts'
+import { decompressBody, digest, RawMismatchError } from './pack.ts'
 import type { Config } from '#config.ts'
 import type { Logger } from '#log.ts'
 
 const KEY = /^[0-9a-f]{64}$/
 const PLAIN_MD5 = /^[0-9a-f]{32}$/
-const CONTENT_TYPE = 'application/zstd'
-// About 4x on API responses, at a few ms per megabyte.
-const LEVEL = 3
+const PACK_KEY = /^raw-packs\/[0-9a-f-]{36}\.pack$/
+const PACK_TYPE = 'application/octet-stream'
+/** Where packs are, alone in it. */
+export const PACK_PREFIX = 'raw-packs/'
 
 /**
- * Where a body lives in the bucket: by the SHA-256 of its bytes as
- * received, so the same body is stored once whoever fetched it.
+ * Where a body was stored on its own, before packs: by the SHA-256 of its
+ * bytes as received, compressed with zstd.
  */
 export function rawKey(sha256: string): string {
   if (!KEY.test(sha256)) throw new Error(`Invalid raw response key: ${sha256}`)
   return `raw/${sha256}.zst`
 }
 
-/** A body here that is not what its hash says: storing cannot fix it. */
-export class CorruptRawError extends Error {
-  override name = 'CorruptRawError'
+/** A new pack's key: written once, so no two writes ever meet on it. */
+export function packKey(): string {
+  return `${PACK_PREFIX}${newId()}.pack`
 }
 
-/** The bucket holds something other than what was stored. */
-export class RawMismatchError extends Error {
-  override name = 'RawMismatchError'
-}
-
-const digest = (algorithm: string, bytes: Uint8Array) =>
-  createHash(algorithm).update(bytes).digest('hex')
-
-interface Packed {
-  bytes: Buffer
-  /** Hex, as the bucket reports it in the ETag of a one-part object. */
-  md5: string
-}
-
-/**
- * Compress a body for the bucket. The body must match its hash, and the
- * compressed bytes must give it back before they are stored anywhere.
- */
-function pack(body: Uint8Array, sha256: string): Packed {
-  if (digest('sha256', body) !== sha256)
-    throw new CorruptRawError(`raw response ${sha256} does not match its hash`)
-  const bytes = zstdCompressSync(body, {
-    params: { [constants.ZSTD_c_compressionLevel]: LEVEL },
-  })
-  if (!zstdDecompressSync(bytes).equals(body))
-    throw new CorruptRawError(`raw response ${sha256} does not compress back`)
-  return { bytes, md5: digest('md5', bytes) }
+function checkPackKey(key: string): string {
+  if (!PACK_KEY.test(key)) throw new Error(`Invalid raw pack key: ${key}`)
+  return key
 }
 
 /**
  * What is wrong with a stored object, or undefined when it holds exactly
- * the compressed bytes sent: the size, the ETag (their MD5, as the object
- * was stored in one part) and the hash of the body it was made from.
+ * the bytes sent: the size, the ETag (their MD5, as the object was stored
+ * in one part) and the SHA-256 recorded in its metadata.
  */
 export function storedProblem(
   head: ObjectHead | undefined,
@@ -96,32 +73,38 @@ export interface RawStoreOptions {
    */
   pauseMs?: number
   now?: () => number
+  /**
+   * How long the oldest body waiting for a pack may wait before a pack is
+   * written however small (an hour; the load test shortens it).
+   */
+  packAfterMs?: number
 }
 
 const FIRST_PAUSE = 5000
 const LONGEST_PAUSE = 5 * 60_000
+const PACK_AFTER = 60 * 60_000
 
-/** What storing a body did. */
-export interface Stored {
-  /** Compressed size. */
-  bytes: number
-  /** False when the bucket already held it. */
-  uploaded: boolean
+/** An object under a prefix, as listed. */
+export interface ListedObject {
+  key: string
+  size: number
+  lastModified: Date
 }
 
 /**
- * Raw upstream responses in a private bucket, compressed with zstd under
- * `raw/`. Only the worker writes there; the bucket must never be the
- * public media bucket.
+ * Raw upstream responses in a private bucket: in packs under `raw-packs/`
+ * (`pack.ts`), and, stored before packs, one object each under `raw/`.
+ * Only the worker writes there; the bucket must never be the public media
+ * bucket.
  *
- * R2 takes about one write a second to one key and answers faster ones
- * with 429. The S3 client waits and tries again a few times; when the
- * limit outlasts that, the store pauses all its requests (the policy: when
- * an API rate-limits, its tasks wait until it recovers) and each call
- * meanwhile rejects with `RawRateLimitError` without a request.
+ * When R2 rate-limits (429) past what the S3 client waits out, the store
+ * pauses all its requests (the policy: when an API rate-limits, its tasks
+ * wait until it recovers) and each call meanwhile rejects with
+ * `RawRateLimitError` without a request.
  */
 export class RawStore {
   readonly bucket: S3Bucket
+  readonly packAfterMs: number
   readonly #pauseMs: number
   readonly #now: () => number
   #pausedUntil = 0
@@ -130,6 +113,7 @@ export class RawStore {
 
   constructor(bucket: S3Bucket, options: RawStoreOptions = {}) {
     this.bucket = bucket
+    this.packAfterMs = options.packAfterMs ?? PACK_AFTER
     this.#pauseMs = options.pauseMs ?? FIRST_PAUSE
     this.#now = options.now ?? Date.now
   }
@@ -159,59 +143,90 @@ export class RawStore {
     }
   }
 
-  async #problem(sha256: string, packed: Packed): Promise<string | undefined> {
-    return storedProblem(
-      await this.#call(() => this.bucket.head(rawKey(sha256))),
-      { size: packed.bytes.length, md5: packed.md5, sha256 },
-    )
-  }
-
   /**
-   * Store a body and confirm the bucket holds exactly the bytes sent. With
-   * `check`, an object already there that reads back right (size, ETag and
-   * the hash it was made from) is kept without an upload; otherwise
-   * storing one already there writes it again, harmlessly.
+   * Store a pack and confirm the bucket holds exactly the bytes sent: the
+   * upload carries their MD5 and SHA-256, which the bucket checks, and a
+   * HEAD then compares the size, the ETag (their MD5, as the object is one
+   * part) and the hash in the metadata.
    */
-  async store(
-    sha256: string,
-    body: Uint8Array,
-    options: { check?: boolean; signal?: AbortSignal } = {},
-  ): Promise<Stored> {
-    const packed = pack(body, sha256)
-    const bytes = packed.bytes.length
-    if (options.check && !(await this.#problem(sha256, packed)))
-      return { bytes, uploaded: false }
+  async putPack(
+    key: string,
+    bytes: Buffer,
+    options: { entries: number; signal?: AbortSignal },
+  ): Promise<void> {
+    checkPackKey(key)
+    const md5 = digest('md5', bytes)
+    const sha256 = digest('sha256', bytes)
     await this.#call(() =>
-      this.bucket.put(rawKey(sha256), packed.bytes, {
-        size: bytes,
-        contentType: CONTENT_TYPE,
-        md5: Buffer.from(packed.md5, 'hex').toString('base64'),
-        sha256: digest('sha256', packed.bytes),
-        metadata: { sha256, size: String(body.length) },
+      this.bucket.put(key, bytes, {
+        size: bytes.length,
+        contentType: PACK_TYPE,
+        md5: Buffer.from(md5, 'hex').toString('base64'),
+        sha256,
+        metadata: { sha256, entries: String(options.entries) },
         signal: options.signal,
       }),
     )
-    const problem = await this.#problem(sha256, packed)
+    const problem = storedProblem(
+      await this.#call(() => this.bucket.head(key)),
+      { size: bytes.length, md5, sha256 },
+    )
     if (problem)
-      throw new RawMismatchError(
-        `raw response ${sha256} reads back wrong: ${problem}`,
-      )
-    return { bytes, uploaded: true }
+      throw new RawMismatchError(`raw pack ${key} reads back wrong: ${problem}`)
   }
 
-  /** The body, checked against its hash. */
-  async get(sha256: string, signal?: AbortSignal): Promise<Buffer> {
-    const stream = await this.#call(() =>
-      this.bucket.get(rawKey(sha256), undefined, signal),
+  /** One body from a pack, by its byte range, checked against its hash. */
+  async getEntry(
+    key: string,
+    entry: { offset: number; length: number },
+    sha256: string,
+    signal?: AbortSignal,
+  ): Promise<Buffer> {
+    checkPackKey(key)
+    const frame = await this.#read(
+      key,
+      { start: entry.offset, end: entry.offset + entry.length - 1 },
+      signal,
     )
+    if (frame.length !== entry.length)
+      throw new RawMismatchError(
+        `raw pack ${key} gave ${frame.length} bytes at ${entry.offset}, expected ${entry.length}`,
+      )
+    return decompressBody(frame, sha256)
+  }
+
+  /** A whole pack, for a rewrite. */
+  getPack(key: string, signal?: AbortSignal): Promise<Buffer> {
+    return this.#read(checkPackKey(key), undefined, signal)
+  }
+
+  async #read(
+    key: string,
+    range: { start: number; end: number } | undefined,
+    signal?: AbortSignal,
+  ): Promise<Buffer> {
+    const stream = await this.#call(() => this.bucket.get(key, range, signal))
     const chunks: Buffer[] = []
     for await (const chunk of stream) chunks.push(chunk as Buffer)
-    const body = zstdDecompressSync(Buffer.concat(chunks))
-    if (digest('sha256', body) !== sha256)
-      throw new RawMismatchError(
-        `raw response ${sha256} in the bucket does not match its hash`,
-      )
-    return body
+    return Buffer.concat(chunks)
+  }
+
+  /** A body stored on its own (before packs), checked against its hash. */
+  async get(sha256: string, signal?: AbortSignal): Promise<Buffer> {
+    return decompressBody(
+      await this.#read(rawKey(sha256), undefined, signal),
+      sha256,
+    )
+  }
+
+  /** Deleting a missing pack succeeds. */
+  deletePack(key: string): Promise<void> {
+    return this.#call(() => this.bucket.delete(checkPackKey(key)))
+  }
+
+  /** Every pack in the bucket, as listed (one request per thousand). */
+  listPacks(): Promise<ListedObject[]> {
+    return this.#call(() => this.bucket.list(PACK_PREFIX))
   }
 
   /** Deleting a missing object succeeds. */

@@ -29,7 +29,7 @@ export async function rawGetCommand(
         JSON.stringify(
           rows.map((row) => ({
             position: row.position,
-            location: row.local ? 'database' : 'bucket',
+            location: row.location,
             size: row.size,
             content_type: row.contentType,
             source_url: row.sourceUrl,
@@ -39,7 +39,7 @@ export async function rawGetCommand(
     else
       for (const row of rows)
         out.print(
-          `${row.position}\t${row.local ? 'database' : 'bucket'}\t${row.size}\t${row.contentType}\t${row.sourceUrl}`,
+          `${row.position}\t${row.location}\t${row.size}\t${row.contentType}\t${row.sourceUrl}`,
         )
     return rows.length ? 0 : 1
   }

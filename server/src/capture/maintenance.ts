@@ -34,8 +34,9 @@ import { inJson } from '#db/sql.ts'
 import { withTask } from '#jobs/task.ts'
 import { catalogCollections } from '#library/catalog.ts'
 import { refreshFacetsBatch } from '#library/facets.ts'
+import { collectRawGarbage, collectRawPacks } from '#raw/collect.ts'
 import { deleteSourceResponses } from '#raw/responses.ts'
-import { collectRawGarbage, sweepRawUploads } from '#raw/upload.ts'
+import { queueRawPacks } from '#raw/upload.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { failCapture } from './lifecycle.ts'
 import { repairMediaUrls } from './media-url-repair.ts'
@@ -103,7 +104,8 @@ export async function runMaintenance(
   await step('staged data', () => pruneStaging(ctx))
   await step('media', () => collectMedia(ctx))
   if (slim) await step('raw garbage', () => collectRawGarbage(ctx))
-  await step('raw uploads', () => sweepRawUploads(ctx))
+  if (slim) await step('raw packs', () => collectRawPacks(ctx))
+  await step('raw uploads', () => queueRawPacks(ctx))
   if (slim)
     await step('facets', () =>
       refreshFacets(ctx, () => ctx.queue.status().idle),
@@ -311,6 +313,7 @@ export async function pruneSourceResponses(
         tx,
         chunk.map((row) => row.id),
         new Date(now(ctx)),
+        { pruned: true },
       )
       // Raw responses count toward storage.
       catalogCollections(
