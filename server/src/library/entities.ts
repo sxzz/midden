@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { HANDLE, knownAccount, pastAccountByHandle } from '#capture/identity.ts'
 import { overlayMetrics } from '#capture/metrics.ts'
-import { metricKey, type Metrics, type Payload } from '#capture/payload.ts'
+import { metricKey, type Metrics } from '#capture/payload.ts'
 import { MAX_QUOTE_DEPTH, QUOTE_RELATIONS } from '#capture/quote-chain.ts'
 import { AppError } from '#errors.ts'
 import {
@@ -9,8 +9,8 @@ import {
   assetsByCapture,
   assetsById,
   avatarOf,
+  entityView,
   head,
-  hydrate,
   iso,
   list,
   metricsOf,
@@ -775,12 +775,21 @@ export function attachIncomingRelations(r: Reader, view: CollectionView): void {
  */
 export function getEntity(r: Reader, id: string): EntityView {
   const row = r.db.get<{
-    payload: string
     capture_id: string
+    key: string
     version: string
+    kind: string
+    external_id: string
+    data: string
+    skeleton: string | null
   }>(sql`
-    SELECT r.payload, r.capture_id, ev.id AS version
+    SELECT r.capture_id, re.entity_key AS key, ev.id AS version, e.kind,
+      e.external_id, ev.data,
+      -- Its media positions and context flag, from the graph's skeleton.
+      (SELECT ge.value FROM json_each(r.payload, '$.graph.entities') ge
+        WHERE ge.value ->> 'key' = re.entity_key) AS skeleton
     FROM entity_versions ev
+    JOIN entities e ON e.id = ev.entity_id
     JOIN revision_entities re ON re.entity_version_id = ev.id
     JOIN revisions r ON r.id = re.revision_id
     JOIN library l ON l.collection_id = r.collection_id
@@ -788,14 +797,32 @@ export function getEntity(r: Reader, id: string): EntityView {
     ORDER BY ev.created_at DESC, r.created_at DESC, r.id DESC
     LIMIT 1`)
   if (!row) throw new AppError('not_found')
-  const view = hydrate(
-    parseJson<Payload>(row.payload),
-    assetsByCapture(r, [row.capture_id]).get(row.capture_id) ?? [],
-  )
-  applyMetrics(view.graph, metricsOf(r, row.capture_id))
-  const entity = view.graph?.entities.find(
-    (e) => e.id === id && e.version_id === row.version,
-  )
-  if (!entity) throw new Error('missing stored entity snapshot')
+  if (!row.skeleton) throw new Error('missing stored entity snapshot')
+  const skeleton = parseJson<{
+    resource_indices?: number[]
+    context_only?: boolean
+  }>(row.skeleton)
+  const entity = entityView({
+    id,
+    version_id: row.version,
+    key: row.key,
+    type: row.kind,
+    external_id: row.external_id,
+    data: parseJson<Record<string, unknown>>(row.data),
+    ...(skeleton.resource_indices
+      ? { resource_indices: skeleton.resource_indices }
+      : {}),
+    ...(skeleton.context_only ? { context_only: true } : {}),
+  })
+  const media = (
+    assetsByCapture(r, [row.capture_id]).get(row.capture_id) ?? []
+  ).filter((asset) => entity.resource_indices?.includes(asset.position))
+  if (media.length) entity.assets = media
+  const graph: GraphView = {
+    root: entity.key,
+    entities: [entity],
+    relations: [],
+  }
+  applyMetrics(graph, metricsOf(r, row.capture_id))
   return entity
 }

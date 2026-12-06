@@ -26,6 +26,7 @@ import {
   revisionDigest,
   type AssetState,
 } from './finalize.ts'
+import { storedPayload } from './graph-skeleton.ts'
 import { keepKnown, keptPaths } from './kept-paths.ts'
 import { cacheKey, isRemoved, mediaKey } from './media-key.ts'
 import { cachedBlob, mediaSize, reuseKey, thumbnailDue } from './media-reuse.ts'
@@ -449,7 +450,7 @@ function storeVersions(
           captureId: row.captureId,
           contentHash: row.digest,
           viewHash: row.viewHash,
-          payload: row.payload,
+          payload: storedPayload(row.payload),
           contentBytes: row.bytes,
           createdAt: now,
         })),

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
+import { storedPayload } from '#capture/graph-skeleton.ts'
 import { createApi } from '#http/app.ts'
 import { createSession, SESSION_COOKIE, SESSION_TTL } from '#http/sessions.ts'
 import { checkSearchIndexes, intact } from '#library/search-index.ts'
@@ -8,6 +9,7 @@ import { softAuthenticator } from '#testing/authenticator.ts'
 import { testContext } from '#testing/context.ts'
 import { insertRow, migratedBefore, migrateRest } from '#testing/migrations.ts'
 import { openDatabase, type Database } from './client.ts'
+import type { Payload } from '#capture/payload.ts'
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server'
 
 const columns = (db: Database, table: string) =>
@@ -1504,5 +1506,107 @@ describe('user_capture', () => {
       'submissions_user_records',
       'updates_user_created',
     ])
+  })
+})
+
+describe('revision_graph_skeleton', () => {
+  test('revisions keep the skeleton storedPayload writes, moved past the last row; content_bytes stays', () => {
+    const db = migratedBefore('revision_graph_skeleton')
+    const whole: Payload = {
+      text: 'An invented sentence.',
+      text_kind: 'plain',
+      warnings: [],
+      adapter_version: '1',
+      graph: {
+        root: 'post',
+        entities: [
+          {
+            key: 'author',
+            type: 'fake.profile',
+            external_id: '7',
+            data: { name: 'Author' },
+            resource_indices: [1],
+            context_only: true,
+            id: 'e_author',
+            version_id: 'v_author',
+          },
+          {
+            key: 'post',
+            type: 'fake.post',
+            external_id: '1',
+            data: { text: 'An invented sentence.' },
+            resource_indices: [0],
+            id: 'e_post',
+            version_id: 'v_post',
+          },
+          {
+            key: 'mention',
+            type: 'fake.profile',
+            external_id: '8',
+            data: {},
+            id: 'e_mention',
+            version_id: 'v_mention',
+          },
+        ],
+        relations: [{ source: 'post', target: 'author', type: 'authored_by' }],
+      },
+      metrics: { 'fake.post/1': { '/likes': 3 } },
+      metric_paths: { 'fake.post': ['/likes'] },
+    }
+    const plain: Payload = {
+      text: 'Plain.',
+      text_kind: 'plain',
+      warnings: ['A made-up warning.'],
+      adapter_version: '1',
+      metrics: { 'fake.post/2': { '/likes': 1 } },
+    }
+    const rows: [string, Payload][] = [
+      ['rev_whole', whole],
+      ['rev_plain', plain],
+      ['rev_empty', { ...whole, graph: { ...whole.graph!, entities: [] } }],
+    ]
+    insertRow(db, 'collections', { id: 'c', external_id: '1' })
+    for (const [id, payload] of rows) {
+      insertRow(db, 'captures', {
+        id: `cp_${id}`,
+        collection_id: 'c',
+        state: 'complete',
+      })
+      insertRow(db, 'revisions', {
+        id,
+        collection_id: 'c',
+        capture_id: `cp_${id}`,
+        content_hash: id,
+        payload: JSON.stringify(payload),
+        content_bytes: 1234,
+        created_at: 1,
+      })
+    }
+    const rowids = () =>
+      db.$client
+        .prepare('SELECT id, rowid AS n FROM revisions ORDER BY rowid')
+        .all()
+        .map((row) => [row.id, row.n])
+    expect(rowids()).toEqual([
+      ['rev_whole', 1],
+      ['rev_plain', 2],
+      ['rev_empty', 3],
+    ])
+    migrateRest(db)
+    expect(rowids()).toEqual([
+      ['rev_whole', 4],
+      ['rev_plain', 5],
+      ['rev_empty', 6],
+    ])
+    for (const [id, payload] of rows) {
+      const row = db.$client
+        .prepare('SELECT payload, content_bytes FROM revisions WHERE id = ?')
+        .get(id)!
+      // The same JSON a revision written now stores, key order included.
+      expect(JSON.stringify(JSON.parse(String(row.payload)))).toBe(
+        JSON.stringify(storedPayload(payload)),
+      )
+      expect(row.content_bytes).toBe(1234)
+    }
   })
 })

@@ -15,6 +15,7 @@ import {
 } from '#db/schema.ts'
 import { catalogCollections } from '#library/catalog.ts'
 import { PINNED_POSTS } from '#platforms/listing.ts'
+import { storedPayload } from './graph-skeleton.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
 import { keepKnown, keptPaths } from './kept-paths.ts'
 import {
@@ -24,11 +25,12 @@ import {
   validateExecution,
 } from './lifecycle.ts'
 import { overlayMetrics, splitMetrics, valueAt } from './metrics.ts'
+import { revisionPayload } from './revision-payloads.ts'
 import { unsaveIfEmpty } from './scope.ts'
 import { endSourceStates } from './source-state.ts'
 import { loadStaging, settleStaging } from './staging.ts'
 import { markUnreferenced } from './submit.ts'
-import type { Transaction } from '#db/client.ts'
+import type { Executor, Transaction } from '#db/client.ts'
 import type { Job } from '#jobs/queue.ts'
 import type { Platforms } from '#platforms/registry.ts'
 import type { CaptureContext } from './context.ts'
@@ -44,7 +46,7 @@ export interface AssetState {
   error: string
 }
 
-function captureAssets(tx: Transaction, captureId: string): AssetState[] {
+export function captureAssets(tx: Executor, captureId: string): AssetState[] {
   return tx
     .select({
       position: assets.position,
@@ -442,7 +444,7 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       tx,
       collection.id,
       payload,
-      previous?.payload as Payload | undefined,
+      previous && revisionPayload(tx, previous),
       ignored,
     )
     const digest = revisionDigest(payload, states, context, compared.ignored)
@@ -457,7 +459,6 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       ) !== digest
     ) {
       revisionId = newId()
-      const body = JSON.stringify(payload)
       tx.insert(revisions)
         .values({
           id: revisionId,
@@ -465,8 +466,9 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
           captureId: capture.id,
           contentHash: digest,
           viewHash: revisionDigest(payload, states, context, ignored, true),
-          payload,
-          contentBytes: Buffer.byteLength(body),
+          payload: storedPayload(payload),
+          // What the capture saved, as before the graph was kept apart.
+          contentBytes: Buffer.byteLength(JSON.stringify(payload)),
           createdAt: now,
         })
         .run()
@@ -554,7 +556,9 @@ function settleRetriedMedia(
       .from(revisions)
       .where(eq(revisions.id, capture.revisionId!))
       .get()
-  const payload = shown?.payload as Payload | undefined
+  const payload = own
+    ? revisionPayload(tx, own)
+    : (shown?.payload as Payload | undefined)
   const kept = (a: AssetState) =>
     a.state === 'ready' || a.state === 'removed' || a.state === 'unavailable'
   const partial = !!payload?.incomplete || states.some((a) => !kept(a))
@@ -572,17 +576,14 @@ function settleRetriedMedia(
         .filter((e) => e.context_only)
         .map(identity),
     )
-    const ignored = ignoredPaths(
-      ctx.platforms,
-      capture.adapterId,
-      payload.metric_paths,
-    )
+    // The stored data has its counts split out already, so the count paths
+    // the capture recorded would change nothing here.
+    const ignored = ignoredPaths(ctx.platforms, capture.adapterId)
+    // The skeleton has no version ids, so the payload stays as it is.
     tx.update(revisions)
       .set({
-        payload,
         contentHash: revisionDigest(payload, states, context, ignored),
         viewHash: revisionDigest(payload, states, context, ignored, true),
-        contentBytes: Buffer.byteLength(JSON.stringify(payload)),
       })
       .where(eq(revisions.id, own.id))
       .run()

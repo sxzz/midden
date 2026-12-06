@@ -1,5 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
+import {
+  revisionPayload,
+  revisionPayloads,
+} from '#capture/revision-payloads.ts'
 import { AppError } from '#errors.ts'
 import { attachIncomingRelations, linkSavedEntities } from './entities.ts'
 import { attachLinkedAccount } from './linked-accounts.ts'
@@ -139,10 +143,14 @@ export function collectionsById(
     r,
     rows.map((row) => row.capture_id),
   )
+  const payloads = revisionPayloads(
+    r.db,
+    rows.map((row) => ({ id: row.revision_id, payload: row.payload })),
+  )
   for (const row of rows) {
     const collection = view(
       row,
-      parseJson<Payload>(row.payload),
+      payloads.get(row.revision_id)!,
       media.get(row.capture_id) ?? [],
     )
     // The newest counts, even when that capture reused an older revision.
@@ -196,7 +204,7 @@ export function getCaptureCollection(
   if (!row) throw new AppError('not_found')
   const collection = view(
     row,
-    parseJson<Payload>(row.payload),
+    revisionPayload(ctx.db, { id: row.revision_id, payload: row.payload }),
     assetsByCapture(ctx, [row.capture_id]).get(row.capture_id) ?? [],
   )
   applyMetrics(
@@ -344,7 +352,7 @@ export function getHistoryPoint(
   if (!row) throw new AppError('not_found')
   const collection = view(
     { ...row, observed_at: row.captured_at },
-    parseJson<Payload>(row.payload),
+    revisionPayload(ctx.db, { id: row.revision_id, payload: row.payload }),
     assetsByCapture(ctx, [row.capture_id]).get(row.capture_id) ?? [],
   )
   applyMetrics(collection.graph, metricsOf(ctx, captureId))

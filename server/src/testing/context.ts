@@ -12,6 +12,7 @@ import { JobQueue, type JobHandler } from '#jobs/queue.ts'
 import { createInstagramPlatform } from '#platforms/instagram/index.ts'
 import { Platforms } from '#platforms/registry.ts'
 import { createXPlatform } from '#platforms/x/index.ts'
+import { trackRevisions } from './revision-digests.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { CaptureContext } from '#capture/context.ts'
 import type { Logger } from '#log.ts'
@@ -83,5 +84,6 @@ export function testContext(
     fetch: options.fetch,
     timelineCap: options.timelineCap,
   }
+  trackRevisions(ctx)
   return ctx
 }

@@ -17,7 +17,9 @@ import { MediaSigner } from '#blob/signer.ts'
 import { openDatabase } from '#db/client.ts'
 import { refreshFacetsBatch } from '#library/facets.ts'
 import { authorKey } from '#library/list.ts'
+import { QueryError } from '#query/ast.ts'
 import { watchStatements } from '#reads/slow.ts'
+import { adminPrincipal } from '#testing/principals.ts'
 import type { AgentReader, Params } from '#agent/query.ts'
 
 const [file, runsArg = '20'] = process.argv.slice(2)
@@ -54,6 +56,7 @@ watchStatements(db.$client, () => {})
 
 const reader: AgentReader = {
   db,
+  principal: adminPrincipal(db),
   blobs: new FsBlobStore(
     '/nonexistent',
     new MediaSigner({ secret: new TextEncoder().encode('bench') }),
@@ -185,11 +188,19 @@ function pagePlan(fn: () => unknown): string {
 }
 
 for (const q of searches) {
-  const result = (await runRead(reader, 'search', {
-    kind: 'posts',
-    params: { q: [q] },
-    origin: 'https://b',
-  })) as { total: number }
+  let result: { total: number }
+  try {
+    result = (await runRead(reader, 'search', {
+      kind: 'posts',
+      params: { q: [q] },
+      origin: 'https://b',
+    })) as { total: number }
+  } catch (error) {
+    // A name this database does not have, such as a folder of the seed.
+    if (!(error instanceof QueryError)) throw error
+    console.info(`posts q=${q} skipped: ${error.message}`)
+    continue
+  }
   if (process.env.PLANS)
     console.info(
       pagePlan(() =>
