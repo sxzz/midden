@@ -30,6 +30,8 @@ interface Trace {
   gate?: RateGate
   /** Errors the call went on past (`recovered`), with the request before each. */
   recovered: { error: unknown; last?: Exchange }[]
+  /** Raw responses past the call's archive budget, not kept (`sourceLeftOut`). */
+  leftOut?: { responses: number; bytes: number }
 }
 
 /** How a failed platform call is treated, for the log entry. */
@@ -418,6 +420,20 @@ export async function upstreamCall<T>(
 }
 
 /**
+ * Note a raw response the call did not keep, past its archive budget. The
+ * archive is a copy for audits and debugging: going past it never fails a
+ * request, whose data is read as usual. The trace logs the count once, when
+ * the call ends; outside a trace nothing is recorded.
+ */
+export function sourceLeftOut(bytes: number): void {
+  const trace = traces.getStore()
+  if (!trace) return
+  trace.leftOut ??= { responses: 0, bytes: 0 }
+  trace.leftOut.responses++
+  trace.leftOut.bytes += bytes
+}
+
+/**
  * Note an error platform code went on past: it kept what it had and said so
  * in its result (a warning), so the call still succeeds. The trace logs it
  * as a warning when the call ends, with the request just before it, which is
@@ -476,6 +492,11 @@ export async function traceUpstream<T>(
       options.logger.warn(
         { ...errorFields(error), ...(last ? { upstream: last } : {}) },
         'platform call went on past an error',
+      )
+    if (trace.leftOut)
+      options.logger.info(
+        { sourcesLeftOut: trace.leftOut.responses, bytes: trace.leftOut.bytes },
+        'raw responses past the archive budget were not kept',
       )
   }
   try {

@@ -14,7 +14,7 @@ import { ClientTransaction } from '@fxembed/atmosphere/providers/twitter/proxy/t
 import { Visibility, type SourceResponse } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { isSessionProxyError, sessionFetch } from '../session-proxy.ts'
-import { upstream } from '../upstream.ts'
+import { sourceLeftOut, upstream } from '../upstream.ts'
 import {
   buildableUnavailable,
   markUnavailable,
@@ -192,11 +192,15 @@ export function accountTransport(
           return
         }
 
+        // Past the archive's budget the response is read all the same,
+        // only not kept: the archive is a copy, never a reason to fail.
         if (
           responses.reduce((n, r) => n + r.body.length, 0) + body.length >
           4 << 20
-        )
-          throw new ProviderError(status.RESOURCE_EXHAUSTED, '原始响应超出上限')
+        ) {
+          sourceLeftOut(body.length)
+          return
+        }
         responses.push({
           body: Buffer.from(body),
           contentType:

@@ -941,3 +941,45 @@ test('a compacted post reads as the whole one', () => {
   assert.ok(JSON.stringify(compact).length < JSON.stringify(node).length)
   assert.equal(compact.carousel_media[1].video_dash_manifest, undefined)
 })
+
+test('past the raw archive budget a timeline is read whole, its pages only not all kept', async () => {
+  // Three pages of 2.5 MB: more than the 2 MB a response could once hold,
+  // and together past the 4 MiB of raw responses a call keeps.
+  const page = (n: number) =>
+    Array.from({ length: 10 }, (_, i) => ({
+      ...photo(String(100 + n * 10 + i)),
+      caption: { text: 'x'.repeat(250_000) },
+    }))
+  const fetcher = sessionFixture(async (input, init = {}) => {
+    const body = new URLSearchParams(init.body as string)
+    if (
+      body.get('fb_api_req_friendly_name') === 'PolarisProfilePageContentQuery'
+    )
+      return json({ user })
+    const after = JSON.parse(body.get('variables') || '{}').after
+    const n = after ? Number(after) : 0
+    return json({
+      items: page(n),
+      more_available: n < 2,
+      next_max_id: String(n + 1),
+    })
+  })
+  const strategy = new CaptureStrategy(fetcher)
+  const { logger, entries } = recordingLogger()
+  const result = await traceUpstream(
+    { logger, classify: () => undefined },
+    () => strategy.fetch(request('profile'), signal(), session),
+  )
+  assert.equal(result.relatedTargets.length, 30)
+  assert.equal(result.incomplete, false)
+  assert.deepEqual(result.warnings, [])
+  assert.equal(result.nextPageCursor, '')
+  assert.ok(
+    result.sourceResponses.reduce((n, r) => n + r.body.length, 0) <= 4 << 20,
+  )
+  const logged = entries.find(
+    (e) => e.msg === 'raw responses past the archive budget were not kept',
+  )
+  assert.ok(logged && logged.sourcesLeftOut >= 1)
+  assert.equal(logged.level, levels.info)
+})

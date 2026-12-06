@@ -12,7 +12,7 @@ import { extractLsdFromHtml } from '@fxembed/atmosphere/providers/threads/extrac
 import { SourceResponse, Visibility } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { isSessionProxyError, sessionFetch } from '../session-proxy.ts'
-import { upstream } from '../upstream.ts'
+import { sourceLeftOut, upstream } from '../upstream.ts'
 import { cookieHeader, type SessionCredential } from './credential.ts'
 import {
   blockedResponse,
@@ -237,8 +237,10 @@ export class ThreadsWeb {
     if (
       this.sources.length >= MAX_SOURCES ||
       this.bytes + body.length > MAX_SOURCE_BYTES
-    )
+    ) {
+      sourceLeftOut(body.length)
       return false
+    }
     this.sources.push(
       SourceResponse.fromPartial({
         body,

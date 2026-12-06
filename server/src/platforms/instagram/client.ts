@@ -18,7 +18,7 @@ import { rateLimitedKey } from '../platform.ts'
 import { SourceResponse, Visibility } from '../protocol.ts'
 import { status } from '../rpc.ts'
 import { isSessionProxyError, sessionFetch } from '../session-proxy.ts'
-import { upstream } from '../upstream.ts'
+import { sourceLeftOut, upstream } from '../upstream.ts'
 import { ProviderError, responseError } from './errors.ts'
 import type { SessionCredential } from './credential.ts'
 import type { InstagramRequestContext } from '@fxembed/atmosphere/providers/instagram/account-proxy'
@@ -28,6 +28,16 @@ export interface Page {
   items: Node[]
   next: string
 }
+
+/**
+ * The most one response may hold, for parsing it safely. A timeline page
+ * lists up to 100 posts, each with its carousel's renditions; the profile
+ * page is HTML.
+ */
+const MAX_RESPONSE = 8 << 20
+/** The raw responses a call keeps (the core keeps at most 4 MiB too). */
+const MAX_SOURCES = 16
+const MAX_SOURCE_BYTES = 4 << 20
 
 /** The Adapter owns transport limits and RPC errors; Atmosphere owns Instagram requests. */
 export class InstagramClient {
@@ -114,7 +124,7 @@ export class InstagramClient {
         const { value, done } = await reader.read()
         if (done) break
         size += value.length
-        if (size > 2 << 20)
+        if (size > MAX_RESPONSE)
           throw new ProviderError(
             status.RESOURCE_EXHAUSTED,
             'Instagram 响应超出上限',
@@ -147,20 +157,24 @@ export class InstagramClient {
           }),
         )
       }
-      if (this.sources.length >= 16 || this.bytes + sourceBody.length > 4 << 20)
-        throw new ProviderError(
-          status.RESOURCE_EXHAUSTED,
-          'Instagram 原始响应超出上限',
-        )
-      this.sources.push(
-        SourceResponse.fromPartial({
-          body: sourceBody,
-          contentType: 'application/json',
-          sourceUrl: url,
-          visibility: Visibility.VISIBILITY_PRIVATE,
-        }),
+      // Past the archive's budget the response is read all the same, only
+      // not kept: the archive is a copy, never a reason to fail.
+      if (
+        this.sources.length >= MAX_SOURCES ||
+        this.bytes + sourceBody.length > MAX_SOURCE_BYTES
       )
-      this.bytes += sourceBody.length
+        sourceLeftOut(sourceBody.length)
+      else {
+        this.sources.push(
+          SourceResponse.fromPartial({
+            body: sourceBody,
+            contentType: 'application/json',
+            sourceUrl: url,
+            visibility: Visibility.VISIBILITY_PRIVATE,
+          }),
+        )
+        this.bytes += sourceBody.length
+      }
     }
     return { text: body.toString('utf8'), response }
   }

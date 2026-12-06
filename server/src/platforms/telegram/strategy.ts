@@ -16,7 +16,7 @@ import {
   type FetchResponse,
 } from '../protocol.ts'
 import { status } from '../rpc.ts'
-import { recovered } from '../upstream.ts'
+import { recovered, sourceLeftOut } from '../upstream.ts'
 import { decodeCredential, type SessionCredential } from './credential.ts'
 import {
   customEmojiIds,
@@ -397,7 +397,9 @@ export class CaptureStrategy {
     let bytes = 0
     result.sourceResponses = sources.filter((s, index) => {
       bytes += s.body.length
-      return index < MAX_SOURCES && bytes <= MAX_SOURCE_BYTES
+      if (index < MAX_SOURCES && bytes <= MAX_SOURCE_BYTES) return true
+      sourceLeftOut(s.body.length)
+      return false
     })
     return result
   }

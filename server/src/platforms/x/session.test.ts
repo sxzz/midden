@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { test } from 'vitest'
 import { status } from '../rpc.ts'
+import { traceUpstream } from '../upstream.ts'
+import { recordingLogger } from '#testing/logs.ts'
 import { unavailableMedia } from './availability.ts'
 import {
   accountTransport,
@@ -9,6 +11,7 @@ import {
   parseSessionResult,
   unavailableState,
 } from './session.ts'
+import type { SourceResponse } from '../protocol.ts'
 
 const credential = { authToken: 'a'.repeat(40), csrfToken: 'b'.repeat(64) }
 const viewer = (id = '900000000000000002') => ({
@@ -352,4 +355,36 @@ test("the account's tombstones and unavailable reasons say why a post is gone", 
     ),
     undefined,
   )
+})
+
+test('past the raw archive budget a response is still read, only not kept', async () => {
+  // About 1.5 MB each: the third goes past the 4 MiB the call keeps.
+  const big = { data: { text: 'x'.repeat(1_500_000) } }
+  const responses: SourceResponse[] = []
+  const transport = accountTransport(credential, AbortSignal.timeout(5000), {
+    target: 'post',
+    fetcher: async () => Response.json(big),
+    responses,
+  })!
+  const { logger, entries } = recordingLogger()
+  const read = await traceUpstream(
+    { logger, classify: () => undefined },
+    async () => {
+      const answers: { data: { text: string } }[] = []
+      for (let i = 0; i < 3; i++) {
+        const response = await transport.fetch(
+          'https://api.x.com/graphql/fixture/TweetResultByRestId',
+        )
+        answers.push((await response.json()) as { data: { text: string } })
+      }
+      return answers
+    },
+  )
+  assert.equal(read.length, 3)
+  assert.ok(read.every((answer) => answer.data.text.length === 1_500_000))
+  assert.equal(responses.length, 2)
+  const logged = entries.find(
+    (e) => e.msg === 'raw responses past the archive budget were not kept',
+  )
+  assert.equal(logged?.sourcesLeftOut, 1)
 })

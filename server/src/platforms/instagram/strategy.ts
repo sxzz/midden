@@ -257,18 +257,10 @@ export class CaptureStrategy {
     if (!req.automatic) attachMentions(result, result.text)
     result.providerId = req.providerId
     result.textSource = 'instagram-session'
+    // Within the archive's budget already (`InstagramClient`).
     result.sourceResponses = client.sources.map((source) =>
       SourceResponse.fromPartial(source),
     )
-    let bytes = 0
-    result.sourceResponses = result.sourceResponses.filter((source, index) => {
-      bytes += source.body.length
-      if (index < 16 && bytes <= 4 << 20) return true
-      result.incomplete = true
-      if (!result.warnings.includes('部分 Instagram 原始响应超出保存限制。'))
-        result.warnings.push('部分 Instagram 原始响应超出保存限制。')
-      return false
-    })
     return result
   }
 
