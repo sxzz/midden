@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
+import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { sweepStaging } from '#blob/staging.ts'
 import { runMaintenance } from '#capture/maintenance.ts'
 import { checkProgress } from '#capture/progress-check.ts'
 import { adoptUpdates, settleProgress } from '#capture/progress.ts'
@@ -53,6 +55,7 @@ const SCHEMA_CHECK = 10_000
 const SLOW_HOLD = 200
 const SLOW_WAIT = 1000
 const LOG_EVERY = 10_000
+const STAGING_MAX_AGE = 60 * 60_000
 // Between the batches of one long task: a moment while calm; under
 // contention, longer than the busy handler's longest sleep (100 ms), so a
 // waiting writer in the web process wakes up inside the gap.
@@ -130,6 +133,16 @@ export function startWorker(rt: Runtime, options: WorkerOptions): WorkerHandle {
       )
     factor = state.factor
   })
+
+  // Files a process that died mid-download left in the staging directory.
+  // A younger one may be another process's download in progress.
+  sweepStaging(path.join(config.dataDir, 'tmp'), STAGING_MAX_AGE)
+    .then((removed) => {
+      if (removed) logger.info({ removed }, 'removed stale staged downloads')
+    })
+    .catch((error: unknown) =>
+      logger.warn({ err: error }, 'could not sweep staged downloads'),
+    )
 
   ctx.queue.start()
 

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { text } from 'node:stream/consumers'
@@ -8,10 +8,10 @@ import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { FAKE_PUBLIC, FakeS3 } from '#testing/fake-s3.ts'
 import { recordingLogger } from '#testing/logs.ts'
-import { PART_BYTES, type BucketBlobStore } from './bucket-store.ts'
+import { SPILL_BYTES, type BucketBlobStore } from './bucket-store.ts'
 import { mediaRoutes } from './route.ts'
 import { MediaSigner } from './signer.ts'
-import { TooLargeError } from './staging.ts'
+import { DiskLowError, TooLargeError } from './staging.ts'
 import { IMMUTABLE, objectPath } from './store.ts'
 
 const BODY = Buffer.from('a media file, as bytes')
@@ -223,34 +223,138 @@ describe('receiving into the bucket', () => {
     expect(s3.requests.map((r) => r.method)).toEqual(['HEAD', 'HEAD'])
   })
 
-  test('past the limit nothing is left behind, in memory or in parts', async () => {
-    const part = Buffer.alloc(PART_BYTES + 10, 1)
-    // A part is up before the limit is passed.
-    await expect(
-      store.receive(chunks(part, part), { maxBytes: PART_BYTES * 2 }),
-    ).rejects.toBeInstanceOf(TooLargeError)
-    expect(s3.requests.map((r) => r.method)).toEqual(['POST', 'PUT', 'DELETE'])
-    expect(s3.objects.size).toBe(0)
-    expect(s3.uploads.size).toBe(0)
+  const staged = () => {
+    const tmp = path.join(dir, 'tmp')
+    return existsSync(tmp) ? readdirSync(tmp) : []
+  }
+  const big = Buffer.alloc(SPILL_BYTES * 2 + 1234, 7)
+  const bigKey = createHash('sha256').update(big).digest('hex')
+  async function* slices(body: Buffer, size = 1 << 20) {
+    for (let at = 0; at < body.length; at += size)
+      yield body.subarray(at, at + size)
+  }
+
+  test('a large file is staged on disk and put once to its hash key: 1 Class A, no copy', async () => {
+    const incoming = await store.receive(slices(big))
+    expect(incoming).toMatchObject({ hash: bigKey, size: big.length })
+    expect(incoming.head.length).toBeGreaterThan(0)
+    expect(staged()).toHaveLength(1)
+    // Nothing is sent while it downloads.
+    expect(s3.requests).toEqual([])
+    expect(await incoming.keep('video/mp4')).toEqual({ remote: true })
+    const writes = s3.requests.filter((r) => r.method !== 'HEAD')
+    expect(writes.map((r) => `${r.method} ${r.key}`)).toEqual([
+      `PUT ${objectPath(bigKey)}`,
+    ])
+    expect(writes[0]!.headers['content-md5']).toBe(
+      createHash('md5').update(big).digest('base64'),
+    )
+    expect(writes[0]!.headers['x-amz-content-sha256']).toBe(bigKey)
+    const object = s3.objects.get(objectPath(bigKey))!
+    expect(object.body.equals(big)).toBe(true)
+    expect([object.contentType, object.cacheControl]).toEqual([
+      'video/mp4',
+      IMMUTABLE,
+    ])
+    // The file goes as soon as the upload is confirmed.
+    expect(staged()).toEqual([])
+    await incoming.discard()
   })
 
-  test('a part the service refuses fails the receive and abandons the upload', async () => {
-    const big = Buffer.alloc(PART_BYTES * 2 + 10, 2)
-    // Fail every try of the second part.
-    let parts = 0
-    const original = s3.failNext
-    const receiving = store.receive(
+  test('a rejected put is sent again from the file, not downloaded again', async () => {
+    let downloads = 0
+    const incoming = await store.receive(
       (async function* () {
-        yield big.subarray(0, PART_BYTES)
-        parts++
-        s3.failNext = 5
-        yield big.subarray(PART_BYTES)
+        downloads++
+        yield* slices(big)
       })(),
     )
-    await expect(receiving).rejects.toThrow(/UploadPart failed: 500/)
-    s3.failNext = original
-    expect(parts).toBe(1)
-    expect(s3.uploads.size).toBe(0)
+    s3.failNext = 3
+    await incoming.keep('video/mp4')
+    expect(downloads).toBe(1)
+    // The refusals were used up by requests sent again, the PUT among them.
+    expect(s3.failNext).toBe(0)
+    expect(s3.objects.get(objectPath(bigKey))!.body.equals(big)).toBe(true)
+  })
+
+  test('the same large file again writes nothing and the file goes', async () => {
+    await (await store.receive(slices(big))).keep('video/mp4')
+    s3.requests.length = 0
+    const again = await store.receive(slices(big))
+    await again.keep('video/mp4')
+    expect(s3.requests.map((r) => r.method)).toEqual(['HEAD', 'HEAD'])
+    await again.discard()
+    expect(staged()).toEqual([])
+  })
+
+  test('a file that is not kept, or whose put fails for good, leaves no file', async () => {
+    await (await store.receive(slices(big))).discard()
+    expect(staged()).toEqual([])
+    const incoming = await store.receive(slices(big))
+    s3.failNext = 99
+    await expect(incoming.keep('video/mp4')).rejects.toThrow(/failed: 500/)
+    await incoming.discard()
+    expect(staged()).toEqual([])
     expect(s3.objects.size).toBe(0)
+  })
+
+  test('past the limit or on a broken download nothing is left behind', async () => {
+    await expect(
+      store.receive(slices(big), { maxBytes: SPILL_BYTES + 5 }),
+    ).rejects.toBeInstanceOf(TooLargeError)
+    expect(staged()).toEqual([])
+    await expect(
+      store.receive(
+        (async function* () {
+          yield* slices(big.subarray(0, SPILL_BYTES + 10))
+          throw new Error('connection reset')
+        })(),
+      ),
+    ).rejects.toThrow('connection reset')
+    expect(staged()).toEqual([])
+    expect(s3.requests).toEqual([])
+  })
+
+  test('with too little disk left the download is refused and cleaned up', async () => {
+    const full = s3.store(
+      { dir: path.join(dir, 'media'), signer, logger },
+      { reservedBytes: Number.MAX_SAFE_INTEGER },
+    )
+    await expect(full.receive(slices(big))).rejects.toBeInstanceOf(DiskLowError)
+    expect(staged()).toEqual([])
+  })
+})
+
+describe('a file above the single-request limit', () => {
+  test('goes up in parts straight to its hash key, each read from the file', async () => {
+    const small = s3.store(
+      { dir: path.join(dir, 'media'), signer, logger },
+      { singlePutMax: 10 * 2 ** 20, partBytes: 6 * 2 ** 20 },
+    )
+    const body = Buffer.alloc(13 * 2 ** 20 + 17, 9)
+    const key = createHash('sha256').update(body).digest('hex')
+    const incoming = await small.receive(
+      (async function* () {
+        for (let at = 0; at < body.length; at += 2 ** 20)
+          yield body.subarray(at, at + 2 ** 20)
+      })(),
+    )
+    await incoming.keep('video/mp4')
+    const methods = s3.requests
+      .filter((r) => r.method !== 'HEAD')
+      .map((r) => r.method)
+    // Start, three parts (6 + 6 + 1 MiB), complete.
+    expect(methods).toEqual(['POST', 'PUT', 'PUT', 'PUT', 'POST'])
+    expect(s3.requests.every((r) => !r.key.startsWith('incoming/'))).toBe(true)
+    const object = s3.objects.get(objectPath(key))!
+    expect(object.body.equals(body)).toBe(true)
+    expect(object).toMatchObject({
+      contentType: 'video/mp4',
+      cacheControl: IMMUTABLE,
+      metadata: { sha256: key },
+    })
+    expect(s3.uploads.size).toBe(0)
+    expect(existsSync(path.join(dir, 'tmp'))).toBe(true)
+    expect(readdirSync(path.join(dir, 'tmp'))).toEqual([])
   })
 })

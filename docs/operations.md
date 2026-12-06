@@ -311,8 +311,8 @@ Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周�
 默认 `MEDIA_STORE=local`：媒体只在数据目录的 `media/` 中，网页通过本服务的签名链接 `/media/…` 读取。设为 `r2` 后：
 
 - 原文件（图片、视频）存到 R2 存储桶，对象键与本地路径相同：`ab/cd/<sha256>`。浏览器直接从公开域名读取 `MEDIA_PUBLIC_URL/ab/cd/<sha256>`（`https://media.example.com/ab/cd/<sha256>`），由 Cloudflare 边缘缓存；每个对象都带 `Content-Type` 与 `Cache-Control: public, max-age=31536000, immutable`。
-- 新下载直接流式写入 R2，不写本地文件（8 MiB 以内一次 PUT，更大的分段上传到 `incoming/<uuid>` 再在服务端复制到哈希键，见[架构](architecture.md#媒体链接)）；读回确认后记下 `remote_at`，接口立即给出公开地址。写入失败时这次下载失败，由下载任务重试（`job will retry`，`jobType: download`），不留下临时对象。
-- 生命周期规则（一次性设置）：在「R2 → midden → Settings → Object lifecycle rules」加一条，前缀 `incoming/`，删除 1 天以前的对象，并中止 1 天以前未完成的分段上传（R2 默认 7 天）。只在进程在分段上传或复制的中途退出时才会留下这些，正常的失败会自己清理。
+- 新下载不写本地媒体目录，直接写入 R2：8 MiB 以内留在内存，更大的先写到数据目录的 `tmp/`，下载结束后一次 PUT 到哈希键（超过 5 GiB 的分段上传到哈希键），每个 blob 1 次 Class A，见[架构](architecture.md#媒体链接)；读回确认后记下 `remote_at`，接口立即给出公开地址。写入失败时从暂存文件重发，下载本身失败时由下载任务重试（`job will retry`，`jobType: download`），都不留下暂存文件。`tmp/` 需要空间：同时 8 个下载，最大的视频约 1 GiB；数据盘可用空间减去所需的低于 5 GiB 时，下载暂缓 5 分钟再试，日志里是 `DiskLowError`。Class A 实测（最近 30 天，4158 个视频、132,334 个 blob）：以前每个超过 8 MiB 的视频 3 + ⌈大小 / 8 MiB⌉ 次（含复制），共约 13,570 次；现在每个 1 次，共约 4,160 次；全部 blob 约 141,750 次降到 132,330 次，每月少约 9,400 次。
+- 生命周期规则（一次性设置）：在「R2 → midden → Settings → Object lifecycle rules」加两条：中止 1 天以前未完成的分段上传（不设前缀，R2 默认 7 天；超过 5 GiB 的文件在分段上传中途进程退出时留下这些），以及前缀 `incoming/`、删除 1 天以前的对象（只清理旧版本留下的临时对象，现在的版本不再写这个前缀）。正常的失败会自己清理。
 - 这一版之前下载、仍在本地 `media/` 的原文件由后台任务 `upload` 上传。上传带 `Content-MD5` 和签名的 SHA-256，R2 收到的内容不符会拒绝；R2 中已有相同字节的对象时不再上传；上传后读回大小、ETag（即 MD5）和两个响应头，确认后才在 `blobs.remote_at` 记下，接口从此给出公开地址，之前仍给本地签名链接。上传失败从 30 秒起翻倍重试、最长间隔 1 小时，共 12 次（约 7 小时），每次记 `job will retry`，放弃时记 `media upload gave up; the file stays local`，这些媒体由 `media-migrate` 补传。
 - 上传确认、记下 `remote_at` 后，同一个 `upload` 任务立即删除本地原文件（这一版之前下载的），此后 R2 中是唯一的一份（没有其他备份，见「R2 的保护」）。删除在这个媒体的键的锁内进行（下载写入、回收删除同一个键时也取这个锁），并在锁内再次确认 `remote_at` 仍在。缩略图从平台下载，不读原文件，所以不必等它。
 

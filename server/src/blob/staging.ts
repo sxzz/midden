@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -69,4 +69,61 @@ export async function stage(
     head: Buffer.concat(head),
     discard: () => rm(file, { force: true }),
   }
+}
+
+/** The disk holding the staging directory has too little room left. */
+export class DiskLowError extends Error {
+  override name = 'DiskLowError'
+}
+
+/**
+ * Free space always left on the disk: files being downloaded stop short of
+ * it (the database and its WAL need room too). With 8 downloads at once
+ * and videos of about a GiB at most, this is ample on a 60 GB disk.
+ */
+export const RESERVED_BYTES = 5 * 2 ** 30
+
+/** Rejects with `DiskLowError` unless `needed` more bytes fit with the reserve left. */
+export async function assertRoom(
+  dir: string,
+  needed: number,
+  reserved = RESERVED_BYTES,
+): Promise<void> {
+  const disk = await statfs(dir)
+  const free = disk.bavail * disk.bsize
+  if (free - needed < reserved)
+    throw new DiskLowError(
+      `${Math.round(free / 2 ** 20)} MiB free, ${Math.round(needed / 2 ** 20)} MiB needed`,
+    )
+}
+
+/**
+ * Delete staged files older than `maxAgeMs`: what a process that died
+ * mid-download left behind. The age spares a download in progress.
+ */
+export async function sweepStaging(
+  dir: string,
+  maxAgeMs: number,
+  now = Date.now(),
+): Promise<number> {
+  let removed = 0
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+    throw error
+  }
+  for (const name of names) {
+    if (!name.endsWith('.part')) continue
+    const file = path.join(dir, name)
+    try {
+      if (now - (await stat(file)).mtimeMs < maxAgeMs) continue
+      await rm(file, { force: true })
+      removed++
+    } catch {
+      // Gone meanwhile, or not ours to delete: the next sweep looks again.
+    }
+  }
+  return removed
 }

@@ -1,8 +1,15 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, open, rm, type FileHandle } from 'node:fs/promises'
+import { join } from 'node:path'
 import { digestFile, digestStream, type Digest } from './digest.ts'
 import { hexToBase64, type ObjectHead, type S3Bucket } from './s3.ts'
-import { HEAD_BYTES, TooLargeError } from './staging.ts'
+import {
+  assertRoom,
+  HEAD_BYTES,
+  RESERVED_BYTES,
+  TooLargeError,
+} from './staging.ts'
 import {
   IMMUTABLE,
   isNotFound,
@@ -23,6 +30,11 @@ export interface BucketStoreOptions {
   /** Serves the bucket publicly: an object's URL is this plus its key. */
   publicUrl: string
   purge: Purge
+  /** Tests make these small: a file above the first goes up in parts. */
+  singlePutMax?: number
+  partBytes?: number
+  /** Free disk space a download leaves; tests raise it to be refused. */
+  reservedBytes?: number
 }
 
 /** The local file no longer holds the bytes its key names. */
@@ -37,12 +49,24 @@ export class UploadMismatchError extends Error {
 
 const PLAIN_MD5 = /^[0-9a-f]{32}$/
 /**
- * Multipart parts: what stays in memory per download, and above which a
- * file goes up in parts. R2 wants parts of at least 5 MiB but the last.
+ * Up to this many bytes a download stays in memory; more goes to a file
+ * while it arrives. The upload is one request either way, so this trades
+ * memory (8 downloads at once: at most 64 MiB) against disk writes: 8 MiB
+ * holds every image but a few and 70% of the videos, and a file above it is
+ * worth a write to disk rather than a share of 8 buffers. 32 MiB would
+ * keep 92% of the videos in memory for 256 MiB.
  */
-export const PART_BYTES = 8 * 2 ** 20
-/** Where multipart uploads land before they are copied to their hash. */
-export const INCOMING = 'incoming'
+export const SPILL_BYTES = 8 * 2 ** 20
+/** The most one PutObject takes (R2 and S3: 5 GiB). */
+export const SINGLE_PUT_MAX = 5 * 2 ** 30
+/**
+ * The parts of a file above that, each in memory in turn. At 128 MiB
+ * R2's 10,000 parts reach 1.2 TB, and a 16 GiB file (the largest a capture
+ * may name) takes 128 parts.
+ */
+export const LARGE_PART_BYTES = 128 * 2 ** 20
+/** A file being written checks the disk's free space this often. */
+const RECHECK_BYTES = 256 * 2 ** 20
 const TRAILING_SLASHES = /\/+$/
 
 /**
@@ -114,12 +138,18 @@ export class BucketBlobStore implements BlobStore {
   readonly bucket: S3Bucket
   readonly #publicUrl: string
   readonly #purge: Purge
+  readonly #singlePutMax: number
+  readonly #partBytes: number
+  readonly #reserved: number
 
   constructor(options: BucketStoreOptions) {
     this.local = options.local
     this.bucket = options.bucket
     this.#publicUrl = options.publicUrl.replace(TRAILING_SLASHES, '')
     this.#purge = options.purge
+    this.#singlePutMax = options.singlePutMax ?? SINGLE_PUT_MAX
+    this.#partBytes = options.partBytes ?? LARGE_PART_BYTES
+    this.#reserved = options.reservedBytes ?? RESERVED_BYTES
   }
 
   publicUrl(key: string): string {
@@ -127,16 +157,18 @@ export class BucketBlobStore implements BlobStore {
   }
 
   /**
-   * Stream bytes into the bucket, hashing them on the way, with no local
-   * file. Up to one part (8 MiB: most images) they stay in memory and
-   * `keep` puts them under their hash in one request, checked by MD5 and
-   * SHA-256. Anything larger goes up as a multipart upload under a
-   * temporary key (`incoming/<uuid>`), each 8 MiB part checked the same
-   * way and the whole confirmed by its multipart ETag; `keep` then copies
-   * it to its hash on the server (CopyObject: no bytes travel) and
-   * `discard` deletes the temporary object. Either way an object already
-   * under the hash that holds the same bytes is kept and nothing written:
-   * that is how the same media downloaded twice is stored once.
+   * Take bytes in, hashing them (SHA-256 and MD5) on the way, and put them
+   * in the bucket under their hash with `keep`: in one signed PutObject,
+   * checked by MD5 and SHA-256, so one Class A operation whatever the size.
+   * Up to `SPILL_BYTES` they stay in memory (nearly all images, 70% of
+   * videos); more is written to a file in the staging directory as it
+   * arrives, and the file goes up when the download has ended and the hash
+   * is known. A PUT that fails is sent again from the file, not downloaded
+   * again. Past `SINGLE_PUT_MAX` the file goes up in parts of
+   * `LARGE_PART_BYTES`, each read from it. An object already under the hash
+   * that holds the same bytes is kept and nothing written: that is how the
+   * same media downloaded twice is stored once. The file is deleted once
+   * the upload is confirmed, or by `discard`.
    */
   async receive(
     body: AsyncIterable<Uint8Array>,
@@ -149,41 +181,17 @@ export class BucketBlobStore implements BlobStore {
     let headBytes = 0
     let size = 0
     let pending: Buffer[] = []
-    let pendingBytes = 0
-    let upload:
-      | {
-          key: string
-          id: string
-          parts: { part: number; etag: string; md5: Buffer }[]
-          complete: boolean
-        }
-      | undefined
-    const bucket = this.bucket
-    const sendPart = async (bytes: Buffer) => {
-      if (!upload) {
-        const key = `${INCOMING}/${randomUUID()}`
-        upload = {
-          key,
-          id: await bucket.createMultipart(key, signal),
-          parts: [],
-          complete: false,
-        }
-      }
-      const part = upload.parts.length + 1
-      const digest = createHash('md5').update(bytes).digest()
-      const etag = await bucket.uploadPart(upload.key, upload.id, part, bytes, {
-        md5: digest.toString('base64'),
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        signal,
-      })
-      upload.parts.push({ part, etag, md5: digest })
-    }
-    const discard = async () => {
-      const current = upload
-      upload = undefined
+    let spool: { path: string; handle: FileHandle } | undefined
+    let written = 0
+    let checkedAt = 0
+    const staging = this.local.staging
+    const reserved = this.#reserved
+    const unlink = async () => {
+      const current = spool
+      spool = undefined
       if (!current) return
-      if (current.complete) await bucket.delete(current.key)
-      else await bucket.abortMultipart(current.key, current.id)
+      await current.handle.close().catch(() => {})
+      await rm(current.path, { force: true })
     }
     try {
       for await (const chunk of body) {
@@ -199,33 +207,32 @@ export class BucketBlobStore implements BlobStore {
           head.push(part)
           headBytes += part.length
         }
-        pending.push(bytes)
-        pendingBytes += bytes.length
-        while (pendingBytes >= PART_BYTES) {
-          const all = Buffer.concat(pending)
-          await sendPart(all.subarray(0, PART_BYTES))
-          pending = [all.subarray(PART_BYTES)]
-          pendingBytes = all.length - PART_BYTES
+        if (!spool && size > SPILL_BYTES) {
+          await mkdir(staging, { recursive: true })
+          await assertRoom(staging, size, reserved)
+          const file = join(staging, `${randomUUID()}.part`)
+          spool = { path: file, handle: await open(file, 'wx') }
+          checkedAt = size
+          for (const held of pending) await spool.handle.write(held)
+          written = size - bytes.length
+          pending = []
         }
+        if (spool) {
+          // Other downloads fill the disk too: look again as this one grows.
+          if (size - checkedAt >= RECHECK_BYTES) {
+            await assertRoom(staging, RECHECK_BYTES, reserved)
+            checkedAt = size
+          }
+          await spool.handle.write(bytes)
+          written += bytes.length
+        } else pending.push(bytes)
       }
-      if (upload) {
-        if (pendingBytes) await sendPart(Buffer.concat(pending))
-        pending = []
-        const { key, id, parts } = upload as NonNullable<typeof upload>
-        await bucket.completeMultipart(key, id, parts, signal)
-        upload!.complete = true
-        // The ETag of a multipart object is the MD5 of its parts' MD5s.
-        const expected = `${createHash('md5')
-          .update(Buffer.concat(parts.map((p) => p.md5)))
-          .digest('hex')}-${parts.length}`
-        const found = await bucket.head(key)
-        if (found?.size !== size || found.etag !== expected)
-          throw new UploadMismatchError(
-            `incoming upload reads back wrong: size ${found?.size}, ETag ${found?.etag}`,
-          )
+      if (spool) {
+        await spool.handle.sync()
+        await spool.handle.close()
       }
     } catch (error) {
-      await discard().catch(() => {})
+      await unlink().catch(() => {})
       throw error
     }
     const digest: Digest = {
@@ -233,8 +240,17 @@ export class BucketBlobStore implements BlobStore {
       sha256: sha256.digest('hex'),
       md5: md5.digest('hex'),
     }
-    const memory = upload ? undefined : Buffer.concat(pending)
-    const temporary = upload?.key
+    const memory = spool ? undefined : Buffer.concat(pending)
+    const file = spool?.path
+    if (file && written !== size) {
+      await unlink()
+      throw new Error(`staged ${written} of ${size} bytes`)
+    }
+    const bucket = this.bucket
+    const discard = async () => {
+      // The handle is closed already: only the file is left.
+      if (file) await rm(file, { force: true })
+    }
     return {
       hash: digest.sha256,
       size,
@@ -244,8 +260,8 @@ export class BucketBlobStore implements BlobStore {
         const found = await bucket.head(path)
         if (found && found.size === size && checksumVerdict(found, digest)) {
           await this.#keep(path, found, contentType)
-        } else if (memory) {
-          await bucket.put(path, memory, {
+        } else if (memory || (file && size <= this.#singlePutMax)) {
+          await bucket.put(path, memory ?? file!, {
             size,
             contentType,
             cacheControl: IMMUTABLE,
@@ -254,28 +270,90 @@ export class BucketBlobStore implements BlobStore {
             signal,
           })
         } else {
-          // The copy's own ETag says nothing of the parts: the SHA-256
-          // goes along as metadata, for checks of the object later.
-          await bucket.copy(temporary!, path, {
-            contentType,
-            cacheControl: IMMUTABLE,
-            metadata: { sha256: digest.sha256 },
-          })
+          await this.#putParts(path, file!, size, contentType, digest, signal)
         }
         const stored = await bucket.head(path)
         const problem = storedProblem(stored, {
           size,
           contentType,
-          // A copy of a multipart object carries no plain MD5 to compare.
-          ...(memory ? { md5: digest.md5 } : {}),
+          // The ETag of a multipart object says nothing of the bytes.
+          ...(size <= this.#singlePutMax ? { md5: digest.md5 } : {}),
         })
         if (problem)
           throw new UploadMismatchError(
             `${digest.sha256} reads back wrong: ${problem}`,
           )
+        await discard()
         return { remote: true }
       },
       discard,
+    }
+  }
+
+  /**
+   * Upload a file larger than one PutObject takes as a multipart upload
+   * straight to its hash key, each part read from the file (so only one
+   * part is in memory) and checked by MD5 and SHA-256. The whole is
+   * confirmed by its multipart ETag. The SHA-256 goes along as metadata,
+   * for checks of the object later, as that ETag says nothing of the bytes.
+   */
+  async #putParts(
+    path: string,
+    file: string,
+    size: number,
+    contentType: string,
+    digest: Digest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const bucket = this.bucket
+    const id = await bucket.createMultipart(
+      path,
+      {
+        contentType,
+        cacheControl: IMMUTABLE,
+        metadata: { sha256: digest.sha256 },
+      },
+      signal,
+    )
+    const handle = await open(file, 'r')
+    try {
+      const parts: { part: number; etag: string; md5: Buffer }[] = []
+      for (let offset = 0; offset < size; offset += this.#partBytes) {
+        signal?.throwIfAborted()
+        const bytes = Buffer.allocUnsafe(
+          Math.min(this.#partBytes, size - offset),
+        )
+        const { bytesRead } = await handle.read(bytes, 0, bytes.length, offset)
+        if (bytesRead !== bytes.length)
+          throw new CorruptBlobError(`${file} is shorter than its download`)
+        const partMd5 = createHash('md5').update(bytes).digest()
+        const etag = await bucket.uploadPart(
+          path,
+          id,
+          parts.length + 1,
+          bytes,
+          {
+            md5: partMd5.toString('base64'),
+            sha256: createHash('sha256').update(bytes).digest('hex'),
+            signal,
+          },
+        )
+        parts.push({ part: parts.length + 1, etag, md5: partMd5 })
+      }
+      await bucket.completeMultipart(path, id, parts, signal)
+      const expected = `${createHash('md5')
+        .update(Buffer.concat(parts.map((p) => p.md5)))
+        .digest('hex')}-${parts.length}`
+      const found = await bucket.head(path)
+      if (found?.size !== size || found.etag !== expected)
+        throw new UploadMismatchError(
+          `${digest.sha256} reads back wrong: size ${found?.size}, ETag ${found?.etag}`,
+        )
+    } catch (error) {
+      await bucket.abortMultipart(path, id).catch(() => {})
+      throw error
+    } finally {
+      await handle.close()
     }
   }
 

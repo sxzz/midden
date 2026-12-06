@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { FsBlobStore } from './fs-store.ts'
 import { mediaRoutes, parseRange } from './route.ts'
 import { MediaSigner } from './signer.ts'
-import { stage, TooLargeError } from './staging.ts'
+import { stage, sweepStaging, TooLargeError } from './staging.ts'
 
 const secret = new TextEncoder().encode('test secret')
 let dir: string
@@ -45,6 +45,24 @@ describe('stage', () => {
       }),
     ).rejects.toBeInstanceOf(TooLargeError)
     expect(await readdir(path.join(dir, 'tmp'))).toEqual([])
+  })
+})
+
+describe('sweepStaging', () => {
+  test('deletes staged files older than the age, and only those', async () => {
+    const tmp = path.join(dir, 'tmp')
+    await stage(tmp, Readable.from(['x']))
+    const [fresh] = await readdir(tmp)
+    await writeFile(path.join(tmp, 'old.part'), 'x')
+    await writeFile(path.join(tmp, 'other.txt'), 'x')
+    const old = new Date(Date.now() - 2 * 3_600_000)
+    await utimes(path.join(tmp, 'old.part'), old, old)
+    await utimes(path.join(tmp, 'other.txt'), old, old)
+    expect(await sweepStaging(tmp, 3_600_000)).toBe(1)
+    expect((await readdir(tmp)).toSorted()).toEqual(
+      [fresh, 'other.txt'].toSorted(),
+    )
+    expect(await sweepStaging(path.join(dir, 'missing'), 1)).toBe(0)
   })
 })
 

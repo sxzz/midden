@@ -56,7 +56,11 @@ export class FakeS3 {
   /** Multipart uploads in progress, by id. */
   readonly uploads = new Map<
     string,
-    { key: string; parts: Map<number, Buffer> }
+    {
+      key: string
+      parts: Map<number, Buffer>
+      headers: Pick<FakeObject, 'contentType' | 'cacheControl' | 'metadata'>
+    }
   >()
   #nextUpload = 1
   readonly requests: FakeRequest[] = []
@@ -154,12 +158,22 @@ export class FakeS3 {
   /** A media store over `dir` backed by this bucket. */
   store(
     media: { dir: string; signer: MediaSigner; logger: Logger },
-    options: { zone?: boolean } = {},
+    options: {
+      zone?: boolean
+      singlePutMax?: number
+      partBytes?: number
+      reservedBytes?: number
+    } = {},
   ): BucketBlobStore {
     return new BucketBlobStore({
       local: new FsBlobStore(media.dir, media.signer),
       bucket: this.s3(),
       publicUrl: FAKE_PUBLIC,
+      ...(options.singlePutMax ? { singlePutMax: options.singlePutMax } : {}),
+      ...(options.reservedBytes
+        ? { reservedBytes: options.reservedBytes }
+        : {}),
+      ...(options.partBytes ? { partBytes: options.partBytes } : {}),
       purge: cachePurge({
         ...(options.zone === false ? {} : { zoneId: FAKE_ZONE }),
         token: FAKE_TOKEN,
@@ -282,7 +296,7 @@ export class FakeS3 {
       return this.#list(url)
     const uploadId = url.searchParams.get('uploadId')
     if (req.method === 'POST' && url.searchParams.has('uploads'))
-      return this.#createMultipart(key)
+      return this.#createMultipart(key, req)
     if (uploadId) return this.#multipart(req, url, key, uploadId, body)
     switch (req.method) {
       case 'PUT':
@@ -368,9 +382,17 @@ export class FakeS3 {
     }
   }
 
-  #createMultipart(key: string) {
+  #createMultipart(key: string, req: IncomingMessage) {
     const id = `upload-${this.#nextUpload++}`
-    this.uploads.set(id, { key, parts: new Map() })
+    this.uploads.set(id, {
+      key,
+      parts: new Map(),
+      headers: {
+        contentType: req.headers['content-type'],
+        cacheControl: req.headers['cache-control'],
+        metadata: metadataOf(req),
+      },
+    })
     return {
       status: 200,
       body: `<InitiateMultipartUploadResult><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`,
@@ -419,7 +441,7 @@ export class FakeS3 {
     this.objects.set(key, {
       body: Buffer.concat(parts as Buffer[]),
       etag,
-      metadata: {},
+      ...upload.headers,
     })
     this.uploads.delete(id)
     return {

@@ -417,13 +417,25 @@ export class S3Bucket {
       throw new S3Error('CopyObject', response.status, xmlCode(body))
   }
 
-  /** Start a multipart upload; its id. */
-  async createMultipart(key: string, signal?: AbortSignal): Promise<string> {
+  /** Start a multipart upload, whose object gets these headers; its id. */
+  async createMultipart(
+    key: string,
+    headers: {
+      contentType: string
+      cacheControl: string
+      metadata?: Record<string, string>
+    },
+    signal?: AbortSignal,
+  ): Promise<string> {
     const response = await this.#send(
       'CreateMultipartUpload',
       'POST',
       key,
-      {},
+      {
+        ...metaHeaders(headers.metadata),
+        'Content-Type': headers.contentType,
+        'Cache-Control': headers.cacheControl,
+      },
       { params: { uploads: '' }, signal },
     )
     const id = UPLOAD_ID.exec(await response.text())?.[1]

@@ -30,6 +30,11 @@ export class FsBlobStore implements BlobStore {
     this.#staging = staging ?? path.join(path.dirname(root), 'tmp')
   }
 
+  /** Where downloads are written first. */
+  get staging(): string {
+    return this.#staging
+  }
+
   /** The object's file, whether or not it exists. */
   path(key: string): string {
     return path.join(this.#root, objectPath(key))

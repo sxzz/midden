@@ -6,11 +6,7 @@ import path from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import {
-  INCOMING,
-  PART_BYTES,
-  type BucketBlobStore,
-} from '#blob/bucket-store.ts'
+import { SPILL_BYTES, type BucketBlobStore } from '#blob/bucket-store.ts'
 import { FsBlobStore } from '#blob/fs-store.ts'
 import { mediaRoutes } from '#blob/route.ts'
 import { S3_ATTEMPTS } from '#blob/s3.ts'
@@ -191,9 +187,9 @@ describe('media in R2', () => {
     expect(await buffer(await store.read(blob.hash))).toEqual(JPEG)
   })
 
-  test('a file larger than a part goes up in parts under a temporary key, then is copied to its hash', async () => {
+  test('a file larger than the memory limit is staged on disk, then put once to its hash', async () => {
     const { c, media, files, capture } = setup()
-    const big = Buffer.concat([VIDEO, Buffer.alloc(PART_BYTES + 1234, 3)])
+    const big = Buffer.concat([VIDEO, Buffer.alloc(SPILL_BYTES + 1234, 3)])
     files['https://m.test/big.mp4'] = big
     media['1'] = [
       { url: 'https://m.test/big.mp4', kind: 'video', immutableKey: 'x:v:9' },
@@ -206,15 +202,14 @@ describe('media in R2', () => {
       body: big,
       contentType: 'video/mp4',
       cacheControl: IMMUTABLE,
-      metadata: { sha256: blob.hash },
     })
-    // The temporary object and the upload are gone.
     expect([...s3.objects.keys()]).toEqual([objectPath(blob.hash)])
-    expect(s3.uploads.size).toBe(0)
-    const parts = s3.requests.filter(
-      (r) => r.method === 'PUT' && r.key.startsWith(`${INCOMING}/`),
-    )
-    expect(parts).toHaveLength(2)
+    // One PutObject to the hash key: no temporary key, no copy, no parts.
+    expect(
+      s3.requests
+        .filter((r) => r.method !== 'HEAD')
+        .map((r) => `${r.method} ${r.key}`),
+    ).toEqual([`PUT ${objectPath(blob.hash)}`])
 
     // The same bytes again: kept as they are, nothing copied.
     files['https://m.test/big.mp4?again'] = big
@@ -230,7 +225,7 @@ describe('media in R2', () => {
 
   test('a download cut off midway leaves nothing behind, and the job tries again', async () => {
     const { c, clock, media, files, logs, capture } = setup()
-    const big = Buffer.concat([VIDEO, Buffer.alloc(PART_BYTES + 10, 4)])
+    const big = Buffer.concat([VIDEO, Buffer.alloc(SPILL_BYTES + 10, 4)])
     let cut = true
     media['1'] = [{ url: 'https://m.test/cut.mp4', kind: 'video' }]
     files['https://m.test/cut.mp4'] = big
@@ -240,7 +235,7 @@ describe('media in R2', () => {
       // A first part, then the connection drops.
       const stream = new ReadableStream({
         start(controller) {
-          controller.enqueue(body.subarray(0, PART_BYTES + 5))
+          controller.enqueue(body.subarray(0, SPILL_BYTES + 5))
           controller.error(new Error('connection reset'))
         },
       })

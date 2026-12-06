@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { Readable } from 'node:stream'
 import { eq } from 'drizzle-orm'
-import { TooLargeError } from '#blob/staging.ts'
+import { DiskLowError, TooLargeError } from '#blob/staging.ts'
 import { connections } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { PermanentError, RetryError, SnoozeError } from '#jobs/queue.ts'
@@ -30,6 +30,8 @@ export const STALL_MS = 2 * 60_000
 
 /** How long a download waits for an account busy with other downloads. */
 const BUSY_WAIT_MS = 30_000
+// A full disk is not freed in moments: other downloads finish, a person looks.
+const DISK_WAIT_MS = 5 * 60_000
 
 /**
  * A watch on a download's progress: its `signal` aborts once `ms` pass
@@ -224,6 +226,7 @@ export async function fetchSource(
       return { incoming, ...(opened.mime ? { stated: opened.mime } : {}) }
     } catch (error) {
       if (error instanceof TooLargeError) throw new OversizeError()
+      if (error instanceof DiskLowError) throw new SnoozeError(DISK_WAIT_MS)
       throw platformMediaError(guard.explain(error))
     }
   } finally {
@@ -327,6 +330,7 @@ async function fetchWatched(
     )
   } catch (error) {
     if (error instanceof TooLargeError) throw new OversizeError()
+    if (error instanceof DiskLowError) throw new SnoozeError(DISK_WAIT_MS)
     const explained = guard.explain(error)
     if (explained !== error) throw explained
     throw new MediaError('媒体下载被中断', { cause: error })
