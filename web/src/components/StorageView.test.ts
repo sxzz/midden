@@ -180,7 +180,7 @@ function api(report: StorageReport) {
 }
 
 describe('Storage Usage', () => {
-  it('counts thumbnails in R2 under R2, and under local only those not uploaded yet', async () => {
+  it('counts thumbnails under R2 and not under local when the media store is R2', async () => {
     api({
       ...FULL,
       media_store: 'r2',
@@ -195,16 +195,15 @@ describe('Storage Usage', () => {
     await settle()
     const section = (title: string) =>
       text(
-        [...el.querySelectorAll('section')].find(
-          (s) => s.querySelector('h2')?.textContent === title,
+        [...el.querySelectorAll('section')].find((s) =>
+          s.querySelector('h2')?.textContent?.startsWith(title),
         )!,
       )
-    expect(section('R2')).toContain('缩略图 33,567个 1.2 GB')
-    expect(section('本机')).toContain('缩略图待上传 1,000个 30.0 MB')
-    expect(section('本机')).not.toMatch(/缩略图 /)
+    expect(section('R2')).toContain('缩略图 34,567个 · 1.2 GB')
+    expect(section('本机')).not.toContain('缩略图')
   })
 
-  it('has no thumbnails under local once all are in R2, even without the analytics', async () => {
+  it('shows thumbnails under R2 even without the analytics', async () => {
     api({
       ...FULL,
       r2: null,
@@ -216,8 +215,7 @@ describe('Storage Usage', () => {
     await settle()
     expect(titles(el)).toEqual(['R2', '本机', '数据库', '趋势', '提醒阈值'])
     const page = text(el)
-    expect(page).toContain('缩略图 10个 2.0 KB')
-    expect(page).not.toContain('缩略图待上传')
+    expect(page).toContain('缩略图 10个 · 2.0 KB')
     expect(page).not.toContain('Cloudflare')
     expect(button(el, '刷新')).toBeUndefined()
   })
@@ -227,23 +225,25 @@ describe('Storage Usage', () => {
     const el = mount(StorageView)
     await settle()
     expect(titles(el)).toEqual([
-      'R2',
-      '本期费用',
+      'R2本期（11-21 – 12-21）',
       '本机',
       '数据库',
       '趋势',
       '提醒阈值',
     ])
     const page = text(el)
-    expect(page).toContain('midden 存储 40.0 GB 对象 45,678')
-    expect(page).toContain('本期Class A操作 12,345次')
-    expect(page).toContain('private-bucket 存储 11.0 GB')
-    expect(page).toContain('存储 20 GB·月，免费额度 10 GB·月，已用 200% $0.15')
+    // The bill and its figures are cards of the R2 section: number first,
+    // then the free tier and the cost.
+    expect(page).toContain('本期（11-21 – 12-21）')
+    expect(page).toContain('本期费用 $2.40')
+    expect(page).toContain('Class A操作 $2.25 150.0 万 免费 100 万 已用 150%')
+    expect(page).toContain('Class B操作 $0.00 200.0 万 免费 1,000 万 已用 20%')
+    expect(page).toContain('存储 $0.15 20 GB·月 免费 10 GB·月 已用 200%')
+    // The buckets stay below, smaller.
     expect(page).toContain(
-      'Class A操作 1,500,000次，免费额度 100万次，已用 150% $2.25',
+      'midden 40.0 GB · 45,678个对象 · Class A 1.2 万 · Class B 23.5 万',
     )
-    expect(page).toContain('免费额度 1,000万次，已用 20% $0.00')
-    expect(page).toContain('合计 $2.40')
+    expect(page).toContain('private-bucket 11.0 GB')
     expect(page).toContain('可用磁盘 共460.0 GB 120.0 GB')
     expect(page).toContain('缩略图 34,567个 1.2 GB')
     expect(page).toContain('部署前的数据库备份 1个文件 2.3 GB')
@@ -262,8 +262,8 @@ describe('Storage Usage', () => {
     ).toEqual([
       'R2存储 · midden',
       'R2存储 · private-bucket',
-      'R2 Class A操作（每天）',
-      'R2 Class B操作（每天）',
+      'R2 Class A操作',
+      'R2 Class B操作',
       '数据库文件',
       '缩略图',
       '可用磁盘',
@@ -277,7 +277,7 @@ describe('Storage Usage', () => {
     api(FULL)
     const anchored = mount(StorageView)
     await settle()
-    expect(text(anchored)).toContain('11-21 – 12-21，26天的数据')
+    expect(text(anchored)).toContain('本期（11-21 – 12-21）')
     expect(text(anchored)).not.toContain('未设置计费周期起始日')
     api({
       ...FULL,
@@ -286,7 +286,7 @@ describe('Storage Usage', () => {
     })
     const el = mount(StorageView)
     await settle()
-    expect(text(el)).toContain('2026年11月，26天的数据')
+    expect(text(el)).toContain('本期（2026年11月）')
     expect(text(el)).toContain('未设置计费周期起始日')
     expect(text(button(el, '计费周期起始日'))).toContain('未设置')
   })

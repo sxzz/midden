@@ -747,14 +747,13 @@ rm ~/Library/LaunchAgents/org.midden.backup.plist
 
 「设置 → 管理员面板 → 存储用量」（`GET /v1/storage`，代码在 `server/src/usage/`）分为几组：
 
-- R2：每个存储桶的存储（最近一天的最大值，载荷加元数据）、对象数、本期（见「计费周期」）的 Class A 与 Class B 次数，以及读取分析数据的时间；「刷新」立即重读（距上次不到 1 分钟时不重读）。
-- 本期费用：存储、Class A、Class B 各自的已用量、免费额度、已用比例和金额，以及合计（见「费用」）。
+- R2：一组卡片，数字大、名称小而淡。标题「R2」后面淡淡地写着「本期（11-21 – 12-21）」，最上面是本期的费用合计，下面是 Class A 操作、Class B 操作和存储各一张卡：本期已用量（操作次数以「万」为单位，如「114.1 万」，不足一万时写整数）、免费额度、已用比例和金额，算法见「费用」。再下面较小的是每个存储桶一行：存储（最近一天的最大值，载荷加元数据）、对象数和本期的 Class A、Class B 次数，用 · 隔开（次数的写法同卡片），媒体存在 R2 时还有缩略图；最后是读取分析数据的时间和「刷新」（立即重读，距上次不到 1 分钟时不重读）。
 - 本机：可用磁盘与总容量、数据库文件（空闲页与 WAL）、缩略图、媒体目录（每天统计）、部署前的数据库备份，以及「按占用空间排列收藏」（收藏库按占用空间排序，`/?sort=storage`）。
 - 数据库：最大的 15 个表和索引及占比、其余合计、总计和统计时间。
 - 趋势：每天一点的折线图（与「统计趋势」同一个图表），30 天、90 天或全部：每个存储桶的存储、每天的 Class A 与 Class B 次数、数据库文件、缩略图、可用磁盘。少于两天读数的不画。
 - 提醒阈值：见「提醒」。
 
-分析数据不可用时（没有设置 `CF_API_TOKEN` 或 `R2_ACCOUNT_ID`、token 没有 Account Analytics Read、请求失败），页面只有本机的部分：没有 R2、本期费用、R2 的趋势和 R2 的两个阈值。失败记 `storage analytics unavailable`（warn，`reason` 是 Cloudflare 的错误信息）。
+分析数据不可用时（没有设置 `CF_API_TOKEN` 或 `R2_ACCOUNT_ID`、token 没有 Account Analytics Read、请求失败），页面只有本机的部分：没有 R2 的卡片、R2 的趋势和 R2 的两个阈值。失败记 `storage analytics unavailable`（warn，`reason` 是 Cloudflare 的错误信息）。
 
 ### 数据来源
 
@@ -780,7 +779,7 @@ Cloudflare 的 GraphQL Analytics API（`POST https://api.cloudflare.com/client/v
 ### 本机
 
 - 数据库文件：`PRAGMA page_count × page_size`，空闲页 `freelist_count`，以及 `midden.db-wal` 的大小。
-- 缩略图：`blob_thumbnails` 中已生成的个数与 `size` 之和，加上已移除的媒体保留的缩略图（`removed_media` 的 `thumbnail_key`，同一个文件只算一次，不在 `blob_thumbnails` 中的才算；大小是标记记下的 `thumbnail_size`，记下大小之前的标记只计个数）。其中还没移到 R2 的单独给出（`local_count`、`local_bytes`），网页写成「缩略图 N 个，本机 M 个（大小），其余在 R2」，全部移走后只写个数；移走的缩略图在 R2 的存储中也计入一次。
+- 缩略图：`blob_thumbnails` 中已生成的个数与 `size` 之和，加上已移除的媒体保留的缩略图（`removed_media` 的 `thumbnail_key`，同一个文件只算一次，不在 `blob_thumbnails` 中的才算；大小是标记记下的 `thumbnail_size`，记下大小之前的标记只计个数）。其中还没移到 R2 的单独给出（`local_count`、`local_bytes`），网页上使用 R2 时（缩略图直接写入存储桶）缩略图只在「R2」下列出，「本机」没有这一行；`MEDIA_STORE=local` 时在「本机」下。缩略图在 R2 的存储中也计入一次。
 - 媒体目录：随每次数据库组成在 worker 线程中遍历 `media/`，统计文件数与大小（使用 R2 时就是改用 `r2` 之前生成的缩略图和尚未上传完的原文件）。
 - 部署前的数据库备份：`data/backups/deploy/` 中的文件。
 - 可用磁盘：数据目录所在卷的 `statfs`（容器内看到的卷；GB 为 2^30 字节，与网页中其他大小相同）。

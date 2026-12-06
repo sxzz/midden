@@ -70,10 +70,10 @@ export function storageTrends(
               'bytes',
             ),
           ),
-          ...series('class-a', 'R2 Class A操作（每天）', days, (d) =>
+          ...series('class-a', 'R2 Class A操作', days, (d) =>
             sum(d, 'class_a'),
           ),
-          ...series('class-b', 'R2 Class B操作（每天）', days, (d) =>
+          ...series('class-b', 'R2 Class B操作', days, (d) =>
             sum(d, 'class_b'),
           ),
         ]
@@ -85,12 +85,24 @@ export function storageTrends(
 }
 
 export const usd = (value: number) => `$${value.toFixed(2)}`
-export const times = (value: number) => `${formatCount(value)}次`
-/** Operations in 10k units (e.g. 100 ten-thousand rather than 1,000,000). */
+/** Operations in 10k units, as the weekly report: `107.0 万`. */
 export const tenThousands = (value: number) =>
-  `${formatCount(value / 10_000)}万次`
-export const gbMonths = (value: number) =>
-  `${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} GB·月`
+  `${formatCount(value / 10_000)} 万`
+/** A count as the figure and its unit: 万 from 10k up, plain below. */
+export const count = (value: number): [string, string] =>
+  value >= 10_000
+    ? [
+        (value / 10_000).toLocaleString('zh-CN', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
+        '万',
+      ]
+    : [formatCount(value), '']
+const gb = (value: number) =>
+  value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+export const gbValue = gb
+export const gbMonths = (value: number) => `${gb(value)} GB·月`
 /** What share of the free tier is used. */
 export const share = (used: number, free: number) =>
   `${Math.round((used / free) * 100)}%`

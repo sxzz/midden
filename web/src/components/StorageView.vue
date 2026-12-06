@@ -13,13 +13,14 @@ import { toastFailure } from '../composables/useToast'
 import { useEntryState } from '../entry-state'
 import { storageSize } from '../presentation'
 import {
+  count,
   gbMonths,
+  gbValue,
   HISTORY_RANGES,
   historyIn,
   share,
   storageTrends,
   tenThousands,
-  times,
   usd,
   type HistoryRange,
 } from '../storage'
@@ -114,13 +115,60 @@ const cyclePeriod = computed(() => {
   const c = cost.value
   return c ? `${c.start.slice(5)} – ${c.end.slice(5)}` : ''
 })
+const anchored = computed(() => !!report.value?.billing.anchor)
+/** A bucket's figures on one line; operations as on the cards. */
+function bucketFacts(b: NonNullable<typeof r2.value>['buckets'][number]) {
+  const ops = (label: string, n: number) => {
+    const [value, unit] = count(n)
+    // Non-breaking, so a wrap falls between the facts, not inside one.
+    return `${label}\u00A0${value}${unit ? `\u00A0${unit}` : ''}`
+  }
+  return [
+    b.bytes !== null && storageSize(b.bytes),
+    b.objects !== null && `${formatCount(b.objects)}个对象`,
+    ops('Class\u00A0A', b.class_a),
+    ops('Class\u00A0B', b.class_b),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+const cycleLabel = computed(() => {
+  const c = cost.value
+  if (!c) return ''
+  return anchored.value
+    ? `本期（${cyclePeriod.value}）`
+    : `本期（${c.start.slice(0, 7).replace('-', '年')}月）`
+})
 const costNote = computed(() => {
   const c = cost.value
   if (!c) return ''
-  const anchored = !!report.value?.billing.anchor
-  return anchored
-    ? `${cyclePeriod.value}，${c.days}天的数据，按R2标准存储的价格。`
-    : `${c.start.slice(0, 7).replace('-', '年')}月，${c.days}天的数据，按R2标准存储的价格。未设置计费周期起始日，暂按自然月计算，实际账单以30天为一期，请在「提醒阈值」中设置。`
+  return `费用按R2标准存储的价格，算到${c.days}天。${anchored.value ? '' : '未设置计费周期起始日，暂按自然月计算，实际账单以30天为一期，请在「提醒阈值」中设置。'}`
+})
+/** What each billed figure shows: the number used, its free tier, its cost. */
+const cards = computed(() => {
+  const c = cost.value
+  if (!c) return []
+  const counted = (label: string, f: typeof c.class_a) => {
+    const [value, unit] = count(f.used)
+    return {
+      label,
+      value,
+      unit,
+      note: `免费 ${tenThousands(f.free)}\n已用 ${share(f.used, f.free)}`,
+      usd: f.usd,
+    }
+  }
+  return [
+    counted('Class A操作', c.class_a),
+    counted('Class B操作', c.class_b),
+    {
+      label: '存储',
+      value: gbValue(c.storage.used),
+      unit: 'GB·月',
+      note: `免费 ${gbMonths(c.storage.free)}\n已用 ${share(c.storage.used, c.storage.free)}`,
+      usd: c.storage.usd,
+    },
+  ]
 })
 
 // The range chosen stays with the page of history.
@@ -290,9 +338,19 @@ useRetry(
 )
 /** A line of a section: a name with its hint, and its figure. */
 const FACT =
-  'hairline-between flex min-h-12 items-center gap-3 px-inset py-2.75 text-16 [--hairline-start:var(--inset)] [.bucket+&]:before:!hidden'
+  'hairline-between flex min-h-12 items-center gap-3 px-inset py-2.75 text-16 [--hairline-start:var(--inset)]'
+// The R2 cards: the figure is the emphasis, its label small and muted.
+// Two columns on a phone with the last card across both, three from `sm`.
+const GRID = 'grid grid-cols-2 gap-3 mt-3 sm:grid-cols-3'
+const STAT = 'card card-surface flex flex-col gap-1 px-inset py-3.5'
+const LABEL = 'text-subtle text-13 whitespace-pre-line'
+const BIG =
+  'whitespace-nowrap text-28 font-semibold leading-[1.15] tabular-nums'
+const UNIT = 'ml-1 whitespace-nowrap text-subtle font-normal text-15'
+const ROW =
+  'hairline-between flex flex-col gap-0.5 px-inset py-2.75 [--hairline-start:var(--inset)]'
 const NAME = 'min-w-0 flex-1 wrap-anywhere'
-const NAME_TOTAL = `${NAME} font-semibold text-text`
+const NAME_TOTAL = `${NAME} font-semibold text-text text-15`
 const VALUE = 'shrink-0 text-subtle tabular-nums text-right text-15'
 const VALUE_TOTAL =
   'shrink-0 font-semibold text-text tabular-nums text-right text-15'
@@ -308,87 +366,70 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
       <SkeletonRows title :rows="3" />
     </template>
     <template v-if="report && local">
-      <ListSection v-if="r2 || remote" title="R2">
-        <template v-if="r2" #footnote
-          >Cloudflare分析数据，<TimeText :at="r2.fetched_at" />读取。</template
+      <ListSection v-if="r2 || remote" title="R2" plain>
+        <!-- The cycle sits on the heading's line, lighter and smaller. -->
+        <template v-if="cost" #title-note
+          ><span class="font-normal ml-2 text-13">{{
+            cycleLabel
+          }}</span></template
         >
-        <div v-if="remote && thumbnails" :class="FACT">
-          <span :class="NAME"
-            >缩略图<small :class="HINT"
-              >{{
-                formatCount(thumbnails.count - thumbnails.local_count)
-              }}个</small
-            ></span
-          >
-          <span :class="VALUE">{{
-            storageSize(thumbnails.bytes - thumbnails.local_bytes)
-          }}</span>
-        </div>
-        <template v-for="bucket in r2?.buckets ?? []" :key="bucket.name">
-          <p
-            class="bucket font-semibold m-0 px-inset pb-1 pt-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
-          >
-            {{ bucket.name }}
-          </p>
-          <div v-if="bucket.bytes !== null" :class="FACT">
-            <span :class="NAME">存储</span>
-            <span :class="VALUE">{{ storageSize(bucket.bytes) }}</span>
+        <template v-if="r2" #footnote
+          >Cloudflare分析数据，<TimeText :at="r2.fetched_at" />读取。{{
+            costNote
+          }}</template
+        >
+        <!-- The bill and the figures it is made of: each figure is a card,
+             the number first. -->
+        <template v-if="cost">
+          <div :class="STAT">
+            <span :class="LABEL">本期费用</span>
+            <span :class="BIG">{{ usd(cost.usd) }}</span>
           </div>
-          <div v-if="bucket.objects !== null" :class="FACT">
-            <span :class="NAME">对象</span>
-            <span :class="VALUE">{{ formatCount(bucket.objects) }}</span>
-          </div>
-          <div :class="FACT">
-            <span :class="NAME">本期Class A操作</span>
-            <span :class="VALUE">{{ times(bucket.class_a) }}</span>
-          </div>
-          <div :class="FACT">
-            <span :class="NAME">本期Class B操作</span>
-            <span :class="VALUE">{{ times(bucket.class_b) }}</span>
+          <div :class="GRID">
+            <div
+              v-for="card in cards"
+              :key="card.label"
+              :class="STAT"
+              class="last:odd:max-sm:col-span-2"
+            >
+              <span class="flex gap-2 items-baseline justify-between">
+                <span :class="LABEL">{{ card.label }}</span>
+                <span class="font-semibold shrink-0 tabular-nums text-15">{{
+                  usd(card.usd)
+                }}</span>
+              </span>
+              <span :class="BIG"
+                >{{ card.value
+                }}<small :class="UNIT">{{ card.unit }}</small></span
+              >
+              <span :class="LABEL">{{ card.note }}</span>
+            </div>
           </div>
         </template>
-        <ListButton
-          v-if="r2"
-          label="刷新"
-          :disabled="loading"
-          @select="load(true)"
-        />
-      </ListSection>
-
-      <ListSection v-if="cost" title="本期费用" :footnote="costNote">
-        <div :class="FACT">
-          <span :class="NAME"
-            >存储<small :class="HINT"
-              >{{ gbMonths(cost.storage.used) }}，免费额度
-              {{ gbMonths(cost.storage.free) }}，已用
-              {{ share(cost.storage.used, cost.storage.free) }}</small
-            ></span
+        <div
+          v-if="(remote && thumbnails) || r2?.buckets.length"
+          class="card card-surface overflow-hidden"
+          :class="{ 'mt-3': cost }"
+        >
+          <div v-if="remote && thumbnails" :class="ROW" class="bucket-row">
+            <span :class="NAME_TOTAL">缩略图</span>
+            <span :class="LABEL"
+              >{{ formatCount(thumbnails.count) }}个 ·
+              {{ storageSize(thumbnails.bytes) }}</span
+            >
+          </div>
+          <div
+            v-for="bucket in r2?.buckets ?? []"
+            :key="bucket.name"
+            :class="ROW"
+            class="bucket-row"
           >
-          <span :class="VALUE">{{ usd(cost.storage.usd) }}</span>
+            <span :class="NAME_TOTAL">{{ bucket.name }}</span>
+            <span :class="LABEL">{{ bucketFacts(bucket) }}</span>
+          </div>
         </div>
-        <div :class="FACT">
-          <span :class="NAME"
-            >Class A操作<small :class="HINT"
-              >{{ times(cost.class_a.used) }}，免费额度
-              {{ tenThousands(cost.class_a.free) }}，已用
-              {{ share(cost.class_a.used, cost.class_a.free) }}</small
-            ></span
-          >
-          <span :class="VALUE">{{ usd(cost.class_a.usd) }}</span>
-        </div>
-        <div :class="FACT">
-          <span :class="NAME"
-            >Class B操作<small :class="HINT"
-              >{{ times(cost.class_b.used) }}，免费额度
-              {{ tenThousands(cost.class_b.free) }}，已用
-              {{ share(cost.class_b.used, cost.class_b.free) }}</small
-            ></span
-          >
-          <span :class="VALUE">{{ usd(cost.class_b.usd) }}</span>
-        </div>
-        <div :class="FACT">
-          <span :class="NAME_TOTAL">合计</span>
-          <span :class="VALUE_TOTAL">{{ usd(cost.usd) }}</span>
+        <div v-if="r2" class="card mt-3 card-surface overflow-hidden">
+          <ListButton label="刷新" :disabled="loading" @select="load(true)" />
         </div>
       </ListSection>
 
@@ -413,15 +454,11 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
           >
           <span :class="VALUE">{{ storageSize(local.database.bytes) }}</span>
         </div>
-        <!-- Only what is on this machine: with R2, the thumbnails not
-             uploaded yet. -->
-        <div
-          v-if="thumbnails && (!remote || thumbnails.local_count > 0)"
-          :class="FACT"
-        >
+        <!-- With R2 the thumbnails are written to the bucket, so they are
+             listed there; here only when the media stays on this machine. -->
+        <div v-if="thumbnails && !remote" :class="FACT">
           <span :class="NAME"
-            >{{ remote ? '缩略图待上传' : '缩略图'
-            }}<small :class="HINT"
+            >缩略图<small :class="HINT"
               >{{ formatCount(thumbnails.local_count) }}个</small
             ></span
           >

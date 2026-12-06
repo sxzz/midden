@@ -11,7 +11,7 @@ const slots = useSlots()
       v-if="title"
       class="section-title text-subtle font-semibold mb-2 mt-0 px-heading text-15"
     >
-      {{ title }}
+      {{ title }}<slot name="title-note" />
     </h2>
     <div
       class="section-body mx-gutter"
