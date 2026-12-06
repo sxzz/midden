@@ -32,34 +32,49 @@ dbs:
       region: auto
       # Upload each file as soon as it is written.
       sync-interval: 1s
-      # Multipart uploads (the daily snapshot): 0.5.18's defaults for R2,
-      # written out to tune here. Each part is one request of this size,
-      # this many at a time.
+      # Files of at least part-size go up as multipart uploads, one request
+      # (a Class A operation) per part, this many parts at a time. 0.5.18's
+      # R2 default of 5 MiB split the daily snapshot (~1.6 GB) into ~310
+      # parts and sent every larger L1 file multipart too; 16 MiB (its
+      # default for Tigris) takes ~100 for the snapshot and leaves most L1
+      # files a single PUT. A streamed upload buffers about
+      # (concurrency + 1) parts in memory, ~48 MiB.
       concurrency: 2
-      part-size: 5MiB
+      part-size: 16MiB
 
-# Compaction: per-minute files are the restore points for the whole
+# Compaction: the 5-minute L1 files are the restore points for the whole
 # retention. They are made from the local L0 files, so compaction downloads
-# nothing. No hourly level: compacting into it downloads every per-minute
-# file since the last one at once, one connection each and all of them
-# streaming until the merge ends; that exhausted the host's network buffers
-# and failed (and its backlog, and the daily snapshot, with it). A restore
-# replays up to a day of per-minute files after the snapshot instead.
+# nothing. No hourly level: compacting into it downloads every L1 file since
+# the last one at once, one connection each and all of them streaming until
+# the merge ends; that exhausted the host's network buffers and failed (and
+# its backlog, and the daily snapshot, with it). A restore replays up to a
+# day of L1 files after the snapshot instead.
+#
+# Each compaction that finds new L0 files lists L0 twice and the whole of L1
+# once (L0 retention runs after it and looks for L1's highest TXID), one
+# Class A operation per 1,000 files. L1 holds ~8 days of files, so the lists
+# grow with the square of the compaction rate: at 1m, ~690 compactions a day
+# listed 8,600 L1 files in 11 requests each, ~8k a day. At 5m: at most 288
+# compactions of 5 requests each.
 levels:
-  - interval: 1m
+  - interval: 5m
 
 # A full snapshot daily (at 00:00 UTC), kept 8 days: every moment of the last
-# 7 days then has a snapshot before it to restore from. Per-minute files go
-# once they are older than the oldest snapshot kept. The bucket locks
+# 7 days then has a snapshot before it to restore from. L1 files go once
+# they are older than the oldest snapshot kept. The bucket locks
 # db/0009/ for 7 days, which must stay within this retention, or deleting an
-# expired snapshot fails (docs/operations.md, Litestream).
+# expired snapshot fails (docs/operations.md, Litestream). Every other day
+# would save only ~1.5k Class A operations per 30 days, for 216h of
+# retention, ~20% more L1 files to list and keep, and up to two days of L1
+# files to replay in a restore.
 snapshot:
   interval: 24h
   retention: 192h
 
-# Each check lists every per-minute file in the bucket (a Class A operation
-# per 1,000); every 15 s by default, hourly is enough without read replicas.
-l0-retention-check-interval: 1h
+# Each check lists every L1 and L0 file in the bucket (a Class A operation
+# per 1,000); every 15 s by default. Every L1 compaction runs the same check,
+# so this timer only repeats it.
+l0-retention-check-interval: 24h
 
 # Sent only while syncs succeed (an idle database included); midden tells the
 # owner when they stop for longer than the backup heartbeat timeout admin
