@@ -1,10 +1,18 @@
 // What language detection reads of a text before any model sees it: the
 // text without links, mentions, hashtags and emoji, and the scripts it is
 // written in. Japanese and Korean are told by their scripts alone (kana,
-// Hangul), which no statistical model beats; text written only in Han
-// characters is Chinese unless it uses forms only Japanese writes, and
-// Chinese is told simplified or traditional by the characters only one of
-// them uses.
+// Hangul), which no statistical model beats; for text written only in Han
+// characters, what its characters say (below) and the model decide
+// between Chinese and Japanese (detect.ts), and Chinese is told simplified
+// or traditional by the characters only one of them writes.
+
+// The web app type-checks this file through the API types without the
+// server's own declarations, so it is referenced here.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./opencc-js.d.ts" />
+import STCharacters from 'opencc-js/dict/STCharacters'
+import TSCharacters from 'opencc-js/dict/TSCharacters'
+import { JAPANESE, JAPANESE_ONLY } from './han.generated.ts'
 
 const URL =
   /\b(?:https?:\/\/|www\.)[^\s<>"'`()（）「」『』【】〈〉《》、。，！？…]+/giu
@@ -109,44 +117,80 @@ export function scriptRule(s: Scripts): 'ja' | 'ko' | 'han' | undefined {
   return undefined
 }
 
-// Character forms only Japanese uses (shinjitai and kokuji), neither
-// simplified nor traditional Chinese.
-const JAPANESE_ONLY = new Set(
-  '気図発楽円対戦広駅売読険様歳関込働畑峠枠辻凪実鉄児県変単価経続歩薬沢浜検験権斉剤済渋獣縦焼乗浄畳縄壌嬢譲醸寝粋酔枢瀬摂専銭潜繊巣総騒増臓蔵帯滝択弾遅庁聴転伝闘徳届悩脳廃払仏辺舗満黙訳揺謡頼覧竜猟緑涙塁霊齢暦歴労録拝抜髪稲黒亜悪圧囲栄営縁桜穏絵拡殻覚巻陥寛歓観偽戯犠拠挙郷暁駆茎恵掲渓継軽鶏芸剣圏倹厳効恒鉱穀砕斎雑桟蚕賛残糸歯釈収従粛処叙奨祥証剰嘱慎髄禅壮捜挿僧憎堕団稚鋳徴懲勅塚逓盗突弐覇繁晩卑碑賓瓶侮併塀穂豊褒墨翻毎麺弥欄隆虜両類戻錬郎廊'.split(
-    '',
-  ),
-)
+// What the Han characters of a text say, from data rather than lists kept
+// by hand: OpenCC's character tables tell simplified from traditional
+// Chinese, and the kanji sets generated from Unihan (`han.generated.ts`,
+// see `generate.ts`) tell forms only Japanese writes (駅, 気, 図) and
+// characters only Chinese writes (们, 這, 关). The sets are built on first
+// use, so read threads, which import this module through the query
+// compiler, never build them.
+interface HanTables {
+  hans: Set<string>
+  hant: Set<string>
+  japaneseOnly: Set<string>
+  japanese: Set<string>
+}
+let tables: HanTables | undefined
 
-// Common characters that only simplified, or only traditional, Chinese
-// writes (about 800 each).
-const SIMPLIFIED =
-  '们这个时说国会对发经过动开关问还进没学样长现见东车听点头书门边让两给话请认识记觉买卖钱员电写爱师乐专业气实应该从为么吗难题网页图视频钟脑机级场间变运节约论线结红绿蓝颜饭馆鸡鱼鸟马龙龟凤风飞闻闪阅读诗词语译谁谈谢课调证议许设访试诉讲谱贝财货贵费资赛赶转轮软轻较辆输远连迟适选递逻郁铁银锅错镜闭闲闹队阳阴阵际陆陈险随隐雾须顺顾预领频额飘饮饱饼驾验骑骗鲜鸭鹅麦黄齐齿龄猫体湾后里帐号灯热张岁带华单厅厂广亲众优伤传儿兴写农冻减几刘则刚创别办务动劳势区医华协单卖卫历压厉县参双变号叹吓员呜咱响哑唤啰团园围图圆圣场坏块坚坛垄垒垫执夺奋奖妈妇妆娱婴宁宝实宠宫宽对寻导寿将尔尘尝层岁岛岭峡币帅师帐带帮库庆应庙废开异弃张弹强归当录彻径忆态怀怜总恶恼悬惊惧惨惯戏战户扑执扩扫扬扰抚抢护报拟拥择挂挡挣挤挥损换据掳摄摆摇摊撑敌数斋断时旷显晒晓晕暂术机杀杂权条来杨极构枪柜标栋树样桥桩梦检椭楼欢欧歼毁毕气汇汉汤沟没沪泪泼泽洁洒浅浇浊测济浏浑浓涌涛涝涨润涩渊渐渔温湿满滚滞滤滥滨灭灵灾炉点炼烁烂烛烟烦烧烫热焕爱爷牵犹狮独狭狱猎献环现玛珑琐电画畅疗疮疯痒痴瘫盏监盘矿码砖础确碍礼祷祸离秃种积称稳穷窃窍窜竞笔笼筑筛简签粮紧纠红约级纪纯纱纲纳纵纷纸纹纺纽线练组细织终绍经结绕绘给络绝统继续绳维绵综绿缓编缘缩缴网罗罚罢职联聪肃肠肤肾肿胀胁脏脑脚脱舰舱艺节芦苏苹茧荐荡荣药莱获营萧蔼虑虫虽蚀蚂蛮补衬袜装见观规视览觉触誉计订认讨让训议讯记讲讶许论设访证评识诈诉词译试诗诚话诞询该详语误说请诸读课谁调谈谊谋谓谢谣谦谨谱贝负贡财责贤败账货质贩贫购贯贴贵贷贸费贺赏赔赖赚赞赠赵趋跃践踪轨轮软轰轻载较辅辈辉输辞辩边达迁过迈运还进远违连迟适选逊递逻遗邓邮邻郁郑酱释里鉴钉针钓钟钢钥钱钻铁铃铜铝银铺链销锁锅锋错锡锦键锻镇镜长门闪闭问闯闲间闷闹闻阀阁阅队阳阴阵阶际陆陈陕险随隐隶难雾静须顶项顺顽顾顿颁预领颇频颗题额颜风飘飞饥饭饮饰饱饲饼馆首驱驳驶驻驾骂骄骆验骑骗骚骤鱼鲁鲜鸡鸣鸦鸭鸽鹅鹰鹿麦黄齐齿龄龙龟'
-const TRADITIONAL =
-  '們這個時說國會對發經過動開關問還進沒學樣長現見東車聽點頭書門邊讓兩給話請認識記覺買賣錢員電寫愛師樂專業氣實應該從為麼嗎難題網頁圖視頻鐘腦機級場間變運節約論線結紅綠藍顏飯館雞魚鳥馬龍龜鳳風飛聞閃閱讀詩詞語譯誰談謝課調證議許設訪試訴講譜貝財貨貴費資賽趕轉輪軟輕較輛輸遠連遲適選遞邏鬱鐵銀鍋錯鏡閉閒鬧隊陽陰陣際陸陳險隨隱霧須順顧預領頻額飄飲飽餅駕驗騎騙鮮鴨鵝麥黃齊齒齡貓體灣後裡帳號燈熱張歲帶華單廳廠廣親眾優傷傳價兒興寫農凍減幾劉則剛創別辦務動勞勢區醫華協單賣衛歷壓厲縣參雙變葉號嘆嚇員嗚咱響啞喚囉團園圍圖圓聖場壞塊堅壇壟壘墊執奪奮獎媽婦妝娛嬰寧寶實寵宮寬對尋導壽將爾塵嘗層歲島嶺峽幣帥師帳帶幫庫慶應廟廢開異棄張彈強歸當錄徹徑憶態懷憐總惡惱懸驚懼慘慣戲戰戶撲執擴掃揚擾撫搶護報擬擁擇掛擋掙擠揮損換據擄攝擺搖攤撐敵數齋斷時曠顯曬曉暈暫術機殺雜權條來楊傑鬆極構槍櫃標棟樹樣橋樁夢檢橢樓歡歐殲毀畢氣匯漢湯溝沒滬淚潑澤潔灑淺澆濁測濟瀏渾濃湧濤澇漲潤澀淵漸漁溫濕滿滾滯濾濫濱滅靈災爐點煉爍爛燭煙煩燒燙熱煥愛爺牽猶獅獨狹獄獵獻環現瑪瓏瑣電畫暢療瘡瘋癢癡癱盞監盤礦碼磚礎確礙禮禱禍離禿種積稱穩窮竊竅竄競筆籠築篩簡簽糧緊糾紅約級紀純紗綱納縱紛紙紋紡紐線練組細織終紹經結繞繪給絡絕統繼續繩維綿綜綠緩編緣縮繳網羅罰罷職聯聰肅腸膚腎腫脹脅髒腦腳脫艦艙藝節蘆蘇蘋範繭薦蕩榮藥萊獲營蕭藹慮蟲雖蝕螞蠻補襯襪裝見觀規視覽覺觸譽計訂認討讓訓議訊記講訝許論設訪證評識詐訴詞譯試詩誠話誕詢該詳語誤說請諸讀課誰調談誼謀謂謝謠謙謹譜貝負貢財責賢敗賬貨質販貧購貫貼貴貸貿費賀賞賠賴賺讚贈趙趨躍踐蹤軌輪軟轟輕載較輔輩輝輸辭辯邊達遷過邁運還進遠違連遲適選遜遞邏遺鄧郵鄰鬱鄭醬釋裏鑑釘針釣鐘鋼鑰錢鑽鐵鈴銅鋁銀鋪鏈銷鎖鍋鋒錯錫錦鍵鍛鎮鏡長門閃閉問闖閒間悶鬧聞閥閣閱隊陽陰陣階際陸陳陝險隨隱隸難霧靜須頂項順頑顧頓頒預領頗頻顆題額顏風飄飛飢飯飲飾飽飼餅館首驅駁駛駐駕罵驕駱驗騎騙騷驟魚魯鮮雞鳴鴉鴨鴿鵝鷹鹿麥黃齊齒齡龍龜'
+// A table is `key value…|key value…`; a character that maps to itself
+// among others (台 → 臺 檯 颱 台) is written by both and says nothing.
+function converted(table: string): Set<string> {
+  const keys = new Set<string>()
+  for (const entry of table.split('|')) {
+    const [key, ...values] = entry.split(' ')
+    if (key && [...key].length === 1 && !values.includes(key)) keys.add(key)
+  }
+  return keys
+}
 
-// Characters the two lists share (首, 鹿, 咱: written the same in both)
-// say nothing either way.
-const SHARED = new Set([...SIMPLIFIED].filter((c) => TRADITIONAL.includes(c)))
-const HANS = new Set([...SIMPLIFIED].filter((c) => !SHARED.has(c)))
-const HANT = new Set([...TRADITIONAL].filter((c) => !SHARED.has(c)))
+function hanTables(): HanTables {
+  if (tables) return tables
+  const toTraditional = converted(STCharacters)
+  const toSimplified = converted(TSCharacters)
+  tables = {
+    hans: new Set([...toTraditional].filter((c) => !toSimplified.has(c))),
+    hant: new Set([...toSimplified].filter((c) => !toTraditional.has(c))),
+    japaneseOnly: new Set(JAPANESE_ONLY),
+    japanese: new Set(JAPANESE),
+  }
+  return tables
+}
+
+export interface HanCounts {
+  /** Characters only simplified Chinese writes. */
+  hans: number
+  /** Characters only traditional Chinese writes. */
+  hant: number
+  /** Forms only Japanese writes. */
+  japanese: number
+  /** Simplified or traditional characters Japanese does not write. */
+  chinese: number
+}
+
+export function hanCounts(text: string): HanCounts {
+  const t = hanTables()
+  const counts: HanCounts = { hans: 0, hant: 0, japanese: 0, chinese: 0 }
+  for (const char of text) {
+    if (t.japaneseOnly.has(char)) counts.japanese++
+    else if (t.hans.has(char)) counts.hans++
+    else if (t.hant.has(char)) counts.hant++
+    else continue
+    if (!t.japanese.has(char) && (t.hans.has(char) || t.hant.has(char)))
+      counts.chinese++
+  }
+  return counts
+}
+
+/** Whether the forms only Japanese writes outnumber the Chinese ones. */
+export const japaneseForms = (c: HanCounts) =>
+  c.japanese > 0 && c.japanese >= c.chinese
 
 /**
- * What the Han characters of a text say: `ja` when it uses a form only
- * Japanese writes, otherwise `zh-Hans` or `zh-Hant` by which characters it
- * has more of, or `zh` when it has none of either.
+ * A Chinese text's script: `zh-Hans` or `zh-Hant` by which characters it
+ * has more of, `zh` when it has none of either.
  */
-export function hanLang(text: string): 'ja' | 'zh-Hans' | 'zh-Hant' | 'zh' {
-  let hans = 0
-  let hant = 0
-  let japanese = 0
-  for (const char of text) {
-    if (HANS.has(char)) hans++
-    else if (HANT.has(char)) hant++
-    if (JAPANESE_ONLY.has(char)) japanese++
-  }
-  // A Japanese form among more simplified than traditional characters is
-  // more likely one both share by accident (the lists overlap: 来, 楽).
-  if (japanese > 0 && japanese >= hans) return 'ja'
+export function chineseScript(text: string): 'zh-Hans' | 'zh-Hant' | 'zh' {
+  const { hans, hant } = hanCounts(text)
   if (hans > hant) return 'zh-Hans'
   if (hant > hans) return 'zh-Hant'
   return 'zh'
@@ -154,7 +198,5 @@ export function hanLang(text: string): 'ja' | 'zh-Hans' | 'zh-Hant' | 'zh' {
 
 /** A Chinese text told simplified or traditional; other languages as given. */
 export function withScript(lang: string, text: string): string {
-  if (lang !== 'zh') return lang
-  const han = hanLang(text)
-  return han === 'ja' ? 'zh' : han
+  return lang === 'zh' ? chineseScript(text) : lang
 }

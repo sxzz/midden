@@ -3,10 +3,13 @@
 // attributes: a BCP 47 tag such as `ja`, `en`, `zh-Hans`, or null when it
 // cannot tell.
 //
-// The scripts decide first (text.ts): kana makes Japanese, Hangul Korean,
-// Han characters alone Chinese (simplified or traditional by the
-// characters only one of them writes, `zh` when none says) unless they
-// use forms only Japanese writes. Everything else goes to fastText's
+// The scripts decide first (text.ts): kana makes Japanese, Hangul Korean.
+// Text in Han characters alone is Japanese when it has more forms only
+// Japanese writes than characters only Chinese writes; else, with no
+// Chinese-only character, when the model is sure (JA_THRESHOLD) it is
+// Japanese, as kana-less headlines and names are (国会議事堂前); else it is
+// Chinese, simplified or traditional by the characters only one of them
+// writes (`zh` when none says). Everything else goes to fastText's
 // language identification model (lid.176.ftz, 176 languages; through the
 // fasttext.wasm.js binding, which ships it), whose answer counts from a
 // probability of THRESHOLD. On the labelled sample (testdata/sample.json
@@ -20,11 +23,13 @@
 // never load it. Detecting without it throws rather than storing a
 // language a later capture would never correct.
 import {
+  chineseScript,
   CJK_WEIGHT,
   cleanText,
   countScripts,
+  hanCounts,
   HANGUL_WEIGHT,
-  hanLang,
+  japaneseForms,
   modelText,
   scriptRule,
   withScript,
@@ -39,6 +44,13 @@ export interface Detected {
 
 /** The model's answer counts from this probability. */
 export const THRESHOLD = 0.4
+/**
+ * Han-only text with no Chinese-only character is Japanese from this
+ * probability. The model alone reads plain simplified Chinese as Japanese
+ * now and then (with 0.8 or more on a few real bios), hence the high bar
+ * and the character check before it.
+ */
+export const JA_THRESHOLD = 0.9
 /** Fewer letters than this (outside CJK and Hangul) say nothing. */
 export const MIN_LETTERS = 4
 /** Nor do CJK or Hangul text lighter than two CJK characters. */
@@ -100,8 +112,15 @@ export function detectLang(text: string | null | undefined): Detected {
   if (rule) {
     if (cjk + hangul < MIN_CJK_WEIGHT) return none
     if (rule === 'ko') return { lang: 'ko', confidence: hangul / total }
-    const lang = rule === 'ja' ? 'ja' : hanLang(clean)
-    return { lang, confidence: cjk / total }
+    if (rule === 'ja') return { lang: 'ja', confidence: cjk / total }
+    const counts = hanCounts(clean)
+    if (japaneseForms(counts)) return { lang: 'ja', confidence: cjk / total }
+    if (!counts.chinese) {
+      const top = predict(modelText(clean))
+      if (top?.label === 'ja' && top.p >= JA_THRESHOLD)
+        return { lang: 'ja', confidence: top.p }
+    }
+    return { lang: chineseScript(clean), confidence: cjk / total }
   }
   if (s.other < MIN_LETTERS) return none
   // CJK and Hangul here are a minority the rules above passed over.

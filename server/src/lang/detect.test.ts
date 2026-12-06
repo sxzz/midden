@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { detectLang, langMatches, MIN_LETTERS, THRESHOLD } from './detect.ts'
-import { cleanText, hanLang } from './text.ts'
+import {
+  detectLang,
+  JA_THRESHOLD,
+  langMatches,
+  MIN_LETTERS,
+  THRESHOLD,
+} from './detect.ts'
+import { chineseScript, cleanText, hanCounts } from './text.ts'
 
 interface Sample {
   bucket: string
@@ -39,10 +45,10 @@ describe('detectLang', () => {
     const results = SAMPLE.map((s) => ({ s, got: detectLang(s.text).lang }))
     const score = (strict: boolean) =>
       results.filter(({ s, got }) => right(got, s, strict)).length
-    // 98.6% by language and 96.4% with the Chinese script, of 363.
+    // 98.6% by language and 97.2% with the Chinese script, of 363.
     expect(SAMPLE).toHaveLength(363)
     expect(score(false)).toBeGreaterThanOrEqual(358)
-    expect(score(true)).toBeGreaterThanOrEqual(350)
+    expect(score(true)).toBeGreaterThanOrEqual(353)
     // Text with no language in it is seldom given one.
     const junk = results.filter(({ s }) => s.lang === 'und' && !s.also)
     expect(junk.filter(({ got }) => got !== null).length).toBeLessThanOrEqual(
@@ -66,7 +72,7 @@ describe('detectLang', () => {
       lang: 'zh-Hans',
     })
     // Kanji forms only Japanese writes.
-    expect(hanLang('駅前広場')).toBe('ja')
+    expect(detectLang('駅前広場')).toMatchObject({ lang: 'ja' })
     // Some English in Japanese, some Japanese in English.
     expect(detectLang('今日はReactのuseEffectでハマった')).toMatchObject({
       lang: 'ja',
@@ -106,6 +112,69 @@ describe('detectLang', () => {
       'https://t.co/abc @bob',
     ])
       expect(detectLang(text)).toEqual({ lang: null, confidence: 0 })
+  })
+})
+
+describe('Han characters alone', () => {
+  test('shinjitai Chinese writes the same are no sign of Japanese', () => {
+    // 突 (U+7A81) is Chinese too; only the glyph differs.
+    expect(detectLang('突然下起了大雨 伞被吹跑了')).toMatchObject({
+      lang: 'zh-Hans',
+    })
+    expect(detectLang('突然下起了大雨 我笑死了')).toMatchObject({ lang: 'zh' })
+    for (const text of ['郎才女貌', '墨西哥卷饼', '翻墙', '这个研究的概念'])
+      expect(detectLang(text).lang, text).toMatch(/^zh/)
+  })
+
+  test('kana-less Japanese: by its forms, else by a sure model', () => {
+    // Forms only Japanese writes (発, 駅, 売, 予).
+    for (const text of [
+      '東京大学合格発表',
+      '新宿駅',
+      '本日発売',
+      '会場限定販売',
+    ])
+      expect(detectLang(text), text).toMatchObject({ lang: 'ja' })
+    // None, and no Chinese-only character either: the model decides.
+    for (const text of ['国会議事堂前', '宮崎駿監督最新作', '原画展開催決定']) {
+      const got = detectLang(text)
+      expect(got.lang, text).toBe('ja')
+      expect(got.confidence).toBeGreaterThanOrEqual(JA_THRESHOLD)
+    }
+    // A Japanese place name in a Chinese sentence still reads Japanese
+    // when nothing else says Chinese.
+    expect(detectLang('我在新宿駅等你')).toMatchObject({ lang: 'ja' })
+  })
+
+  test('traditional Chinese the model takes for Japanese stays Chinese', () => {
+    // The model says ja (0.84) but 點 and 關 are Chinese only.
+    expect(detectLang('郵局幾點關門')).toMatchObject({ lang: 'zh-Hant' })
+    for (const text of [
+      '今天天氣真好，出去走走',
+      '這個研究的概念',
+      '謝謝大家的支持',
+    ])
+      expect(detectLang(text), text).toMatchObject({ lang: 'zh-Hant' })
+  })
+
+  test('counts: simplified, traditional, Japanese-only, Chinese-only', () => {
+    // 国 and 会 are simplified and Japanese alike, 議 traditional and
+    // Japanese alike.
+    expect(hanCounts('国会議事堂')).toEqual({
+      hans: 2,
+      hant: 1,
+      japanese: 0,
+      chinese: 0,
+    })
+    expect(hanCounts('这个駅')).toEqual({
+      hans: 2,
+      hant: 0,
+      japanese: 1,
+      chinese: 2,
+    })
+    expect(chineseScript('臺灣好熱')).toBe('zh-Hant')
+    expect(chineseScript('台湾好热')).toBe('zh-Hans')
+    expect(chineseScript('好耶')).toBe('zh')
   })
 })
 

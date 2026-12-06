@@ -50,7 +50,7 @@ flowchart LR
 | `server/src/users/`     | 用户：管理员与用户、请求的主体（`Principal`、`sees`）、邀请、登录方式、撤销与删除                              |
 | `server/src/agent/`     | Agent API（`/agent/v1`）：读取、并发闸门、参数与筛选、聚合、读写路由                                           |
 | `server/src/query/`     | Agent API 的查询语言：Peggy 语法与生成的解析器、值与成本限制、规范形式、编译成列表的 SQL                       |
-| `server/src/lang/`      | 语言识别：书写系统的规则与 fastText 模型，收藏的语言（`catalog.lang`）由它写入                                 |
+| `server/src/lang/`      | 语言识别：书写系统的规则、生成的汉字集合与 fastText 模型，收藏的语言（`catalog.lang`）由它写入                 |
 | `server/src/usage/`     | 存储用量：R2 分析数据、本月费用、本机与数据库组成、每天的记录、提醒                                            |
 | `server/src/telegram/`  | Bot：命令、消息渲染与分段、投递、媒体发送                                                                      |
 | `server/drizzle/`       | 由 drizzle-kit 生成的数据库迁移，启动时自动应用                                                                |
@@ -180,12 +180,15 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
 `catalog.lang` 是收藏文字的语言：动态的正文，账号的简介。值是 BCP 47 标签：`ja`、`en`、`ko`、`es` 等，中文带书写系统，`zh-Hans`（简体）、`zh-Hant`（繁体），没有一个字分得出时为 `zh`；判断不了为空。`lang/detect.ts` 的 `detectLang(text)` 给出 `{ lang, confidence }`。
 
 - 预处理（`lang/text.ts`）：NFKC，去掉链接、邮箱、`@用户名`、`#话题`、emoji，合并空白。
-- 先按书写系统：有假名（且占假名与汉字的五分之一以上，所以借一个「の」、颜文字里的「ノ」不算）为 `ja`，韩文为 `ko`，只有汉字为中文；这些文字的分量（一个汉字或假名算三个拉丁字母，一个韩文音节算两个）要大于其余的字母。只有汉字的文字，用了只有日文写的字形（`駅`、`気`、`図` 等新字体与国字）为 `ja`，否则按只有简体或只有繁体用的常用字（各约 800 个）多的一方为 `zh-Hans` 或 `zh-Hant`，都没有为 `zh`。
+- 先按书写系统：有假名（且占假名与汉字的五分之一以上，所以借一个「の」、颜文字里的「ノ」不算）为 `ja`，韩文为 `ko`，只有汉字的再分中日；这些文字的分量（一个汉字或假名算三个拉丁字母，一个韩文音节算两个）要大于其余的字母。
+- 只有汉字的文字（`lang/detect.ts`，字的判断在 `lang/text.ts` 的 `hanCounts`）：只有日文写的字形（`駅`、`気`、`図`、`発` 等）不少于只有中文写的字（简体或繁体专用、日文不写的字，如 `们`、`這`、`關`）且至少一个时为 `ja`；否则一个只有中文写的字也没有、而模型以不低于 0.9 的概率判为日文时为 `ja`（`JA_THRESHOLD`；没有假名的标题、名称，如「国会議事堂前」）；其余为中文，按只有简体或只有繁体写的字多的一方为 `zh-Hans` 或 `zh-Hant`，都没有为 `zh`。模型单独判断时会把一些普通的简体中文判为日文（开发库中真实的几条简介，概率 0.8 以上），所以门槛高，且有中文专用字时不问模型。
+- 字从哪里来，都不手写：简繁用 OpenCC 的字符表（依赖 `opencc-js`，只导入 `opencc-js/dict/STCharacters` 与 `TSCharacters` 两个模块，共 64 KB；简转繁表的键是简体字、繁转简表的键是繁体字，两边都有的、或转换结果包括自己的（`台` → `臺 檯 颱 台`）不算；子路径没有类型声明，`lang/opencc-js.d.ts` 补上）。两个汉字集合由 `lang/generate.ts` 生成到 `lang/han.generated.ts` 并提交（`pnpm --filter @midden/server gen:lang`，只在开发时运行：下载按版本和 SHA-256 固定的 Unicode Unihan 数据库 `Unihan.zip`，读 `opencc-js` 的字符表，生成文件的开头写明两者的版本）：只有日文写的字形是常用汉字（`kJoyoKanji`）中不在任何中文标准字表（`kTGH` 通用规范汉字表、`kGB0` GB 2312、`kBigFive` Big5、`kHKGlyph` 香港常用字字形表）、也不在 OpenCC 任何字符表（简繁与港台异体，表示中文文本里会出现，如香港的「啓」「衆」）中的字，Unihan 18.0.0 与 opencc-js 1.4.2 为 211 个；日文写的字是常用汉字与人名用汉字（不含兼容汉字，NFKC 之后不会出现），2947 个。原来手写的约 220 个「日文字形」中有 47 个中文也用同一个码位写（`突`、`郎`、`寝`、`残`、`浜`、`伝` 等，只是字形不同），只有汉字的中文因此会被判为日文。Unihan 或 `opencc-js` 更新后重新生成；`generate.test.ts` 核对生成的字形不在安装的 OpenCC 表中。
 - 其余交给 fastText 的语言识别模型 `lid.176.ftz`（176 种语言）：小写，标点换成空格（模型按空格分词，`much!!` 会是一个没见过的词），去掉少数的中日韩文字（不然 `EN/日` 里一个「日」压过周围的英文），模型的概率不到 0.4 为空。
 - 太短的为空：书写系统判断的少于两个汉字（或三个韩文音节），交给模型的少于 4 个字母。
 - 只在写入时识别（`facets.ts` 的 `facetsOf`，随版本变化，见上面「查询语言」的写入一条），读取线程不识别、不加载模型。模型加载是异步的而写入是同步的，所以写 catalog 的两个进程在 `openRuntime` 里先加载（约 50 毫秒，每个进程约 19 MB）；没加载就识别会抛错，而不是写下一个以后不会再改的空值。测试由 `server/src/testing/setup.ts` 加载。
 - 接口：`/v1` 的收藏（列表、详情、版本、公开分享）有 `lang`；引用、转发、引用它的动态与动态的作者，链接到已保存的收藏时有 `saved_lang`（那个收藏的语言，账号为简介的语言，也用于名字）；置顶动态、关注变化的账号、关系图谱与对比的节点、采集记录与成员有 `lang`。版本页用的是最新版本的语言。公开分享中链接不到的账号去掉 `lang`。Agent API 的动态、被引用的动态与账号有 `lang`。
 - 网页：`index.html` 为 `<html lang="zh-CN">`，界面是中文；每处显示收藏文字的元素在知道语言时带 `lang`（浏览器据此选字形、断行，读屏软件据此发音），不知道时不写，沿用页面的语言。收藏详情页在 UID、UUID 前写「语言」，知道时才有（账号为简介的语言）：中文名称，常见的几种在 `lang-name.ts` 中写定（`zh-Hans` 简体中文、`zh-Hant` 繁体中文、`zh` 中文、`ja` 日语、`en` 英语、`ko` 韩语等，各浏览器写法一样），其余用浏览器的 `Intl.DisplayNames`，它也不认识的照写标签。没有的：媒体的替代文本（没有识别）、筛选里的作者名（按动态的作者名分组，没有账号）、关系图谱画在画布上的名字。
+- 数据的许可：Unihan 按 [Unicode License v3](https://www.unicode.org/license.txt)，OpenCC 的字典按 Apache-2.0（`opencc-js` 本身为 MIT）。
 - 模型与许可：模型随依赖 `fasttext.wasm.js`（MIT，fastText 编译成 WebAssembly）发布在它的包里（`dist/models/language-identification/assets/lid.176.ftz`，938 KB），镜像里由 `pnpm deploy --prod` 一起装上，不另外 COPY。模型来自 fastText（Facebook/Meta），按 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 发布：A. Joulin, E. Grave, P. Bojanowski, T. Mikolov, _Bag of Tricks for Efficient Text Classification_；A. Joulin et al., _FastText.zip: Compressing text classification models_（<https://fasttext.cc/docs/en/language-identification.html>）。
 
 ### 评估
@@ -205,7 +208,8 @@ Agent API 的 `q`、网页收藏列表 `GET /v1/collections` 的 `q` 和收藏�
 - 平台的 `lang`：存下的数据里没有（X 的 `lang` 只在原始响应里）。开发库里还留着的原始响应中有 112 条真实动态带 X 的 `lang`：X 对 85.7%，fastText 99.1%；X 常把只有汉字的短中文判为 `ja`。
 - 阈值：0 到 0.1 时 97.6%，键盘乱按、文件名、版本号这类也被判成某种语言；0.35 到 0.45 最高，98.4%，错判降到 0.5%；取 0.4。再高则有语言的短文本也判不出，0.6 为 97.4%，0.8 为 95.2%。
 - 选 fastText：比 CLD3 高 3 个点（主要在短文本与没有语言的文本上；不做预处理时 CLD3 把 `lol` 判为乌克兰语，概率 0.97），快 4 倍，语言多，概率可用作阈值。两个绑定都很少维护：`fasttext.wasm.js` 1.0.0 发布于 2024-04（每月约 24 万次下载，解包 3.4 MB，含模型与两份 wasm），`cld3-asm` 4.0.0 发布于 2023-12（每月约 44 万次，6.6 MB）；fastText 的模型与 wasm 不再变化，绑定只是加载它们。
-- 测试（`lang/detect.test.ts`）在样本上要求不低于上面的数（358/363 按语言，350/363 含书写系统）。
+- 只有汉字的文字（`FACETS_VERSION` 3）：样本中 95 条只有汉字的，按语言都对，含书写系统从 87 条到 90 条（余下 5 条没有一个字分得出简繁，如「晚安」「下雨了」，为 `zh`）；全部 363 条含书写系统从 350 到 353，15 字以内从 37/44 到 39/44。另编的 40 条（只有汉字的简体与繁体短句、没有假名的日文标题与名称、中文里夹日文地名）从 23 条到 37 条，错的是「我在新宿駅等你」「今天去了渋谷」（判为 `ja`）和「新刊予約開始」（判为 `zh-Hant`，模型 `ja` 只有 0.39）。比较过的其他做法：只用字表 32/40；只有汉字的全交给模型 30/40，且在开发库真实的简体中文上错 12 条；GlotLID v4（每个进程多约 180–500 MB）33–34/40；OpenLID v1、v3 与 NLLB 的 LID 能直接给出简繁标签，但简繁判断不如 OpenCC，只有汉字的中文也常判错，OpenLID 为 GPL-3.0、NLLB 为 CC BY-NC，原版 1.2 GB 也无法用 `fasttext.wasm.js` 加载。
+- 测试（`lang/detect.test.ts`）在样本上要求不低于上面的数（358/363 按语言，353/363 含书写系统）。
 
 ## 删除媒体
 
