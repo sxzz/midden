@@ -190,6 +190,18 @@ test('a refused `orig` falls back to 4096x4096, large, then the plain address', 
   expect(mediaFallbacks('https://media.test/a.jpg?name=orig')).toEqual([])
 })
 
+test("a refused banner falls back to an old banner's 2:1 size, then 1500x500", () => {
+  const banner =
+    'https://pbs.twimg.com/profile_banners/900000000000000404/1300000000'
+  expect(mediaFallbacks(banner)).toEqual([
+    `${banner}/ipad_retina`,
+    `${banner}/1500x500`,
+  ])
+  // A size already, or off the CDN: nothing else to ask for.
+  expect(mediaFallbacks(`${banner}/600x200`)).toEqual([])
+  expect(mediaFallbacks('https://media.test/profile_banners/1/2')).toEqual([])
+})
+
 test('an old GIF avatar keeps its format in its 200 px size', () => {
   expect(
     avatarThumbnail('https://pbs.twimg.com/profile_images/1000/fixture.gif'),

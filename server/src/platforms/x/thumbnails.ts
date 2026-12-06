@@ -11,6 +11,13 @@ import { externalThumbnailFallbacks } from './external.ts'
 // size. Profile images come in fixed sizes by suffix (_normal 48, _bigger
 // 73, _200x200, _400x400, none for the upload), banners by a last path
 // segment (300x100, 600x200, 1500x500 and others).
+//
+// Banners uploaded before X's 3:1 headers (2014) were 2:1. Checked on
+// 2026-12-06 with two from 2012 and 2013: the CDN answers 404 for their
+// bare address, which names the upload, and serves the sizes, of which
+// `ipad_retina` (1252x626) is the whole picture at its own resolution;
+// `1500x500` is it enlarged and cut to 3:1. For a later banner the bare
+// address is the 1500x500 upload and `ipad_retina` a 2:1 cut of it.
 
 const CDN = 'pbs.twimg.com'
 /** The long edge of `name=small`. */
@@ -20,6 +27,10 @@ const MEDIA_PATH =
 const AVATAR =
   /^(\/profile_images\/\d+\/[^/]+?)(_normal|_bigger|_mini|_x96|_200x200|_400x400)?(\.\w+)?$/
 const BANNER = /^(\/profile_banners\/\d+\/\d+)(?:\/[^/]+)?$/
+const BARE_BANNER = /^\/profile_banners\/\d+\/\d+$/
+// Sizes asked for when a banner's bare address is refused: the 2:1
+// picture old banners have, then the largest 3:1 one.
+const BANNER_FALLBACKS = ['ipad_retina', '1500x500']
 
 function cdnURL(value: string): URL | undefined {
   try {
@@ -98,13 +109,15 @@ export function bannerThumbnail(banner: string): string | undefined {
 const FALLBACK_NAMES = ['4096x4096', 'large']
 
 /**
- * What to download instead when the CDN refuses an avatar's upload, or a
- * post image's `orig` (or YouTube an external media's thumbnail, see
- * `externalThumbnailFallbacks`): X
- * answers 404 for it on some images. The next sizes down, then the address
+ * What to download instead when the CDN refuses an avatar's upload, a
+ * banner's bare address, or a post image's `orig` (or YouTube an external
+ * media's thumbnail, see `externalThumbnailFallbacks`). For `orig`, which X
+ * answers 404 for on some images: the next sizes down, then the address
  * without any query, which serves its default size; on 2026-12-02 one image
  * answered 404 to every `name` (and `format`) and 200 only to the plain
- * `/media/<id>.jpg`.
+ * `/media/<id>.jpg`. For an old banner: `BANNER_FALLBACKS`. The asset then
+ * records the address it got (`source_url`) and keeps the banner's key, so
+ * later captures of the same banner reuse that file.
  */
 export function mediaFallbacks(image: string): string[] {
   const external = externalThumbnailFallbacks(image)
@@ -117,6 +130,13 @@ export function mediaFallbacks(image: string): string[] {
     url.pathname = `${avatar[1]}_normal${avatar[3] ?? ''}`
     return [url.href]
   }
+  if (url && BARE_BANNER.test(url.pathname))
+    return BANNER_FALLBACKS.map((size) => {
+      const next = new URL(url)
+      next.pathname += `/${size}`
+      next.search = ''
+      return next.href
+    })
   if (!url || !url.pathname.startsWith('/media/')) return []
   if (url.searchParams.get('name') !== 'orig') return []
   const sized = FALLBACK_NAMES.map((name) => {
