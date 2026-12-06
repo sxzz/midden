@@ -38,6 +38,7 @@ import { deleteSourceResponses } from '#raw/responses.ts'
 import { collectRawGarbage, sweepRawUploads } from '#raw/upload.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { failCapture } from './lifecycle.ts'
+import { repairMediaUrls } from './media-url-repair.ts'
 import { dropAllSummaries } from './record-summaries.ts'
 import { pruneStaging } from './staging.ts'
 import type { Transaction } from '#db/client.ts'
@@ -107,6 +108,8 @@ export async function runMaintenance(
     await step('facets', () =>
       refreshFacets(ctx, () => ctx.queue.status().idle),
     )
+  // One-off, see media-url-repair.ts.
+  if (slim) await step('media url repair', () => repairMediaUrls(ctx))
   if (slim) await step('free pages', () => releaseFreePages(ctx))
   if (errors.length) throw new AggregateError(errors, 'maintenance failed')
 }

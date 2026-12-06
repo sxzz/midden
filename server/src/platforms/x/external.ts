@@ -88,16 +88,18 @@ export function externalMedia(
     true,
   )
   if (!image) return { media }
-  return {
-    media,
-    thumbnail: Resource.fromPartial({
-      url: image.href,
-      kind: 'image',
-      purpose: EXTERNAL_PURPOSE,
-      // The address names the image: a later capture reuses the file.
-      immutableKey: `x:external:${image.href}`,
-    }),
-  }
+  return { media, thumbnail: externalThumbnail(image.href) }
+}
+
+/** The resource of an external media's thumbnail at this address. */
+export function externalThumbnail(image: string): Resource {
+  return Resource.fromPartial({
+    url: image,
+    kind: 'image',
+    purpose: EXTERNAL_PURPOSE,
+    // The address names the image: a later capture reuses the file.
+    immutableKey: `x:external:${image}`,
+  })
 }
 
 /**
