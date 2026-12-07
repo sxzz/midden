@@ -219,6 +219,21 @@ export default defineConfig({
     ],
   ],
   shortcuts: [
+    // A bar that floats over the page: translucent, blurring what passes
+    // under it (the bottom bar, the sticky headers and page tabs), by
+    // 1.25rem or as given (`frosted-[0.75rem]`). The blur is a layer behind
+    // the bar's content, not on the bar: Safari 26 on iOS colours the room
+    // under its toolbar and the status bar after a fixed or sticky bar at
+    // that edge, and a backdrop-filter on the bar makes it give up and
+    // fill with the page's colour, kept through a change of theme
+    // (WebKit's `LocalFrameView::fixedContainerEdges`). The bar is
+    // positioned and has a z-index, so the layer stays inside it; its own
+    // background, at least 75% opaque, is what Safari takes.
+    [
+      /^frosted(?:-\[(.+)\])?$/,
+      ([, blur = '1.25rem']) =>
+        `before:(content-empty pointer-events-none absolute inset-0 -z-1 rounded-[inherit] backdrop-saturate-180 backdrop-blur-[${blur}])`,
+    ],
     {
       // A control that shades while pressed, and under a hovering pointer,
       // unless disabled (a link is never :disabled, so it always does).
@@ -233,9 +248,6 @@ export default defineConfig({
       // A round icon-only button; its size comes with it (`icon-button size-9`).
       'icon-button':
         'grid place-items-center rounded-full text-subtle pressable',
-      // A bar that floats over the page: translucent, blurring what passes
-      // under it (the bottom bar, the column's header, Telegram's chip).
-      frosted: 'backdrop-saturate-180 backdrop-blur-[1.25rem]',
       // The card of a grouped list or chart, edged by a 1px ring (a hairline
       // on light's white page, none in the dark or on a sheet). The ring is
       // inside the card, so a sticky header or a clipping box that meets the

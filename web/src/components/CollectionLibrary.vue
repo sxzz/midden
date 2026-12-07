@@ -860,7 +860,7 @@ const H1 = 'min-w-0 truncate text-17 font-semibold rail:(text-19 font-bold)'
     <h1 v-if="untitled" class="visually-hidden sr-only">{{ title }}</h1>
     <header
       v-else-if="!settingsSplit"
-      class="bar px-heading pt-2.5 flex gap-1 min-h-12 items-center rail:(mb-2 py-1 bg-page/85 min-h-13.25 top-[var(--app-inset-top)] sticky z-10 backdrop-blur-[0.75rem] backdrop-saturate-180)"
+      class="bar px-heading pt-2.5 flex gap-1 min-h-12 items-center rail:(mb-2 py-1 frosted-[0.75rem] bg-page/85 min-h-13.25 top-[var(--app-inset-top)] sticky z-10)"
       :class="home ? 'pb-0.5' : 'pb-3'"
       data-page-head
     >

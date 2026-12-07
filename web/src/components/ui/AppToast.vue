@@ -72,10 +72,16 @@ onBeforeUnmount(() => {
 <template>
   <div ref="home" class="contents">
     <!-- A popover is given a box, border and colours of its own by default:
-         what is set here takes them all back. -->
+         what is set here takes them all back. Its ::backdrop is not drawn:
+         open all the time, the region would otherwise lay one over the
+         whole window, and Safari on iOS, which colours its toolbar and
+         status bar after what it hits at the window's edges (in the top
+         layer too, whatever pointer-events say), takes it for a dimming
+         layer and keeps its first colour through scrolling and a change of
+         theme. -->
     <div
       ref="region"
-      class="text-inherit m-0 py-0 pl-[calc(var(--app-inset-left)+var(--gutter))] pr-[calc(var(--app-inset-right)+var(--gutter))] border-0 bg-transparent flex h-auto w-auto pointer-events-none [font:inherit] [transition:bottom_220ms_ease] inset-x-0 bottom-[max(1.5rem,calc(var(--app-inset-bottom)+0.75rem),calc(var(--tab-bar-offset,0px)+0.75rem))] top-auto justify-center fixed z-50 overflow-visible"
+      class="text-inherit m-0 py-0 pl-[calc(var(--app-inset-left)+var(--gutter))] pr-[calc(var(--app-inset-right)+var(--gutter))] border-0 bg-transparent flex h-auto w-auto pointer-events-none [font:inherit] [transition:bottom_220ms_ease] inset-x-0 bottom-[max(1.5rem,calc(var(--app-inset-bottom)+0.75rem),calc(var(--tab-bar-offset,0px)+0.75rem))] top-auto justify-center fixed z-50 overflow-visible backdrop:hidden"
       popover="manual"
       data-layer="passive"
       role="status"

@@ -143,7 +143,7 @@ const viewProps = computed(() =>
     "
   >
     <header
-      class="bar px-heading pt-2.5 flex gap-1 min-h-12 items-center rail:(mb-2 py-1 bg-page/85 min-h-[3.3125rem] top-[var(--app-inset-top)] sticky z-10 backdrop-blur-[0.75rem] backdrop-saturate-180)"
+      class="bar px-heading pt-2.5 flex gap-1 min-h-12 items-center rail:(mb-2 py-1 frosted-[0.75rem] bg-page/85 min-h-[3.3125rem] top-[var(--app-inset-top)] sticky z-10)"
       :class="nested ? 'pb-3' : 'pb-0.5'"
       data-page-head
     >

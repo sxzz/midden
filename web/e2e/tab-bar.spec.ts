@@ -96,6 +96,8 @@ async function mock(page: Page, perspectives = [OWN, OTHER]) {
   return graphs
 }
 const bar = (page: Page) => page.getByRole('navigation', { name: '主导航' })
+/** The bar whether or not it is hidden (and so out of the accessibility tree). */
+const barBox = (page: Page) => page.locator('[data-tab-bar-nav]')
 const tab = (page: Page, name: string) =>
   bar(page).getByRole('link', { name, exact: true })
 const shown = (page: Page) =>
@@ -184,7 +186,7 @@ test('hides on scrolling down and returns on scrolling up', async ({
   await page.mouse.move(195, 400)
   for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 200)
   await hidden(page)
-  await expect(bar(page)).toHaveCSS('opacity', '0')
+  await expect(barBox(page)).toHaveCSS('opacity', '0')
   await page.mouse.wheel(0, -120)
   await shown(page)
   await expect(bar(page)).toHaveCSS('opacity', '1')
@@ -381,4 +383,110 @@ test('titles a post and an account by what they are', async ({ page }) => {
   await expect(page).toHaveTitle('账号 · Midden')
   await page.goto('/settings')
   await expect(page).toHaveTitle('设置 · Midden')
+})
+
+/**
+ * What Safari 26 on iOS reads at an edge of the window to colour the room
+ * under its toolbar and the status bar, as WebKit's
+ * `LocalFrameView::fixedContainerEdges` finds it: the box hit 4px inside the
+ * edge's midpoint, up to the first fixed or sticky ancestor at least 90% as
+ * wide as the window. A backdrop-filter on any box on that way makes the
+ * colour "multiple": Safari fills with the page's colour instead, and keeps
+ * that fill when the theme changes. Otherwise the container's background,
+ * opaque from 75% up, is the colour: given here as its `rgb` (0–255) and
+ * `alpha`. `null` when nothing fixed is there.
+ */
+const safariEdge = (page: Page, side: 'top' | 'bottom') =>
+  page.evaluate((side) => {
+    const y = side === 'top' ? 4 : innerHeight - 5
+    let box = document.elementFromPoint(innerWidth / 2, y)
+    let filtered = false
+    for (; box; box = box.parentElement) {
+      const style = getComputedStyle(box)
+      if (style.backdropFilter !== 'none') filtered = true
+      const fixed = style.position === 'fixed' || style.position === 'sticky'
+      if (fixed && box.getBoundingClientRect().width >= innerWidth * 0.9) {
+        // `rgba(r, g, b, a)`, or `color(srgb r g b / a)` from color-mix.
+        const srgb = style.backgroundColor.startsWith('color(')
+        const [r, g, b, a = 1] = style.backgroundColor
+          .match(/[\d.]+/g)!
+          .map(Number)
+        return {
+          label: box.getAttribute('aria-label'),
+          filtered,
+          rgb: [r, g, b].map((v) => Math.round(srgb ? v! * 255 : v!)),
+          alpha: a,
+        }
+      }
+    }
+    return null
+  }, side)
+
+test('gives Safari a solid colour under its toolbar and status bar', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(40)
+  await shown(page)
+  // The bar, still frosted, behind its content rather than on itself.
+  await expect(bar(page)).toHaveCSS('backdrop-filter', 'none')
+  expect(
+    await bar(page).evaluate(
+      (nav) => getComputedStyle(nav, '::before').backdropFilter,
+    ),
+  ).toContain('blur')
+  // --card, in each theme: Safari's fill, as the bar over the page.
+  for (const [scheme, rgb] of [
+    ['light', [255, 255, 255]],
+    ['dark', [30, 30, 30]],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await expect
+      .poll(() => safariEdge(page, 'bottom'))
+      .toEqual({ label: '主导航', filtered: false, rgb, alpha: 0.88 })
+  }
+  // The page's tabs, stuck at the top, are the status bar's colour.
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await expect
+    .poll(() => safariEdge(page, 'top'))
+    .toEqual({ label: '类型', filtered: false, rgb: [18, 18, 18], alpha: 0.85 })
+})
+
+test('leaves no backdrop over the edges while nothing is open', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(40)
+  // An element in the top layer has a ::backdrop over the whole window.
+  // WebKit's tint hit-tests the edges ignoring pointer-events, takes such
+  // a backdrop for a dimming layer and keeps the colour it had: the
+  // toast's region, open all the time, would freeze Safari's bars.
+  const backdrops = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(':popover-open, dialog[open]')].map(
+        (el) => getComputedStyle(el, '::backdrop').display,
+      ),
+    )
+  expect(await page.locator('[role="status"]:popover-open').count()).toBe(1)
+  expect(await backdrops()).toEqual(['none'])
+})
+
+test('leaves the bottom edge to the page while hidden', async ({ page }) => {
+  await mock(page)
+  await page.goto('/')
+  await expect(page.locator('.row')).toHaveCount(40)
+  await page.mouse.move(195, 400)
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 200)
+  await hidden(page)
+  // Safari keeps a fixed edge's colour while its box is out of sight but
+  // visible; hidden, the bar lets the page show under the toolbar (and
+  // leaves the accessibility tree).
+  await expect(barBox(page)).toHaveCSS('visibility', 'hidden')
+  await expect(bar(page)).toHaveCount(0)
+  await page.mouse.wheel(0, -120)
+  await shown(page)
+  await expect(bar(page)).toHaveCSS('visibility', 'visible')
 })

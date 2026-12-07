@@ -16,6 +16,9 @@ import TabIcon from './ui/TabIcon.vue'
 // The bottom bar of the owner's app on a phone: Explore, Relations, Settings. It slides
 // away while the page scrolls down and back as soon as it scrolls up, as
 // X's does. Wider windows have the rail (SideRail) instead.
+// Away, it is also invisible once it has slid off: Safari 26 on iOS keeps
+// colouring the room under its toolbar after a fixed bar that has left the
+// edge but is still visible, and the page shows there instead.
 const route = useRoute()
 const { active, links, tap } = useTabLinks()
 const scroll = shallowRef(scrollStart())
@@ -90,7 +93,7 @@ onUnmounted(() => {
 
 <template>
   <nav
-    class="pb-[var(--tab-bar-inset)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] bg-card/88 shadow-[0_-1px_0_var(--separator)] [transition:translate_220ms_ease,opacity_220ms_ease] inset-x-0 bottom-0 fixed z-20 frosted data-[hidden]:(opacity-0 pointer-events-none translate-y-full) motion-reduce:transition-none"
+    class="pb-[var(--tab-bar-inset)] pl-[var(--app-inset-left)] pr-[var(--app-inset-right)] frosted bg-card/88 shadow-[0_-1px_0_var(--separator)] [transition:translate_220ms_ease,opacity_220ms_ease,visibility_220ms] inset-x-0 bottom-0 fixed z-20 data-[hidden]:(opacity-0 invisible pointer-events-none translate-y-full) motion-reduce:transition-none"
     :data-hidden="hidden ? '' : undefined"
     aria-label="主导航"
     data-tab-bar-nav

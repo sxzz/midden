@@ -258,6 +258,11 @@ html.host-control-row {
       0 0 0 0.5px var(--separator),
       0 2px 8px rgba(0, 0, 0, 0.08);
   }
+  /* The chip blurs by itself (above); the tabs' own frost (`frosted`) would
+     blur it twice. */
+  html.host-control-row .row-chip::before {
+    content: none;
+  }
   html.host-control-row main:not(:has(.page-tabs)) [data-row-title] {
     padding: 0 14px;
     overflow: hidden;

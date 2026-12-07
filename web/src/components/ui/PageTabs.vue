@@ -22,7 +22,7 @@ function tabFeedback(selected: boolean) {
 
 <template>
   <nav
-    class="page-tabs row-chip mb-3 bg-page/85 flex h-13.25 shadow-[inset_0_-1px_0_var(--separator)] items-stretch top-[calc(var(--app-inset-top)+var(--page-header-height,0px))] sticky z-9 backdrop-blur-[0.75rem] backdrop-saturate-180"
+    class="page-tabs row-chip mb-3 frosted-[0.75rem] bg-page/85 flex h-13.25 shadow-[inset_0_-1px_0_var(--separator)] items-stretch top-[calc(var(--app-inset-top)+var(--page-header-height,0px))] sticky z-9"
     :aria-label="label"
   >
     <AppLink

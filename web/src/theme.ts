@@ -18,11 +18,12 @@ export const darkTheme = shallowRef<WritableComputedRef<boolean>>()
 
 /**
  * After the class `dark` changes, wherever it is set (here, host.ts): the
- * browser's own chrome (the address bar, Safari's toolbar, the status bar
- * of an app on the home screen) takes the page's colour. `color-scheme`
+ * browser's own chrome (Chrome's address bar, an installed app's title bar,
+ * Safari's bars before Safari 26) takes the page's colour. `color-scheme`
  * and the canvas follow the class in CSS. Safari repaints its bars for a
  * new theme-color element, not for a changed attribute, so the element is
- * replaced.
+ * replaced. Safari 26 reads no theme-color: it colours its bars after the
+ * bars at the window's edges (`frosted` in uno.config.ts) or the page.
  */
 export function syncThemeColor() {
   const color = getComputedStyle(document.documentElement).backgroundColor

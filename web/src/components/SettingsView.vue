@@ -119,7 +119,7 @@ const FACT =
   'fact hairline-between flex min-h-12 items-center gap-3 px-inset py-2.75 text-16 text-text [--hairline-start:var(--inset)]'
 const NAME = 'min-w-0 flex-1'
 const COLUMN_HEAD =
-  'sticky top-[var(--app-inset-top)] z-5 min-h-[3.3125rem] flex items-center gap-3 bg-page/85 px-inset py-1 backdrop-saturate-180 backdrop-blur-[0.75rem]'
+  'sticky top-[var(--app-inset-top)] z-5 min-h-[3.3125rem] flex items-center gap-3 bg-page/85 px-inset py-1 frosted-[0.75rem]'
 const HEADING = 'm-0 truncate text-19 font-bold'
 const ENTRY_ICONS = {
   globe: 'i-lucide-globe',
