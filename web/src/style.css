@@ -303,22 +303,28 @@ textarea {
     font-size: max(16px, 1em) !important;
   }
 }
-/* A double tap is a tap, not a zoom. Pinching the page still works in a
-   browser, not in Telegram (host.ts), and the media viewer does its own
-   double-tap and pinch zoom. The copy puts no space between Chinese and
-   Latin letters or digits (copy-spacing.test.ts): the browser adds the gap
-   itself (Chrome 140+, Safari 18.4+; elsewhere the text is simply tight). */
-html {
-  touch-action: manipulation;
-  text-autospace: normal;
-}
-html.no-zoom {
+/* The page does not zoom, by pinch or double tap, in a browser, an
+   installed app or Telegram: the app has its own text size (Settings,
+   eleven steps), Safari's page zoom and the system's Zoom still work, and
+   the media viewer zooms its images itself (its own touch-action). A double
+   tap is a tap. touch-action is not inherited and the root's stops at the
+   nearest scroll container (a sheet's content, a list or pane that
+   scrolls, a popover), so every element carries it, at zero specificity:
+   any rule of a component's own wins. Safari's gesture events (main.ts)
+   and, in Telegram, the viewport (host.ts) back it up. */
+:where(*, ::before, ::after, ::backdrop) {
   touch-action: pan-x pan-y;
+}
+/* The copy puts no space between Chinese and Latin letters or digits
+   (copy-spacing.test.ts): the browser adds the gap itself (Chrome 140+,
+   Safari 18.4+; elsewhere the text is simply tight). */
+html {
+  text-autospace: normal;
 }
 /* Swiping right navigates back (EdgeBack): the page's own sideways pans are left to
    it, while what scrolls sideways keeps its own (touch-action stops at a
    scroll container). */
-html.no-zoom.swipe-back {
+html.swipe-back {
   touch-action: pan-y;
 }
 /* A hashtag or a mention is one word: no gap after its # or @ (TightText).

@@ -1000,7 +1000,7 @@ const BAR_BUTTON =
          still reaches the controls, and their rings stay visible. -->
     <div
       ref="stage"
-      class="stage inset-0 absolute overflow-hidden touch-pan-y touch-pinch-zoom focus:outline-none"
+      class="stage [touch-action:pan-y_pinch-zoom] inset-0 absolute overflow-hidden focus:outline-none"
       tabindex="-1"
       autofocus
     />
@@ -1124,7 +1124,7 @@ const BAR_BUTTON =
       <div
         v-if="list.length > 1"
         ref="strip"
-        class="strip px-[calc(50%-1.125rem)] py-1 overscroll-x-contain flex gap-1 cursor-grab pointer-events-auto select-none [scrollbar-width:none] overflow-x-auto snap-x snap-mandatory touch-pan-x [&::-webkit-scrollbar]:hidden"
+        class="strip px-[calc(50%-1.125rem)] py-1 overscroll-x-contain flex gap-1 cursor-grab pointer-events-auto select-none [scrollbar-width:none] [touch-action:pan-x] overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden"
         role="group"
         aria-label="媒体缩略图"
         @scroll.passive="stripScrolled"

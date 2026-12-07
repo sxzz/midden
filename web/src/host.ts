@@ -346,9 +346,6 @@ export function dressBrowser(proxy: WebviewProxy): () => void {
   return () => observer.disconnect()
 }
 
-/** On <html> in Telegram, where the page does not zoom (style.css). */
-const NO_ZOOM = 'no-zoom'
-
 export function setupHost(back: () => void = () => history.back()) {
   // Lets the collection be reviewed in both schemes outside Telegram.
   const forced = new URLSearchParams(location.search).get('theme')
@@ -360,20 +357,15 @@ export function setupHost(back: () => void = () => history.back()) {
     const proxy = telegramBrowser()
     return proxy ? dressBrowser(proxy) : () => {}
   }
-  // The page does not zoom in Telegram, as Telegram's own screens do not;
-  // Text size in Settings makes the text larger instead, and the media viewer zooms
-  // its own. The viewport stops a pinch in Telegram's web views, the class
-  // (style.css) a browser's that ignores it, `gesturestart` the trackpad's
-  // on a Mac.
-  const root = document.documentElement
+  // The page does not zoom anywhere (style.css); in Telegram's web views
+  // the viewport stops a pinch as well, as Telegram's own screens do not
+  // zoom. A browser's viewport is left alone: Safari ignores it, and
+  // Chrome follows touch-action.
   const viewport = document.querySelector<HTMLMetaElement>(
     'meta[name="viewport"]',
   )
   const pinchable = viewport?.content
   if (viewport) viewport.content += ', maximum-scale=1, user-scalable=no'
-  root.classList.add(NO_ZOOM)
-  const stopZoom = (event: Event) => event.preventDefault()
-  document.addEventListener('gesturestart', stopZoom)
   const theme = () => {
     applyScheme(tg.dark() ? 'dark' : 'light')
     paintChrome(tg)
@@ -399,8 +391,6 @@ export function setupHost(back: () => void = () => history.back()) {
     tg.backButton.onClick(back),
   ]
   return () => {
-    document.removeEventListener('gesturestart', stopZoom)
-    root.classList.remove(NO_ZOOM)
     if (viewport && pinchable !== undefined) viewport.content = pinchable
     for (const stop of stops) stop()
     clearInsets()

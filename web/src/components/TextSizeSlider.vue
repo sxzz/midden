@@ -92,7 +92,7 @@ onBeforeUnmount(end)
         />
       </div>
       <input
-        class="m-0 appearance-none bg-transparent h-11 w-full cursor-pointer relative touch-pan-y focus-visible:outline-none"
+        class="m-0 appearance-none bg-transparent h-11 w-full cursor-pointer [touch-action:pan-y] relative focus-visible:outline-none"
         type="range"
         aria-label="字号"
         min="0"

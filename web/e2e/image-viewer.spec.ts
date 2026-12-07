@@ -89,6 +89,21 @@ async function openViewer(page: Page) {
 test.describe('from a post', () => {
   test.beforeEach(({ page }) => openViewer(page))
 
+  test('keeps its own pinch and double tap under the global no-zoom rule', async ({
+    page,
+  }) => {
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('.stage')).toBeVisible()
+    const touchAction = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => getComputedStyle(el).touchAction)
+    expect(await touchAction('.stage')).toBe('pan-y pinch-zoom')
+    expect(await touchAction('.strip')).toBe('pan-x')
+    expect(await touchAction('.pswp')).toBe('none')
+  })
+
   test('icon controls, keyboard navigation and native image context menu', async ({
     page,
   }) => {

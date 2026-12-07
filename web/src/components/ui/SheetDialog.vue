@@ -759,7 +759,7 @@ dialog.sheet-dialog::backdrop {
     border-radius: inherit;
     background: none;
     box-shadow: none;
-    touch-action: pan-x pinch-zoom;
+    touch-action: pan-x;
   }
   dialog.sheet-card[data-keyboard] .sheet-panel {
     padding-bottom: 0.5rem;
@@ -796,7 +796,7 @@ dialog.sheet-dialog::backdrop {
     padding-block: var(--ring-room);
     overflow-y: auto;
     overscroll-behavior: contain;
-    touch-action: pan-x pan-y pinch-zoom;
+    touch-action: pan-x pan-y;
   }
   .sheet-card .sheet-actions {
     display: flex;

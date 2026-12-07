@@ -30,3 +30,17 @@ test('no class of a component is also a UnoCSS utility', async () => {
   }
   expect(clashes).toEqual([])
 })
+
+// presetWind4's `touch-pan-*` and `touch-pinch-zoom` combine registered
+// custom properties that have no initial value, so the declaration is
+// invalid and the element is left at `auto` (UNOCSS.md).
+test('no template uses the touch-action utilities built from variables', () => {
+  const uses = globSync('src/**/*.vue').flatMap((file) =>
+    [
+      ...readFileSync(file, 'utf8').matchAll(
+        /(?<![\w[:-])touch-(?:pan-[a-z]+|pinch-zoom|manipulation)\b/g,
+      ),
+    ].map(([name]) => `${file}: ${name}`),
+  )
+  expect(uses).toEqual([])
+})

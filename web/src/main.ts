@@ -14,6 +14,10 @@ import 'virtual:uno.css'
 // reads it. Any other fragment is left alone: Telegram's launch data.
 const legacy = legacyAddress(location.hash)
 if (legacy !== undefined) history.replaceState(history.state, '', legacy)
+// The page does not zoom (style.css). Safari's gesture events are a pinch on
+// a Mac's trackpad, which touch-action does not cover, and on iOS they back it
+// up; the media viewer's own pinch runs on pointer events and is unaffected.
+document.addEventListener('gesturestart', (event) => event.preventDefault())
 // Sheets start focus by what opened them (sheet-focus.ts).
 trackInput()
 // Chrome's install prompt may come before the app has mounted.
