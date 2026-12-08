@@ -287,34 +287,46 @@ export const SAVE_PREVIEW = '/preview_save'
 const INERT = '/preview_saving'
 export const savePreviewData = (id: string) => `${SAVE_PREVIEW} ${id}`
 
-/** A previewed link's own button: 「原帖」, or 「在 <平台> 查看」 for an account. */
-function sourceButton(p: PreviewContext, url: string): InlineKeyboardButton {
+/**
+ * A previewed link's own button: 「原帖」, or 「在 <平台> 查看」 for an
+ * account; and whether its platform saves it (`Platform.previewOnly`).
+ */
+function sourceButton(
+  p: PreviewContext,
+  url: string,
+): { button: InlineKeyboardButton; saves: boolean } {
   let collection = false
+  let saves = true
   try {
-    collection = p.ctx.platforms.resolve(url).target.collection
+    const { platform, target } = p.ctx.platforms.resolve(url)
+    collection = target.collection
+    saves = !platform.previewOnly
   } catch {
     // A link the platforms no longer resolve is still the original.
   }
-  return {
-    text: collection ? hostLabel(p.ctx.platforms.nameOf(url)) : '原帖',
-    url,
-  }
+  const text = collection ? hostLabel(p.ctx.platforms.nameOf(url)) : '原帖'
+  return { button: { text, url }, saves }
 }
 
 /**
  * A link previewed's keyboard, one row: the original, and 「收藏」 to save
- * it; 「收藏中…」 while that runs; once saved, the way to it in midden
- * (its public page, else the Mini App).
+ * it, unless its platform is only previewed; 「收藏中…」 while that runs;
+ * once saved, the way to it in midden (its public page, else the Mini App).
  */
 export function previewKeyboard(
   p: PreviewContext,
   preview: { id: string; url: string },
   save?: 'saving' | { saved: string },
 ): Keyboard {
-  const source = sourceButton(p, preview.url)
+  const { button: source, saves } = sourceButton(p, preview.url)
   if (!save)
     return [
-      [source, { text: '收藏', callback_data: savePreviewData(preview.id) }],
+      [
+        source,
+        ...(saves
+          ? [{ text: '收藏', callback_data: savePreviewData(preview.id) }]
+          : []),
+      ],
     ]
   if (save === 'saving')
     return [[source, { text: '收藏中…', callback_data: INERT }]]

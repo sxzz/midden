@@ -58,6 +58,12 @@ export interface Platform {
    */
   shortLinks?: ShortLinks
   /**
+   * Set when the platform's links are only previewed, never saved: what a
+   * save is answered. Checked where every save starts (`capture/submit.ts`);
+   * previews do not save and still run.
+   */
+  previewOnly?: string
+  /**
    * Providers the platform no longer has, which captures and saved content
    * may still name (Threads read through Instagram accounts until
    * 2026-12): such a source gives way to the one whoever asks would get

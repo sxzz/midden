@@ -244,6 +244,10 @@ export function submit(ctx: CaptureContext, request: SubmitInput): Job {
   const resolved = ctx.platforms.resolve(input.url)
   const { platform } = resolved
   let { target } = resolved
+  // A platform whose content is only previewed: nothing of it is saved,
+  // whichever way the save came (web, Agent API, the bot, related links).
+  if (platform.previewOnly)
+    throw new AppError('unsupported', platform.previewOnly)
   const adapterId = platform.description.adapterId
   // Saved, or the source of earlier pages, through a provider the platform
   // no longer has: what whoever asks would get now.

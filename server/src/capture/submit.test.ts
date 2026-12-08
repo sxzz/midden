@@ -10,8 +10,11 @@ import {
   revisions,
   submissions,
 } from '#db/schema.ts'
+import { AppError } from '#errors.ts'
 import { testContext } from '#testing/context.ts'
+import { fakePlatform } from '#testing/fake-platform.ts'
 import { adminId } from '#users/users.ts'
+import { safeError } from './errors.ts'
 import { DEFAULT_OPTIONS, resolveOptions } from './options.ts'
 import { submit } from './submit.ts'
 import type { CaptureContext } from './context.ts'
@@ -208,6 +211,39 @@ describe('submit', () => {
         url: 'https://www.instagram.com/p/C0deabc/',
       }),
     ).toThrow('需要先在采集账号中添加 Instagram 账号')
+  })
+
+  test('a preview-only platform saves nothing, saying why', () => {
+    const platform = fakePlatform({ current: () => ({}) })
+    const refused = testContext({
+      platforms: [{ ...platform, previewOnly: '暂不支持保存此平台的内容。' }],
+    })
+    for (const url of ['https://fake.test/p/1', 'https://fake.test/u/someone'])
+      expect(() =>
+        submit(refused, { userId: adminId(refused.db), url }),
+      ).toThrow('暂不支持保存此平台的内容。')
+    // The bot says it as it is, not as any unsupported request.
+    let refusal: unknown
+    try {
+      submit(refused, {
+        userId: adminId(refused.db),
+        url: 'https://fake.test/p/1',
+      })
+    } catch (error) {
+      refusal = error
+    }
+    expect(safeError(refusal)).toBe('暂不支持保存此平台的内容。')
+    expect(safeError(new AppError('unsupported'))).toBe('平台不支持此操作')
+    expect(refused.db.select().from(collections).all()).toEqual([])
+    expect(queued(refused)).toEqual([])
+
+    // The same platform without the switch saves as any other.
+    const saving = testContext({ platforms: [platform] })
+    submit(saving, {
+      userId: adminId(saving.db),
+      url: 'https://fake.test/p/1',
+    })
+    expect(saving.db.select().from(collections).all()).toHaveLength(1)
   })
 
   test('rejects unknown hosts and bad paging', () => {

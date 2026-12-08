@@ -757,6 +757,18 @@ describe('a preview as a collection', () => {
     c.queue.stop().catch(() => {})
   })
 
+  test('a platform only previewed has no 「收藏」, only the original', () => {
+    const platform = fakePlatform({ current: () => ({}) })
+    const c = testContext({
+      platforms: [{ ...platform, previewOnly: '暂不支持保存此平台的内容。' }],
+    })
+    const view = previewView({ ctx: c }, row([]))!
+    expect(
+      livePreviewMessage({ ctx: c }, view, 'complete', 'p1').keyboard,
+    ).toEqual([[{ text: '原帖', url: POST }]])
+    c.queue.stop().catch(() => {})
+  })
+
   test('none once what was fetched is no longer kept', () => {
     const c = testContext({
       platforms: [fakePlatform({ current: () => ({}) })],
