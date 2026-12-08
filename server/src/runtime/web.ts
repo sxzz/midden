@@ -9,6 +9,7 @@ import { mediaRoutes } from '#blob/route.ts'
 import { regenerateThumbnail } from '#capture/thumbnail.ts'
 import { deriveKey } from '#crypto.ts'
 import { createApi } from '#http/app.ts'
+import { drain, versioned } from '#http/draining.ts'
 import { WebLoad } from '#http/load.ts'
 import { pooledWebReads } from '#http/offload.ts'
 import { logInitLink } from '#http/passkey-init.ts'
@@ -31,6 +32,8 @@ export interface WebStatus extends Stamped {
 export interface WebOptions {
   /** The worker's report: in this process, or from its status file. */
   worker: () => WorkerReport | undefined
+  /** Aborts as the process starts shutting down (`http/draining.ts`). */
+  stopping?: AbortSignal
 }
 
 export interface WebHandle {
@@ -56,6 +59,7 @@ function withoutOldPrefix(href: string) {
  */
 export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
   const { config, logger, db, ctx, signer, cleanups } = rt
+  const version = process.env.BUILD_REVISION || undefined
   const accountLogins = telegramLogins(ctx, rt.telegram)
   cleanups.push(() => accountLogins.close())
 
@@ -138,6 +142,8 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
     reads: pooledWebReads(pool),
     onWrite: forget,
     accountLogins,
+    stopping: options.stopping,
+    version,
     ...(config.telegram
       ? {
           botState: () => bot?.state() ?? 'starting',
@@ -161,6 +167,10 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
 
   const app = new Hono()
   app.use(load.middleware())
+  // Shutting down, the API's callers get a 503 that says so, and /healthz
+  // too, so nothing routes new requests here.
+  app.use('/healthz', drain(options.stopping), versioned(version))
+  app.use('/agent/*', drain(options.stopping))
   // The process serves and its database answers; Telegram is not part of it.
   app.get('/healthz', (c) => {
     try {
@@ -238,7 +248,7 @@ export function startWeb(rt: Runtime, options: WebOptions): WebHandle {
       token: config.telegram.token,
       owner: config.telegram.owner,
       webAppUrl: config.webAppUrl,
-      version: process.env.BUILD_REVISION || 'dev',
+      version: version ?? 'dev',
       onWrite: forget,
       // Only main.test.ts sets this, to point the bot at a fake Telegram.
       ...(process.env.MIDDEN_TEST_TELEGRAM_API_ROOT

@@ -140,7 +140,7 @@ const AGENT_FOR_MEMBERS = [
 ]
 
 /** What needs no login. */
-const OPEN = /^\/(?:auth|public)\//
+const OPEN = /^\/(?:(?:auth|public)\/|health$)/
 
 let fixture: AgentFixture | undefined
 afterEach(async () => {

@@ -33,6 +33,12 @@ import {
 } from './auth.ts'
 import { captureRoutes } from './capture-routes.ts'
 import { Challenges } from './challenges.ts'
+import {
+  drain,
+  UPGRADING_HEADER,
+  VERSION_HEADER,
+  versioned,
+} from './draining.ts'
 import { errorResponse } from './errors.ts'
 import { folderRoutes } from './folder-routes.ts'
 import { inviteAuthRoutes } from './invite-routes.ts'
@@ -127,6 +133,13 @@ export interface HttpOptions {
   onWrite?: () => void
   /** Signs Telegram capture accounts in by QR code, in this process. */
   accountLogins?: AccountLogins
+  /**
+   * Aborts when the process starts shutting down: new requests then get a
+   * 503 that says the server is upgrading (`draining.ts`).
+   */
+  stopping?: AbortSignal
+  /** The running build, named on every answer (`BUILD_REVISION`). */
+  version?: string
 }
 
 /** What a read thread's API finds in each request's env. */
@@ -214,6 +227,9 @@ export function createApi(options: HttpOptions) {
     origin: (origin) => (fromWeb(origin) ? origin : null),
     credentials: true,
     allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    // The web app reads them to tell an upgrade from an outage, and a new
+    // build from the one it was loaded with.
+    exposeHeaders: [UPGRADING_HEADER, VERSION_HEADER, 'Retry-After'],
     maxAge: CORS_MAX_AGE,
   })
 
@@ -229,6 +245,9 @@ export function createApi(options: HttpOptions) {
         c.header('Vary', 'Origin', { append: true })
         return next()
       })
+      // After CORS, so the web app on another origin can read the answer.
+      .use(drain(options.stopping))
+      .use(versioned(options.version))
       .use(async (c, next) => {
         try {
           await next()
@@ -238,6 +257,9 @@ export function createApi(options: HttpOptions) {
         }
         c.header('Cache-Control', 'no-store')
       })
+      // What the web app asks while it cannot reach the server: answered
+      // without a login, and with CORS, unlike /healthz.
+      .get('/health', (c) => c.body(null, 204))
       // The Mini App signs in with the launch data Telegram signed, and
       // binds a user's account; a browser signs in with a /login link.
       .route('/auth/telegram', telegramAuthRoutes(telegram))

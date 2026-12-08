@@ -39,10 +39,12 @@ export async function run(
   const cleanups: (() => unknown)[] = []
   const starting = new AbortController()
   cleanups.push(() => starting.abort())
-  let stopping = false
+  // Aborted as shutting down begins, before any step: from then on the web
+  // process answers new requests with a 503 that says it is upgrading.
+  const stopping = new AbortController()
   async function shutdown(signal: NodeJS.Signals) {
-    if (stopping) return
-    stopping = true
+    if (stopping.signal.aborted) return
+    stopping.abort()
     logger.info({ signal }, 'shutting down')
     for (const cleanup of cleanups.toReversed()) {
       try {
@@ -80,6 +82,7 @@ export async function run(
   let web: WebHandle | undefined
   if (config.role !== 'worker')
     web = startWeb(rt, {
+      stopping: stopping.signal,
       worker:
         config.role === 'all'
           ? () => worker?.report()

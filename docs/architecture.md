@@ -891,6 +891,8 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
 
 后台循环（任务队列的领取、Telegram 发送、维护、`optimize`、Litestream 心跳检查）遇到数据库被锁（`database is locked`）时记 warn，下一轮再试；漏出去的这类错误也只记日志，不结束进程，其他未捕获的错误仍结束进程。
 
+关闭开始时（收到信号、在执行任何关闭步骤之前）网页进程进入「排空」：之后到达的 `/v1`、`/agent` 与 `/healthz` 请求立即得到 503（`http/draining.ts`），带 `Retry-After: 30`、`X-Midden-Upgrading: 1` 和 `Connection: close`，正文为 `{"error":"服务器正在升级，请稍后再试","code":"upgrading"}`；已在处理中的请求照常完成。`/v1` 的这个回答在 CORS 之后给出，另一个源的网页也能读到它。`Connection: close` 让前面保持连接的代理重新连接，从而等待或连到下一个进程。部署脚本只检查新启动的版本的 `/healthz`，旧进程排空时的 503 不影响它；Bot 的停止不经过 HTTP，也不受影响。
+
 `/healthz` 只反映 HTTP 服务与数据库（执行一次 `SELECT 1`，失败时 503），不看 Bot 的状态。Bot 的状态在 `GET /v1/instance` 的 `bot` 字段：`off`（未配置）、`starting`、`running`、`failed`、`stopped`。
 
 ## Telegram Bot
