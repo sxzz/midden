@@ -13,6 +13,7 @@ const TYPE_LABELS: Record<string, string> = {
   relations: '关系网名单',
   update: '更新',
   finalize: '保存版本',
+  preview: '链接预览',
 }
 
 export function jobTypeLabel(type: string): string {

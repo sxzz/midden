@@ -76,6 +76,7 @@ describe('background jobs', () => {
 
   test('job types have names; unknown ones show as they are', () => {
     expect(jobTypeLabel('raw-upload')).toBe('原始响应移到存储桶')
+    expect(jobTypeLabel('preview')).toBe('链接预览')
     expect(jobTypeLabel('later')).toBe('later')
   })
 

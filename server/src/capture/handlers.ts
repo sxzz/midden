@@ -9,6 +9,7 @@ import { runCapture } from './fetch.ts'
 import { runFinalize } from './finalize.ts'
 import { failIdentify, runIdentify } from './identify.ts'
 import { failCapture, isActive, loadCapture } from './lifecycle.ts'
+import { failPreview, PREVIEW_TIMEOUT, runPreview } from './preview.ts'
 import { failRelated, runRelated } from './related.ts'
 import { failRelations, runRelations } from './relations.ts'
 import { runSourceCheck } from './source-state.ts'
@@ -102,6 +103,15 @@ export function captureHandlers(
       maxAttempts: 5,
       run: (job) => runRelations(context(), job),
       fail: (job, error) => failRelations(context(), job.ref, safeError(error)),
+    },
+    // A link fetched to be shown in Telegram, not saved: its own queue, so
+    // it waits behind no update; one attempt, as someone waits for it.
+    preview: {
+      queue: 'preview',
+      maxAttempts: 1,
+      timeoutMs: PREVIEW_TIMEOUT,
+      run: (job) => runPreview(context(), job),
+      fail: (job, error) => failPreview(context(), job.ref, error),
     },
     related: {
       queue: 'control',

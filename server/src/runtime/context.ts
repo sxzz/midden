@@ -58,6 +58,8 @@ export const CONCURRENCY = {
   control: 4,
   upload: 4,
   raw: 4,
+  // Link previews for Telegram (`capture/preview.ts`).
+  preview: 2,
 }
 /** The worker looks for jobs the web process enqueued this often. */
 const WORKER_POLL = 250

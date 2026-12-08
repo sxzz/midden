@@ -16,7 +16,7 @@ import type { CaptureOptions, StoredOptions } from '#capture/options.ts'
 import type { Metrics, Payload } from '#capture/payload.ts'
 import type { StoredTarget } from '#capture/related.ts'
 import type { VideoRemovalEffect } from '#library/video-removal.ts'
-import type { VideoVariant } from '#platforms/protocol.ts'
+import type { Resource, VideoVariant } from '#platforms/protocol.ts'
 import type { Buffer } from 'node:buffer'
 
 // Columns are declared in camelCase and stored in snake_case.
@@ -2011,4 +2011,46 @@ export const telegramChats = sqliteTable(
     updatedAt: timestamp().notNull(),
   },
   (t) => [primaryKey({ columns: [t.botId, t.chatId] })],
+)
+
+/**
+ * Links fetched to be shown in Telegram without being saved
+ * (`#capture/preview.ts`): what the platform returned, validated as a
+ * capture's would be, for a day; the row itself for a month, so that a
+ * preview's 「收藏」 button still finds its link. Nothing of the library
+ * points here, nor here to it.
+ */
+export const linkPreviews = sqliteTable(
+  'link_previews',
+  {
+    id: text().primaryKey(),
+    // platform|kind|scope|external id, or @handle in lower case for an
+    // account named by its handle: what a later preview may reuse.
+    identity: text().notNull(),
+    // The platform's link for the target, as resolved.
+    url: text().notNull(),
+    // The link as given.
+    input: text().notNull(),
+    adapterId: text().notNull(),
+    providerId: text().notNull(),
+    // The capture account fetched through; null for the public source.
+    connectionId: text(),
+    // Who asked.
+    userId: text(),
+    // Counts towards the account's hourly preview quota (not the admin's).
+    counted: bool().notNull().default(false),
+    state: text({ enum: ['queued', 'done', 'failed'] })
+      .notNull()
+      .default('queued'),
+    payload: text({ mode: 'json' }).$type<Payload>(),
+    resources: text({ mode: 'json' }).$type<Resource[]>(),
+    error: text(),
+    createdAt: createdAt(),
+    fetchedAt: timestamp(),
+  },
+  (t) => [
+    index('link_previews_identity').on(t.identity, t.createdAt),
+    index('link_previews_connection').on(t.connectionId, t.createdAt),
+    index('link_previews_created').on(t.createdAt),
+  ],
 )

@@ -40,6 +40,7 @@ import { queueRawPacks } from '#raw/upload.ts'
 import { pace, type CaptureContext } from './context.ts'
 import { failCapture } from './lifecycle.ts'
 import { repairMediaUrls } from './media-url-repair.ts'
+import { prunePreviews } from './preview.ts'
 import { dropAllSummaries } from './record-summaries.ts'
 import { pruneStaging } from './staging.ts'
 import type { Transaction } from '#db/client.ts'
@@ -102,6 +103,7 @@ export async function runMaintenance(
   if (slim) await step('collections', () => collectCollections(ctx))
   if (slim) await step('raw responses', () => pruneSourceResponses(ctx))
   await step('staged data', () => pruneStaging(ctx))
+  await step('link previews', () => prunePreviews(ctx))
   await step('media', () => collectMedia(ctx))
   if (slim) await step('raw garbage', () => collectRawGarbage(ctx))
   if (slim) await step('raw packs', () => collectRawPacks(ctx))

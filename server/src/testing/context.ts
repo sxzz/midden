@@ -62,7 +62,14 @@ export function testContext(
     db,
     logger,
     handlers,
-    concurrency: { capture: 4, download: 8, control: 4, upload: 4, raw: 4 },
+    concurrency: {
+      capture: 4,
+      download: 8,
+      control: 4,
+      upload: 4,
+      raw: 4,
+      preview: 2,
+    },
     now: options.now,
     isPermanent,
   })
