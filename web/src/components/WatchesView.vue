@@ -7,7 +7,7 @@ import { can, initiatorName } from '../user'
 import { lastRunStatus, watchSummary, watchTitle } from '../watches'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
@@ -21,7 +21,8 @@ const SCOPES = [
   { value: 'mine', label: '我的' },
   { value: 'all', label: '全站' },
 ]
-const HINT = 'hint block text-13 leading-[1.45]'
+/** A line under a watch's name, in the row's hint. */
+const HINT = 'block leading-[1.45]'
 const items = shallowRef<Watch[]>()
 /** How many a user other than the admin may have, and has. */
 const limit = shallowRef<{ max: number; used: number }>()
@@ -137,57 +138,44 @@ useRetry(() => !!error.value, load)
     label="正在读取定期更新"
   />
   <ListSection v-if="items || error">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <p
-      v-else-if="!items?.length"
-      class="text-subtle leading-[1.5] m-0 px-inset py-3.5 text-15"
-    >
+    <ListRow v-if="error" label="重试" @select="load" />
+    <p v-else-if="!items?.length" class="text-subtle list-notice">
       没有定期更新
     </p>
-    <div
-      v-for="w in items"
-      :key="w.id"
-      class="watch pl-inset hairline-between flex gap-2 min-h-14 [--hairline-start:var(--inset)] items-center"
-    >
-      <div class="py-2.5 flex-1 min-w-0 [overflow-wrap:anywhere] text-16">
-        <!-- Another user's folder is not one to open. -->
-        <span
-          v-if="w.by !== undefined && w.target === 'folder'"
-          class="name text-text"
-          >{{ watchTitle(w) }}</span
-        >
-        <AppLink v-else class="name text-text" :to="targetRoute(w)">{{
-          watchTitle(w)
-        }}</AppLink>
-        <small v-if="w.by !== undefined" :class="`${HINT} owner text-subtle`">{{
+    <ListRow v-for="w in items" :key="w.id" as="div" class="watch">
+      <!-- Another user's folder is not one to open. -->
+      <span
+        v-if="w.by !== undefined && w.target === 'folder'"
+        class="name text-text"
+        >{{ watchTitle(w) }}</span
+      >
+      <AppLink v-else class="name text-text" :to="targetRoute(w)">{{
+        watchTitle(w)
+      }}</AppLink>
+      <template #hint
+        ><span v-if="w.by !== undefined" :class="`${HINT} owner`">{{
           initiatorName(w.by)
-        }}</small>
-        <small :class="`${HINT} text-subtle`">{{ watchSummary(w) }}</small>
-        <small :class="`${HINT} text-subtle`"
+        }}</span
+        ><span :class="HINT">{{ watchSummary(w) }}</span
+        ><span :class="HINT"
           ><template v-if="w.enabled"
             >下次<TimeText :at="w.next_run_at" /></template
-          ><template v-else>已关闭</template></small
-        >
-        <small v-if="w.last_run" :class="`${HINT} text-subtle`">
+          ><template v-else>已关闭</template></span
+        ><span v-if="w.last_run" :class="HINT">
           <AppLink
             class="text-link"
             :to="{ name: 'capture', params: { id: w.last_run.id } }"
             >上次<TimeText :at="w.last_run.created_at" /> ·
             {{ lastRunStatus(w.last_run).label }}</AppLink
-          >
-        </small>
-        <small v-if="w.error" :class="`${HINT} text-destructive`"
-          >上次未开始：{{ w.error }}</small
-        >
-      </div>
-      <div class="flex flex-shrink-0 items-center">
+          > </span
+        ><span v-if="w.error" :class="`${HINT} text-destructive`"
+          >上次未开始：{{ w.error }}</span
+        ></template
+      >
+      <template #actions>
         <input
           class="switch switch-control mr-1"
           type="checkbox"
@@ -216,8 +204,8 @@ useRetry(() => !!error.value, load)
         >
           删除
         </button>
-      </div>
-    </div>
+      </template>
+    </ListRow>
   </ListSection>
   <WatchSheet
     :open="!!editing"

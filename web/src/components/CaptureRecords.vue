@@ -35,7 +35,7 @@ import {
 import { can, initiatorName } from '../user'
 import CaptureOptions from './CaptureOptions.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import RefreshButton from './ui/RefreshButton.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
@@ -296,7 +296,7 @@ async function submit() {
       </p>
       <button
         type="submit"
-        class="text-link px-inset py-2.75 text-center min-h-12 w-full block shadow-[inset_0_1px_0_var(--separator)] text-16 disabled:text-subtle not-disabled:active:bg-fill"
+        class="text-link px-inset py-2.75 text-center pressable min-h-12 w-full block shadow-[inset_0_1px_0_var(--separator)] text-16 disabled:text-subtle focus-visible:outline-offset--2"
         :disabled="submitting || !links.length"
       >
         {{
@@ -326,23 +326,23 @@ async function submit() {
     />
   </div>
   <ListSection v-if="error && !items.length">
-    <p class="leading-[1.5] m-0 px-inset py-3.5 text-15" role="alert">
+    <p class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton label="重试" @select="refresh" />
+    <ListRow label="重试" @select="refresh" />
   </ListSection>
   <ListSection v-for="group in groups" :key="group.label" :title="group.label">
-    <a
+    <ListRow
       v-for="r in group.items"
       :key="r.id"
-      class="record text-inherit px-inset py-2.5 hairline-between pressable flex gap-2.5 min-h-14 w-full [--hairline-start:var(--inset)] items-center relative"
+      class="record"
       :href="appHref(`/captures/${r.id}`)"
     >
-      <span class="flex flex-1 flex-col gap-0.5 min-w-0">
-        <span class="title truncate text-15" :lang="titleLang(r)">{{
-          recordTitle(r)
-        }}</span>
-        <span class="meta text-subtle leading-[1.4] text-13">
+      <span class="title block truncate text-15" :lang="titleLang(r)">{{
+        recordTitle(r)
+      }}</span>
+      <template #hint
+        ><span class="meta leading-[1.4] mt-0.5 block">
           <TimeText
             :at="r.created_at"
             seconds
@@ -354,28 +354,27 @@ async function submit() {
         </span>
         <span
           v-if="r.error"
-          class="meta text-destructive leading-[1.4] text-13"
+          class="meta text-destructive leading-[1.4] mt-0.5 block"
           >{{ r.error }}</span
         >
         <progress
           v-if="!r.done"
-          class="mt-1.25 appearance-none border-0 rounded-0.5 bg-fill h-1 w-full [accent-color:var(--link)] overflow-hidden [&::-moz-progress-bar]:bg-link [&::-webkit-progress-bar]:bg-fill [&::-webkit-progress-value]:(bg-link [transition:width_300ms_ease])"
+          class="mt-1.75 appearance-none border-0 rounded-0.5 bg-fill h-1 w-full block [accent-color:var(--link)] overflow-hidden [&::-moz-progress-bar]:bg-link [&::-webkit-progress-bar]:bg-fill [&::-webkit-progress-value]:(bg-link [transition:width_300ms_ease])"
           :value="recordProgress(r)"
           max="1"
-          :aria-label="`${recordTitle(r)} 进度`"
-        />
-      </span>
-      <span
-        class="state flex-shrink-0 text-13"
-        :class="TONES[recordStatus(r).tone]"
-        >{{ recordStatus(r).label }}</span
+          :aria-label="`${recordTitle(r)} 进度`" /></template
+      ><template #trailing
+        ><span
+          class="state flex-shrink-0 text-13"
+          :class="TONES[recordStatus(r).tone]"
+          >{{ recordStatus(r).label }}</span
+        ><span
+          class="text-subtle leading-none opacity-55 flex-shrink-0 text-22"
+          aria-hidden="true"
+          >›</span
+        ></template
       >
-      <span
-        class="text-subtle leading-none opacity-55 flex-shrink-0 text-22"
-        aria-hidden="true"
-        >›</span
-      >
-    </a>
+    </ListRow>
   </ListSection>
   <!-- The first read holds the records' place; reading more is
        InfiniteLoader's, and an empty list once read says nothing. -->

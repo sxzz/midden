@@ -111,7 +111,7 @@ useRetry(() => !!error.value && !loading.value, load)
       <div class="table-view mt-4 card-surface overflow-hidden">
         <button
           type="button"
-          class="toggle text-text px-inset py-2.75 text-left flex gap-3 min-h-12 w-full items-center text-16 active:bg-fill"
+          class="toggle text-text px-inset py-2.75 text-left pressable flex gap-3 min-h-12 w-full items-center text-16 focus-visible:outline-offset--2"
           :aria-expanded="tableOpen"
           :aria-controls="`trends-table-${id}`"
           @click="tableOpen = !tableOpen"

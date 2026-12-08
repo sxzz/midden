@@ -10,7 +10,7 @@ import {
 } from '../passkey'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SwitchRow from './ui/SwitchRow.vue'
 import TimeText from './ui/TimeText.vue'
@@ -107,45 +107,37 @@ async function remove() {
 
 <template>
   <ListSection title="通行密钥" :footnote="footnote">
-    <p
-      v-if="!items.length"
-      class="text-subtle m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-16"
-    >
-      没有通行密钥
-    </p>
-    <div
-      v-for="p in items"
-      :key="p.id"
-      class="passkey pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
-    >
-      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16"
-        >{{ p.name
-        }}<small class="text-subtle leading-[1.45] block text-13"
-          ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
-            :at="p.created_at" /><template v-if="p.last_used_at">
-            · 最近使用于<TimeText :at="p.last_used_at" /></template></small
-      ></span>
-      <button
-        type="button"
-        class="row-action text-text"
-        :aria-label="`重命名 ${p.name}`"
-        :disabled="busy"
-        @click="openRename(p)"
-      >
-        重命名
-      </button>
-      <button
-        v-if="removable"
-        type="button"
-        class="row-action text-destructive"
-        :aria-label="`删除 ${p.name}`"
-        :disabled="busy"
-        @click="openRemove(p)"
-      >
-        删除
-      </button>
-    </div>
-    <ListButton
+    <p v-if="!items.length" class="text-subtle list-notice">没有通行密钥</p>
+    <ListRow v-for="p in items" :key="p.id" as="div" class="passkey">
+      {{ p.name }}
+      <template #hint
+        ><template v-if="p.rp_id">{{ p.rp_id }} · </template>创建于<TimeText
+          :at="p.created_at" /><template v-if="p.last_used_at">
+          · 最近使用于<TimeText :at="p.last_used_at" /></template
+      ></template>
+      <template #actions>
+        <button
+          type="button"
+          class="row-action text-text"
+          :aria-label="`重命名 ${p.name}`"
+          :disabled="busy"
+          @click="openRename(p)"
+        >
+          重命名
+        </button>
+        <button
+          v-if="removable"
+          type="button"
+          class="row-action text-destructive"
+          :aria-label="`删除 ${p.name}`"
+          :disabled="busy"
+          @click="openRemove(p)"
+        >
+          删除
+        </button>
+      </template>
+    </ListRow>
+    <ListRow
       label="添加通行密钥"
       :disabled="busy || !!unavailable"
       @select="add"

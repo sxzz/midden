@@ -49,7 +49,7 @@ import ShareSheet from './ShareSheet.vue'
 import ActionMenu from './ui/ActionMenu.vue'
 import AppLink from './ui/AppLink.vue'
 import CollectionSkeleton from './ui/CollectionSkeleton.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
 import Spinner from './ui/Spinner.vue'
@@ -588,11 +588,13 @@ const CARD_BUTTON =
     </ListSection>
     <ListSection v-if="follows && !aside" title="关系网">
       <!-- What stored follows say, not the profile's own counts. -->
-      <dl class="follows m-0 px-inset py-3 flex">
+      <!-- The tiles span the card, the inset their outer padding: a tile's
+           shade reaches the card's edges, as a row's. -->
+      <dl class="follows m-0 flex">
         <div
           v-for="row in followRows"
           :key="row.rel"
-          class="text-center flex-1 relative"
+          class="py-3 text-center flex-1 relative first:pl-inset last:pr-inset"
           :class="followLinks && 'pressable'"
         >
           <dt class="text-subtle text-13">{{ row.label }}</dt>
@@ -632,13 +634,13 @@ const CARD_BUTTON =
         class="update"
       >
         <!-- While it runs the card's update button leads to it; after, this does. -->
-        <ListButton
+        <ListRow
           v-if="record && !updating"
           label="查看进度"
           chevron
           :to="{ name: 'capture', params: { id: record } }"
         />
-        <ListButton
+        <ListRow
           v-if="isProfile"
           label="定期更新"
           :hint="watchHint"
@@ -646,20 +648,20 @@ const CARD_BUTTON =
           chevron
           @select="watchSheet = true"
         />
-        <ListButton
+        <ListRow
           v-if="!available"
           label="重试连接采集服务"
           @select="checkAvailability"
         />
       </ListSection>
       <ListSection v-if="history || follows">
-        <ListButton
+        <ListRow
           v-if="history"
           :label="isProfile ? '历史' : '统计趋势'"
           chevron
           :to="collectionRoute(id, history)"
         />
-        <ListButton
+        <ListRow
           v-if="follows"
           label="关系图谱"
           chevron

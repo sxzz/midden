@@ -15,7 +15,7 @@ import {
   webLatency,
 } from '../jobs'
 import { initiatorName } from '../user'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
@@ -155,7 +155,7 @@ function typeStatus(type: string) {
           }}</span
         >
       </div>
-      <ListButton
+      <ListRow
         :label="state.control.paused ? '全部继续' : '暂停全部'"
         :disabled="busy"
         @select="save({ paused: !state.control.paused })"

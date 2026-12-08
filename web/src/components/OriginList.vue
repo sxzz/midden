@@ -6,7 +6,7 @@ import { onShown } from '../composables/useShown'
 import { toast, toastFailure } from '../composables/useToast'
 import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -103,46 +103,32 @@ useRetry(() => !!error.value, load)
     label="正在读取域名"
   />
   <ListSection v-if="items || error" :title="bare ? undefined : '域名'">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <div
-      v-for="o in items"
-      :key="o.origin"
-      class="origin pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
-    >
-      <span class="py-2.5 pl-0 pr-inset flex-1 min-w-0 wrap-anywhere text-16"
-        >{{ hostOf(o)
-        }}<small class="text-subtle leading-[1.45] block text-13"
-          ><template v-if="o.created_at"
-            >添加于<TimeText :at="o.created_at" /><template v-if="o.passkeys">
-              · {{ o.passkeys }}个通行密钥</template
-            ></template
-          ><template v-else>Mini App地址</template></small
-        ></span
+    <ListRow v-if="error" label="重试" @select="load" />
+    <ListRow v-for="o in items" :key="o.origin" as="div" class="origin">
+      {{ hostOf(o) }}
+      <template #hint
+        ><template v-if="o.created_at"
+          >添加于<TimeText :at="o.created_at" /><template v-if="o.passkeys">
+            · {{ o.passkeys }}个通行密钥</template
+          ></template
+        ><template v-else>Mini App地址</template></template
       >
-      <button
-        v-if="o.id"
-        type="button"
-        class="row-action text-destructive"
-        :aria-label="`删除${hostOf(o)}`"
-        :disabled="busy"
-        @click="removing = o"
-      >
-        删除
-      </button>
-    </div>
-    <ListButton
-      v-if="items"
-      label="添加域名"
-      :disabled="busy"
-      @select="openAdd"
-    />
+      <template v-if="o.id" #actions>
+        <button
+          type="button"
+          class="row-action text-destructive"
+          :aria-label="`删除${hostOf(o)}`"
+          :disabled="busy"
+          @click="removing = o"
+        >
+          删除
+        </button>
+      </template>
+    </ListRow>
+    <ListRow v-if="items" label="添加域名" :disabled="busy" @select="openAdd" />
   </ListSection>
   <FolderNameSheet
     :open="adding"

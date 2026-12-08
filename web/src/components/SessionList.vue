@@ -7,7 +7,7 @@ import { useStale } from '../composables/useStale'
 import { toast, toastFailure } from '../composables/useToast'
 import { deviceName, sessionDetails, sessionParts } from '../sessions'
 import ConfirmSheet from './ConfirmSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -64,45 +64,34 @@ useRetry(() => !!error.value, load)
 <template>
   <SkeletonRows v-if="pending" :rows="3" hint label="正在读取已登录的设备" />
   <ListSection v-else footnote="最近使用的时间精确到天。">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <div
-      v-for="s in items"
-      :key="s.id"
-      class="session pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
-    >
-      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16 last:pr-inset"
-        >{{ deviceName(s)
-        }}<span
-          v-if="s.current"
-          class="text-subtle ml-2 px-1.5 py-0.25 align-[0.125rem] rounded-md bg-fill text-12"
-          >当前设备</span
-        ><small class="text-subtle leading-[1.45] block text-13"
-          ><template v-for="(part, i) in sessionParts(s)" :key="i"
-            ><template v-if="i"> · </template>{{ part.label
-            }}<TimeText
-              v-if="part.at"
-              :at="part.at"
-              :form="part.day ? 'day' : 'short'" /></template></small
-      ></span>
-      <button
-        v-if="!s.current"
-        type="button"
-        class="row-action text-destructive"
-        :aria-label="`退出 ${deviceName(s)}`"
-        :disabled="busy"
-        @click="removing = s"
-      >
-        退出
-      </button>
-    </div>
-    <ListButton
+    <ListRow v-if="error" label="重试" @select="load" />
+    <ListRow v-for="s in items" :key="s.id" as="div" class="session">
+      {{ deviceName(s)
+      }}<span v-if="s.current" class="row-badge">当前设备</span>
+      <template #hint
+        ><template v-for="(part, i) in sessionParts(s)" :key="i"
+          ><template v-if="i"> · </template>{{ part.label
+          }}<TimeText
+            v-if="part.at"
+            :at="part.at"
+            :form="part.day ? 'day' : 'short'" /></template
+      ></template>
+      <template v-if="!s.current" #actions>
+        <button
+          type="button"
+          class="row-action text-destructive"
+          :aria-label="`退出 ${deviceName(s)}`"
+          :disabled="busy"
+          @click="removing = s"
+        >
+          退出
+        </button>
+      </template>
+    </ListRow>
+    <ListRow
       v-if="others.length"
       label="退出其他所有设备"
       variant="destructive"

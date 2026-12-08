@@ -1,4 +1,6 @@
 import { mockDesktop } from './desktop-mock'
+import { LIST_SCREENS, mockLists, showScreen } from './list-screens'
+import { narrowShades } from './row-shade'
 import { expect, test, type Locator, type Page } from './test'
 
 // A row's shade under a pointer spans its card or group from edge to edge
@@ -142,7 +144,7 @@ for (const width of [390, 1280]) {
       // The row of an account with a delete button of its own.
       await expectFullShade(
         page,
-        dialog.locator('.account > button').first(),
+        dialog.locator('.account > .row').first(),
         page.locator('.section-body', { has: add }),
       )
     })
@@ -158,7 +160,7 @@ for (const width of [390, 1280]) {
       )
       await page.goto('/settings/admin/users')
       const row = page.locator('.invite')
-      const open = row.locator('.open')
+      const open = row.locator('> .row')
       const card = page.locator('.section-body', { has: row })
       await expectFullShade(page, open, card)
       const button = row.getByRole('button', { name: '撤销邀请朋友' })
@@ -204,4 +206,22 @@ test('every user’s row keeps the inset on both sides, the admin’s too', asyn
     await expect(row).toHaveCSS('padding-left', '16px')
     await expect(row).toHaveCSS('padding-right', '16px')
   }
+})
+
+// Every list on every screen and sheet (list-screens.ts), whoever built its
+// rows: a square shade under the pointer narrower than its card fails, so a
+// new list whose row is narrowed by an outer padding or by buttons beside
+// it shows up here, not in the owner's hands.
+test.describe('every list', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const screen of LIST_SCREENS)
+    test(`${screen.name}: each row's shade spans its card`, async ({
+      page,
+    }) => {
+      await mockLists(page)
+      await showScreen(page, screen)
+      const { hovered, narrow } = await narrowShades(page)
+      if (!screen.still) expect(hovered).toBeGreaterThan(0)
+      expect(narrow).toEqual([])
+    })
 })

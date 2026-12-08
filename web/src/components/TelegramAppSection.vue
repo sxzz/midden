@@ -2,7 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type TelegramApp } from '../api'
 import FolderNameSheet from './FolderNameSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 
 // Settings -> Admin Panel -> Telegram: the application (my.telegram.org)
@@ -71,13 +71,13 @@ async function save(text: string) {
     >
       {{ state }}
     </p>
-    <ListButton
+    <ListRow
       label="api_id"
       :trailing="app?.api_id ? String(app.api_id) : '未填写'"
       chevron
       @select="open('api_id')"
     />
-    <ListButton
+    <ListRow
       label="api_hash"
       :trailing="app?.api_hash ?? '未填写'"
       chevron

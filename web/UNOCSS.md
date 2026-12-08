@@ -5,8 +5,9 @@ so that the text size setting (Settings → 界面 → 字号, `text-size.ts`) s
 the whole interface: text, spacing, icons, radii and the layout's
 breakpoints together. This file is the convention for converting a
 component. The pilot that set it: `TabBar.vue`, `ui/TabIcon.vue`,
-`SideRail.vue`, `App.vue`, `ui/ListSection.vue`, `ui/ListButton.vue`,
-`CollectionRow.vue`, `ui/ActionMenu.vue`, `ui/LockIcon.vue`.
+`SideRail.vue`, `App.vue`, `ui/ListSection.vue`, `ui/ListButton.vue` (now
+`ui/ListRow.vue`), `CollectionRow.vue`, `ui/ActionMenu.vue`,
+`ui/LockIcon.vue`.
 
 Elk (elk-zone/elk) was the reference: its transformers, icon defaults,
 variants and shortcut style are borrowed. One difference matters: Elk's
@@ -156,8 +157,14 @@ hover)`, the rule style.css set before UnoCSS), so it never sticks after
   edge to edge and carries its inset as padding (`px-inset`, or a
   `--row-start` as CaptureOptions' rows), never as a margin, so its shade
   reaches the card's sides; a hairline that starts at the text is a
-  pseudo-element (`hairline-between`), not the row's own edge.
-  `e2e/row-highlights.spec.ts` checks it on a page and in sheets.
+  pseudo-element (`hairline-between`), not the row's own edge. A row's
+  own buttons sit over its right end as siblings, never beside it in a
+  flex box that narrows it. A list's row is `ui/ListRow.vue`, which does
+  all of this (its `#actions` slot holds the buttons); build one by hand
+  only where ListRow cannot be (the feed, ActionMenu's items, rows whose
+  text selects). `e2e/row-highlights.spec.ts` hovers every control in a
+  card on each list screen and fails on a square shade narrower than the
+  card.
 - Prefer the element's own state to a class: `aria-[current=page]:` for
   the open tab, `data-[hidden]:` with `:data-hidden="hidden ? '' :
 undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
@@ -178,10 +185,12 @@ undefined"`, `disabled:`, `not-disabled:active:` (also matches links,
 | `icon-button`      | a round icon-only button: `grid place-items-center rounded-full text-subtle pressable`; size it (`icon-button size-9`)                                                 |
 | `frosted`          | the translucent bar's blur: `backdrop-saturate-180 backdrop-blur-[1.25rem]`; add the background (`bg-card/88`)                                                         |
 | `switch-control`   | an on/off switch (`type="checkbox" role="switch"`)                                                                                                               |
-| `row-action`       | a row's own text button (编辑, 删除): a pill around its words, not the row's height                                                                                |
+| `row-action`       | a row's own text button (编辑, 删除): a pill around its words, not the row's height; in ListRow's `#actions`                                                        |
+| `row-badge`        | a grey tag after a row's label saying its kind or state (收藏夹, 当前设备, 已撤销)                                                                                    |
+| `list-notice`      | a message in a list's card (an error, an empty list): text from the inset, a hairline between it and the rows                                                         |
 | `card-surface`     | the card of a grouped list (ListSection) or chart: `rounded bg-card`, ringed inside by its `::after`                                                                   |
 | `change-entry`     | a history entry under its day: a rail down the left and a dot (ProfileChanges, FollowChanges)                                                                          |
-| `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListButton)     |
+| `hairline-between` | a 1px separator above every row but the first, among siblings with the same class, from `--hairline-start` (0, or `[--hairline-start:var(--inset)]` as ListRow)        |
 | `media-hairline`   | a 1px `--media-edge` line inside a media tile's rounded edge (the tile's own `overflow-hidden rounded-*` stay with it)                                                 |
 | `viewer-button`    | the media viewer's round 44px button on its dark glass: white, ring white, eased scale and shade; the press (`active:(scale-90 bg-white/16)`) is the caller's          |
 | `viewer-menu`      | the viewer's dropdown surface: dark, blurred, rounded, shadowed; the position is the caller's                                                                          |
@@ -301,7 +310,7 @@ carry an attribute), so do not style one property both ways.
 
 ## Before and after (from the pilot)
 
-ListButton's row, from
+ListRow's row (then ListButton), from
 
 ```css
 .row {

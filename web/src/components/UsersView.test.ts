@@ -257,7 +257,7 @@ it('shows a pending invite’s link again, and makes it again once confirmed', a
   const el = mount()
   await vi.waitFor(() => expect(el.querySelectorAll('.invite')).toHaveLength(2))
   const open = (i: number) =>
-    el.querySelectorAll<HTMLButtonElement>('.invite button.open')[i]!.click()
+    el.querySelectorAll<HTMLButtonElement>('.invite > .row')[i]!.click()
   open(0)
   await settle()
   expect(openSheet().textContent).toContain('邀请小红')
@@ -296,7 +296,7 @@ it('shows an invite’s Telegram link beside the web one while the bot runs', as
   })
   const el = mount()
   await vi.waitFor(() => expect(el.querySelectorAll('.invite')).toHaveLength(1))
-  el.querySelector<HTMLButtonElement>('.invite button.open')!.click()
+  el.querySelector<HTMLButtonElement>('.invite > .row')!.click()
   await settle()
   const fields = [...openSheet().querySelectorAll('label')].map((label) => ({
     name: label.querySelector('span')?.textContent,

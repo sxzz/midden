@@ -28,7 +28,7 @@ import { duration } from '../time'
 import { formatCount } from '../trends'
 import FolderNameSheet from './FolderNameSheet.vue'
 import TrendChart from './TrendChart.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
@@ -429,7 +429,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
           </div>
         </div>
         <div v-if="r2" class="card mt-3 card-surface overflow-hidden">
-          <ListButton label="刷新" :disabled="loading" @select="load(true)" />
+          <ListRow label="刷新" :disabled="loading" @select="load(true)" />
         </div>
       </ListSection>
 
@@ -484,7 +484,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
             storageSize(local.deploy_backups.bytes)
           }}</span>
         </div>
-        <ListButton
+        <ListRow
           label="按占用空间排列收藏"
           chevron
           :to="{ name: 'collections', query: { sort: 'storage' } }"
@@ -521,7 +521,7 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
             storageSize(composition.total_bytes)
           }}</span>
         </div>
-        <ListButton
+        <ListRow
           :label="counting ? '统计中…' : '重新统计'"
           :disabled="counting || requesting"
           @select="recompute"
@@ -563,14 +563,14 @@ const MONO = 'font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14'
       </ListSection>
 
       <ListSection title="提醒阈值" :footnote="alertNote">
-        <ListButton
+        <ListRow
           v-if="r2"
           label="计费周期起始日"
           :trailing="anchor ?? '未设置'"
           chevron
           @select="edit('anchor')"
         />
-        <ListButton
+        <ListRow
           v-for="name in alertRows"
           :key="name"
           :label="ALERTS[name].label"

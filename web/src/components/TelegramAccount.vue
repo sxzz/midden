@@ -13,7 +13,7 @@ import { toast, toastFailure } from '../composables/useToast'
 import { inviteLeft } from '../users'
 import ConfirmSheet from './ConfirmSheet.vue'
 import AppLink from './ui/AppLink.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SheetDialog from './ui/SheetDialog.vue'
 import TimeText from './ui/TimeText.vue'
@@ -161,7 +161,7 @@ async function unbind() {
             >绑定于<TimeText :at="bound.created_at" /></small
         ></span>
       </div>
-      <ListButton
+      <ListRow
         v-if="removable"
         label="解绑"
         variant="destructive"
@@ -169,7 +169,7 @@ async function unbind() {
         @select="unbinding = true"
       />
     </template>
-    <ListButton v-else label="绑定Telegram" :disabled="busy" @select="bind" />
+    <ListRow v-else label="绑定Telegram" :disabled="busy" @select="bind" />
   </ListSection>
   <SheetDialog
     :open="linkOpen && !!link"

@@ -11,7 +11,7 @@ import TokenDetailSheet from './TokenDetailSheet.vue'
 import TokenFormSheet from './TokenFormSheet.vue'
 import TokenSecretSheet from './TokenSecretSheet.vue'
 import AppLink from './ui/AppLink.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -124,52 +124,40 @@ useRetry(() => !!error.value, load)
     label="正在读取API令牌"
   />
   <ListSection v-if="items || error" :title="bare ? undefined : 'API令牌'">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <button
+    <ListRow v-if="error" label="重试" @select="load" />
+    <ListRow
       v-for="t in items"
       :key="t.id"
-      type="button"
-      class="token text-text px-inset text-left hairline-between pressable flex gap-3 min-h-14 w-full [--hairline-start:var(--inset)] items-center"
+      class="token"
       :aria-label="`${t.label}，${permissionLabels[t.permission]}`"
-      @click="shown = t"
+      @select="shown = t"
     >
-      <span class="py-2.5 flex-1 min-w-0 wrap-anywhere text-16"
-        >{{ t.label
-        }}<span
-          class="text-subtle ml-1.5 px-1.5 py-0.25 align-[0.125rem] rounded-md bg-fill text-12"
-          >{{ permissionLabels[t.permission] }}</span
-        ><small
-          class="leading-[1.45] block text-13"
-          :class="t.expired ? 'text-destructive' : 'text-subtle'"
-          ><TimeText :at="t.expires_at" />{{ expiryAfter(t, +now) }}</small
-        ><small class="text-subtle leading-[1.45] block text-13"
+      {{ t.label
+      }}<span class="row-badge">{{ permissionLabels[t.permission] }}</span>
+      <template #hint
+        ><span class="block" :class="t.expired && 'text-destructive'"
+          ><TimeText :at="t.expires_at" />{{ expiryAfter(t, +now) }}</span
+        ><span class="block"
           >创建于<TimeText :at="t.created_at" /> ·
           <template v-if="t.last_used_at"
             >最近使用于<TimeText :at="t.last_used_at"
           /></template>
-          <template v-else>未使用</template></small
-        ></span
+          <template v-else>未使用</template></span
+        ></template
       >
-      <span class="flex shrink-0 flex-col gap-0.75 items-end">
-        <UsageBars :days="t.usage.days" :width="60" :height="18" />
-        <small class="text-subtle whitespace-nowrap text-12"
-          >30天{{ t.usage.total }}次</small
-        >
-      </span>
-    </button>
-    <ListButton
-      v-if="items"
-      label="创建令牌"
-      :disabled="busy"
-      @select="create"
-    />
+      <template #trailing>
+        <span class="flex shrink-0 flex-col gap-0.75 items-end">
+          <UsageBars :days="t.usage.days" :width="60" :height="18" />
+          <small class="text-subtle whitespace-nowrap text-12"
+            >30天{{ t.usage.total }}次</small
+          >
+        </span>
+      </template>
+    </ListRow>
+    <ListRow v-if="items" label="创建令牌" :disabled="busy" @select="create" />
   </ListSection>
   <p
     v-if="items"

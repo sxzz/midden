@@ -245,6 +245,10 @@ export default defineConfig({
       // not the row's height. The last one's words end at the row's inset.
       'row-action':
         'shrink-0 rounded-full px-3 py-1.5 text-15 pressable disabled:text-subtle last:mr-[calc(var(--inset)-0.75rem)]',
+      // A word after a row's label that says what kind or state it is
+      // (收藏夹, 当前设备, 已撤销): a grey tag on the text's line.
+      'row-badge':
+        'ml-1.5 inline-block whitespace-nowrap rounded-md bg-fill px-1.5 py-0.25 align-[0.125rem] text-12 text-subtle',
       // A round icon-only button; its size comes with it (`icon-button size-9`).
       'icon-button':
         'grid place-items-center rounded-full text-subtle pressable',
@@ -277,9 +281,11 @@ export default defineConfig({
         'pointer-events-auto rounded-4.5 bg-[rgba(34,34,36,0.94)] p-1.5 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12),0_12px_36px_rgba(0,0,0,0.5)] backdrop-blur-[1.625rem] backdrop-saturate-180',
       'viewer-menu-item':
         'flex min-h-11 w-full items-center rounded-xl text-16 whitespace-nowrap active:bg-white/12 hover:bg-white/12 focus-visible:outline-white',
-      // A message in a list's card (a load error, a failed page): its text,
-      // from the rows' inset.
-      'list-notice': 'm-0 px-[var(--inset)] py-3.5 text-15 leading-[1.5]',
+      // A message in a list's card (a load error, a failed page, an empty
+      // list): its text from the rows' inset, a hairline between it and the
+      // rows as between rows (a ListRow's).
+      'list-notice':
+        'm-0 px-[var(--inset)] py-3.5 text-15 leading-[1.5] hairline-between [--hairline-start:var(--inset)]',
       // The login, invite and passkey pages: their title, the full-width
       // text buttons of the card, the error under it and its text fields.
       'login-title': 'mt-0 mb-5.5 text-center text-24 font-bold',

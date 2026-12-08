@@ -17,8 +17,10 @@ import LoadingImage from './ui/LoadingImage.vue'
 import PlatformIcon from './ui/PlatformIcon.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
+// A compact row of a line's accounts: across the card, the inset as its
+// padding, so its shade reaches the card's sides as a ListRow's.
 const ROW =
-  'account-row min-h-11 w-full flex items-center gap-2.5 py-1 text-left'
+  'account-row min-h-11 w-full flex items-center gap-2.5 px-inset py-1 text-left focus-visible:outline-offset--2'
 const AVATAR = 'avatar size-8 flex-none overflow-hidden rounded-full bg-fill'
 const props = defineProps<{ id: string; showSensitive?: boolean }>()
 const changes = shallowRef<FollowChanges>()
@@ -99,9 +101,9 @@ useRetry(() => !!error.value && !loading.value, load)
             <div
               v-for="line in entry.lines"
               :key="line.type"
-              class="line px-inset pb-1.5 pt-3 [&+&]:(border-t border-separator border-t-solid)"
+              class="line pb-1.5 pt-3 hairline-between [--hairline-start:var(--inset)]"
             >
-              <p class="label text-subtle font-medium m-0 text-13">
+              <p class="label text-subtle font-medium m-0 px-inset text-13">
                 {{ line.label }} {{ line.accounts.length
                 }}<span
                   v-if="line.since"

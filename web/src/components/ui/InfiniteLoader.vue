@@ -6,7 +6,7 @@ import {
   useTemplateRef,
   watchEffect,
 } from 'vue'
-import ListButton from './ListButton.vue'
+import ListRow from './ListRow.vue'
 import ListSection from './ListSection.vue'
 
 const props = defineProps<{ loading: boolean; error: string }>()
@@ -43,6 +43,6 @@ watchEffect(
   <div ref="sentinel" class="h-px" aria-hidden="true" />
   <ListSection v-if="error">
     <p class="list-notice" role="alert">{{ error }}</p>
-    <ListButton label="重试加载" @select="emit('more')" />
+    <ListRow label="重试加载" @select="emit('more')" />
   </ListSection>
 </template>

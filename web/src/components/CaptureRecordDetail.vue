@@ -48,7 +48,7 @@ import { relationsText } from '../follows'
 import { unavailableReason } from '../presentation'
 import AppLink from './ui/AppLink.vue'
 import InfiniteLoader from './ui/InfiniteLoader.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import LoadError from './ui/LoadError.vue'
 import SkeletonBox from './ui/SkeletonBox.vue'
@@ -61,14 +61,20 @@ const TONES: Record<Tone, string> = {
   warn: 'text-subtle',
   failed: 'text-destructive',
 }
+// The record's own rows, a hairline between any two of them and its
+// ListRows, from the text's inset.
 const LINE =
-  'line relative m-0 flex min-h-11 items-center gap-3 px-inset py-2.5 text-15'
-const MEMBER = 'member relative m-0 flex min-h-11 items-center gap-3 text-15'
+  'line hairline-between m-0 flex min-h-11 items-center gap-3 px-inset py-2.5 text-15 [--hairline-start:var(--inset)]'
+const MEMBER =
+  'member hairline-between m-0 flex min-h-11 items-center gap-3 text-15 [--hairline-start:var(--inset)]'
 const LINE_TEXT = 'line-text min-w-0 flex-1 break-all'
 const TRAILING = 'line-trailing flex-shrink-0 text-13'
 const HINT = 'hint block break-normal text-13 text-subtle'
-const RETRY =
-  'member-retry min-h-11 flex-shrink-0 pl-1 pr-inset text-15 text-link disabled:text-subtle not-disabled:pressable'
+/** A row's own retry: a pill over the row's shade, as any row's button. */
+const RETRY = 'member-retry row-action text-link'
+/** The row's link, as wide as the row: its ring goes round the row. */
+const ROW_LINK =
+  'row-link pointer-events-none absolute inset-0 rounded-[var(--radius)] focus-visible:outline-offset--2'
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{
   /** A capture finished, so saved content changed. */
@@ -579,7 +585,7 @@ useRetry(() => !!error.value || stalled, load)
   </template>
   <template v-else-if="record">
     <ListSection>
-      <div class="summary px-inset pb-3 pt-3.5">
+      <div class="summary px-inset pb-3 pt-3.5 hairline-between">
         <p
           class="title font-semibold m-0 break-all text-16"
           :lang="titleLang(record)"
@@ -641,57 +647,57 @@ useRetry(() => !!error.value || stalled, load)
           </div>
         </dl>
       </div>
-      <ListButton
+      <ListRow
         v-if="record.saved && record.state !== 'failed'"
         label="查看收藏"
         chevron
         :to="collectionPage(record.collection_id)"
       />
-      <ListButton v-if="record.url" label="打开原链接" :href="record.url" />
-      <ListButton
+      <ListRow v-if="record.url" label="打开原链接" :href="record.url" />
+      <ListRow
         v-if="record.update && !record.done"
         :label="record.paused ? '继续' : '暂停'"
         :disabled="busy"
         @select="pause(!record.paused)"
       />
-      <ListButton
+      <ListRow
         v-if="record.members && !record.done"
         label="中止"
         variant="destructive"
         :disabled="busy"
         @select="stop"
       />
-      <ListButton
+      <ListRow
         v-if="record.pages?.capped"
         label="继续抓取"
         :disabled="busy"
         @select="continueTimeline()"
       />
-      <ListButton
+      <ListRow
         v-if="record.pages?.more"
         label="抓取更多"
         :disabled="busy"
         @select="page('more')"
       />
-      <ListButton
+      <ListRow
         v-if="record.pages?.more_1000"
         label="抓取1000条"
         :disabled="busy"
         @select="page('more1000')"
       />
-      <ListButton
+      <ListRow
         v-if="record.pages?.failed"
         label="重试本页"
         :disabled="busy"
         @select="page('page_retry')"
       />
-      <ListButton
+      <ListRow
         v-if="record.retryable"
         label="全部重试"
         :disabled="busy"
         @select="retryFailed()"
       />
-      <ListButton
+      <ListRow
         v-if="record.done"
         :label="retryLabel"
         :disabled="busy"
@@ -722,12 +728,12 @@ useRetry(() => !!error.value || stalled, load)
           mediaStates[m.state].label
         }}</span>
       </p>
-      <ListButton
+      <ListRow
         v-if="!showAllMedia && failedMedia.length < record.media_items.length"
         :label="`显示全部${record.media_items.length}项`"
         @select="showAllMedia = true"
       />
-      <ListButton
+      <ListRow
         v-if="record.media_retryable && !record.profiles?.length"
         label="重试下载"
         :disabled="busy"
@@ -785,13 +791,13 @@ useRetry(() => !!error.value || stalled, load)
               @auxclick="open"
             >
               <span :class="LINE_TEXT"
-                ><span class="row-title block relative"
+                ><span class="row-title block"
                   ><span
                     :lang="p.name ? p.lang : undefined"
                     aria-hidden="true"
                     >{{ accountTitle(p.url, p.handle, p.name) }}</span
                   ><AppLink
-                    class="row-link rounded-sm pointer-events-none inset-0 absolute"
+                    :class="ROW_LINK"
                     :to="collectionPage(p.collection_id)"
                     :aria-label="accountTitle(p.url, p.handle, p.name)" /></span
                 ><small :class="HINT">{{ profilePartText(p) }}</small
@@ -819,7 +825,7 @@ useRetry(() => !!error.value || stalled, load)
                 重试
               </button>
             </div>
-            <ListButton
+            <ListRow
               v-if="canContinue(p)"
               label="继续抓取"
               :disabled="busy"
@@ -841,14 +847,14 @@ useRetry(() => !!error.value || stalled, load)
                 class="member-main py-2.5 pl-inset flex flex-1 gap-3 min-h-11 min-w-0 items-center last:pr-inset"
               >
                 <span :class="LINE_TEXT"
-                  ><span class="row-title block relative"
+                  ><span class="row-title block"
                     ><span
                       :lang="titleLang(m)"
                       :aria-hidden="memberLink(m) ? 'true' : undefined"
                       >{{ memberTitle(m) }}</span
                     ><AppLink
                       v-if="memberLink(m)"
-                      class="row-link rounded-sm pointer-events-none inset-0 absolute"
+                      :class="ROW_LINK"
                       v-bind="memberLink(m)"
                       :aria-label="memberTitle(m)" /></span
                   ><small
@@ -908,19 +914,6 @@ useRetry(() => !!error.value || stalled, load)
 </template>
 
 <style scoped>
-/* The hairlines run between rows of different kinds (a line, a member, a
-   ListButton of its own component), which one class cannot say. */
-.summary + :deep(.row)::before,
-.line + .line::before,
-.member + .member::before,
-.line + :deep(.row)::before,
-.member + :deep(.row)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--inset);
-  height: 1px;
-  background: var(--separator);
-}
 /* Shaded where a click opens the row: anywhere but its retry. */
 .opens:active:not(:has(button:active)) {
   background: var(--fill);

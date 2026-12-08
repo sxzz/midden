@@ -6,7 +6,7 @@ import { onShown } from '../composables/useShown'
 import { knowLoginMethods } from '../user'
 import PasskeyList from './PasskeyList.vue'
 import TelegramAccount from './TelegramAccount.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 
@@ -41,7 +41,7 @@ useRetry(() => !!error.value && !methods.value, load)
   />
   <ListSection v-if="!methods && error">
     <p class="list-notice" role="alert">{{ error }}</p>
-    <ListButton label="重试" @select="load" />
+    <ListRow label="重试" @select="load" />
   </ListSection>
   <template v-if="methods">
     <PasskeyList

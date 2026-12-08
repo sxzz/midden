@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // A grouped list still loading: the same card and row heights as ListSection
-// with ListButton rows, so nothing moves when the rows arrive. Shown only
+// with ListRow rows, so nothing moves when the rows arrive. Shown only
 // after a moment (`.skeleton-delayed`), so a quick answer shows nothing.
 withDefaults(
   defineProps<{

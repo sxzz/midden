@@ -1,7 +1,7 @@
 import { mockDesktop, PROFILE_ID } from './desktop-mock'
 import { expect, test } from './test'
 
-// A page's action rows (ListButton) are in the text colour, as the rows of
+// A page's action rows (ListRow) are in the text colour, as the rows of
 // settings and of the sheets are (settings-split.spec.ts, accounts.spec.ts):
 // what a row does is not said by colour. Only a row that deletes is red,
 // and only a link to another site is blue.

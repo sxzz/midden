@@ -15,7 +15,7 @@ import { can } from '../user'
 import AddAccountSheet from './AddAccountSheet.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import TelegramLoginSheet from './TelegramLoginSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 
@@ -162,13 +162,10 @@ async function remove() {
     <SkeletonRows title :rows="2" />
   </template>
   <ListSection v-else-if="error && !data">
-    <p
-      class="leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
-      role="alert"
-    >
+    <p class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton label="重试" @select="load" />
+    <ListRow label="重试" @select="load" />
   </ListSection>
   <template v-else-if="data">
     <template v-for="p in data.platforms" :key="p.id">
@@ -176,68 +173,57 @@ async function remove() {
         v-if="p.public || p.can_add || p.login || accountsOf(p.id).length"
         :title="p.name"
       >
-        <p
-          v-if="!p.public && !p.selected_account_id"
-          class="leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
-        >
+        <p v-if="!p.public && !p.selected_account_id" class="list-notice">
           {{ p.name }} 需要先添加一个账号才能采集。
         </p>
-        <ListButton
+        <ListRow
           v-if="p.public"
           label="公共来源"
           :trailing="p.selected_account_id ? '' : '✓'"
           :disabled="saving"
           @select="select(p.id)"
         />
-        <div
+        <ListRow
           v-for="a in accountsOf(p.id)"
           :key="a.id"
-          class="account hairline-between flex [--hairline-start:var(--inset)]"
+          class="account"
+          :disabled="saving || a.state !== 'ready'"
+          :aria-pressed="a.selected"
+          @select="select(p.id, a.id)"
         >
-          <button
-            type="button"
-            class="text-text py-2.75 pl-inset flex flex-1 gap-3 min-h-12 min-w-0 items-center text-16 focus-visible:outline-offset--2 not-disabled:pressable disabled:opacity-100"
-            :class="removable(a) ? 'pr-18' : 'pr-inset'"
-            :disabled="saving || a.state !== 'ready'"
-            :aria-pressed="a.selected"
-            @click="select(p.id, a.id)"
+          {{ label(a) }}
+          <template v-if="a.state !== 'ready' || a.scope === 'shared'" #hint
+            ><span v-if="a.state !== 'ready'" class="text-destructive"
+              >需重新授权</span
+            ><span v-else class="scope">公共账号</span></template
           >
-            <span class="flex-1 min-w-0"
-              >{{ label(a)
-              }}<small
-                v-if="a.state !== 'ready'"
-                class="text-destructive block text-13"
-                >需重新授权</small
-              ><small
-                v-else-if="a.scope === 'shared'"
-                class="scope text-subtle block text-13"
-                >公共账号</small
-              ></span
+          <template #trailing
             ><span
               v-if="a.selected"
               class="text-link shrink-0 text-15"
               aria-hidden="true"
               >✓</span
-            >
-          </button>
-          <button
-            v-if="removable(a)"
-            type="button"
-            class="row-action text-destructive right-0 top-1/2 absolute -translate-y-1/2"
-            :aria-label="`删除 ${label(a)}`"
-            :disabled="saving"
-            @click="removing = a"
+            ></template
           >
-            删除
-          </button>
-        </div>
-        <ListButton
+          <template v-if="removable(a)" #actions>
+            <button
+              type="button"
+              class="row-action text-destructive"
+              :aria-label="`删除 ${label(a)}`"
+              :disabled="saving"
+              @click="removing = a"
+            >
+              删除
+            </button>
+          </template>
+        </ListRow>
+        <ListRow
           v-if="p.can_add"
           label="添加账号"
           :disabled="saving"
           @select="openAdd(p)"
         />
-        <ListButton
+        <ListRow
           v-if="p.login === 'qr'"
           label="扫码登录"
           :disabled="saving"

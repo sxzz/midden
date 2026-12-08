@@ -15,7 +15,7 @@ import ConfirmSheet from './ConfirmSheet.vue'
 import OriginList from './OriginList.vue'
 import TelegramAppSection from './TelegramAppSection.vue'
 import TelegramStorageSection from './TelegramStorageSection.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 
 // Settings -> Admin Panel: what concerns the whole server rather than one person's
@@ -117,7 +117,7 @@ async function clearAll() {
     />
   </template>
   <ListSection v-else-if="dev" title="开发模式">
-    <ListButton
+    <ListRow
       label="删除全部收藏和采集记录"
       variant="destructive"
       :disabled="busy"

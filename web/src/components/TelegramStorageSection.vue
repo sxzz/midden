@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type TelegramStorage } from '../api'
 import { toastFailure } from '../composables/useToast'
 import FolderNameSheet from './FolderNameSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 
 // Settings -> Admin Panel -> Telegram: the storage chat. A post sent in
@@ -82,18 +82,18 @@ async function enter(text: string) {
   >
     <p
       v-if="storage.chat?.problem"
-      class="text-destructive leading-[1.5] m-0 px-inset py-3.5 hairline-between [--hairline-start:var(--inset)] text-15"
+      class="text-destructive list-notice"
       role="alert"
     >
       {{ storage.chat.problem }}内联结果暂时不带新的图片和视频。
     </p>
-    <ListButton
+    <ListRow
       label="不使用"
       :trailing="storage.chat ? '' : '✓'"
       :disabled="busy"
       @select="choose(null)"
     />
-    <ListButton
+    <ListRow
       v-for="chat in chats"
       :key="chat.id"
       class="chat"
@@ -103,7 +103,7 @@ async function enter(text: string) {
       :disabled="busy"
       @select="choose(chat.id)"
     />
-    <ListButton label="填写ID或链接" chevron :disabled="busy" @select="open" />
+    <ListRow label="填写ID或链接" chevron :disabled="busy" @select="open" />
   </ListSection>
   <FolderNameSheet
     :open="entering"

@@ -20,6 +20,7 @@ import SessionList from './SessionList.vue'
 import ShareList from './ShareList.vue'
 import TextSizeSlider from './TextSizeSlider.vue'
 import AppLink from './ui/AppLink.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
 import UsersView from './UsersView.vue'
@@ -96,8 +97,8 @@ async function logout() {
   }
 }
 
-// `row` and `row-label` stay for the e2e specs, `fact` for the tests, which
-// select them; they carry no style of their own.
+// `row` and `row-label` stay for the e2e specs, `fact` (a section's
+// ListRow) for the tests, which select them; they carry no style of their own.
 /** A row of the list of sections, shaded under the pointer and by touch. */
 const ROW =
   'row relative flex min-h-13 items-center gap-3.5 py-2.5 pl-heading pr-inset text-left text-15 pressable focus-visible:outline-offset--2'
@@ -115,10 +116,6 @@ const MARK =
 const CHEVRON = 'flex-none text-20 leading-none text-subtle'
 const SWITCH =
   'relative m-0 h-7 w-11.5 flex-none cursor-pointer appearance-none rounded-3.5 bg-fill transition-colors duration-160 after:(content-empty absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-[0_0.0625rem_0.1875rem_rgba(0,0,0,0.25)] transition-transform duration-160) checked:(bg-[#34c759] after:translate-x-4.5) focus-visible:outline-offset-2 motion-reduce:(transition-none after:transition-none)'
-/** A line of a section's list: a fact, a link or a switch. */
-const FACT =
-  'fact hairline-between flex min-h-12 items-center gap-3 px-inset py-2.75 text-16 text-text [--hairline-start:var(--inset)]'
-const NAME = 'min-w-0 flex-1'
 const COLUMN_HEAD =
   'sticky top-[var(--app-inset-top)] z-5 min-h-[3.3125rem] flex items-center gap-3 bg-page/85 px-inset py-1 frosted-[0.75rem]'
 const HEADING = 'm-0 truncate text-19 font-bold'
@@ -363,18 +360,14 @@ const ENTRY_ICONS = {
           </AppLink>
         </nav>
         <ListSection v-if="section.value === 'account'">
-          <button
-            type="button"
-            class="text-left pressable w-full"
-            :class="FACT"
-            @click="naming = true"
-          >
-            <span :class="NAME">昵称</span>
-            <span class="text-subtle shrink-0 text-15">{{
-              currentUser().name
-            }}</span>
-            <span :class="CHEVRON" aria-hidden="true">›</span>
-          </button>
+          <ListRow class="fact" label="昵称" @select="naming = true">
+            <template #trailing
+              ><span class="text-subtle shrink-0 text-15">{{
+                currentUser().name
+              }}</span
+              ><span :class="CHEVRON" aria-hidden="true">›</span></template
+            >
+          </ListRow>
         </ListSection>
         <LoginMethods v-else-if="section.value === 'login'" />
         <ApiTokens v-else-if="section.value === 'tokens'" bare />
@@ -388,40 +381,47 @@ const ENTRY_ICONS = {
             <TextSizeSlider />
           </ListSection>
           <ListSection v-if="haptics">
-            <label class="pressable cursor-pointer" :class="FACT">
-              <span :class="NAME">触感反馈</span>
-              <input
-                v-model="hapticsEnabled"
-                type="checkbox"
-                role="switch"
-                :class="SWITCH"
-              />
-            </label>
+            <ListRow as="label" class="fact cursor-pointer" label="触感反馈">
+              <template #trailing>
+                <input
+                  v-model="hapticsEnabled"
+                  type="checkbox"
+                  role="switch"
+                  :class="SWITCH"
+                />
+              </template>
+            </ListRow>
           </ListSection>
         </template>
         <ListSection v-else-if="section.value === 'about'">
-          <AppLink class="pressable" :class="FACT" :href="about.url">
-            <span :class="NAME">版本</span>
-            <span class="text-link shrink-0 text-15"
-              ><code
-                class="font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14"
-                >{{ about.version }}</code
-              >
-              ↗</span
+          <ListRow class="fact" :href="about.url">
+            <!-- The page is another site's, the version in the link colour;
+                 what the row is stays in the text colour. -->
+            <span class="text-text">版本</span>
+            <template #trailing
+              ><span class="text-link shrink-0 text-15"
+                ><code
+                  class="font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-14"
+                  >{{ about.version }}</code
+                >
+                ↗</span
+              ></template
             >
-          </AppLink>
-          <div v-if="about.builtAt" :class="FACT">
-            <span :class="NAME">构建时间</span>
-            <span class="text-subtle shrink-0 text-15"
-              ><TimeText :at="about.builtAt" form="long"
-            /></span>
-          </div>
-          <AppLink class="pressable" :class="FACT" :href="REPOSITORY">
-            <span :class="NAME">源代码</span>
-            <span class="text-link shrink-0 text-15"
-              >github.com/sxzz/midden ↗</span
+          </ListRow>
+          <ListRow v-if="about.builtAt" as="div" class="fact" label="构建时间">
+            <template #trailing
+              ><span class="text-subtle shrink-0 text-15"
+                ><TimeText :at="about.builtAt" form="long" /></span
+            ></template>
+          </ListRow>
+          <ListRow class="fact" :href="REPOSITORY">
+            <span class="text-text">源代码</span>
+            <template #trailing
+              ><span class="text-link shrink-0 text-15"
+                >github.com/sxzz/midden ↗</span
+              ></template
             >
-          </AppLink>
+          </ListRow>
         </ListSection>
       </template>
     </section>

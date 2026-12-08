@@ -10,7 +10,7 @@ import { isCustomSlug } from '../slug'
 import ConfirmSheet from './ConfirmSheet.vue'
 import ShareSheet from './ShareSheet.vue'
 import AppLink from './ui/AppLink.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -72,70 +72,58 @@ async function stop() {
     label="正在读取公开链接"
   />
   <ListSection v-if="items || error">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <p
-      v-if="items && !items.length"
-      class="text-subtle leading-[1.5] m-0 px-inset py-3.5 text-15"
-    >
+    <ListRow v-if="error" label="重试" @select="load" />
+    <p v-if="items && !items.length" class="text-subtle list-notice">
       还没有公开链接。在收藏夹、账号或动态的菜单中选「公开分享」。
     </p>
-    <div
+    <ListRow
       v-for="s in items"
       :key="s.id"
-      class="share-row pl-inset hairline-between flex min-h-14 [--hairline-start:var(--inset)] items-center"
+      class="share-row"
+      :aria-label="`${s.title || KINDS[s.kind]}，${KINDS[s.kind]}，管理链接`"
+      @select="editing = s"
     >
-      <button
-        type="button"
-        class="text-text py-2.5 pr-2 text-left pressable flex-1 min-w-0"
-        :aria-label="`${s.title || KINDS[s.kind]}，${KINDS[s.kind]}，管理链接`"
-        @click="editing = s"
+      <span class="wrap-anywhere"
+        >{{ s.title || KINDS[s.kind]
+        }}<span class="row-badge">{{ KINDS[s.kind] }}</span></span
       >
-        <span class="block wrap-anywhere text-16"
-          >{{ s.title || KINDS[s.kind]
-          }}<span
-            class="text-subtle ml-1.5 px-1.5 py-0.25 align-[0.125rem] rounded-md bg-fill inline-block whitespace-nowrap text-12"
-            >{{ KINDS[s.kind] }}</span
-          ></span
-        ><small
-          class="share-address text-link leading-[1.45] block wrap-anywhere text-13"
-          >/s/{{ s.slug }}</small
-        ><small class="text-subtle leading-[1.45] block text-13"
+      <template #hint
+        ><span class="share-address text-link block wrap-anywhere"
+          >/s/{{ s.slug }}</span
+        ><span class="block"
           >{{ isCustomSlug(s.slug) ? '自定义链接' : '随机链接' }} ·
-          创建于<TimeText :at="s.created_at"
-        /></small>
-      </button>
-      <button
-        type="button"
-        class="icon-button flex-none size-9"
-        :aria-label="`复制${s.title || KINDS[s.kind]}的链接`"
-        @click="copyLink(shareURL(s.slug), '链接')"
-      >
-        <span class="i-lucide-copy size-4.5" aria-hidden="true" />
-      </button>
-      <AppLink
-        class="icon-button flex-none size-9"
-        :href="shareURL(s.slug)"
-        :aria-label="`打开${s.title || KINDS[s.kind]}的公开页面`"
-      >
-        <span class="i-lucide-external-link size-4.5" aria-hidden="true" />
-      </AppLink>
-      <button
-        type="button"
-        class="row-action text-destructive"
-        :aria-label="`取消公开${s.title || KINDS[s.kind]}`"
-        :disabled="busy"
-        @click="stopping = s"
-      >
-        取消公开
-      </button>
-    </div>
+          创建于<TimeText :at="s.created_at" /></span
+      ></template>
+      <template #actions>
+        <button
+          type="button"
+          class="icon-button size-9"
+          :aria-label="`复制${s.title || KINDS[s.kind]}的链接`"
+          @click="copyLink(shareURL(s.slug), '链接')"
+        >
+          <span class="i-lucide-copy size-4.5" aria-hidden="true" />
+        </button>
+        <AppLink
+          class="icon-button size-9"
+          :href="shareURL(s.slug)"
+          :aria-label="`打开${s.title || KINDS[s.kind]}的公开页面`"
+        >
+          <span class="i-lucide-external-link size-4.5" aria-hidden="true" />
+        </AppLink>
+        <button
+          type="button"
+          class="row-action text-destructive"
+          :aria-label="`取消公开${s.title || KINDS[s.kind]}`"
+          :disabled="busy"
+          @click="stopping = s"
+        >
+          取消公开
+        </button>
+      </template>
+    </ListRow>
   </ListSection>
   <ShareSheet
     :id="editing?.target_id ?? ''"

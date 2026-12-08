@@ -4,7 +4,7 @@ import { shareSlug } from '../../share'
 import { fakeHost } from '../../testing/host'
 import AppLink from './AppLink.vue'
 import BackLink from './BackLink.vue'
-import ListButton from './ListButton.vue'
+import ListRow from './ListRow.vue'
 import type { Host } from '../../host'
 
 const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
@@ -133,7 +133,7 @@ it('takes an app address as href, and opens another site in a new tab', () => {
 
 it('renders a list row as a link with `to`, another site with `href`, an action otherwise', () => {
   const navigate = vi.fn()
-  const el = mount(ListButton, {
+  const el = mount(ListRow, {
     label: '统计趋势',
     chevron: true,
     to: { name: 'collection-history-data', params: { id: 'c1' } },
@@ -150,14 +150,14 @@ it('renders a list row as a link with `to`, another site with `href`, an action 
   })
   expect(navigate).toHaveBeenCalledOnce()
   unmount()
-  const external = mount(ListButton, {
+  const external = mount(ListRow, {
     label: '打开原文',
     href: 'https://x.com/someone',
   })
   expect(external.querySelector('a.row')!.getAttribute('target')).toBe('_blank')
   unmount()
   const select = vi.fn()
-  const action = mount(ListButton, { label: '更新', onSelect: select })
+  const action = mount(ListRow, { label: '更新', onSelect: select })
   expect(action.querySelector('a')).toBeNull()
   action.querySelector('button')!.click()
   expect(select).toHaveBeenCalledOnce()

@@ -16,7 +16,7 @@ import ConfirmSheet from './ConfirmSheet.vue'
 import FolderNameSheet from './FolderNameSheet.vue'
 import InviteLinkSheet from './InviteLinkSheet.vue'
 import ActionMenu from './ui/ActionMenu.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import SkeletonRows from './ui/SkeletonRows.vue'
 import TimeText from './ui/TimeText.vue'
@@ -190,76 +190,65 @@ async function revokeInvite() {
 }
 // Not read: read again when it may work now.
 useRetry(() => !!error.value, load)
-/** `user`, `revoked`, `invite`, `open` and `note` stay as hooks for the specs; no style of theirs. */
-const LABEL = 'min-w-0 flex-1 py-2.5 wrap-anywhere text-16'
-const HINT = 'block text-subtle leading-[1.45] text-13'
-const BADGE =
-  'ml-1.5 rounded-md bg-fill px-1.5 py-0.25 align-[0.125rem] text-subtle text-12'
+/** `user`, `revoked`, `invite` and `note` stay as hooks for the specs; no style of theirs. */
 </script>
 
 <template>
   <SkeletonRows v-if="!users && !error" :rows="2" hint label="正在读取用户" />
   <ListSection v-if="users || error">
-    <p
-      v-if="error"
-      class="leading-[1.5] m-0 px-inset py-3.5 text-15"
-      role="alert"
-    >
+    <p v-if="error" class="list-notice" role="alert">
       {{ error }}
     </p>
-    <ListButton v-if="error" label="重试" @select="load" />
-    <component
-      :is="u.role === 'admin' ? 'div' : 'button'"
+    <ListRow v-if="error" label="重试" @select="load" />
+    <ListRow
       v-for="u in users"
       :key="u.id"
-      :type="u.role === 'admin' ? undefined : 'button'"
-      class="user text-text px-inset text-left hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)] items-center"
-      :class="[u.role !== 'admin' && 'pressable', u.revoked_at && 'revoked']"
+      :as="u.role === 'admin' ? 'div' : 'button'"
+      class="user"
+      :class="u.revoked_at && 'revoked'"
       :aria-haspopup="u.role === 'admin' ? undefined : 'menu'"
-      @click="u.role === 'admin' ? undefined : openMenu(u, $event)"
+      @select="openMenu(u, $event)"
     >
-      <span :class="[LABEL, u.revoked_at && 'text-subtle']"
+      <span :class="u.revoked_at && 'text-subtle'"
         >{{ u.name
         }}<span v-if="u.note" class="note text-subtle ml-1.5 text-14">{{
           u.note
         }}</span
-        ><span :class="BADGE">{{
+        ><span class="row-badge">{{
           u.revoked_at ? '已撤销' : roleLabels[u.role]
-        }}</span
-        ><small :class="HINT"
-          >加入于<TimeText :at="u.created_at" /> · {{ waysIn(u) }}</small
-        ><small v-if="u.last_used_at" :class="HINT"
-          >最近使用于<TimeText :at="u.last_used_at" form="day" /></small
-      ></span>
-    </component>
-    <ListButton v-if="users" label="邀请" :disabled="busy" @select="invite" />
+        }}</span></span
+      >
+      <template #hint
+        ><span class="block"
+          >加入于<TimeText :at="u.created_at" /> · {{ waysIn(u) }}</span
+        ><span v-if="u.last_used_at" class="block"
+          >最近使用于<TimeText :at="u.last_used_at" form="day" /></span
+      ></template>
+    </ListRow>
+    <ListRow v-if="users" label="邀请" :disabled="busy" @select="invite" />
   </ListSection>
   <ListSection v-if="invites.length" title="邀请">
-    <div
+    <ListRow
       v-for="i in invites"
       :key="i.id"
-      class="invite text-text hairline-between flex min-h-14 w-full [--hairline-start:var(--inset)]"
+      class="invite"
+      aria-haspopup="dialog"
+      @select="link = linkOf(i, i)"
     >
-      <button
-        type="button"
-        class="open text-text pl-inset pr-18 text-left pressable flex flex-1 min-w-0 items-center focus-visible:outline-offset--2"
-        aria-haspopup="dialog"
-        @click="link = linkOf(i, i)"
-      >
-        <span :class="LABEL"
-          >{{ i.label }}<small :class="HINT">{{ inviteLeft(i) }}</small></span
+      {{ i.label }}
+      <template #hint>{{ inviteLeft(i) }}</template>
+      <template #actions>
+        <button
+          type="button"
+          class="row-action text-destructive"
+          :aria-label="`撤销邀请${i.label}`"
+          :disabled="busy"
+          @click="revokingInvite = i"
         >
-      </button>
-      <button
-        type="button"
-        class="row-action text-destructive right-0 top-1/2 absolute -translate-y-1/2"
-        :aria-label="`撤销邀请${i.label}`"
-        :disabled="busy"
-        @click="revokingInvite = i"
-      >
-        撤销
-      </button>
-    </div>
+          撤销
+        </button>
+      </template>
+    </ListRow>
   </ListSection>
   <ActionMenu
     v-slot="{ item }"

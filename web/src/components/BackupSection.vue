@@ -2,7 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { call, client, errorText, type LitestreamStatus } from '../api'
 import FolderNameSheet from './FolderNameSheet.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 import TimeText from './ui/TimeText.vue'
 
@@ -68,7 +68,7 @@ async function save(text: string) {
         >上次心跳<TimeText :at="status.last_heartbeat_at"
       /></template>
     </p>
-    <ListButton
+    <ListRow
       label="备份心跳超时"
       :trailing="`${status.stale_after_minutes}分钟`"
       chevron

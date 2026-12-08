@@ -31,8 +31,10 @@ const slots = useSlots()
 <style scoped>
 /* The card clips its rows to its round corners, and so the ring a row
    draws around itself: a row's ring is drawn inside it instead, as round
-   as the card, so it meets the card's corners on the first and last row. */
-.card > :deep(:focus-visible) {
+   as the card, so it meets the card's corners on the first and last row;
+   a ListRow with buttons of its own is a box holding the row. */
+.card > :deep(:focus-visible),
+.card > :deep(.list-row > .row:focus-visible) {
   outline-offset: -2px;
   border-radius: var(--radius);
 }

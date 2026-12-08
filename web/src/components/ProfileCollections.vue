@@ -5,7 +5,7 @@ import { useEntryState } from '../entry-state'
 import { DEFAULT_PLATFORM, entityType } from '../platforms'
 import { storageSize } from '../presentation'
 import CollectionView from './CollectionView.vue'
-import ListButton from './ui/ListButton.vue'
+import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 const props = defineProps<{
   id: string
@@ -109,7 +109,7 @@ function search(value: string) {
     />
     <!-- Below the whole list: the posts it lacks come after the last one. -->
     <ListSection v-if="older && !next && !loading && !error" class="mt-3">
-      <ListButton
+      <ListRow
         label="抓取更早的动态"
         :disabled="olderBusy"
         @select="emit('older')"
