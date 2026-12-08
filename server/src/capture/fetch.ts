@@ -18,7 +18,7 @@ import {
   SnoozeError,
   type Job,
 } from '#jobs/queue.ts'
-import { isProviderFailure } from '#platforms/platform.ts'
+import { isProviderFailure, type Platform } from '#platforms/platform.ts'
 import {
   FetchRequest,
   type Credential,
@@ -105,53 +105,21 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
     .where(eq(collections.id, capture.collectionId))
     .get()!
   const platform = ctx.platforms.byId(capture.adapterId)
-  const policy = findProvider(platform, capture.providerId)
-
-  let credential: Credential | undefined
-  let revision: number | null = null
-  if (capture.connectionId) {
-    const connection = db
-      .select()
-      .from(connections)
-      .where(eq(connections.id, capture.connectionId))
-      .get()
-    if (
-      connection?.state !== 'ready' ||
-      !connection.credentialRef ||
-      connection.providerId !== capture.providerId
-    )
-      throw new AppError('connection')
-    revision = connection.revision
-    credential = {
-      data: Buffer.from(ctx.openCredential(connection.credentialRef)),
-    }
+  const identity = {
+    externalId: collection.externalId,
+    providerId: capture.providerId,
+    platform: collection.platform,
+    kind: collection.kind,
+    objectScope: collection.objectScope,
   }
-  if (!supports(policy, 'capture.fetch')) throw new AppError('unsupported')
-  if (Boolean(capture.connectionId) === (policy.authentication === 'none'))
-    throw new AppError('unsupported')
-
-  const deferred =
-    !!capture.connectionId && supports(policy, 'credential.deferred')
-  let holding = false
-  let release = () => {}
-  const take = () => {
-    if (!capture.connectionId || holding) return
-    release = holdConnection(capture.connectionId)
-    holding = true
-  }
-  try {
-    if (!deferred) take()
-    const signal = AbortSignal.any([
-      job.signal,
-      AbortSignal.timeout(FETCH_DEADLINE),
-    ])
-    const request = FetchRequest.fromPartial({
+  const { response, staged, revision } = await fetchTarget(ctx, {
+    platform,
+    policy: findProvider(platform, capture.providerId),
+    connectionId: capture.connectionId,
+    identity,
+    request: () => ({
       url: collection.url,
-      externalId: collection.externalId,
-      platform: collection.platform,
-      kind: collection.kind,
-      objectScope: collection.objectScope,
-      providerId: capture.providerId,
+      ...identity,
       connectionId: capture.connectionId ?? '',
       accessScope: capture.scope,
       requestId: capture.id,
@@ -160,12 +128,9 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
       automatic: capture.automatic,
       prefetch: loadStaging(db, capture.id)?.prefetch ?? Buffer.alloc(0),
       since: capture.isCollection ? pageCutoff(ctx, capture.id) : '',
-    })
-    const logger = ctx.logger.child({
-      jobId: job.id,
-      jobType: job.type,
-      attempt: job.attempt,
-      maxAttempts: job.maxAttempts,
+    }),
+    job,
+    logged: {
       captureId: capture.id,
       platform: collection.platform,
       providerId: capture.providerId,
@@ -175,8 +140,101 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
         externalId: collection.externalId,
         url: collection.url,
       },
+    },
+    onError: (error, gate, revision) =>
+      onFetchError(ctx, capture, revision, error, gate),
+  })
+  commit(ctx, capture.id, revision, response, staged)
+}
+
+/** One platform call for a target, as a capture or a preview makes it. */
+export interface FetchTarget {
+  platform: Platform
+  policy: Provider
+  /** The account to go through, or null for the public source. */
+  connectionId: string | null
+  /** What the response must be about. */
+  identity: Identity
+  /**
+   * The request, without the credential. Built once the account is taken,
+   * as a capture's prefetch is read then.
+   */
+  request: () => Partial<FetchRequest>
+  /** The job it runs in: its signal, and its attempts for `readAgain`. */
+  job: Job
+  /** Fields of the job's log lines. */
+  logged: Record<string, unknown>
+  /**
+   * What a failed call throws instead, given the rate gate it went through
+   * and the account's credential revision.
+   */
+  onError: (error: unknown, gate: RateGate, revision: number | null) => unknown
+}
+
+/**
+ * Ask the platform for a target and validate what it returns (`stage`):
+ * the account's credential, lent only once the platform says it needs it
+ * where it can say so (`credential.deferred`), one request at a time per
+ * account (`holdConnection`), the rate gate, the upstream trace, and a
+ * listing cut short read again (`readAgain`). Writes nothing itself; the
+ * caller's `onError` records what a failure says.
+ */
+export async function fetchTarget(
+  ctx: CaptureContext,
+  target: FetchTarget,
+): Promise<{
+  response: FetchResponse
+  staged: Staged
+  revision: number | null
+}> {
+  const { db } = ctx
+  const { platform, policy, connectionId, job } = target
+  let credential: Credential | undefined
+  let revision: number | null = null
+  if (connectionId) {
+    const connection = db
+      .select()
+      .from(connections)
+      .where(eq(connections.id, connectionId))
+      .get()
+    if (
+      connection?.state !== 'ready' ||
+      !connection.credentialRef ||
+      connection.providerId !== target.identity.providerId
+    )
+      throw new AppError('connection')
+    revision = connection.revision
+    credential = {
+      data: Buffer.from(ctx.openCredential(connection.credentialRef)),
+    }
+  }
+  if (!supports(policy, 'capture.fetch')) throw new AppError('unsupported')
+  if (Boolean(connectionId) === (policy.authentication === 'none'))
+    throw new AppError('unsupported')
+
+  const deferred = !!connectionId && supports(policy, 'credential.deferred')
+  let holding = false
+  let release = () => {}
+  const take = () => {
+    if (!connectionId || holding) return
+    release = holdConnection(connectionId)
+    holding = true
+  }
+  try {
+    if (!deferred) take()
+    const signal = AbortSignal.any([
+      job.signal,
+      AbortSignal.timeout(FETCH_DEADLINE),
+    ])
+    const request = FetchRequest.fromPartial(target.request())
+    const logger = ctx.logger.child({
+      jobId: job.id,
+      jobType: job.type,
+      attempt: job.attempt,
+      maxAttempts: job.maxAttempts,
+      ...target.logged,
     })
-    const gate = rateGate(ctx, capture.connectionId)
+    const gate = rateGate(ctx, connectionId)
     const response = await traceUpstream(
       { logger, classify: (error) => classifyFailure(job, error), gate },
       async () => {
@@ -197,22 +255,20 @@ export async function runCapture(ctx: CaptureContext, job: Job): Promise<void> {
           } else
             result = await platform.fetch({ ...request, credential }, signal)
         } catch (error) {
-          throw onFetchError(ctx, capture, revision, error, gate)
+          throw target.onError(error, gate, revision)
         }
         const cut = readAgain(result, job)
-        if (cut !== undefined)
-          throw onFetchError(ctx, capture, revision, cut, gate)
+        if (cut !== undefined) throw target.onError(cut, gate, revision)
         return result
       },
     )
-    const staged = stage(response, policy, platform.description.entityTypes, {
-      externalId: collection.externalId,
-      providerId: capture.providerId,
-      platform: collection.platform,
-      kind: collection.kind,
-      objectScope: collection.objectScope,
-    })
-    commit(ctx, capture.id, revision, response, staged)
+    const staged = stage(
+      response,
+      policy,
+      platform.description.entityTypes,
+      target.identity,
+    )
+    return { response, staged, revision }
   } finally {
     if (holding) release()
   }
@@ -282,7 +338,7 @@ function onFetchError(
   return error
 }
 
-interface Identity {
+export interface Identity {
   externalId: string
   providerId: string
   platform: string
@@ -290,7 +346,7 @@ interface Identity {
   objectScope: string
 }
 
-interface Staged {
+export interface Staged {
   payload: Payload
   resources: Resource[]
   sources: FetchResponse['sourceResponses']
