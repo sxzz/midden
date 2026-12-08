@@ -268,6 +268,10 @@ export class CaptureStrategy {
   }
 
   async open(req: MediaRequest, signal: AbortSignal): Promise<OpenedMedia> {
+    // Telegram's files are read through an account, always lent here.
+    const { connectionId } = req
+    if (!connectionId)
+      throw new ProviderError(status.INVALID_ARGUMENT, '采集来源或账号无效')
     const url = new URL(req.url)
     const link = parseLink(`${url.origin}${url.pathname}`)
     if (!('id' in link.channel))
@@ -293,7 +297,7 @@ export class CaptureStrategy {
         signal,
       )
     const read = async (retry: boolean): Promise<OpenedMedia> => {
-      const channel = await this.#resolve(api, req.connectionId, {
+      const channel = await this.#resolve(api, connectionId, {
         id: (link.channel as { id: string }).id,
         ...(usernamePattern.test(via) ? { username: via.toLowerCase() } : {}),
       })
@@ -319,12 +323,12 @@ export class CaptureStrategy {
         const opened = await api.open(target, signal)
         return {
           ...opened,
-          body: this.#turn(req.connectionId, opened.size, opened.body),
+          body: this.#turn(connectionId, opened.size, opened.body),
         }
       } catch (error) {
         // A hash kept from before may have gone stale: learn it again.
         if (!retry || !this.#stale(error)) throw error
-        this.#peers.forget(req.connectionId, channel.id)
+        this.#peers.forget(connectionId, channel.id)
         return read(false)
       }
     }

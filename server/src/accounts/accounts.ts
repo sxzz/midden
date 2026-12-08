@@ -423,39 +423,46 @@ export function selectAccount(
 
 /**
  * The platforms and the accounts a user may use: the shared ones and their
- * own, with the one their captures of each platform go through.
+ * own, with the one their captures of each platform go through. A platform
+ * read only through its public source (Bilibili) has nothing to choose and
+ * is left out.
  */
 export function listAccounts(
   ctx: CaptureContext,
   userId: string = adminId(ctx.db),
 ) {
-  const platforms = ctx.platforms.all().map((platform) => {
-    const { adapterId, displayName, providers } = platform.description
-    const session = providers.find(
-      (p) => p.defaultProvider && p.authentication === 'session',
+  const platforms = ctx.platforms
+    .all()
+    .filter((platform) =>
+      platform.description.providers.some((p) => p.authentication !== 'none'),
     )
-    let canAdd = true
-    try {
-      accountProvider(platform)
-    } catch {
-      canAdd = false
-    }
-    return {
-      id: adapterId,
-      name: displayName || adapterId,
-      help: session?.credentialHelp ?? '',
-      public: hasPublicSource(platform),
-      canAdd,
-      /** Signs accounts in itself instead of taking a pasted credential. */
-      login: session && supports(session, 'credential.login') ? 'qr' : '',
-      selected: selectedConnection(
-        ctx.db,
-        adapterId,
-        userId,
-        hasPublicSource(platform),
-      ),
-    }
-  })
+    .map((platform) => {
+      const { adapterId, displayName, providers } = platform.description
+      const session = providers.find(
+        (p) => p.defaultProvider && p.authentication === 'session',
+      )
+      let canAdd = true
+      try {
+        accountProvider(platform)
+      } catch {
+        canAdd = false
+      }
+      return {
+        id: adapterId,
+        name: displayName || adapterId,
+        help: session?.credentialHelp ?? '',
+        public: hasPublicSource(platform),
+        canAdd,
+        /** Signs accounts in itself instead of taking a pasted credential. */
+        login: session && supports(session, 'credential.login') ? 'qr' : '',
+        selected: selectedConnection(
+          ctx.db,
+          adapterId,
+          userId,
+          hasPublicSource(platform),
+        ),
+      }
+    })
   const selected = new Set(platforms.map((p) => p.selected).filter(Boolean))
   const accounts = ctx.db
     .select()

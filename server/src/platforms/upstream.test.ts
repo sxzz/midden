@@ -225,6 +225,19 @@ describe('rate limit scopes', () => {
     )
   })
 
+  test("Bilibili's API is one scope; its CDNs and short links none", () => {
+    expect(
+      rateScope(
+        'https://api.bilibili.com/x/web-interface/wbi/view/detail',
+        null,
+      ),
+    ).toBe('bilibili:public')
+    expect(
+      rateScope('https://upos-sz-mirror.bilivideo.com/upgcxcode/1.mp4', null),
+    ).toBeUndefined()
+    expect(rateScope('https://b23.tv/AbCdEf1', null)).toBeUndefined()
+  })
+
   test('the end comes from retry-after, else x-rate-limit-reset, else a fallback', () => {
     const now = 1_000_000
     const end = (headers: Record<string, string>, scope = 'x:session:a:Q') =>

@@ -184,6 +184,8 @@ export function describe(raw: string): { provider: string; operation: string } {
     return { provider: 'instagram', operation: template(path) }
   if (/(?:^|\.)threads\.(?:com|net)$/.test(host))
     return { provider: 'threads-web', operation: template(path) }
+  if (host === 'api.bilibili.com')
+    return { provider: 'bilibili-api', operation: template(path) }
   return { provider: host, operation: template(path) }
 }
 
@@ -198,6 +200,7 @@ export function describe(raw: string): { provider: string; operation: string } {
  * - Threads: likewise each account as a whole, its web pages and queries
  *   alike (`threads:public` only for a request without one, which
  *   captures no longer send).
+ * - Bilibili: its API as a whole, read without accounts.
  */
 export function rateScope(
   raw: string,
@@ -210,6 +213,7 @@ export function rateScope(
     return `x:${account}:${operation}`
   if (provider === 'instagram') return `instagram:${account}`
   if (provider === 'threads-web') return `threads:${account}`
+  if (provider === 'bilibili-api') return 'bilibili:public'
 }
 
 /**

@@ -11,6 +11,7 @@ import { JobQueue } from '#jobs/queue.ts'
 import { Throttle } from '#jobs/throttle.ts'
 import { loadLangModel } from '#lang/detect.ts'
 import { catalogMissing } from '#library/catalog.ts'
+import { createBilibiliPlatform } from '#platforms/bilibili/index.ts'
 import { createInstagramPlatform } from '#platforms/instagram/index.ts'
 import { Platforms } from '#platforms/registry.ts'
 import { checkSessionProxy, useSessionProxy } from '#platforms/session-proxy.ts'
@@ -146,6 +147,7 @@ export async function openRuntime(
         createXPlatform(),
         createInstagramPlatform(),
         createThreadsPlatform(),
+        createBilibiliPlatform(),
         createTelegramPlatform({
           connector: telegram,
           peers: databasePeers(db),

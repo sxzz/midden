@@ -64,6 +64,24 @@ function setup() {
 const credential = (value: string) => ({ credential: Buffer.from(value) })
 
 describe('accounts', () => {
+  test('a platform read only through its public source has nothing to list', () => {
+    const base = fakePlatform({ current: () => ({}) })
+    ctx = testContext({
+      platforms: [
+        {
+          ...base,
+          description: {
+            ...base.description,
+            providers: base.description.providers.filter(
+              (p) => p.authentication === 'none',
+            ),
+          },
+        },
+      ],
+    })
+    expect(listAccounts(ctx).platforms).toEqual([])
+  })
+
   test('an imported account is selected and lent only when needed', async () => {
     const { ctx, requests } = setup()
     const { id } = await addAccount(ctx, 'fake', credential('alice'))

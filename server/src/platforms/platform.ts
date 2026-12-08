@@ -106,9 +106,12 @@ export interface ShortLinks {
 export interface MediaRequest {
   /** An asset's `source_url` or `thumbnail_url`, which names the file. */
   url: string
-  /** The account to read it through (`connections.id`) and its secret. */
-  connectionId: string
-  credential: Credential
+  /**
+   * The account to read it through (`connections.id`) and its secret;
+   * none for `PlatformMedia.public` media.
+   */
+  connectionId?: string
+  credential?: Credential
 }
 
 /** A media file opened for download; nothing is read until `body` is. */
@@ -121,6 +124,11 @@ export interface OpenedMedia {
 }
 
 export interface PlatformMedia {
+  /**
+   * The files are anyone's to read (Bilibili's videos): opened without an
+   * account. Otherwise through one (Telegram's).
+   */
+  public?: boolean
   /** Whether an asset's address names media only the platform hands out. */
   handles: (url: string) => boolean
   /**

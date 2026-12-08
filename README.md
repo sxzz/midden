@@ -4,7 +4,7 @@
 
 - 在 Telegram 私聊 Bot 发送链接即可保存，每条消息最多 200 个链接；群聊中需 @Bot。
 - 自动下载图片与视频，按内容去重；重新抓取时保留内容变化前的版本。
-- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Threads 需要添加自己的 Threads 账号（粘贴 threads.com 登录后的 Cookie）。Telegram 频道用一个 Telegram 账号读取：在「设置 → Telegram」填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
+- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Threads 需要添加自己的 Threads 账号（粘贴 threads.com 登录后的 Cookie）。Telegram 频道用一个 Telegram 账号读取：在「设置 → Telegram」填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。Bilibili 的视频链接目前只在 Telegram 中预览，不保存。
 - 保存账号时会连同时间线中的动态一起保存，可按条件筛选、继续翻页或中止。
 - 网页（含 Telegram Mini App）用于浏览、筛选、多选更新、标签与备注、管理采集账号；管理员还可以删除和管理用户。
 

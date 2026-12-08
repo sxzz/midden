@@ -211,7 +211,10 @@ export async function fetchSource(
     let opened
     try {
       opened = await media.open(
-        { url: source.url, ...mediaAccount(ctx, source) },
+        {
+          url: source.url,
+          ...(media.public ? {} : mediaAccount(ctx, source)),
+        },
         guard.signal,
       )
     } catch (error) {

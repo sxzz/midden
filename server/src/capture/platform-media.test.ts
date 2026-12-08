@@ -29,6 +29,7 @@ afterEach(async () => {
 async function setup(
   files: Record<string, Buffer | (() => never)>,
   resources: Partial<Resource>[],
+  options: { public?: boolean } = {},
 ) {
   const opened: MediaRequest[] = []
   const http: string[] = []
@@ -63,6 +64,7 @@ async function setup(
       })),
     },
     media: {
+      ...(options.public ? { public: true } : {}),
       handles: (url) => url.startsWith('https://fake.test/own/'),
       open: (req) => {
         opened.push(req)
@@ -89,11 +91,11 @@ async function setup(
       return Promise.resolve(new Response(null, { status: 404 }))
     },
   })
-  const account = await addAccount(ctx, 'fake', {
-    credential: Buffer.from('alice'),
-  })
+  const account = options.public
+    ? undefined
+    : await addAccount(ctx, 'fake', { credential: Buffer.from('alice') })
   ctx.queue.start()
-  return { ctx, opened, http, account: account.id }
+  return { ctx, opened, http, account: account?.id }
 }
 
 describe('media a platform hands out itself', () => {
@@ -127,7 +129,7 @@ describe('media a platform hands out itself', () => {
       ['https://fake.test/own/atlas.pdf', account],
       ['https://fake.test/own/atlas.jpg', account],
     ])
-    expect(opened[0]!.credential.data.toString()).toBe('alice')
+    expect(opened[0]!.credential?.data.toString()).toBe('alice')
     expect(ctx.db.select().from(blobs).get()).toMatchObject({
       mime: 'application/pdf',
       size: PDF.length,
@@ -145,6 +147,24 @@ describe('media a platform hands out itself', () => {
       // A name is no path and needs no quoting.
       file_name: 'atlas _2026__tides.pdf',
       thumbnail: true,
+    })
+  })
+
+  test('media anyone may read is opened without an account', async () => {
+    const { ctx, opened } = await setup(
+      { 'https://fake.test/own/clip.pdf': PDF },
+      [{ url: 'https://fake.test/own/clip.pdf', immutableKey: 'clip' }],
+      { public: true },
+    )
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    await ctx.queue.drain()
+    expect(opened).toEqual([{ url: 'https://fake.test/own/clip.pdf' }])
+    expect(getCollection(ctx, job.collectionId).assets[0]).toMatchObject({
+      state: 'ready',
+      mime: 'application/pdf',
     })
   })
 
