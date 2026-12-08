@@ -30,9 +30,12 @@ export function resolveTarget(raw: string): ResolveResponse {
         /(\/status\/\d+(?:\/(?:photo|video)\/\d+)?)\/[A-Za-z]{2}(?:-[A-Za-z]{2,4})?\/?$/,
         '$1',
       )
-    const match = url.pathname.match(
-      /^\/(?:\w{1,20}|i\/web)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/,
-    )
+    // An article's share link (`/<user>/article/<id>`) names the post that
+    // publishes it, not the article: it is that post's link.
+    const match =
+      url.pathname.match(
+        /^\/(?:\w{1,20}|i\/web)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/,
+      ) ?? url.pathname.match(/^\/(?!i\/)\w{1,20}\/article\/(\d+)\/?$/)
     if (
       !['http:', 'https:'].includes(url.protocol) ||
       url.username ||
@@ -57,8 +60,9 @@ export function resolveTarget(raw: string): ResolveResponse {
         collection: false,
       }
     }
-    // No source looks an article up by its own id; its post carries it.
-    article = /^\/\w{1,20}\/article\/\d+\/?$/.test(url.pathname)
+    // No source looks an article up by its own id (`/i/article/<id>`);
+    // its post carries it.
+    article = /^\/i\/article\/\d+\/?$/.test(url.pathname)
     if (article) throw new Error()
     const id = url.pathname.match(/^\/i\/user\/(\d+)\/?$/)
     if (id) return profileTarget(id[1]!)

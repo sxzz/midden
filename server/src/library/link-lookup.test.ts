@@ -163,6 +163,9 @@ describe('a platform’s link to what is saved', () => {
       'https://fixupx.com/orla_fixture/status/1860000000000000001/ja',
       'https://g.fixupx.com/orla_fixture/status/1860000000000000001/zh-Hans',
       'https://fxtwitter.com/orla_fixture/status/1860000000000000001/photo/2/en/',
+      // An article's share link carries its post's id.
+      'https://x.com/orla_fixture/article/1860000000000000001',
+      'https://twitter.com/orla_fixture/article/1860000000000000001/?s=20',
       '  https://x.com/orla_fixture/status/1860000000000000001  ',
     ])
       expect([link, find(link)]).toEqual([link, post])

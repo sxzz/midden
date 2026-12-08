@@ -312,12 +312,28 @@ test("a video in an article is a video like a post's", () => {
   )
 })
 
-test('an article link asks for the post that publishes it', () => {
+test('an article’s share link names its post, and is read as the post’s link; one by the article’s own id asks for the post', () => {
+  // X shares an article as `/<user>/article/<post id>`: the id is the
+  // post's, which FxTwitter finds as any other.
   for (const url of [
-    'https://x.com/i/article/900000000000000100',
-    'https://x.com/fixture_user/article/900000000000000100',
+    'https://x.com/fixture_user/article/1860000000000000001',
+    'https://x.com/fixture_user/article/1860000000000000001/',
+    'https://x.com/fixture_user/article/1860000000000000001?s=20&t=AbCdEf',
+    'https://twitter.com/fixture_user/article/1860000000000000001',
+    'https://www.x.com/fixture_user/article/1860000000000000001',
+    'https://mobile.twitter.com/fixture_user/article/1860000000000000001',
   ])
-    assert.throws(() => resolveTarget(url), /请提交发布文章的动态链接/)
+    assert.deepEqual(
+      [url, resolveTarget(url)],
+      [
+        url,
+        resolveTarget('https://x.com/fixture_user/status/1860000000000000001'),
+      ],
+    )
+  assert.throws(
+    () => resolveTarget('https://x.com/i/article/900000000000000100'),
+    /请提交发布文章的动态链接/,
+  )
   assert.throws(
     () => resolveTarget('https://x.com/i/bookmarks'),
     /不支持的 X 链接/,
