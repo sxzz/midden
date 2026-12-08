@@ -60,6 +60,11 @@ import type { Contradiction } from '@midden/shared'
 
 /** What a public address opens. */
 export interface PublicShare {
+  /**
+   * The slug as stored: the address asked for may spell it otherwise (case,
+   * NFC, emoji variation selectors), and the web app moves to this one.
+   */
+  slug: string
   target: ShareTarget
   /** For a shared collection: the collection. */
   collection_id?: string
@@ -116,7 +121,11 @@ const open = (ctx: ReadContext, slug: string) =>
 export function getPublicShare(ctx: ReadContext, slug: string): PublicShare {
   const share = open(ctx, slug)
   if (share.target === 'collection')
-    return { target: 'collection', collection_id: share.target_id }
+    return {
+      slug: share.slug,
+      target: 'collection',
+      collection_id: share.target_id,
+    }
   // The same cached counts the folder list shows, by root type.
   const { types } = selectionCounts(ctx.db, folderSelectionOf(share))
   const count = (kind: 'post' | 'profile') =>
@@ -124,6 +133,7 @@ export function getPublicShare(ctx: ReadContext, slug: string): PublicShare {
       .filter(([type]) => type.endsWith(`.${kind}`))
       .reduce((sum, [, n]) => sum + n, 0)
   return {
+    slug: share.slug,
     target: 'folder',
     name: share.name!,
     posts: count('post'),

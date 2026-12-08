@@ -21,7 +21,7 @@ import {
   xArticlePosts,
 } from '#db/schema.ts'
 import { getCollection } from '#library/read.ts'
-import { createShare } from '#library/shares.ts'
+import { createShare, setShareSlug } from '#library/shares.ts'
 import { encodeCredential } from '#platforms/telegram/credential.ts'
 import {
   createTelegramPlatform,
@@ -973,6 +973,13 @@ describe('the library in other chats', () => {
     expect(shown(publicResult!).buttons.flat().at(-1)).toEqual({
       text: '打开公开页面',
       url: `${WEB}s/${share.slug}`,
+    })
+    // A custom slug in another script: found as pasted, linked escaped.
+    setShareSlug(ctx!.db, share.id, '猫猫合集')
+    const [named] = (await answer(inline(VIEWER, `${WEB}s/猫猫合集`))).results
+    expect(shown(named!).buttons.flat().at(-1)).toEqual({
+      text: '打开公开页面',
+      url: `${WEB}s/%E7%8C%AB%E7%8C%AB%E5%90%88%E9%9B%86`,
     })
   })
 

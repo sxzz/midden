@@ -66,10 +66,12 @@ export function publicLink(p: PreviewContext, id: string): string | undefined {
   const own = shares.find(
     (share) => share.target === 'collection' && share.target_id === id,
   )
-  if (own) return appURL(p.webAppUrl, `/s/${own.slug}`).href
+  // Escaped: Bot API buttons and entities take URLs, not IRIs.
+  const at = (share: { slug: string }) => `/s/${encodeURIComponent(share.slug)}`
+  if (own) return appURL(p.webAppUrl, at(own)).href
   const [other] = shares
   return other
-    ? appURL(p.webAppUrl, `/s/${other.slug}/collection/${id}`).href
+    ? appURL(p.webAppUrl, `${at(other)}/collection/${id}`).href
     : undefined
 }
 

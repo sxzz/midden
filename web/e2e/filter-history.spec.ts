@@ -52,7 +52,13 @@ async function mock(page: Page) {
         case '/v1/session':
           return {}
         case `/v1`:
-          return { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 1 }
+          return {
+            slug: SLUG,
+            target: 'folder',
+            name: '公开收藏夹',
+            posts: 1,
+            profiles: 1,
+          }
         case '/v1/folders':
           return [
             {

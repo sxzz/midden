@@ -383,6 +383,7 @@ describe('public shares', () => {
     })
     const slug = share(c, 'folder', folder.id)
     expect((await read(slug)).body).toEqual({
+      slug,
       target: 'folder',
       name: '公开的',
       posts: 1,
@@ -455,6 +456,7 @@ describe('public shares', () => {
     const slug = share(c, 'folder', folder.id)
     const shown = await read(slug)
     expect(shown.body).toEqual({
+      slug,
       target: 'folder',
       name: '查询',
       posts: 2,
@@ -1147,6 +1149,7 @@ describe('custom slugs', () => {
       body: { id: a1.id, slug: 'my-picks', target_id: ids.a1 },
     })
     expect(await opens('my-picks')).toEqual({
+      slug: 'my-picks',
       target: 'collection',
       collection_id: ids.a1,
     })
@@ -1192,26 +1195,99 @@ describe('custom slugs', () => {
     expect(await opens('moved')).toMatchObject({ collection_id: ids.m1 })
   })
 
-  test('only lowercase letters, digits and inner dashes, 3 to 64 long', async () => {
+  test('letters, digits and emoji with inner dashes, 2 to 64 long', async () => {
     const { a1, patch } = await slugs()
     for (const bad of [
-      'ab',
+      'a',
       'x'.repeat(65),
-      'Picks',
+      '猫'.repeat(65),
       '-abc',
       'abc-',
+      'a--b',
       'a_b',
       'a b',
       'a/b',
-      '精选集',
+      '猫猫!',
+      '猫 🐱',
+      '★★',
       '',
     ])
       expect(await patch(a1.id, bad)).toMatchObject({
         status: 400,
         body: { error: expect.stringContaining('自定义链接') },
       })
-    for (const good of ['abc', 'a-b', '2026', 'x'.repeat(64)])
+    for (const good of [
+      'ab',
+      'a-b',
+      '2026',
+      'x'.repeat(64),
+      '猫'.repeat(64),
+      '🐱',
+      '猫猫-🐟',
+    ])
       expect((await patch(a1.id, good)).status).toBe(200)
+  })
+
+  test('a slug in another script opens, escaped or not, in any case', async () => {
+    const { ids, a1, m1, patch, opens, read } = await slugs()
+    // Stored lowercase and NFC: the spelling sent does not matter.
+    expect(await patch(a1.id, 'Кошки-Mix')).toMatchObject({
+      status: 200,
+      body: { slug: 'кошки-mix' },
+    })
+    expect(await patch(m1.id, 'кошки-mix')).toMatchObject({ status: 409 })
+    expect(await patch(m1.id, 'ねこ-まとめ'.normalize('NFD'))).toMatchObject({
+      status: 200,
+      body: { slug: 'ねこ-まとめ' },
+    })
+    expect(await opens(encodeURIComponent('кошки-mix'))).toMatchObject({
+      collection_id: ids.a1,
+    })
+    expect(await opens(encodeURIComponent('КОШКИ-MIX'))).toMatchObject({
+      collection_id: ids.a1,
+    })
+    expect(await opens('ねこ-まとめ')).toMatchObject({ collection_id: ids.m1 })
+    expect(
+      (
+        await read(
+          encodeURIComponent('ねこ-まとめ'.normalize('NFD')),
+          `/collections/${ids.m1}`,
+        )
+      ).status,
+    ).toBe(200)
+    expect(await read(encodeURIComponent('ねこ'))).toMatchObject(NOT_FOUND)
+    expect(await read('%E7%8C')).toMatchObject(NOT_FOUND)
+  })
+
+  test('emoji variation selectors make no other slug; a variant says the stored one', async () => {
+    const { ids, a1, m1, patch, opens, read } = await slugs()
+    // Stored as typed, with U+FE0F.
+    expect(await patch(a1.id, '🐱\u{FE0F}-ねこ')).toMatchObject({
+      status: 200,
+      body: { slug: '🐱\u{FE0F}-ねこ' },
+    })
+    // Another link cannot take it without, or with U+FE0E.
+    for (const variant of ['🐱-ねこ', '🐱\u{FE0E}-ねこ'])
+      expect(await patch(m1.id, variant)).toMatchObject({ status: 409 })
+    // Any variant opens it, and is told the stored spelling.
+    for (const variant of ['🐱-ねこ', '🐱\u{FE0F}-ねこ', '🐱\u{FE0E}-ねこ'])
+      expect(await opens(encodeURIComponent(variant))).toEqual({
+        slug: '🐱\u{FE0F}-ねこ',
+        target: 'collection',
+        collection_id: ids.a1,
+      })
+    // Its own link may change to another variant.
+    expect(await patch(a1.id, '🐱-ねこ')).toMatchObject({
+      status: 200,
+      body: { slug: '🐱-ねこ' },
+    })
+    // Skin tones and ZWJ sequences are other emoji.
+    expect((await patch(m1.id, '👍-ねこ')).status).toBe(200)
+    expect((await patch(m1.id, '👍🏽-ねこ')).status).toBe(200)
+    expect(await read(encodeURIComponent('👍-ねこ'))).toMatchObject(NOT_FOUND)
+    expect(await opens(encodeURIComponent('👍🏽-ねこ'))).toMatchObject({
+      collection_id: ids.m1,
+    })
   })
 
   test('only the owner changes a live link', async () => {

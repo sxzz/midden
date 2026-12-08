@@ -368,9 +368,6 @@ export function openInTab(router: Router, to: RouteLocationRaw) {
   )
 }
 
-/** What may follow a share's address in one of its pages: nothing or `/?#`. */
-const AFTER_SLUG = /^(?:[/?#]|$)/
-
 /**
  * Where the app's Back leads from the page shown: the page before it in its
  * tab, or the tab's plain root from a page opened directly; none on the
@@ -390,10 +387,13 @@ export function backPath(router: Router): string | undefined {
   // Behind a public link, only a page of the same share: the share is the
   // visitor's one tab, and its first page where nothing of it is behind.
   const route = router.currentRoute?.value
+  // Compared as routes: the address behind is escaped, the slug is not,
+  // and one share's slug may be written escaped in more than one way.
   if (route?.meta.public) {
-    const share = `/s/${String(route.params.slug)}`
+    const behind = router.resolve(back)
     const within =
-      back.startsWith(share) && AFTER_SLUG.test(back.slice(share.length))
+      !!behind.meta.public &&
+      String(behind.params.slug) === String(route.params.slug)
     return within ? back : undefined
   }
   return back

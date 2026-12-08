@@ -53,8 +53,9 @@ export type MiddenLink =
 
 const UUID = String.raw`[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}`
 // The page's own path or one under it (`/history`), after the app's base.
+// The slug is any one segment, percent-encoded as in `URL.pathname`.
 const SHARE_PATH = new RegExp(
-  String.raw`/s/([\w-]+)(?:/collection/(${UUID}))?(?:/[\w/-]*)?$`,
+  String.raw`/s/([^/]+)(?:/collection/(${UUID}))?(?:/[\w/-]*)?$`,
   'i',
 )
 const COLLECTION_PATH = new RegExp(
@@ -89,13 +90,24 @@ export function middenLink(
   }
   if (!origins.includes(url.origin)) return undefined
   const share = SHARE_PATH.exec(url.pathname)
-  if (share)
+  const slug = share && decodeSegment(share[1]!)
+  if (slug)
     return {
-      slug: share[1]!,
+      slug,
       ...(share[2] ? { collection: share[2].toLowerCase() } : {}),
     }
+  if (share) return undefined
   const id = COLLECTION_PATH.exec(url.pathname)?.[1]
   return id ? { collection: id.toLowerCase() } : undefined
+}
+
+/** A path segment as written, or undefined when its escapes are broken. */
+function decodeSegment(segment: string): string | undefined {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return undefined
+  }
 }
 
 /**

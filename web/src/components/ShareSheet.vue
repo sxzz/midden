@@ -3,7 +3,8 @@ import { useClipboard } from '@vueuse/core'
 import { computed, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { call, client, errorText, type Share } from '../api'
 import { toast } from '../composables/useToast'
-import { shareURL } from '../share'
+import { shareAddress, shareURL } from '../share'
+import { isCustomSlug, normalizeSlug, slugProblem } from '../slug'
 import SheetDialog from './ui/SheetDialog.vue'
 const props = defineProps<{
   open: boolean
@@ -19,34 +20,25 @@ const share = shallowRef<Share>()
 const loading = shallowRef(false)
 const busy = shallowRef(false)
 const error = shallowRef('')
-const link = computed(() => (share.value ? shareURL(share.value.slug) : ''))
-// A custom slug: lowercase letters, digits and inner dashes, as the server
-// checks; a random one never has this form. Anyone can guess a custom slug,
-// so random stays the default.
-const CUSTOM = /^[a-z\d][a-z\d-]{1,62}[a-z\d]$/
-const custom = computed(() => !!share.value && CUSTOM.test(share.value.slug))
-const OTHER_CHARS = /[^a-z\d-]/
+// Shown readable; copied escaped (`shareURL`).
+const link = computed(() => (share.value ? shareAddress(share.value.slug) : ''))
+// Anyone can guess a custom slug, so random stays the default.
+const custom = computed(() => !!share.value && isCustomSlug(share.value.slug))
 const draft = shallowRef('')
 const slugError = shallowRef('')
 watch(share, (value) => {
-  draft.value = value && CUSTOM.test(value.slug) ? value.slug : ''
+  draft.value = value && isCustomSlug(value.slug) ? value.slug : ''
   slugError.value = ''
 })
+/** The slug being typed, as the server will store it. */
+const wanted = computed(() => normalizeSlug(draft.value))
 /** What is wrong with the slug being typed, before it is sent. */
-const problem = computed(() => {
-  const value = draft.value
-  if (!value) return ''
-  if (OTHER_CHARS.test(value)) return '只能用小写字母、数字和 -'
-  if (value.length < 3) return '至少3个字符'
-  if (value.length > 64) return '最多64个字符'
-  if (value.startsWith('-') || value.endsWith('-')) return '不能以 - 开头或结尾'
-  return ''
-})
+const problem = computed(() => (draft.value ? slugProblem(draft.value) : ''))
 const savable = computed(
   () =>
     !!draft.value &&
     !problem.value &&
-    draft.value !== share.value?.slug &&
+    wanted.value !== share.value?.slug &&
     !busy.value,
 )
 /** Give the link another slug, or a random one again; the old one stops. */
@@ -123,8 +115,10 @@ async function revoke() {
 }
 const { copy: write, copied } = useClipboard()
 async function copy() {
+  const current = share.value
+  if (!current) return
   // Its fallback, execCommand, can throw where it is gone.
-  await write(link.value).catch(() => {})
+  await write(shareURL(current.slug)).catch(() => {})
   if (copied.value) return toast('已复制链接')
   // No clipboard (plain http, some web views): selected, to copy by hand.
   field.value?.select()
@@ -167,7 +161,7 @@ const dirty = computed(
       </div>
       <form
         class="px-4 pb-4 gap-1.5 grid"
-        @submit.prevent="savable && setSlug(draft)"
+        @submit.prevent="savable && setSlug(wanted)"
       >
         <label class="text-subtle text-13" :for="slugId">自定义链接</label>
         <span class="pl-3 rounded-2.5 bg-fill flex gap-1 items-center"
@@ -180,7 +174,7 @@ const dirty = computed(
             autocapitalize="off"
             autocomplete="off"
             spellcheck="false"
-            maxlength="80"
+            maxlength="160"
             :aria-invalid="!!(problem || slugError)"
             :aria-describedby="slugHintId"
           /><button
@@ -199,7 +193,9 @@ const dirty = computed(
           >{{
             problem ||
             slugError ||
-            '小写字母、数字和 -，3到64个字符；改动后旧链接立即失效。'
+            (wanted !== draft
+              ? `将保存为 /s/${wanted}`
+              : '任何语言的文字、数字、表情和 -，2到64个字符，字母不分大小写；改动后旧链接立即失效。')
           }}</span
         >
       </form>

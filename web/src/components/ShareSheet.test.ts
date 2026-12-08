@@ -133,7 +133,8 @@ const button = (el: ParentNode, text: string) =>
     b.textContent?.trim().startsWith(text),
   )!
 
-it('shares a collection, copies its link and stops it, saying how it is public', async () => {
+/** A clipboard that takes writes; returns what records them. */
+function stubClipboard() {
   // useClipboard writes a ClipboardItem once clipboard-write is allowed, on
   // the navigator it found at import, so these go on that one.
   const write = vi.fn<(items: { text: string }[]) => Promise<void>>(
@@ -158,6 +159,11 @@ it('shares a collection, copies its link and stops it, saying how it is public',
       configurable: true,
     },
   })
+  return write
+}
+
+it('shares a collection, copies its link and stops it, saying how it is public', async () => {
+  const write = stubClipboard()
   const el = await mount(`/collection/${ID}`)
   await vi.waitFor(() =>
     expect(button(el, '公开分享')?.textContent).toContain(
@@ -216,6 +222,7 @@ it('shares a folder from its menu, showing the link it already has', async () =>
 })
 
 it('sets a custom link, checking it as typed, and goes back to random', async () => {
+  const write = stubClipboard()
   const el = await mount(
     `/folder/${FOLDER}?entity_type=x.post%2Cinstagram.post%2Cthreads.post%2Ctelegram.post&q=a`,
   )
@@ -245,10 +252,13 @@ it('sets a custom link, checking it as typed, and goes back to random', async ()
   const hint = () => sheet.querySelector('.hint')?.textContent?.trim()
 
   for (const [value, message] of [
-    ['My-Picks', '只能用小写字母、数字和 -'],
-    ['ab', '至少3个字符'],
+    ['my picks', '只能用文字、数字、表情和 -，不能有空格、标点或其他符号'],
+    ['猫猫！', '只能用文字、数字、表情和 -，不能有空格、标点或其他符号'],
+    ['猫★', '只能用文字、数字、表情和 -，不能有空格、标点或其他符号'],
+    ['a', '至少2个字符，或一个表情'],
     ['-picks', '不能以 - 开头或结尾'],
-    ['x'.repeat(65), '最多64个字符'],
+    ['my--picks', '- 不能连用'],
+    ['猫'.repeat(65), '最多64个字符'],
   ] as const) {
     await type(value)
     expect(hint()).toBe(message)
@@ -273,6 +283,28 @@ it('sets a custom link, checking it as typed, and goes back to random', async ()
   ])
   expect(custom().value).toBe('my-picks')
   expect(save().disabled).toBe(true)
+  // Other case only: the same slug, nothing to save.
+  await type('My-Picks')
+  expect(hint()).toBe('将保存为 /s/my-picks')
+  expect(save().disabled).toBe(true)
+
+  // Any script and emoji: shown readable, copied escaped, sent as stored.
+  await type('Кошки-猫猫🐟')
+  expect(hint()).toBe('将保存为 /s/кошки-猫猫🐟')
+  save().click()
+  await vi.waitFor(() =>
+    expect(sheet.querySelector('input')?.value).toBe(linkTo('кошки-猫猫🐟')),
+  )
+  expect(sent('PATCH', `/shares/${shares[0]!.id}`).at(-1)).toEqual({
+    slug: 'кошки-猫猫🐟',
+  })
+  expect(custom().value).toBe('кошки-猫猫🐟')
+  button(sheet, '复制链接').click()
+  await vi.waitFor(() =>
+    expect(write.mock.calls.at(-1)?.[0][0].text).toBe(
+      linkTo(encodeURIComponent('кошки-猫猫🐟')),
+    ),
+  )
 
   button(sheet, '改回随机链接').click()
   await vi.waitFor(() =>

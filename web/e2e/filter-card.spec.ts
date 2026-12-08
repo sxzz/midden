@@ -272,7 +272,13 @@ test.describe('at 1280px', () => {
     await mockDesktop(page)
     await page.route(`**/v1/public/${FOLDER_SLUG}`, (r) =>
       r.fulfill({
-        json: { target: 'folder', name: '公开的风景', posts: 128, profiles: 3 },
+        json: {
+          slug: FOLDER_SLUG,
+          target: 'folder',
+          name: '公开的风景',
+          posts: 128,
+          profiles: 3,
+        },
       }),
     )
     await page.goto(`/s/${FOLDER_SLUG}`)

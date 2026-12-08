@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import {
   blob,
   check,
@@ -1518,10 +1518,19 @@ export const folderCounts = sqliteTable('folder_counts', {
 })
 
 /**
+ * A slug without emoji variation selectors (U+FE0E, U+FE0F): `🐱` and
+ * `🐱️` are one slug, compared and looked up by this key
+ * (`library/shares.ts`'s `slugKey` is the same).
+ */
+export const slugKey = (slug: SQL | AnySQLiteColumn) =>
+  sql`replace(replace(${slug}, char(65039), ''), char(65038), '')`
+
+/**
  * Public links (shares). The slug is random unless the owner sets one; whoever
  * has it reads what the target holds at that moment, a folder by its filter
- * or one saved collection. A slug is unique among live links only: once its
- * link is revoked, or moved to another slug, it may name a new link.
+ * or one saved collection. A slug is unique among live links only, by its
+ * key (`slugKey`): once its link is revoked, or moved to another slug, it
+ * may name a new link.
  */
 export const shares = sqliteTable(
   'shares',
@@ -1535,8 +1544,8 @@ export const shares = sqliteTable(
   },
   (t) => [
     index('shares_target').on(t.targetKind, t.targetId),
-    uniqueIndex('shares_slug_live')
-      .on(t.slug)
+    uniqueIndex('shares_slug_key_live')
+      .on(slugKey(t.slug))
       .where(sql`${t.revokedAt} IS NULL`),
   ],
 )

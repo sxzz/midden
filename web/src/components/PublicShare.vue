@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, watch } from 'vue'
-import { useRoute, type RouteLocationNormalized } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { RouterView } from 'vue-router/experimental/vapor'
 import { APIError, errorText, type PublicShareInfo } from '../api'
 import { useRetry } from '../composables/useRetry'
@@ -28,6 +28,7 @@ import RefreshButton from './ui/RefreshButton.vue'
 // what it reaches, read without login. Sensitive media starts covered on
 // every visit.
 const route = useRoute()
+const router = useRouter()
 const slug = computed(() => String(route.params.slug ?? ''))
 const share = shallowRef<PublicShareInfo>()
 const error = shallowRef('')
@@ -35,6 +36,8 @@ const showSensitive = shallowRef(false)
 let controller = new AbortController()
 /** Read the share, when opened and again by retry or `useRetry`. */
 async function open(value: string) {
+  // Moved to the stored spelling below: the share read is this one.
+  if (share.value && share.value.slug === value) return
   controller.abort()
   controller = new AbortController()
   const { signal } = controller
@@ -43,7 +46,17 @@ async function open(value: string) {
   if (!value) return
   try {
     const found = await readShare(value, signal)
-    if (!signal.aborted) share.value = found
+    if (signal.aborted) return
+    share.value = found
+    // Asked for in another spelling (case, NFC, an emoji's variation
+    // selector): the address shows the one stored, as the owner wrote it.
+    if (found.slug !== value)
+      void router.replace({
+        name: route.name,
+        params: { ...route.params, slug: found.slug },
+        query: route.query,
+        hash: route.hash,
+      })
   } catch (e) {
     if (signal.aborted) return
     error.value =

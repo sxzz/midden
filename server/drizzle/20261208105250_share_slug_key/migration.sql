@@ -1,0 +1,2 @@
+DROP INDEX `shares_slug_live`;--> statement-breakpoint
+CREATE UNIQUE INDEX `shares_slug_key_live` ON `shares` (replace(replace("slug", char(65039), ''), char(65038), '')) WHERE "shares"."revoked_at" IS NULL;

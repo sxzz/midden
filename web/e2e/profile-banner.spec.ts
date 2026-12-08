@@ -296,7 +296,7 @@ for (const [label, viewport] of sizes) {
         const rest = path.slice(base.length)
         const json =
           rest === ''
-            ? { target: 'collection', collection_id: id }
+            ? { slug, target: 'collection', collection_id: id }
             : rest === `/collections/${id}`
               ? profile(saved)
               : rest.endsWith('/history') || rest.endsWith('/profile-changes')

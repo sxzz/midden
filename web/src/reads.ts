@@ -1,6 +1,6 @@
 import { call, client } from './api'
 import { RELATION_KEYS } from './relation-filter'
-import { shareSlug } from './share'
+import { shareSlug, slugParam } from './share'
 
 // Reads of the library the detail pages share with public links: the
 // owner's API, or the open share's public one, which answers the same shapes
@@ -8,7 +8,7 @@ import { shareSlug } from './share'
 
 const own = client.collections[':id']
 const shared = client.public[':slug'].collections
-const at = (id: string) => ({ slug: shareSlug.value, id })
+const at = (id: string) => ({ slug: slugParam(), id })
 const init = (signal?: AbortSignal) => ({ init: { signal } })
 
 export function readCollection(id: string, signal?: AbortSignal) {
@@ -178,7 +178,7 @@ export function readList(params: URLSearchParams, signal?: AbortSignal) {
   return call(
     shareSlug.value
       ? client.public[':slug'].collections.$get(
-          { param: { slug: shareSlug.value }, query: publicQuery(params) },
+          { param: { slug: slugParam() }, query: publicQuery(params) },
           init(signal),
         )
       : client.collections.$get({ query: listQuery(params) }, init(signal)),
@@ -192,7 +192,7 @@ export function readCount(params: URLSearchParams, signal?: AbortSignal) {
   return call(
     shareSlug.value
       ? client.public[':slug'].collections.count.$get(
-          { param: { slug: shareSlug.value }, query: publicQuery(params) },
+          { param: { slug: slugParam() }, query: publicQuery(params) },
           init(signal),
         )
       : client.collections.count.$get(
@@ -226,7 +226,7 @@ export function readAuthors(
   return call(
     shareSlug.value
       ? client.public[':slug'].collections.authors.$get(
-          { param: { slug: shareSlug.value }, query },
+          { param: { slug: slugParam() }, query },
           init(signal),
         )
       : client.collections.authors.$get({ query }, init(signal)),
@@ -235,5 +235,10 @@ export function readAuthors(
 
 /** What a public link opens. */
 export function readShare(slug: string, signal?: AbortSignal) {
-  return call(client.public[':slug'].$get({ param: { slug } }, init(signal)))
+  return call(
+    client.public[':slug'].$get(
+      { param: { slug: encodeURIComponent(slug) } },
+      init(signal),
+    ),
+  )
 }

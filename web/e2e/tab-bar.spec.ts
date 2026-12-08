@@ -252,7 +252,13 @@ test('a public link has no bottom bar', async ({ page }) => {
     r.fulfill({
       json: r.request().url().includes('/collections')
         ? { items: [] }
-        : { target: 'folder', name: '公开收藏夹', posts: 0, profiles: 0 },
+        : {
+            slug: 'AbCdEfGhIjKlMnOpQrStUv_-',
+            target: 'folder',
+            name: '公开收藏夹',
+            posts: 0,
+            profiles: 0,
+          },
     }),
   )
   await page.goto('/s/AbCdEfGhIjKlMnOpQrStUv_-')

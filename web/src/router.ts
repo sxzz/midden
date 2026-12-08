@@ -23,7 +23,9 @@ const RelationGraph = () => import('./components/RelationGraph.vue')
 const RelationCompare = () => import('./components/RelationCompare.vue')
 const RelationsView = () => import('./components/RelationsView.vue')
 
-const SHARE = String.raw`/s/:slug([\w-]+)`
+// Any one segment: a custom slug may be in any script; the server answers
+// one that names no link.
+const SHARE = '/s/:slug([^/]+)'
 // Settings' sections, and its entries by the sections that have them;
 // SettingsView shows the section for an entry of another.
 const SECTIONS = settingsSections.map((s) => s.value).join('|')

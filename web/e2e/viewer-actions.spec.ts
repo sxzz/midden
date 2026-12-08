@@ -49,7 +49,13 @@ async function mock(page: Page) {
     const base = `/v1/public/${slug}`
     const rest = path.startsWith(base) ? path.slice(base.length) : path
     const answers: Record<string, unknown> = {
-      '': { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 0 },
+      '': {
+        slug,
+        target: 'folder',
+        name: '公开收藏夹',
+        posts: 1,
+        profiles: 0,
+      },
       '/v1/session': {},
       '/v1/tags': [],
       '/v1/folders': [],

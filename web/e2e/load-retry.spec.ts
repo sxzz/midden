@@ -44,7 +44,13 @@ async function mock(page: Page) {
     if (path === '/v1/collections') return r.fulfill({ json: { items } })
     if (path === `/v1/public/${slug}`)
       return r.fulfill({
-        json: { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 0 },
+        json: {
+          slug,
+          target: 'folder',
+          name: '公开收藏夹',
+          posts: 1,
+          profiles: 0,
+        },
       })
     if (path === `/v1/public/${slug}/collections`)
       return r.fulfill({ json: { items } })

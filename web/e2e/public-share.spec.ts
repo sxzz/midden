@@ -70,7 +70,7 @@ const profile = {
 }
 
 /** Answers the share's API, recording what is asked. */
-async function serve(page: Page) {
+async function serve(page: Page, at = slug) {
   const requested: string[] = []
   const lists: URLSearchParams[] = []
   // A visitor's page loads nothing of Telegram's.
@@ -82,13 +82,19 @@ async function serve(page: Page) {
     const url = new URL(route.request().url())
     const path = url.pathname
     requested.push(path)
-    const base = `/v1/public/${slug}`
+    const base = `/v1/public/${encodeURIComponent(at)}`
     if (!path.startsWith(base))
       return route.fulfill({ status: 401, json: { error: '需要登录' } })
     const rest = path.slice(base.length)
     if (rest === '/collections') lists.push(url.searchParams)
     const answers: Record<string, unknown> = {
-      '': { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 0 },
+      '': {
+        slug: at,
+        target: 'folder',
+        name: '公开收藏夹',
+        posts: 1,
+        profiles: 0,
+      },
       '/collections': { items: [post] },
       '/collections/count': { count: 1, types: { 'x.post': 1 } },
       [`/collections/${postId}`]: post,
@@ -107,6 +113,70 @@ async function serve(page: Page) {
   })
   return { requested, lists, telegram }
 }
+
+test('a custom slug in another script opens, links and goes back within it', async ({
+  page,
+}) => {
+  const named = '猫猫-合集'
+  const { requested } = await serve(page, named)
+  const escaped = encodeURIComponent(named)
+  // Typed readable, as people share it; the address bar shows it so.
+  await page.goto(`/s/${named}`)
+  await expect(page.locator('h1')).toHaveText('公开收藏夹')
+  expect(requested).toContain(`/v1/public/${escaped}`)
+  await page.locator('.row .head').click()
+  await expect(page).toHaveURL(
+    new RegExp(`/s/${escaped}/collection/${postId}$`),
+  )
+  await expect(page.locator('h1')).toHaveText('动态')
+  await page.locator('a.profile-link').click()
+  await expect(page).toHaveURL(
+    new RegExp(`/s/${escaped}/collection/${profileId}$`),
+  )
+  // The app's Back stays in the share.
+  await page
+    .locator('main > header')
+    .getByRole('link', { name: '返回', exact: true })
+    .click()
+  await expect(page).toHaveURL(
+    new RegExp(`/s/${escaped}/collection/${postId}$`),
+  )
+  expect(
+    requested.every((path) => path.startsWith(`/v1/public/${escaped}`)),
+  ).toBe(true)
+})
+
+test('a link spelled otherwise moves to the slug as stored', async ({
+  page,
+}) => {
+  const stored = '🐱\u{FE0F}-cats'
+  const asked: string[] = []
+  await page.route('**/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    asked.push(decodeURIComponent(path))
+    // The server's answer to any spelling of the slug: the stored one.
+    return path.endsWith('/collections') || path.endsWith('/count')
+      ? route.fulfill({ json: { items: [], count: 0, types: {} } })
+      : route.fulfill({
+          json: {
+            slug: stored,
+            target: 'folder',
+            name: '公开收藏夹',
+            posts: 0,
+            profiles: 0,
+          },
+        })
+  })
+  // Without the variation selector, in capitals, with a query.
+  await page.goto(`/s/${encodeURIComponent('🐱-Cats')}?q=a`)
+  await expect(page.locator('h1')).toHaveText('公开收藏夹')
+  await expect(page).toHaveURL(
+    new RegExp(String.raw`/s/${encodeURIComponent(stored)}\?q=a$`),
+  )
+  expect(asked[0]).toBe('/v1/public/🐱-Cats')
+  // The share is read once, not again for the address it moved to.
+  expect(asked.filter((path) => path === `/v1/public/${stored}`)).toEqual([])
+})
 
 test('a public link opens a folder and its items without login', async ({
   page,

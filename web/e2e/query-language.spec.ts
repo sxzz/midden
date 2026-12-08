@@ -414,7 +414,13 @@ test('behind a share the box takes the query in a share’s sight: a negation an
     if (rest === '/collections') lists.push(url.searchParams)
     if (rest === '/query/suggest') suggested.push(url.search)
     const answers: Record<string, unknown> = {
-      '': { target: 'folder', name: '公开收藏夹', posts: 1, profiles: 0 },
+      '': {
+        slug: 'cats-share',
+        target: 'folder',
+        name: '公开收藏夹',
+        posts: 1,
+        profiles: 0,
+      },
       '/collections': { items: [post(1)] },
       '/collections/count': { count: 1, types: { 'x.post': 1 } },
       '/query/suggest': {

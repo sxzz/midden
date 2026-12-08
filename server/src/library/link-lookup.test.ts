@@ -46,6 +46,18 @@ describe('midden links', () => {
     })
   })
 
+  test('a public link with a slug in another script, readable or escaped', () => {
+    const link = (url: string) => middenLink(url, ORIGINS)
+    expect(link('https://midden.test/s/猫猫合集')).toEqual({ slug: '猫猫合集' })
+    expect(
+      link(
+        `https://midden.test/s/${encodeURIComponent('ねこ-まとめ')}/collection/${ID}/history`,
+      ),
+    ).toEqual({ slug: 'ねこ-まとめ', collection: ID })
+    // Broken escapes name nothing, not another page.
+    expect(link('https://midden.test/s/%E7%8C')).toBeUndefined()
+  })
+
   test('anything else is not one', () => {
     const link = (url: string) => middenLink(url, ORIGINS, 'MiddenBot')
     for (const url of [

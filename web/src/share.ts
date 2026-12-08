@@ -16,10 +16,17 @@ export function followShare(router: Router) {
   })
 }
 
+/**
+ * The open share's slug as one escaped path segment, for the public API:
+ * a custom slug may be in any script, and the address a visitor typed may
+ * hold anything.
+ */
+export const slugParam = () => encodeURIComponent(shareSlug.value)
+
 /** The address of a collection, inside the share when one is open. */
 export function collectionHref(id: string) {
   const path = `/collection/${encodeURIComponent(id)}`
-  return appHref(shareSlug.value ? `/s/${shareSlug.value}${path}` : path)
+  return appHref(shareSlug.value ? `/s/${slugParam()}${path}` : path)
 }
 
 /** The tabs of an account's history (CollectionHistory): profile, data, follows. */
@@ -36,7 +43,17 @@ export function collectionRoute(
     : { name, params: { id } }
 }
 
-/** The public address of a link, as the owner copies it. */
+/**
+ * The public address of a link, as the owner copies it: escaped, a URL any
+ * chat, mail or Bot API takes as a link (browsers copy their address bar the
+ * same way); it still shows readably in the browser that opens it.
+ */
 export function shareURL(slug: string) {
-  return new URL(appHref(`/s/${slug}`), location.origin).href
+  return new URL(appHref(`/s/${encodeURIComponent(slug)}`), location.origin)
+    .href
+}
+
+/** The public address of a link as people read it: the slug unescaped. */
+export function shareAddress(slug: string) {
+  return `${location.origin}${appHref(`/s/${slug}`)}`
 }

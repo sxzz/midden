@@ -27,7 +27,7 @@ import {
   SHARE_KEYS,
   type Completing,
 } from '../query'
-import { shareSlug } from '../share'
+import { shareSlug, slugParam } from '../share'
 import { orderNames, SORT_NAMES } from '../sort-term'
 import { can } from '../user'
 import QueryHelp from './QueryHelp.vue'
@@ -59,7 +59,7 @@ const suggest = (
 ) =>
   shareSlug.value
     ? client.public[':slug'].query.suggest.$get({
-        param: { slug: shareSlug.value },
+        param: { slug: slugParam() },
         query: {
           kind,
           prefix,

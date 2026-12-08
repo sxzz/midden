@@ -666,7 +666,7 @@ function sharesOf(
   return {
     items: shares.map((share) => ({
       id: share.id,
-      url: `${input.origin}/s/${share.slug}`,
+      url: `${input.origin}/s/${encodeURIComponent(share.slug)}`,
       target:
         share.target === 'folder'
           ? 'folder'

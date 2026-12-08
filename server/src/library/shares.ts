@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
-import { folders, library, shares } from '#db/schema.ts'
+import { folders, slugKey as keyOf, library, shares } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { adminId } from '#users/users.ts'
 import {
@@ -30,15 +30,57 @@ export interface Share {
 
 /** 18 random bytes: 144 bits, 24 characters of base64url. */
 const SLUG_BYTES = 18
-const RANDOM_SLUG = /^[\w-]{24}$/
+// One emoji: a pictograph shown as emoji (by default, or asked for with
+// U+FE0F, or by a skin tone after it), or a keycap, then an optional skin
+// tone, variation selector and tag sequence (subdivision flags). A flag is
+// two regional indicators, each an emoji here.
+const EMOJI = String.raw`(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=[\uFE0F\p{Emoji_Modifier}])|[#*]\uFE0F?\u20E3)\p{Emoji_Modifier}?[\uFE0E\uFE0F]?(?:[\u{E0020}-\u{E007E}]+\u{E007F})?`
+// A letter or digit of any script with its combining marks, or an emoji
+// with what a ZWJ joins to it.
+const UNIT = String.raw`(?:[\p{L}\p{N}]\p{M}*|${EMOJI}(?:\u200D${EMOJI})*)`
 /**
- * A slug the owner picks: lowercase letters, digits and `-`, 3 to 64 long,
- * starting and ending with a letter or digit. Guessable by design.
+ * A slug the owner picks: words of letters, digits (with their combining
+ * marks) and emoji, joined by single `-`, 2 to 64 code points or a single
+ * emoji. No spaces, punctuation or other symbols. Guessable by design. The
+ * web app checks the same form (`web/src/slug.ts`).
  */
-const CUSTOM_SLUG = /^[a-z\d][a-z\d-]{1,62}[a-z\d]$/
+const CUSTOM_SLUG = new RegExp(`^${UNIT}+(?:-${UNIT}+)*$`, 'u')
+const HAS_EMOJI = new RegExp(EMOJI, 'u')
+const MIN_LENGTH = 2
+const MAX_LENGTH = 64
+const VARIATION_SELECTORS = /[\u{FE0E}\u{FE0F}]/gu
 
-const isSlug = (slug: string) =>
-  RANDOM_SLUG.test(slug) || CUSTOM_SLUG.test(slug)
+/**
+ * The spelling a slug is stored in: NFC, lowercase where the script has
+ * case, so `Cats` and `cats`, or a decomposed and a composed `が`, are one
+ * address. Lowercasing may decompose (`İ`), hence NFC again. Emoji keep the
+ * variation selectors typed; `slugKey` drops them.
+ */
+export const normalizeSlug = (slug: string) =>
+  slug.normalize('NFC').toLowerCase().normalize('NFC')
+
+/**
+ * What two slugs are compared by, as the unique index does (`slugKey` in
+ * the schema): without emoji variation selectors, so `🐱` and `🐱\uFE0F` are
+ * the same slug.
+ */
+export const slugKey = (slug: string) =>
+  slug.replaceAll(VARIATION_SELECTORS, '')
+
+/**
+ * Whether a slug has the custom form, as stored: normalized, and counted
+ * in code points. A random slug never has it (see `randomSlug`), which
+ * keeps the two kinds apart: one with an uppercase letter or `_` is random.
+ */
+export function isCustomSlug(slug: string): boolean {
+  const length = [...slug].length
+  return (
+    (length >= MIN_LENGTH || HAS_EMOJI.test(slug)) &&
+    length <= MAX_LENGTH &&
+    CUSTOM_SLUG.test(slug) &&
+    slug === normalizeSlug(slug)
+  )
+}
 
 type Row = typeof shares.$inferSelect
 
@@ -79,23 +121,29 @@ function targetExists(db: Executor, row: Row): boolean {
 
 const active = () => isNull(shares.revokedAt)
 
-/** Whether a live link uses this slug. */
-function slugTaken(db: Executor, slug: string): boolean {
-  return !!db
-    .select({ id: shares.id })
+/** The live link with this slug, compared by key (`slugKey`). */
+const liveRow = (db: Executor, slug: string) =>
+  db
+    .select()
     .from(shares)
-    .where(and(eq(shares.slug, slug), active()))
+    .where(and(eq(keyOf(shares.slug), slugKey(slug)), active()))
     .get()
+
+/** Whether a live link other than `except` uses this slug, by key. */
+function slugTaken(db: Executor, slug: string, except?: string): boolean {
+  const row = liveRow(db, slug)
+  return !!row && row.id !== except
 }
 
 /**
- * A random slug no live link uses. It never has the custom form (about one
- * in 500 000 would), so the two kinds of slug tell themselves apart.
+ * A random slug no live link uses. It never has the custom form (all
+ * lowercase letters, digits and single inner dashes: about one in 500 000
+ * would), so the two kinds of slug tell themselves apart.
  */
 function randomSlug(db: Executor): string {
   for (;;) {
     const slug = randomBytes(SLUG_BYTES).toString('base64url')
-    if (!CUSTOM_SLUG.test(slug) && !slugTaken(db, slug)) return slug
+    if (!isCustomSlug(slug) && !slugTaken(db, slug)) return slug
   }
 }
 
@@ -205,7 +253,10 @@ export function setShareSlug(
   id: string,
   slug: string | null,
 ): Share {
-  if (slug !== null && !CUSTOM_SLUG.test(slug))
+  // Stored normalized, so `Cats` sets `cats`; uniqueness compares keys, so
+  // `🐱\uFE0F` taken makes `🐱` taken, and a link may switch between the two.
+  const wanted = slug === null ? null : normalizeSlug(slug)
+  if (wanted !== null && !isCustomSlug(wanted))
     throw new AppError('invalid_slug')
   return db.transaction((tx) => {
     const row = isUUID(id)
@@ -217,12 +268,12 @@ export function setShareSlug(
       : undefined
     if (!row || !targetExists(tx, row)) throw new AppError('not_found')
     let next = row
-    if (slug !== row.slug) {
-      if (slug !== null && slugTaken(tx, slug))
+    if (wanted !== row.slug) {
+      if (wanted !== null && slugTaken(tx, wanted, row.id))
         throw new AppError('conflict', '这个链接已被其他公开分享使用')
       next = tx
         .update(shares)
-        .set({ slug: slug ?? randomSlug(tx) })
+        .set({ slug: wanted ?? randomSlug(tx) })
         .where(eq(shares.id, row.id))
         .returning()
         .get()!
@@ -264,6 +315,8 @@ function scopeOf(
 
 /** A live link as the public reads it. */
 export interface OpenShare {
+  /** Its slug as stored, which the one asked for may spell otherwise. */
+  slug: string
   target: ShareTarget
   target_id: string
   /** The folder's name, for a folder. */
@@ -274,26 +327,32 @@ export interface OpenShare {
 }
 
 /**
- * The live link behind a slug. A malformed, unknown or revoked slug, or one
- * whose target is gone, is simply not found.
+ * The live link behind a slug, as written or in its normalized spelling
+ * (`/s/Cats` opens `cats`; a random slug keeps its case), either with or
+ * without emoji variation selectors; `slug` says the spelling stored, for
+ * the web app to show. A malformed, unknown or revoked slug, or one whose
+ * target is gone, is simply not found. Any custom slug stored before the
+ * current form (such as one with `--`) still opens as written.
  */
 export function openShare(
   db: Executor,
   slug: string,
   types: Types = catalogTypes(db),
 ): OpenShare {
-  const row = isSlug(slug)
-    ? db
-        .select()
-        .from(shares)
-        .where(and(eq(shares.slug, slug), active()))
-        .get()
-    : undefined
+  const normalized = normalizeSlug(slug)
+  const row =
+    slug.length > 0 && [...slugKey(slug)].length <= MAX_LENGTH
+      ? (liveRow(db, slug) ??
+        (normalized !== slug && isCustomSlug(normalized)
+          ? liveRow(db, normalized)
+          : undefined))
+      : undefined
   if (!row || !targetExists(db, row)) throw new AppError('not_found')
   const folder =
     row.targetKind === 'folder' ? folderRow(db, row.targetId) : undefined
   const selection = folder ? folderSelection(db, types, folder) : undefined
   return {
+    slug: row.slug,
     target: row.targetKind,
     target_id: row.targetId,
     ...(folder ? { name: folder.name, selection } : {}),

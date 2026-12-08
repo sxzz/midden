@@ -143,7 +143,7 @@ const buttons = (el: HTMLElement) =>
   [...el.querySelectorAll('button')].map((b) => b.textContent?.trim())
 
 it('opens a shared folder without login, with a tab per kind it holds', async () => {
-  share = { target: 'folder', name: '精选', posts: 1, profiles: 1 }
+  share = { slug: SLUG, target: 'folder', name: '精选', posts: 1, profiles: 1 }
   const el = await mount(`/s/${SLUG}`)
   await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   expect(el.querySelector('h1')?.textContent).toBe('精选')
@@ -196,7 +196,7 @@ it('opens a shared folder without login, with a tab per kind it holds', async ()
 })
 
 it('filters a shared folder newest posts first, without tags', async () => {
-  share = { target: 'folder', name: '精选', posts: 1, profiles: 0 }
+  share = { slug: SLUG, target: 'folder', name: '精选', posts: 1, profiles: 0 }
   const el = await mount(`/s/${SLUG}`)
   await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   const listed = () =>
@@ -289,7 +289,7 @@ it('filters a shared folder newest posts first, without tags', async () => {
 })
 
 it('shows a shared post read-only, its links kept inside the share', async () => {
-  share = { target: 'collection', collection_id: POST }
+  share = { slug: SLUG, target: 'collection', collection_id: POST }
   const el = await mount(`/s/${SLUG}`)
   await vi.waitFor(() => expect(el.textContent).toContain('公开的动态'))
   for (const label of [
@@ -358,7 +358,7 @@ it('shows a shared post read-only, its links kept inside the share', async () =>
 })
 
 it("shows a shared profile's banner, to open like the owner's", async () => {
-  share = { target: 'collection', collection_id: PROFILE }
+  share = { slug: SLUG, target: 'collection', collection_id: PROFILE }
   const el = await mount(`/s/${SLUG}`)
   await vi.waitFor(() => expect(el.textContent).toContain('账号简介'))
   expect(el.querySelector('.cover img')?.getAttribute('src')).toBe(

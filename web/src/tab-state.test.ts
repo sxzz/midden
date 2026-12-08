@@ -160,6 +160,12 @@ describe('following the router', () => {
           meta: { public: true },
         },
         {
+          path: '/s/:slug/collection/:id',
+          name: 'share-collection',
+          component: view,
+          meta: { public: true },
+        },
+        {
           path: '/login',
           name: 'login',
           component: view,
@@ -391,6 +397,20 @@ describe('following the router', () => {
     expect(activeTab.value).toBeUndefined()
     expect(entryId.value).not.toBe('')
     expect(pageId.value).toBe(entryId.value)
+  })
+
+  it('goes back within a public link whose slug is in another script', async () => {
+    const cats = `/s/${encodeURIComponent('猫猫合集')}`
+    await start(cats)
+    await router.push(`${cats}/collection/a`)
+    expect(router.currentRoute.value.params.slug).toBe('猫猫合集')
+    expect(backRoute(router)).toBe(cats)
+    // Another share behind, even one whose slug starts the same: not there.
+    const kittens = `/s/${encodeURIComponent('猫猫')}`
+    await start(kittens)
+    await router.push(`${cats}/collection/a`)
+    expect(router.options.history.state.back).toBe(kittens)
+    expect(backRoute(router)).not.toBe(kittens)
   })
 
   it('returns to the tab’s root page as it was, then resets it', async () => {
