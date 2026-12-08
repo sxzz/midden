@@ -21,7 +21,10 @@ export interface LinkChoice {
   open?: string
   /** Absent when the link cannot be used now. */
   url?: string
-  /** Why not, where there is something to say. */
+  /**
+   * Why it cannot be used, or, on the original, why it may no longer open:
+   * it stays usable, as the platform may bring it back or show a notice.
+   */
   reason?: string
 }
 
@@ -72,7 +75,7 @@ export function linkChoices(
       open: detail
         ? undefined
         : `打开${platform?.name ?? ''}${profile ? '主页' : '原帖'}`,
-      url: reason ? undefined : original,
+      url: original,
       reason,
     })
   }

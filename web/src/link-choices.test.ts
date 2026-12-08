@@ -72,13 +72,14 @@ it('offers the Mini App’s link in a browser to someone with Telegram bound', (
   ).toEqual(['origin', 'site'])
 })
 
-it('keeps a gone original, unusable, saying why', () => {
+it('keeps a gone original usable, saying why it no longer opens', () => {
   const origin = (type: string, source_state: 'deleted' | 'suspended') =>
     linkChoices(collection(type, { source_state }), { bot: false })[0]!
   expect(origin('x.post', 'deleted')).toMatchObject({
-    url: undefined,
+    url: collection('x.post').url,
     reason: '已删除',
   })
+  expect(origin('x.post', 'suspended').url).toBe(collection('x.post').url)
   expect(origin('x.profile', 'deleted').reason).toBe('账号不存在')
   expect(origin('x.post', 'suspended').reason).toBe('已封禁')
 })
@@ -109,10 +110,13 @@ it('opens the original and the public link, not this site’s or Telegram’s', 
     ['site', undefined],
     ['public', '打开公开页面'],
   ])
-  // A gone original opens no more than it copies.
+  // A gone original still opens, as it copies.
   const [gone] = linkChoices(
     collection('x.post', { source_state: 'deleted' }),
     { bot: false },
   )
-  expect(gone).toMatchObject({ open: '打开X原帖', url: undefined })
+  expect(gone).toMatchObject({
+    open: '打开X原帖',
+    url: collection('x.post').url,
+  })
 })
