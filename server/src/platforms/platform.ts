@@ -52,6 +52,12 @@ export interface Platform {
    */
   articles?: Articles
   /**
+   * Short links that say nothing until asked where they lead (Bilibili's
+   * `b23.tv/<code>`): read as their target where links come in
+   * (`capture/short-links.ts`).
+   */
+  shortLinks?: ShortLinks
+  /**
    * Providers the platform no longer has, which captures and saved content
    * may still name (Threads read through Instagram accounts until
    * 2026-12): such a source gives way to the one whoever asks would get
@@ -75,6 +81,19 @@ export interface Articles {
     credential: Credential,
     signal: AbortSignal,
   ) => Promise<string | undefined>
+}
+
+export interface ShortLinks {
+  /**
+   * The link's normal form, the one it is kept by, when it is one of the
+   * platform's short links that needs asking; undefined for any other.
+   */
+  normal: (url: string) => string | undefined
+  /**
+   * Where the short link (in its normal form) leads; undefined when it
+   * leads nowhere. Needs no account.
+   */
+  expand: (url: string, signal: AbortSignal) => Promise<string | undefined>
 }
 
 /** One of a platform's own media files, to open. */

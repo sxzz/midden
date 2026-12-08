@@ -9,6 +9,7 @@ import { classifyFailure } from './errors.ts'
 import { holdConnection } from './fetch.ts'
 import { rateGate } from './rate-limits.ts'
 import { selectedConnection } from './records.ts'
+import { shortLinkTarget } from './short-links.ts'
 import type { Articles, Platform } from '#platforms/platform.ts'
 import type { CaptureContext } from './context.ts'
 
@@ -41,20 +42,25 @@ export function knownArticlePost(
 }
 
 export interface PostLinkOptions {
-  /** False: only what is known, nothing asked of the platform. */
+  /**
+   * False: only what is known, nothing asked of the platform through an
+   * account. Short links, which need none, are expanded anyway.
+   */
   ask?: boolean
   signal?: AbortSignal
 }
 
 /**
- * The link as the post it stands for: an article's own link, the post's
- * once known (asked unless `ask` is false); any other link as it is.
+ * The link as the post it stands for: a short link, its target
+ * (`short-links.ts`); an article's own link, the post's once known (asked
+ * unless `ask` is false); any other link as it is.
  */
 export async function postLink(
   ctx: CaptureContext,
   url: string,
   options: PostLinkOptions = {},
 ): Promise<string> {
+  url = (await shortLinkTarget(ctx, url, options.signal)) ?? url
   for (const platform of ctx.platforms.all()) {
     const articles = platform.articles
     const id = articles?.idOf(url)

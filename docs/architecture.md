@@ -600,6 +600,14 @@ X 的动态图片和视频，网页默认显示本服务保存的一份；X 的 
 - 不带 Cookie 和来源：请求都由浏览器直接发给 X 的 CDN，跨站，不带 x.com 的 Cookie。video.twimg.com 按 Referer 防盗链（带本站的 Referer 时 403，没有时 206），所以页面的来源策略是 `no-referrer`：生产环境由 Worker 的 `Referrer-Policy` 响应头，开发服务器由 `index.html` 的 `<meta name="referrer">`。`<video>` 没有 `referrerpolicy` 属性，只遵循页面的策略；图片另有 `referrerpolicy="no-referrer"`。网页的 CSP 在 `img-src` 允许 `https://pbs.twimg.com`、在 `media-src` 允许 `https://video.twimg.com`。
 - 隐私：查看 X 的媒体时，浏览器会连接 X 的 CDN（`pbs.twimg.com`、`video.twimg.com`），X 能看到访问者的 IP 地址、User-Agent 和所看的媒体地址，但没有 Cookie，也没有本站的地址。公开页的访客同样如此。界面上不另作说明。
 
+## 短链接
+
+有的平台的短链接要问过平台才知道指向哪里（Bilibili 的 `b23.tv/<代码>`）。平台以 `Platform.shortLinks` 声明：`normal(url)` 认出这样的链接并给出它的规范形式，`expand(url)` 问平台它指向哪里，不用账号。
+
+- 在哪里：与文章自己的链接相同，在链接进入的地方（`capture/article-links.ts` 的 `postLink`，它先经 `capture/short-links.ts` 的 `shortLinkTarget`）：Bot 的消息（私聊采集、`/p`、群组的预览）、inline、网页与 Agent API 的采集、网页搜索框的按链接查找。之后与目标链接完全相同。
+- 记下：对应关系存在 `short_links`（规范形式 → 目标），已知的直接用，不再问；同一个短链接同时有几个人问时只问一次，最多 10 秒，inline 不等它（只等 inline 自己的时限，展开照常完成并记下）。不用账号，所以 `ask: false`（群组中没有绑定的成员）也展开，群组的预览额度挡着。
+- 目标必须是同一个平台能采集的链接（`Platforms.resolve` 得到这个平台）；指向别处、哪里也不指向、请求失败或超时时链接保持原样（之后被当作不支持的链接），都不记下，下次再问（记 `short link not expanded` 等，warn/info）。请求经 `traceUpstream` 记日志。
+
 ## X 文章
 
 X 的文章（Articles，长文）由一条动态发布：动态正文通常只有 `https://x.com/i/article/<文章 id>`，文章挂在动态上。

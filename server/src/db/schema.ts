@@ -2100,6 +2100,16 @@ export const xArticlePosts = sqliteTable('x_article_posts', {
 })
 
 /**
+ * Short links the platforms expand only by asking (Bilibili's `b23.tv`),
+ * by their normal form: where each leads (`#capture/short-links.ts`).
+ */
+export const shortLinks = sqliteTable('short_links', {
+  url: text().primaryKey(),
+  target: text().notNull(),
+  addedAt: timestamp().notNull(),
+})
+
+/**
  * Links fetched to be shown in Telegram without being saved
  * (`#capture/preview.ts`): what the platform returned, validated as a
  * capture's would be, for a day; the row itself for a month, so that a
