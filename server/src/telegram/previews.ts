@@ -11,6 +11,12 @@ import {
   type CollectionView,
 } from '#library/views.ts'
 import { appURL, miniAppLink, startParam } from './links.ts'
+import {
+  MAX_UPLOAD,
+  type Media,
+  type RemoteMedia,
+  type Sendable,
+} from './media.ts'
 import { deliveryParts, sendableAssets, withOversized } from './parts.ts'
 import {
   collectionMessage,
@@ -34,7 +40,6 @@ import {
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { LinkPreview } from '#capture/preview.ts'
 import type { Principal } from '#users/principal.ts'
-import type { Media, RemoteMedia } from './media.ts'
 import type { Api } from 'grammy'
 import type { InlineKeyboardButton } from 'grammy/types'
 
@@ -217,11 +222,57 @@ function remoteMime(kind: string, url: string): string | undefined {
   return 'image/jpeg'
 }
 
+/** A platform's own video, opened by it (`RemoteMedia.open`). */
+const platformVideo = (asset: AssetView): asset is AssetView & Sendable =>
+  asset.kind === 'video' &&
+  asset.state === 'ready' &&
+  !!(asset as Sendable).remote?.open
+
+/**
+ * The platform videos of a link previewed that go after its message, in
+ * place of their covers: those Telegram has no file of and may take.
+ */
+export function lateVideos(media: Media, view: CollectionView): AssetView[] {
+  return view.assets.filter(
+    (asset) =>
+      platformVideo(asset) &&
+      !!asset.thumbnail_url &&
+      asset.size <= MAX_UPLOAD &&
+      !media.known(asset),
+  )
+}
+
+/**
+ * The view with a cover in place of each of `waiting` (its still, as a
+ * photo from the platform), and before each video too large for Telegram,
+ * which is left out with a note (`withOversized`): something to see of
+ * every video.
+ */
+export function withCovers(
+  view: CollectionView,
+  waiting: readonly AssetView[] = [],
+): CollectionView {
+  const assets = view.assets.flatMap((asset) => {
+    if (!platformVideo(asset) || !asset.thumbnail_url) return [asset]
+    const cover = {
+      ...asset,
+      kind: 'image',
+      mime: 'image/jpeg',
+      size: 0,
+      remote: { url: asset.thumbnail_url, reuseKey: '' },
+    }
+    if (waiting.includes(asset)) return [cover]
+    return asset.size > MAX_UPLOAD ? [cover, asset] : [asset]
+  })
+  return { ...view, assets }
+}
+
 /**
  * A link previewed (`capture/preview.ts`) as a collection, for the
  * messages a saved one has: its media on the platform's servers, each to
- * be streamed to Telegram (`RemoteMedia`). Media only the platform hands
- * out (a Telegram channel's, read through an account) are left out, and
+ * be streamed to Telegram (`RemoteMedia`), those only the platform hands
+ * out opened by it where anyone may read them (Bilibili's videos). Those
+ * read through an account (a Telegram channel's) are left out, and
  * so is what the platform says cannot be had. Undefined once what was
  * fetched is no longer kept.
  */
@@ -235,7 +286,12 @@ export function previewView(
   const { target } = platforms.resolve(row.url)
   const assets = (row.resources ?? []).map(
     (resource, position): AssetView & { remote?: RemoteMedia } => {
-      const own = !!platform.media?.handles(resource.url)
+      // A platform's own medium is sent only where anyone may read it
+      // (Bilibili's videos), not through an account (a Telegram channel's).
+      const media = platform.media?.handles(resource.url)
+        ? platform.media
+        : undefined
+      const own = !!media && !media.public
       const key = mediaKey(target.platform, resource)
       const { width, height } = mediaSize(resource)
       return {
@@ -261,6 +317,12 @@ export function previewView(
                   cacheKey: cacheKey(target.platform, resource, key),
                   mediaKey: key,
                 }),
+                ...(media
+                  ? {
+                      open: (signal: AbortSignal) =>
+                        media.open({ url: resource.url }, signal),
+                    }
+                  : {}),
               },
             }),
       }

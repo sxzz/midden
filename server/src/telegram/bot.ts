@@ -61,6 +61,7 @@ import {
   previewKeyboard,
   previewView,
   SAVE_PREVIEW,
+  withCovers,
 } from './previews.ts'
 import {
   description,
@@ -833,12 +834,15 @@ export async function startBot(
     await withMedia(messageId, entry)
   }
 
-  /** A preview's entry, its media measured: too large ones are left out. */
+  /**
+   * A preview's entry, its media measured: too large ones are left out, a
+   * platform's video with its cover in its place (`withCovers`).
+   */
   async function measuredPreview(row: LinkPreview) {
     const view = previewView(previews, row)
     if (!view) return
     await media.measure(view.assets)
-    return previewEntry(previews, row, view)
+    return previewEntry(previews, row, withCovers(view))
   }
 
   /**

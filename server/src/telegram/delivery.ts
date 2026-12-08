@@ -22,8 +22,11 @@ import {
   deliveryParts,
   OVERSIZED,
   OVERSIZED_LIVE,
+  oversizedNotes,
   sendableAssets,
-  withOversized,
+  VIDEO_FAILED_LIVE,
+  VIDEO_PENDING,
+  withNotes,
   type Part,
 } from './parts.ts'
 import {
@@ -37,7 +40,13 @@ import {
   type Rendered,
 } from './presentation.ts'
 import { keySource, saveSource } from './preview-save.ts'
-import { livePreviewMessage, previewKeyboard, previewView } from './previews.ts'
+import {
+  lateVideos,
+  livePreviewMessage,
+  previewKeyboard,
+  previewView,
+  withCovers,
+} from './previews.ts'
 import { joinSections, richMessage, type Section } from './rich.ts'
 import {
   deleteSent,
@@ -522,18 +531,91 @@ export class DeliveryWorker {
     const view = previewView(this.#d, row)
     if (!view) return fail(PREVIEW_TIMEOUT)
     await this.#d.media.measure(view.assets)
-    await this.#final(
-      delivery,
-      view,
+    const message = (shown: CollectionView) =>
       livePreviewMessage(
         this.#d,
-        view,
+        shown,
         row.payload?.incomplete ? 'partial' : 'complete',
         row.id,
-      ),
+      )
+    // A platform's videos Telegram lacks take long to upload: their covers
+    // go first, the videos are edited in after (resumed from here, as the
+    // message is sent by then).
+    const late = lateVideos(this.#d.media, view)
+    const first = withCovers(view, late)
+    await this.#final(
+      delivery,
+      first,
+      message(first),
       OVERSIZED_LIVE,
+      late.length ? VIDEO_PENDING : undefined,
     )
+    if (late.length) await this.#lateVideos(delivery, view, late, message)
     return false
+  }
+
+  /**
+   * A preview's platform videos, in place of the covers sent first: the
+   * rich message edited with them, or, where it went in parts, each sent
+   * after. One that fails leaves its cover, with a note of why.
+   */
+  async #lateVideos(
+    delivery: Delivery,
+    view: CollectionView,
+    late: AssetView[],
+    message: (shown: CollectionView) => CollectionMessage,
+  ): Promise<void> {
+    const { api, media } = this.#d
+    const target = this.#target(delivery, 'chat')
+    const status =
+      delivery.progress === Number.MAX_SAFE_INTEGER
+        ? this.#current(delivery)
+        : undefined
+    const failed = (error: unknown) => {
+      if (error instanceof GrammyError && error.error_code === 429) throw error
+      this.#d.ctx.logger.warn(
+        { delivery: delivery.id, description: description(error) },
+        'a platform video of a preview was not sent',
+      )
+    }
+    if (!status) {
+      for (const asset of late)
+        await media.sendItem(target, asset).catch(failed)
+      return
+    }
+    const edit = async (shown: CollectionView, notes: string[] = []) => {
+      const { sections, keyboard, inText } = message(shown)
+      const { assets, oversized } = sendableAssets(messageAssets(shown))
+      const rich = media.richMedia(assets, { inText })
+      const edited = await api.editMessageText(
+        delivery.chatId,
+        status.id,
+        richMessage(
+          withNotes(sections!, [
+            ...oversizedNotes(oversized, OVERSIZED_LIVE),
+            ...notes,
+          ]),
+          rich?.blocks,
+          rich?.inText,
+        ),
+        { reply_markup: { inline_keyboard: keyboard } },
+      )
+      if (edited !== true) rich?.learn(edited)
+    }
+    try {
+      await edit(withCovers(view))
+    } catch (error) {
+      if (unchanged(error) || gone(error)) return
+      failed(error)
+      await edit(
+        withCovers(view, late),
+        late.map((asset) =>
+          media.tooLarge(asset) ? OVERSIZED_LIVE : VIDEO_FAILED_LIVE,
+        ),
+      ).catch((error: unknown) => {
+        if (!unchanged(error) && !gone(error)) throw error
+      })
+    }
   }
 
   /** A submission's message. Returns whether to come back later. */
@@ -659,10 +741,17 @@ export class DeliveryWorker {
     message: Pick<CollectionMessage, 'sections' | 'keyboard' | 'inText'>,
     /** What is said of each medium too large for Telegram. */
     oversizedNote = OVERSIZED,
+    /**
+     * Said last in a result that goes as one rich message, until it is
+     * edited again (videos still on the way). Parts are not edited again,
+     * so they go without it.
+     */
+    pending?: string,
   ): Promise<void> {
     const keyboard = { inline_keyboard: message.keyboard }
     const { assets, oversized } = sendableAssets(messageAssets(collection))
-    const sections = withOversized(message.sections!, oversized, oversizedNote)
+    const notes = oversizedNotes(oversized, oversizedNote)
+    const sections = withNotes(message.sections!, notes)
     const parts = deliveryParts(sections, assets)
     const target = this.#target(delivery, 'chat')
     const { api, media } = this.#d
@@ -677,7 +766,7 @@ export class DeliveryWorker {
       }
       const rich = await this.#rich(
         delivery,
-        sections,
+        pending ? withNotes(message.sections!, [...notes, pending]) : sections,
         message.keyboard,
         assets,
         message.inText,
@@ -846,7 +935,9 @@ export class DeliveryWorker {
 
   #richDone(delivery: Delivery): 'sent' {
     // Nothing left to send, should the delivery run again.
-    this.#update(delivery.id, { progress: Number.MAX_SAFE_INTEGER })
+    const progress = Number.MAX_SAFE_INTEGER
+    this.#update(delivery.id, { progress })
+    Object.assign(delivery, { progress })
     return 'sent'
   }
 

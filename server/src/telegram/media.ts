@@ -8,6 +8,7 @@ import { blobs as blobRows, telegramMedia } from '#db/schema.ts'
 import type { BlobStore } from '#blob/store.ts'
 import type { Database } from '#db/client.ts'
 import type { AssetView } from '#library/views.ts'
+import type { OpenedMedia } from '#platforms/platform.ts'
 import type {
   InlineKeyboardMarkup,
   InputMedia,
@@ -39,6 +40,11 @@ export interface RemoteMedia {
    * no immutable key: its file ids are kept under `m:<key>`.
    */
   reuseKey: string
+  /**
+   * Opens it where only its platform hands it out (`PlatformMedia`, read
+   * without an account): `url` only names it then.
+   */
+  open?: (signal: AbortSignal) => Promise<OpenedMedia>
 }
 
 /**
@@ -201,6 +207,21 @@ export function videoSize(
   return { width, height }
 }
 
+/** A platform's medium, at most `MAX_UPLOAD` (`OversizeError` past it). */
+async function* opened(
+  open: NonNullable<RemoteMedia['open']>,
+  signal: AbortSignal,
+): AsyncGenerator<Uint8Array> {
+  const { size, body } = await open(signal)
+  if (size !== undefined && size > MAX_UPLOAD) throw new OversizeError(size)
+  let total = 0
+  for await (const chunk of body) {
+    total += chunk.length
+    if (total > MAX_UPLOAD) throw new OversizeError()
+    yield chunk
+  }
+}
+
 export class Media {
   readonly #s: MediaSender
   /** The sha256 of each remote medium streamed so far, once it ended. */
@@ -319,7 +340,7 @@ export class Media {
     const remote = asset.remote!
     // Supplied anew for each attempt, as grammY reads it once.
     return new InputFile(
-      () => this.#stream(asset, remote.url),
+      () => this.#stream(asset, remote),
       `${remote.reuseKey.slice(0, 16) || 'media'}${extension}`,
     )
   }
@@ -328,14 +349,21 @@ export class Media {
    * A remote medium's bytes from its server to Telegram, hashed on the
    * way; at most `MAX_UPLOAD`, more ends the upload (`OversizeError`).
    */
-  async *#stream(asset: Sendable, url: string): AsyncGenerator<Uint8Array> {
+  async *#stream(
+    asset: Sendable,
+    remote: RemoteMedia,
+  ): AsyncGenerator<Uint8Array> {
+    const { url } = remote
     const hash = createHash('sha256')
+    const signal = AbortSignal.timeout(STREAM_TIMEOUT)
     try {
-      for await (const chunk of streamMedia(url, {
-        signal: AbortSignal.timeout(STREAM_TIMEOUT),
-        maxBytes: MAX_UPLOAD,
-        fetch: this.#s.fetch,
-      })) {
+      for await (const chunk of remote.open
+        ? opened(remote.open, signal)
+        : streamMedia(url, {
+            signal,
+            maxBytes: MAX_UPLOAD,
+            fetch: this.#s.fetch,
+          })) {
         hash.update(chunk)
         yield chunk
       }
@@ -352,7 +380,7 @@ export class Media {
 
   /**
    * The sizes of remote media Telegram has no file id of, as their servers
-   * state them (HEAD), so that one too large for Telegram is left out
+   * (HEAD) or platforms (`open`) state them, so that one too large for Telegram is left out
    * before anything is sent. Unknown stays 0: its upload still stops past
    * the limit, and it is left out from then on.
    */
@@ -366,6 +394,14 @@ export class Media {
         }
         if (this.#cached(asset, representation(asset))) return
         try {
+          // Its platform states the size on opening; nothing is read.
+          if (asset.remote.open) {
+            const { size } = await asset.remote.open(
+              AbortSignal.timeout(MEASURE_TIMEOUT),
+            )
+            if (size && size > 0) asset.size = size
+            return
+          }
           const response = await (this.#s.fetch ?? fetch)(
             mediaURL(asset.remote.url),
             { method: 'HEAD', signal: AbortSignal.timeout(MEASURE_TIMEOUT) },
@@ -379,6 +415,11 @@ export class Media {
         }
       }),
     )
+  }
+
+  /** Whether Telegram has a file id of the medium already. */
+  known(asset: Sendable): boolean {
+    return !!this.#cached(asset, representation(asset))
   }
 
   /** One media message input, from the cache or as an upload. */
