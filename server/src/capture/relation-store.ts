@@ -18,6 +18,7 @@ import { inJson } from '#db/sql.ts'
 import { RANK } from '#jobs/queue.ts'
 import { catalogCollections, markRepostedBy } from '#library/catalog.ts'
 import { provider as findProvider } from '#platforms/registry.ts'
+import { accountsBack } from './account-state.ts'
 import { stage } from './fetch.ts'
 import {
   chunks,
@@ -517,6 +518,11 @@ function storeVersions(
   catalogCollections(
     tx,
     made.map((row) => row.collectionId),
+  )
+  accountsBack(
+    tx,
+    made.map((row) => row.collectionId),
+    now,
   )
 }
 

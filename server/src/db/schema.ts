@@ -148,6 +148,9 @@ export const collections = sqliteTable(
  * account suspended. A first answer that is not explicit waits for a second
  * one (`confirmedAt` empty) and is dropped when the content comes back
  * first; a confirmed one ends (`endedAt`) once the content is read again.
+ * A suspension is the account's: found on its profile or any post by it, it
+ * is recorded on all of them, and ends on all of them once any of them is
+ * read again (`capture/account-state.ts`).
  */
 export const collectionStates = sqliteTable(
   'collection_states',

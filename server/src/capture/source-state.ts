@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { newId } from '#db/id.ts'
 import { collections, collectionStates, library } from '#db/schema.ts'
 import { RANK, type Job } from '#jobs/queue.ts'
+import { suspendAccount } from './account-state.ts'
 import { submit } from './submit.ts'
 import type { Executor } from '#db/client.ts'
 import type { CaptureContext } from './context.ts'
@@ -98,6 +99,7 @@ export function observeSourceState(
         .set({ sourceState: state, sourceStateAt: since })
         .where(eq(collections.id, collectionId))
         .run()
+      if (state === 'suspended') suspendAccount(tx, collectionId, since, now)
       return 'confirmed'
     }
     if (agreeing) {
