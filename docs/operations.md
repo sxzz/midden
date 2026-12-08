@@ -23,10 +23,15 @@ api.example.com {
 		reverse_proxy <bridge gateway IP>:18090
 	}
 	handle {
-		reverse_proxy midden:8080
+		reverse_proxy midden:8080 {
+			lb_try_duration 60s
+			lb_try_interval 250ms
+		}
 	}
 }
 ```
+
+部署重建 `midden` 容器时，新容器监听之前代理连不上它（名字解析不到或拒绝连接）。`lb_try_duration` 让 Caddy 在 60 秒内每 250 毫秒重试一次，请求等到新容器起来再转发，而不是立即回答 502。只有请求还没发到上游时才重试，所以连不上时 POST 等请求也会重试，不会重复执行；超过 60 秒仍连不上时照常回答 502。生产环境中一次只重建网页容器的部署，新容器约 7 秒后健康，期间的请求最多等了约 4.4 秒，没有错误。
 
 Caddy 在容器里时，要让它够得到 midden，有两种办法：
 
