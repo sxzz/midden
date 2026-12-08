@@ -752,8 +752,8 @@ describe('public shares', () => {
     const response = await owner(`/shares?collection=${ids.r1}`)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual([
-      { ...viaFolder, name: '五' },
-      direct,
+      { ...viaFolder, name: '五', kind: 'folder', title: '五' },
+      { ...direct, kind: 'post', title: 'Bob：reposted by five' },
     ])
     expect(await (await owner(`/shares?collection=${ids.x1}`)).json()).toEqual(
       [],
@@ -1288,6 +1288,31 @@ describe('custom slugs', () => {
     expect(await opens(encodeURIComponent('👍🏽-ねこ'))).toMatchObject({
       collection_id: ids.m1,
     })
+  })
+
+  test('the owner lists every live link by what it shares', async () => {
+    const { c, ids, a1, owner } = await slugs()
+    const profile = createShare(c.db, { target: 'collection', id: ids.bob! })
+    const folder = createShare(c.db, {
+      target: 'folder',
+      id: createFolder(c.db, adminId(c.db), { name: '精选', filter: '' }).id,
+    })
+    const listed = (await (await owner('/shares')).json()) as {
+      id: string
+      kind: string
+      title: string
+    }[]
+    expect(listed.map(({ id, kind, title }) => ({ id, kind, title }))).toEqual(
+      expect.arrayContaining([
+        { id: a1.id, kind: 'post', title: 'Five：by five' },
+        { id: profile.id, kind: 'account', title: 'Bob' },
+        { id: folder.id, kind: 'folder', title: '精选' },
+      ]),
+    )
+    // Revoked: gone from the list.
+    revokeShare(c.db, folder.id)
+    const after = (await (await owner('/shares')).json()) as { id: string }[]
+    expect(after.map((s) => s.id)).not.toContain(folder.id)
   })
 
   test('only the owner changes a live link', async () => {

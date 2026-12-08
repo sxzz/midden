@@ -9,6 +9,7 @@ it('gives a line only where the name alone does not say it', () => {
     account: undefined,
     login: undefined,
     tokens: '脚本与AI代理读写收藏用的令牌。',
+    shares: '公开分享的收藏夹、账号和动态：链接、自定义地址与取消公开。',
     admin: undefined,
     interface: undefined,
     about: undefined,

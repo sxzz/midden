@@ -243,7 +243,10 @@ export type SlowQuery = Ok<
   (typeof client.queue)['slow-queries']['$get']
 >['items'][number]
 export type WebOrigin = Ok<typeof client.origins.$get>[number]
-export type Share = Ok<typeof client.shares.$get>[number]
+/** A public link, as made or changed. */
+export type Share = Ok<typeof client.shares.$post>
+/** A public link as listed: named by what it shares. */
+export type ListedShare = Ok<typeof client.shares.$get>[number]
 export type PublicShareInfo = Ok<(typeof client.public)[':slug']['$get']>
 export type Annotation = Ok<
   (typeof client.collections)[':id']['annotation']['$get']

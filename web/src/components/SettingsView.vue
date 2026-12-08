@@ -17,6 +17,7 @@ import ApiTokens from './ApiTokens.vue'
 import LoginMethods from './LoginMethods.vue'
 import NicknameSheet from './NicknameSheet.vue'
 import SessionList from './SessionList.vue'
+import ShareList from './ShareList.vue'
 import TextSizeSlider from './TextSizeSlider.vue'
 import AppLink from './ui/AppLink.vue'
 import ListSection from './ui/ListSection.vue'
@@ -377,6 +378,7 @@ const ENTRY_ICONS = {
         </ListSection>
         <LoginMethods v-else-if="section.value === 'login'" />
         <ApiTokens v-else-if="section.value === 'tokens'" bare />
+        <ShareList v-else-if="section.value === 'shares'" />
         <AdminView
           v-else-if="section.value === 'admin'"
           @cleared="emit('cleared')"

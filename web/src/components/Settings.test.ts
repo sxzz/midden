@@ -6,6 +6,7 @@ import { fakeHost } from '../testing/host'
 import KeepAliveHost from '../testing/KeepAliveHost.vue'
 import AdminView from './AdminView.vue'
 import SettingsView from './SettingsView.vue'
+import ShareList from './ShareList.vue'
 import type { Host } from '../host'
 
 const telegram = vi.hoisted(() => ({ host: undefined as Host | undefined }))
@@ -83,6 +84,7 @@ describe('Settings', () => {
       '账号›': '/settings/account',
       '登录方式›': '/settings/login',
       'API令牌›': '/settings/tokens',
+      '公开链接›': '/settings/shares',
       '管理员面板›': '/settings/admin',
       '界面›': '/settings/interface',
       '关于›': '/settings/about',
@@ -489,5 +491,92 @@ describe('Admin Panel', () => {
       expect(el.querySelector('[role=alert]')).toBeNull()
       expect(row(el, '不使用').textContent).toContain('✓')
     })
+  })
+})
+
+describe('Public links', () => {
+  const BASE = `${location.origin}${import.meta.env.BASE_URL}s/`
+  const shares = () => [
+    {
+      id: 's1',
+      slug: '🐱\u{FE0F}-精选',
+      target: 'folder',
+      target_id: 'f1',
+      name: '精选',
+      kind: 'folder',
+      title: '精选',
+      created_at: '2026-01-02T00:00:00Z',
+    },
+    {
+      id: 's2',
+      slug: 'AbCdEfGhIjKlMnOpQrStUv_-',
+      target: 'collection',
+      target_id: 'c1',
+      kind: 'account',
+      title: '示例 @example',
+      created_at: '2026-01-03T00:00:00Z',
+    },
+  ]
+
+  it('lists every public link: what, where, which kind of slug, since when', async () => {
+    let live = shares()
+    const api = mockApi((path, request) => {
+      if (path === '/shares' && request.method === 'GET') return live
+      if (path === '/shares/s1' && request.method === 'DELETE') {
+        live = live.filter((share) => share.id !== 's1')
+        return
+      }
+      return []
+    })
+    route.params = { section: 'shares' }
+    const el = mount(SettingsView)
+    await settle()
+    const rows = () => [...el.querySelectorAll('.share-row')]
+    expect(
+      rows().map((row) => row.textContent?.replaceAll(/\s+/g, ' ')),
+    ).toEqual([
+      expect.stringMatching(
+        /^精选收藏夹.*🐱\u{FE0F}-精选自定义链接 · 创建于.* 取消公开 $/u,
+      ),
+      expect.stringMatching(
+        /^示例 @example账号.*AbCdEfGhIjKlMnOpQrStUv_-随机链接 · 创建于/,
+      ),
+    ])
+    expect(
+      rows()[0]!.querySelector('.share-address')?.textContent?.trim(),
+    ).toBe('/s/🐱\u{FE0F}-精选')
+    // Opened in a new tab at its escaped address.
+    const open = rows()[0]!.querySelector('a')!
+    expect(open.getAttribute('href')).toBe(
+      `${BASE}${encodeURIComponent('🐱\u{FE0F}-精选')}`,
+    )
+    expect(open.getAttribute('target')).toBe('_blank')
+
+    // Stopped after asking.
+    rows()[0]!
+      .querySelector<HTMLButtonElement>('[aria-label="取消公开精选"]')!
+      .click()
+    await settle()
+    expect(el.querySelector('dialog[open]')?.textContent).toContain(
+      '取消公开精选？',
+    )
+    ;[...el.querySelectorAll<HTMLButtonElement>('dialog[open] button')]
+      .find((b) => b.textContent?.trim() === '取消公开')!
+      .click()
+    await settle()
+    expect(
+      api.mock.calls.some(
+        ([path, request]) =>
+          path === '/shares/s1' && request.method === 'DELETE',
+      ),
+    ).toBe(true)
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+  })
+
+  it('says where links come from when there are none', async () => {
+    mockApi(() => [])
+    const el = mount(ShareList)
+    await settle()
+    expect(el.textContent).toContain('还没有公开链接')
   })
 })

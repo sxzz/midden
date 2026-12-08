@@ -1,11 +1,7 @@
 import { Hono } from 'hono'
 import * as v from 'valibot'
-import {
-  createShare,
-  listShares,
-  revokeShare,
-  setShareSlug,
-} from '#library/shares.ts'
+import { listTitledShares } from '#library/share-list.ts'
+import { createShare, revokeShare, setShareSlug } from '#library/shares.ts'
 import { json, query, type Env } from './validate.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 
@@ -13,11 +9,12 @@ import type { AccountsContext } from '#accounts/accounts.ts'
 export function shareRoutes(ctx: AccountsContext) {
   return (
     new Hono<Env>()
-      // With `collection`, only the links that make it public.
+      // With `collection`, only the links that make it public; each named by
+      // what it shares (Settings → 公开链接).
       .get(
         '/shares',
         query(v.object({ collection: v.optional(v.string()) })),
-        (c) => c.json(listShares(ctx.db, c.req.valid('query').collection)),
+        (c) => c.json(listTitledShares(ctx, c.req.valid('query').collection)),
       )
 
       .post(

@@ -22,6 +22,7 @@ test.describe('on a wide window', () => {
       /账号/,
       /登录方式/,
       /API令牌/,
+      /公开链接/,
       /管理员面板/,
       /关于/,
     ])
@@ -96,7 +97,7 @@ test.describe('on a wide window', () => {
     await search.fill('没有这一项')
     await expect(list(page)).toContainText('没有找到「没有这一项」')
     await search.fill('')
-    await expect(list(page).getByRole('link')).toHaveCount(6)
+    await expect(list(page).getByRole('link')).toHaveCount(7)
   })
 
   test('reads Background Jobs only while it is shown', async ({ page }) => {

@@ -41,6 +41,13 @@ export const settingsSections: readonly SettingsSection[] = [
     hint: '脚本与AI代理读写收藏用的令牌。',
   },
   {
+    value: 'shares',
+    label: '公开链接',
+    hint: '公开分享的收藏夹、账号和动态：链接、自定义地址与取消公开。',
+    terms: ['分享', '自定义链接'],
+    admin: true,
+  },
+  {
     value: 'admin',
     label: '管理员面板',
     admin: true,
