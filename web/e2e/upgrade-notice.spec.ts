@@ -156,6 +156,27 @@ test('in the Mini App the notice keeps clear of the home indicator', async ({
   await page.goto('/')
   const text = page.getByText(UPGRADING)
   await expect(text).toBeVisible()
+  // Measured where it comes to rest: the notice slides in, and the region
+  // eases up to its bottom once Telegram's safe area reaches the page.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue(
+          '--app-inset-bottom',
+        ),
+      ),
+    )
+    .toBe('34px')
+  await text.evaluate((el) =>
+    Promise.all(
+      el
+        .closest('[role="status"]')!
+        .getAnimations({ subtree: true })
+        // The spinner turns for as long as the notice shows.
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  )
   const box = (await text.boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(
     page.viewportSize()!.height - 34,
