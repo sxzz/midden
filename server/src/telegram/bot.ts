@@ -95,6 +95,10 @@ const FIELDS = /\s+/
  */
 const STOP = '/collection_stop'
 const ACTIONS = new Set([STOP, '/channel_save', SAVE_PREVIEW])
+/** The commands it has in groups: asked bare there, they are its. */
+const GROUP_COMMANDS: ReadonlySet<string> = new Set(
+  COMMANDS.filter((c) => c.groups).map((c) => c.name),
+)
 
 /**
  * The kind of chat an update comes from when the bot may answer it: a
@@ -506,11 +510,12 @@ export async function startBot(
           midden,
         )
     }
-    // Asked aloud in a group: @Bot, `/command@Bot`, a reply to the bot, or
-    // an ephemeral command; any other post is passive.
+    // Asked aloud in a group: @Bot, `/command@Bot`, a bare command it has
+    // in groups, a reply to the bot, or an ephemeral command; any other
+    // post is passive.
     let toBot = false
     if (group) {
-      const addressed = addressedText(message, username)
+      const addressed = addressedText(message, username, GROUP_COMMANDS)
       toBot =
         !addressed.addressed &&
         message.reply_to_message?.from?.id === botSelf.id

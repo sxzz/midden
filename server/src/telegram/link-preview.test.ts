@@ -1006,6 +1006,32 @@ describe('in groups', { timeout: 15_000 }, () => {
     await eventually(() => shown().at(-1)?.text).toBe('请在群组中使用此命令。')
   })
 
+  test('a bare command in the group is the bot’s: /preview, /p; another bot’s is not', async () => {
+    const { ctx } = await start()
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'getChatMember'
+          ? { result: { status: 'administrator', user: BOT } }
+          : defaultReply(call)
+    say(OWNER, '/preview on')
+    await eventually(() => readMessage(sends().at(-1)?.body ?? {}).text).toBe(
+      '本群已开启链接预览：Fake 链接会得到预览，不会保存。',
+    )
+    expect(rows(ctx, telegramPreviewChats)).toBe(1)
+    // `settle` asks in private: only what the group got counts.
+    const toGroup = () =>
+      sends().filter((c) => c.body.chat_id === String(GROUP)).length
+    const answered = toGroup()
+    say(OWNER, '/preview@OtherBot off')
+    say(OWNER, '/start')
+    await settle()
+    expect(toGroup()).toBe(answered)
+    expect(rows(ctx, telegramPreviewChats)).toBe(1)
+    say(STRANGER, `/p ${POST}`)
+    await eventually(() => rows(ctx, telegramDeliveries)).toBe(1)
+  })
+
   test('/preview answers Telegram takes no ephemeral message for go to the admin’s private chat, naming the group; never to the group', async () => {
     const { ctx } = await start()
     telegram.reply = (call) =>

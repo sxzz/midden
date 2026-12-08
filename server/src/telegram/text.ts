@@ -110,12 +110,16 @@ export function threadLinks(message: Message): string[] {
 }
 
 /**
- * Whether a group message addresses the bot by an @mention or a
- * `/command@bot` entity, and its text with the mention blanked out.
+ * Whether a group message addresses the bot by an @mention, a
+ * `/command@bot` entity, or by starting with a bare `/command` among
+ * `commands` (those it has in groups), and its text with the mention
+ * blanked out. A bare command it does not have (`/start`) may be another
+ * bot's: the group's members get it from that bot's menu.
  */
 export function addressedText(
   message: Message,
   username: string,
+  commands: ReadonlySet<string> = new Set(),
 ): { addressed: boolean; text: string } {
   const bot = `@${username.toLowerCase()}`
   let addressed = false
@@ -139,6 +143,12 @@ export function addressedText(
       } else if (entity.type === 'bot_command') {
         const at = value.indexOf('@')
         if (at > 0 && value.slice(at).toLowerCase() === bot) addressed = true
+        else if (
+          at === -1 &&
+          entity.offset === 0 &&
+          commands.has(value.slice(1).toLowerCase())
+        )
+          addressed = true
       }
     }
   }

@@ -111,7 +111,7 @@ describe('text', () => {
     ).toEqual([])
   })
 
-  test('groups need an @mention of this bot', () => {
+  test('groups need an @mention of this bot, or one of its commands', () => {
     const at = (
       text: string,
       offset: number,
@@ -121,6 +121,7 @@ describe('text', () => {
       addressedText(
         { text, entities: [{ type, offset, length } as never] },
         'OurBot',
+        new Set(['usage', 'preview']),
       )
     expect(at('@ourbot https://x', 0, 7)).toEqual({
       addressed: true,
@@ -128,7 +129,17 @@ describe('text', () => {
     })
     expect(at('@OurBotExtra https://x', 0, 12).addressed).toBe(false)
     expect(at('/usage@OurBot', 0, 13, 'bot_command').addressed).toBe(true)
-    expect(at('/usage', 0, 6, 'bot_command').addressed).toBe(false)
+    // A bare command is this bot's when it has it in groups and the
+    // message starts with it; another bot's, or one it has only in
+    // private, is not.
+    expect(at('/usage', 0, 6, 'bot_command').addressed).toBe(true)
+    expect(at('/preview on', 0, 8, 'bot_command')).toEqual({
+      addressed: true,
+      text: '/preview on',
+    })
+    expect(at('/usage@OtherBot', 0, 15, 'bot_command').addressed).toBe(false)
+    expect(at('/start', 0, 6, 'bot_command').addressed).toBe(false)
+    expect(at('see /usage', 4, 6, 'bot_command').addressed).toBe(false)
     expect(at('😀 @OurBot x', 3, 7).addressed).toBe(true)
   })
 })
