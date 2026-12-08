@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import { assets, blobThumbnails } from '#db/schema.ts'
-import type { Executor, Transaction } from '#db/client.ts'
+import type { Executor } from '#db/client.ts'
 
 // What a capture's fetch (`fetch.ts`) and a download (`download.ts`) share
 // when an asset takes a blob already stored. Kept apart from the download,
@@ -19,7 +19,7 @@ export function reuseKey(asset: {
 }
 
 /** The blob another asset of the same rendition (`reuseKey`) has. */
-export function cachedBlob(tx: Transaction, key: string): string | undefined {
+export function cachedBlob(tx: Executor, key: string): string | undefined {
   if (!key) return
   const own = tx
     .select({ blobId: assets.blobId })

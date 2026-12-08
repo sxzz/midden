@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { GrammyError } from 'grammy'
-import { ALBUM, evenly, type Media, type Representation } from './media.ts'
+import { ALBUM, evenly, type Media, type Sendable } from './media.ts'
 import {
   setStorageProblem,
   STORAGE_PROBLEM,
@@ -8,7 +8,6 @@ import {
 } from './storage-chat.ts'
 import { isUnusableChat } from './storage-check.ts'
 import type { Database } from '#db/client.ts'
-import type { AssetView } from '#library/views.ts'
 import type { Logger } from '#log.ts'
 
 /** Uploads at once; Telegram allows a chat about 20 messages a minute. */
@@ -20,12 +19,9 @@ const REFUSED_FOR = 6 * 60 * 60_000
 const REFUSED_KEPT = 1000
 
 interface Item {
-  asset: AssetView
+  asset: Sendable
   kind: 'photo' | 'video'
 }
-
-const keyOf = (asset: AssetView, kind: Representation) =>
-  `${asset.sha256}:${kind}`
 
 export interface StorageUploadsOptions {
   db: Database
@@ -60,7 +56,7 @@ export class StorageUploads {
    * is done or failed (logged), never rejecting; does nothing without a
    * usable storage chat.
    */
-  async upload(assets: readonly AssetView[]): Promise<void> {
+  async upload(assets: readonly Sendable[]): Promise<void> {
     const chat = storageChat(this.#o.db)
     if (!chat || chat.problem || this.#abort.signal.aborted) return
     const missing = this.#o.media.missing(assets)
@@ -68,7 +64,7 @@ export class StorageUploads {
     const waits = new Set<Promise<void>>()
     const fresh = new Map<string, Item>()
     for (const { asset, kind } of missing) {
-      const key = keyOf(asset, kind)
+      const key = `${this.#o.media.keyOf(asset)}:${kind}`
       if ((this.#refused.get(key) ?? 0) > this.#now()) continue
       const running = this.#inFlight.get(key)
       if (running) waits.add(running)
@@ -129,7 +125,7 @@ export class StorageUploads {
       if (isRefusal(error)) {
         this.#refuse(items)
         logger.warn(
-          { ...failure(error), hash: items[0]!.asset.sha256 },
+          { ...failure(error), hash: this.#o.media.keyOf(items[0]!.asset) },
           'telegram refused a storage upload; not tried again for a while',
         )
         return
@@ -184,7 +180,7 @@ export class StorageUploads {
   #refuse(items: Item[]): void {
     const until = this.#now() + REFUSED_FOR
     for (const { asset, kind } of items)
-      this.#refused.set(keyOf(asset, kind), until)
+      this.#refused.set(`${this.#o.media.keyOf(asset)}:${kind}`, until)
     if (this.#refused.size <= REFUSED_KEPT) return
     const now = this.#now()
     for (const [key, at] of this.#refused)

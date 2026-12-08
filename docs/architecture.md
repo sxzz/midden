@@ -916,6 +916,7 @@ Telegram 中只看不存的链接（`capture/preview.ts`）：平台照常抓取
 - 额度：每个采集账号每小时最多为管理员以外的人预览 30 个链接（`PREVIEW_QUOTA`），按 `link_previews` 的 `connection_id`、`created_at` 和 `counted` 计数，两个进程都看得到；用完时答「采集账号本小时的预览次数已用完，请稍后再试。」。管理员的预览不受限，也不计入。复用的预览不算新的一次。
 - 任务（`runPreview`，在 worker）：`preview` 队列，并发 2，只试一次，30 秒超时。经 `fetchTarget` 抓取，与采集相同（账号、`holdConnection`、限流检查、`traceUpstream`、`stage`），但请求是 `automatic`（账号只读资料头，不读时间线和名单）。按用户名的账号先识别（`identifyAccount`，与采集相同，先查已知的账号），不建 `identity_requests`；X 不借账号。
 - 失败：遇到限流直接失败（「来源平台限流，请稍后再试。」），不等待；账号正忙（采集正在用它）时稍等，从请求起超过 5 秒仍忙就失败（「采集账号正忙，请稍后再试。」）；账号被平台拒绝时照常标为需重新授权（`markReauth`），但不写原站状态。失败的原因（`safeError`）记在这一行。
+- 媒体（`telegram/media.ts`）：预览的媒体不下载到本地或 R2。发送的媒体是一个 `Sendable`：已保存的 blob（`sha256`），或平台上的文件（`remote`：地址和这个清晰度的复用键 `reuseKey`，见 `capture/media-reuse.ts`）。平台上的文件在上传时由 Bot 从平台的服务器流式读取（`capture/media-fetch.ts` 的 `streamMedia`，与下载相同的状态码处理、2 分钟无数据即中止），直接交给 grammY 的 `InputFile`，边传边算 SHA-256；声明的或读到的大小超过 50 MB（Bot API 上传的上限）时中止，不上传。查 `file_id` 的顺序：`m:<复用键>`，再是收藏库中存过同一清晰度的 blob（`cachedBlob`）的 SHA-256；上传后 `file_id` 同时记在 `m:<复用键>` 和读到的字节的 SHA-256 下（同一张 `telegram_media` 表、同一个 Bot），所以采集之后的发送（按 SHA-256 查）也直接用预览上传过的文件，反过来也一样。没有不变键（只有 `url:` 键）的媒体不记 `file_id`，每次都重新读取。
 - 保存：`payload` 与 `resources` 是 `stage` 的结果（与抓取暂存的相同），没有原始响应。维护任务两天后清空它们（复用只有一天），30 天后删掉整行。
 
 ## Telegram Bot
@@ -1000,4 +1001,4 @@ Telegram 的内置浏览器（在聊天里点普通链接时打开的页面）�
 
 菜单打开时就读好公开链接、Bot 用户名和是否绑定了 Telegram，点击时直接写剪贴板（等过网络再写可能被浏览器拒绝）。复制后的提示写明是哪个链接。
 
-每个需要发送的结果（抓取状态与结果、账号进度）是一条 `telegram_deliveries`，按段发送并记录进度（结果是一条 rich message 时发出即全部完成；按段发送时每个相册、每个媒体、文字的每条普通消息各是一段，文字作为一条 rich message 发出时文字的各段一起完成），重启或失败重试时从没发出的那段继续，不重发已发的文字。上传过的媒体按 Bot 记录 `file_id`，再次发送时直接复用。
+每个需要发送的结果（抓取状态与结果、账号进度）是一条 `telegram_deliveries`，按段发送并记录进度（结果是一条 rich message 时发出即全部完成；按段发送时每个相册、每个媒体、文字的每条普通消息各是一段，文字作为一条 rich message 发出时文字的各段一起完成），重启或失败重试时从没发出的那段继续，不重发已发的文字。上传过的媒体按 Bot 记录 `file_id`（`telegram_media`，键是 blob 的 SHA-256），再次发送时直接复用。

@@ -1,6 +1,9 @@
-import { and, eq } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
+import { and, eq, inArray } from 'drizzle-orm'
 import { GrammyError, InputFile, type Api } from 'grammy'
-import { telegramMedia } from '#db/schema.ts'
+import { streamMedia } from '#capture/media-fetch.ts'
+import { cachedBlob } from '#capture/media-reuse.ts'
+import { blobs as blobRows, telegramMedia } from '#db/schema.ts'
 import type { BlobStore } from '#blob/store.ts'
 import type { Database } from '#db/client.ts'
 import type { AssetView } from '#library/views.ts'
@@ -20,7 +23,34 @@ export interface MediaSender {
   db: Database
   blobs: BlobStore
   botId: string
+  /** HTTP client for media streamed from platforms; tests swap it. */
+  fetch?: typeof fetch
 }
+
+/**
+ * A medium on a platform's server, not stored here (a link preview's):
+ * streamed from there to Telegram as it is sent.
+ */
+export interface RemoteMedia {
+  url: string
+  /**
+   * The rendition's reuse key (`capture/media-reuse.ts`), '' when it has
+   * no immutable key: its file ids are kept under `m:<key>`.
+   */
+  reuseKey: string
+}
+
+/**
+ * A medium to send: a stored blob (`sha256`), as a saved collection's
+ * assets are, or a platform's file (`remote`). An `AssetView` is one.
+ */
+export type Sendable = Pick<
+  AssetView,
+  'kind' | 'mime' | 'sensitive' | 'size' | 'width' | 'height' | 'sha256'
+> & { remote?: RemoteMedia }
+
+/** What one medium is at most: Telegram's limit for a bot's upload. */
+export const MAX_UPLOAD = 50_000_000
 
 export interface Target {
   chatId: string
@@ -53,6 +83,8 @@ export const COLLAGE = 12
 export const RICH_MEDIA = 3 * COLLAGE
 /** What one rich message uploads at most, Telegram's limit for one file. */
 const RICH_UPLOAD = 50_000_000
+/** A remote medium streamed to Telegram is given up after this long. */
+const STREAM_TIMEOUT = 5 * 60_000
 
 /** The media a rich message carries, and how to learn their file ids. */
 export interface RichMedia {
@@ -106,7 +138,9 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': '.gif',
 }
 
-export function representation(asset: AssetView): Representation {
+export function representation(
+  asset: Pick<Sendable, 'kind' | 'mime'>,
+): Representation {
   // A file that is neither image nor video goes as it is.
   if (asset.kind === 'file') return 'document'
   if (asset.mime === 'video/mp4') return 'video'
@@ -144,7 +178,7 @@ const isBadRequest = (error: unknown) =>
  * proportions). Undefined when unknown or past Telegram's limits.
  */
 export function videoSize(
-  asset: Pick<AssetView, 'width' | 'height'>,
+  asset: Pick<Sendable, 'width' | 'height'>,
 ): { width: number; height: number } | undefined {
   const { width, height } = asset
   if (!width || !height || width > 65_535 || height > 65_535) return undefined
@@ -153,47 +187,103 @@ export function videoSize(
 
 export class Media {
   readonly #s: MediaSender
+  /** The sha256 of each remote medium streamed so far, once it ended. */
+  readonly #streamed = new WeakMap<Sendable, string>()
 
   constructor(sender: MediaSender) {
     this.#s = sender
   }
 
-  #cached(hash: string, kind: Representation): string | undefined {
-    return this.#s.db
-      .select({ fileId: telegramMedia.fileId })
+  /**
+   * Where a medium's file ids are kept, in the order they are looked up: a
+   * blob's hash; a remote medium's reuse key (`m:<key>`), then the hash of
+   * a blob stored for the same rendition, so that what a capture uploaded
+   * serves a preview. A remote medium with no immutable key has none.
+   */
+  #keys(asset: Sendable): string[] {
+    if (asset.sha256) return [asset.sha256]
+    const key = asset.remote?.reuseKey
+    if (!key) return []
+    const blobId = cachedBlob(this.#s.db, key)
+    const stored = blobId
+      ? this.#s.db
+          .select({ hash: blobRows.hash })
+          .from(blobRows)
+          .where(eq(blobRows.id, blobId))
+          .get()?.hash
+      : undefined
+    return [`m:${key}`, ...(stored ? [stored] : [])]
+  }
+
+  /** A key under which a medium is known, for telling media apart. */
+  keyOf(asset: Sendable): string {
+    return (
+      asset.sha256 ??
+      (asset.remote?.reuseKey
+        ? `m:${asset.remote.reuseKey}`
+        : `url:${asset.remote?.url}`)
+    )
+  }
+
+  #cached(asset: Sendable, kind: Representation): string | undefined {
+    const keys = this.#keys(asset)
+    if (!keys.length) return undefined
+    const rows = this.#s.db
+      .select({ hash: telegramMedia.hash, fileId: telegramMedia.fileId })
       .from(telegramMedia)
       .where(
         and(
           eq(telegramMedia.botId, this.#s.botId),
-          eq(telegramMedia.hash, hash),
+          inArray(telegramMedia.hash, keys),
           eq(telegramMedia.representation, kind),
         ),
       )
-      .get()?.fileId
+      .all()
+    for (const key of keys) {
+      const row = rows.find((r) => r.hash === key)
+      if (row) return row.fileId
+    }
+    return undefined
   }
 
-  #remember(hash: string, kind: Representation, fileId: string): void {
-    this.#s.db
-      .insert(telegramMedia)
-      .values({ botId: this.#s.botId, hash, representation: kind, fileId })
-      .onConflictDoUpdate({
-        target: [
-          telegramMedia.botId,
-          telegramMedia.hash,
-          telegramMedia.representation,
-        ],
-        set: { fileId },
-      })
-      .run()
+  /**
+   * Keep a file id: under a blob's hash; a remote medium's under its reuse
+   * key and the hash of the bytes streamed, which a capture of the same
+   * file looks up. None for a remote medium without an immutable key.
+   */
+  #remember(asset: Sendable, kind: Representation, fileId: string): void {
+    const hashes = asset.sha256
+      ? [asset.sha256]
+      : asset.remote?.reuseKey
+        ? [
+            `m:${asset.remote.reuseKey}`,
+            ...(this.#streamed.has(asset) ? [this.#streamed.get(asset)!] : []),
+          ]
+        : []
+    for (const hash of hashes)
+      this.#s.db
+        .insert(telegramMedia)
+        .values({ botId: this.#s.botId, hash, representation: kind, fileId })
+        .onConflictDoUpdate({
+          target: [
+            telegramMedia.botId,
+            telegramMedia.hash,
+            telegramMedia.representation,
+          ],
+          set: { fileId },
+        })
+        .run()
   }
 
-  #forget(hash: string, kind: Representation, fileId: string): void {
+  #forget(asset: Sendable, kind: Representation, fileId: string): void {
+    const keys = this.#keys(asset)
+    if (!keys.length) return
     this.#s.db
       .delete(telegramMedia)
       .where(
         and(
           eq(telegramMedia.botId, this.#s.botId),
-          eq(telegramMedia.hash, hash),
+          inArray(telegramMedia.hash, keys),
           eq(telegramMedia.representation, kind),
           eq(telegramMedia.fileId, fileId),
         ),
@@ -201,15 +291,41 @@ export class Media {
       .run()
   }
 
-  #file(asset: AssetView): InputFile {
-    const blobs = this.#s.blobs
-    const name = `${asset.sha256}${EXTENSIONS[asset.mime ?? ''] ?? '.jpg'}`
-    return new InputFile(() => blobs.read(asset.sha256!), name)
+  #file(asset: Sendable): InputFile {
+    const extension = EXTENSIONS[asset.mime ?? ''] ?? '.jpg'
+    if (asset.sha256) {
+      const blobs = this.#s.blobs
+      const hash = asset.sha256
+      return new InputFile(() => blobs.read(hash), `${hash}${extension}`)
+    }
+    const remote = asset.remote!
+    // Supplied anew for each attempt, as grammY reads it once.
+    return new InputFile(
+      () => this.#stream(asset, remote.url),
+      `${remote.reuseKey.slice(0, 16) || 'media'}${extension}`,
+    )
+  }
+
+  /**
+   * A remote medium's bytes from its server to Telegram, hashed on the
+   * way; at most `MAX_UPLOAD`, more ends the upload (`OversizeError`).
+   */
+  async *#stream(asset: Sendable, url: string): AsyncGenerator<Uint8Array> {
+    const hash = createHash('sha256')
+    for await (const chunk of streamMedia(url, {
+      signal: AbortSignal.timeout(STREAM_TIMEOUT),
+      maxBytes: MAX_UPLOAD,
+      fetch: this.#s.fetch,
+    })) {
+      hash.update(chunk)
+      yield chunk
+    }
+    this.#streamed.set(asset, hash.digest('hex'))
   }
 
   /** One media message input, from the cache or as an upload. */
-  #input(asset: AssetView, kind: Representation, useCache: boolean) {
-    const cached = useCache ? this.#cached(asset.sha256!, kind) : undefined
+  #input(asset: Sendable, kind: Representation, useCache: boolean) {
+    const cached = useCache ? this.#cached(asset, kind) : undefined
     const media = cached ?? this.#file(asset)
     const spoiler = asset.sensitive && kind !== 'document'
     if (kind === 'video') {
@@ -231,7 +347,7 @@ export class Media {
     }
   }
 
-  #learn(assets: AssetView[], kinds: Representation[], messages: Message[]) {
+  #learn(assets: Sendable[], kinds: Representation[], messages: Message[]) {
     if (messages.length !== assets.length) return
     for (const [i, message] of messages.entries()) {
       const fileId =
@@ -240,13 +356,13 @@ export class Media {
         message.photo?.toSorted(
           (a, b) => b.width * b.height - a.width * a.height,
         )[0]?.file_id
-      if (fileId) this.#remember(assets[i]!.sha256!, kinds[i]!, fileId)
+      if (fileId) this.#remember(assets[i]!, kinds[i]!, fileId)
     }
   }
 
   async #sendOne(
     target: Target,
-    asset: AssetView,
+    asset: Sendable,
     kind: Representation,
     caption: Captioned,
     useCache: boolean,
@@ -278,7 +394,7 @@ export class Media {
       return message
     } catch (error) {
       if (input.cached && isInvalidFileId(error)) {
-        this.#forget(asset.sha256!, kind, input.cached)
+        this.#forget(asset, kind, input.cached)
         return this.#sendOne(target, asset, kind, caption, false)
       }
       throw error
@@ -293,7 +409,7 @@ export class Media {
    * already has (an inline result can upload nothing).
    */
   richMedia(
-    assets: readonly AssetView[],
+    assets: readonly Sendable[],
     { uploaded = false } = {},
   ): RichMedia | undefined {
     if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
@@ -324,7 +440,7 @@ export class Media {
         const ids = richFileIds(message.rich_message?.blocks ?? [])
         if (ids.length !== assets.length) return
         for (const [i, id] of ids.entries())
-          this.#remember(assets[i]!.sha256!, kinds[i]!, id)
+          this.#remember(assets[i]!, kinds[i]!, id)
       },
     }
   }
@@ -336,24 +452,24 @@ export class Media {
    * (`richMedia`).
    */
   missing(
-    assets: readonly AssetView[],
-  ): { asset: AssetView; kind: Representation }[] | undefined {
+    assets: readonly Sendable[],
+  ): { asset: Sendable; kind: Representation }[] | undefined {
     if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
     const kinds = assets.map(representation)
     if (kinds.includes('document')) return undefined
     const missing = assets
       .map((asset, i) => ({ asset, kind: kinds[i]! }))
-      .filter(({ asset, kind }) => !this.#cached(asset.sha256!, kind))
+      .filter(({ asset, kind }) => !this.#cached(asset, kind))
     const size = missing.reduce((sum, { asset }) => sum + asset.size, 0)
     return size > RICH_UPLOAD ? undefined : missing
   }
 
   /** Drop these media's file ids, as Telegram refused one of them. */
-  forget(assets: readonly AssetView[]): void {
+  forget(assets: readonly Sendable[]): void {
     for (const asset of assets) {
       const kind = representation(asset)
-      const cached = this.#cached(asset.sha256!, kind)
-      if (cached) this.#forget(asset.sha256!, kind, cached)
+      const cached = this.#cached(asset, kind)
+      if (cached) this.#forget(asset, kind, cached)
     }
   }
 
@@ -363,7 +479,7 @@ export class Media {
    */
   async store(
     chatId: string,
-    items: readonly { asset: AssetView; kind: 'photo' | 'video' }[],
+    items: readonly { asset: Sendable; kind: 'photo' | 'video' }[],
   ): Promise<void> {
     const api = this.#s.api
     const silent = { disable_notification: true }
@@ -402,7 +518,7 @@ export class Media {
    */
   async sendItem(
     target: Target,
-    asset: AssetView,
+    asset: Sendable,
     caption: Captioned = {},
   ): Promise<Message> {
     const kind = representation(asset)
@@ -423,7 +539,7 @@ export class Media {
   async editItem(
     chatId: string,
     messageId: number,
-    asset: AssetView,
+    asset: Sendable,
     caption: Captioned = {},
   ): Promise<void> {
     const kind = representation(asset)
@@ -440,14 +556,14 @@ export class Media {
         return
       } catch (error) {
         if (!cached || !isInvalidFileId(error)) throw error
-        this.#forget(asset.sha256!, kind, cached)
+        this.#forget(asset, kind, cached)
       }
     }
   }
 
   async #sendGroup(
     target: Target,
-    assets: AssetView[],
+    assets: Sendable[],
     kinds: Representation[],
     useCache: boolean,
   ): Promise<Message[]> {
@@ -469,8 +585,7 @@ export class Media {
     } catch (error) {
       if (useCache && inputs.some((i) => i.cached) && isInvalidFileId(error)) {
         for (const [i, input] of inputs.entries())
-          if (input.cached)
-            this.#forget(assets[i]!.sha256!, kinds[i]!, input.cached)
+          if (input.cached) this.#forget(assets[i]!, kinds[i]!, input.cached)
         return this.#sendGroup(target, assets, kinds, false)
       }
       throw error
@@ -478,7 +593,7 @@ export class Media {
   }
 
   /** Send an album; one Telegram refuses goes again as files. */
-  async sendAlbum(target: Target, assets: AssetView[]): Promise<Message[]> {
+  async sendAlbum(target: Target, assets: Sendable[]): Promise<Message[]> {
     const webm = assets.some((a) => a.mime === 'video/webm')
     const kinds = assets.map((a) => (webm ? 'document' : representation(a)))
     try {

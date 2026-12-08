@@ -13,6 +13,7 @@ import { selectedConnection } from './records.ts'
 import { OversizeError } from './size-limit.ts'
 import type { Incoming } from '#blob/store.ts'
 import type { CaptureContext } from './context.ts'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 
 // What a download of an original (`download.ts`) and of a thumbnail
 // (`thumbnail.ts`) share: one request to the platform's media server, its
@@ -289,9 +290,35 @@ async function fetchWatched(
   maxBytes: number,
 ): Promise<Incoming> {
   const { signal } = guard
+  const body = await openBody(ctx.fetch ?? fetch, url, guard, maxBytes)
+  try {
+    return await ctx.blobs.receive(watched(body, guard), {
+      signal,
+      ...(maxBytes > 0 ? { maxBytes } : {}),
+    })
+  } catch (error) {
+    if (error instanceof TooLargeError) throw new OversizeError()
+    if (error instanceof DiskLowError) throw new SnoozeError(DISK_WAIT_MS)
+    const explained = guard.explain(error)
+    if (explained !== error) throw explained
+    throw new MediaError('媒体下载被中断', { cause: error })
+  }
+}
+
+/**
+ * Ask a media server for a file: its body once it answers with one, after
+ * the status is told apart (busy or down, refused) and a stated size past
+ * `maxBytes` (0 for none) is turned down without reading it.
+ */
+async function openBody(
+  fetcher: typeof fetch,
+  url: URL,
+  guard: ReturnType<typeof stallGuard>,
+  maxBytes: number,
+): Promise<Readable> {
   let response: Response
   try {
-    response = await (ctx.fetch ?? fetch)(url, { signal })
+    response = await fetcher(url, { signal: guard.signal })
   } catch (error) {
     const explained = guard.explain(error)
     if (explained !== error) throw explained
@@ -323,16 +350,49 @@ async function fetchWatched(
     await response.body.cancel()
     throw new OversizeError(stated)
   }
+  // Node's web stream: the web build, which reaches this file through the
+  // bot's types, has the DOM's.
+  return Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>)
+}
+
+/**
+ * A media file's bytes straight from its server, as they come, stored
+ * nowhere (a link preview's media, passed on to Telegram). The same
+ * errors as a download's; more than `maxBytes` (0 for none) ends it with
+ * an `OversizeError`, and so does nothing received for `stallMs`.
+ */
+export async function* streamMedia(
+  value: string,
+  options: {
+    signal: AbortSignal
+    maxBytes?: number
+    fetch?: typeof fetch
+    stallMs?: number
+  },
+): AsyncGenerator<Uint8Array> {
+  const maxBytes = options.maxBytes ?? 0
+  const guard = stallGuard(options.signal, options.stallMs ?? STALL_MS)
   try {
-    return await ctx.blobs.receive(
-      watched(Readable.fromWeb(response.body), guard),
-      { signal, ...(maxBytes > 0 ? { maxBytes } : {}) },
+    const body = await openBody(
+      options.fetch ?? fetch,
+      mediaURL(value),
+      guard,
+      maxBytes,
     )
-  } catch (error) {
-    if (error instanceof TooLargeError) throw new OversizeError()
-    if (error instanceof DiskLowError) throw new SnoozeError(DISK_WAIT_MS)
-    const explained = guard.explain(error)
-    if (explained !== error) throw explained
-    throw new MediaError('媒体下载被中断', { cause: error })
+    let received = 0
+    try {
+      for await (const chunk of watched(body, guard)) {
+        received += chunk.length
+        if (maxBytes > 0 && received > maxBytes) throw new OversizeError()
+        yield chunk
+      }
+    } catch (error) {
+      if (error instanceof OversizeError) throw error
+      const explained = guard.explain(error)
+      if (explained !== error) throw explained
+      throw new MediaError('媒体下载被中断', { cause: error })
+    }
+  } finally {
+    guard.done()
   }
 }
