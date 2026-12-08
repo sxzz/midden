@@ -2040,6 +2040,17 @@ export const telegramPreviewChats = sqliteTable('telegram_preview_chats', {
 })
 
 /**
+ * The post that publishes an X Article, by the article's own id: its link
+ * (`x.com/i/article/<id>`) names no post, and finding it takes a request
+ * through an account (`#capture/article-links.ts`), asked once.
+ */
+export const xArticlePosts = sqliteTable('x_article_posts', {
+  articleId: text().primaryKey(),
+  postId: text().notNull(),
+  addedAt: timestamp().notNull(),
+})
+
+/**
  * Links fetched to be shown in Telegram without being saved
  * (`#capture/preview.ts`): what the platform returned, validated as a
  * capture's would be, for a day; the row itself for a month, so that a

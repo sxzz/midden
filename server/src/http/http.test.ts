@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, test } from 'vitest'
 import { telegramLogins } from '#accounts/telegram-login.ts'
 import { captureHandlers } from '#capture/handlers.ts'
-import { accountCredentials } from '#db/schema.ts'
+import { accountCredentials, xArticlePosts } from '#db/schema.ts'
 import { watchLitestream, type LitestreamWatch } from '#litestream.ts'
 import { status } from '#platforms/rpc.ts'
 import { createTelegramPlatform } from '#platforms/telegram/index.ts'
@@ -861,8 +861,15 @@ describe('api', () => {
       // Every user sees the whole pool.
       expect(await found(link, asUser)).toEqual({ id })
     }
+    // An article's own link, as the post it is known to be published by.
+    ctx.db
+      .insert(xArticlePosts)
+      .values({ articleId: '900', postId: '1', addedAt: new Date() })
+      .run()
+    expect(await found('https://fake.test/a/900')).toEqual({ id })
     for (const text of [
       'https://fake.test/p/2',
+      'https://fake.test/a/901',
       'https://elsewhere.test/p/1',
       'https://fake.test/p/1 post',
       'post',
@@ -870,6 +877,24 @@ describe('api', () => {
     ])
       expect(await found(text)).toEqual({ id: null })
     expect((await call('/collections/by-link')).status).toBe(200)
+  })
+
+  test('an article’s own link is captured as its post', async () => {
+    const { ctx, call } = setup()
+    ctx.db
+      .insert(xArticlePosts)
+      .values({ articleId: '900', postId: '5', addedAt: new Date() })
+      .run()
+    const captured = await call('/captures', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://fake.test/a/900' }),
+    })
+    expect(captured.status).toBe(200)
+    await ctx.queue.drain()
+    const { items } = (await (await call('/collections')).json()) as {
+      items: { url: string }[]
+    }
+    expect(items.map((i) => i.url)).toEqual(['https://fake.test/p/5'])
   })
 
   test('a list of accounts leaves out what only posts have, and says so', async () => {

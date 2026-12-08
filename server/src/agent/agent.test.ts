@@ -9,6 +9,7 @@ import {
   entities,
   followEdges,
   relationFetches,
+  xArticlePosts,
 } from '#db/schema.ts'
 import { createShare } from '#library/shares.ts'
 import {
@@ -933,6 +934,15 @@ describe('writes', () => {
       (await f.call('/captures', { body: { url: 'https://nowhere.test/' } }))
         .json.error,
     ).toBe('invalid_request')
+    // An article's own link, as the post it is known to be published by.
+    f.ctx.db
+      .insert(xArticlePosts)
+      .values({ articleId: '900', postId: 'p3', addedAt: new Date() })
+      .run()
+    expect(
+      (await f.call('/captures', { body: { url: 'https://fake.test/a/900' } }))
+        .json.collection_id,
+    ).toBe(f.ids.p3)
   })
 
   test('watches an account or a folder; turning one off is all it can do to one', async () => {

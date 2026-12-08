@@ -12,6 +12,7 @@ import type {
   RelationsRequest,
 } from '#platforms/platform.ts'
 
+const ARTICLE = /^https:\/\/fake\.test\/a\/(\d+)\/?$/
 const POST = /^\/p\/(\w+)$/
 const PROFILE = /^\/u\/(\w+)$/
 const NUMERIC = /^\d+$/
@@ -164,6 +165,13 @@ export function fakePlatform(
         list: (req) => Promise.resolve(relations.current(req)),
       },
     }),
+    // Articles at `/a/<id>`, whose posts only `x_article_posts` knows.
+    articles: {
+      providerId: 'session',
+      idOf: (url) => ARTICLE.exec(url.trim())?.[1],
+      postURL: (id) => `https://fake.test/p/${id}`,
+      post: () => Promise.resolve(undefined),
+    },
     prepareCredential: (_provider, input) => ({ data: Buffer.from(input) }),
     checkConnection: (_provider, credential) =>
       Promise.resolve({

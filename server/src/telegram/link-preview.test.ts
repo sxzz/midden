@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer'
 import { count, eq } from 'drizzle-orm'
 import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { addAccount, type AccountsContext } from '#accounts/accounts.ts'
 import { captureHandlers } from '#capture/handlers.ts'
 import { mediaKey } from '#capture/media-key.ts'
 import { submit } from '#capture/submit.ts'
@@ -35,7 +36,6 @@ import { bindAccount } from '#users/telegram.ts'
 import { adminId } from '#users/users.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import { livePreviewMessage, previewView } from './previews.ts'
-import type { AccountsContext } from '#accounts/accounts.ts'
 import type { LinkPreview } from '#capture/preview.ts'
 import type { Platform } from '#platforms/platform.ts'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
@@ -94,15 +94,29 @@ async function start(options: { sizes?: Record<string, number> } = {}) {
   const fetch = { current: answer }
   const asked: string[] = []
   const media: { method: string; url: string }[] = []
+  // Articles at `/a/<id>`: article 900 is post 1's, found with an account.
+  const articles: string[] = []
+  const platform = fakePlatform({
+    current: (req) => {
+      asked.push(req.externalId)
+      return fetch.current(req)
+    },
+  })
   ctx = testContext({
     logger: pino({ level: 'silent' }),
     platforms: [
-      fakePlatform({
-        current: (req) => {
-          asked.push(req.externalId)
-          return fetch.current(req)
+      {
+        ...platform,
+        articles: {
+          providerId: 'session',
+          idOf: (url) => /^https:\/\/fake\.test\/a\/(\d+)$/.exec(url)?.[1],
+          postURL: (id) => `https://fake.test/p/${id}`,
+          post: async (id) => {
+            articles.push(id)
+            return id === '900' ? '1' : undefined
+          },
         },
-      }),
+      },
     ],
     handlers: captureHandlers,
     fetch: async (input, init) => {
@@ -136,7 +150,7 @@ async function start(options: { sizes?: Record<string, number> } = {}) {
     stopTimeoutMs: 200,
   })
   await bot.settled
-  return { ctx, fetch, asked, media, viewer }
+  return { ctx, fetch, asked, media, viewer, articles }
 }
 
 const STRANGER = 9
@@ -404,6 +418,15 @@ describe('/p in private', { timeout: 15_000 }, () => {
     await eventually(() => shown().at(-1)?.text).toBe(
       '请在 /p 后附上要预览的链接。',
     )
+  })
+
+  test('an article’s own link is its post’s, found with the admin’s account', async () => {
+    const { ctx, asked, articles } = await start()
+    await addAccount(ctx, 'fake', { credential: Buffer.from('secret') })
+    send(OWNER, '/p https://fake.test/a/900')
+    await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+    expect(asked).toEqual(['1'])
+    expect(articles).toEqual(['900'])
   })
 
   test('a link no platform supports is answered as one sent to save is', async () => {
@@ -803,6 +826,26 @@ describe('in groups', { timeout: 15_000 }, () => {
     await settle()
     expect(rows(ctx, linkPreviews)).toBe(0)
     expect(sends().map((c) => c.body.chat_id)).not.toContain(String(GROUP))
+  })
+
+  test('an article link posted by someone bound to nobody spends no account: only one already known is its post', async () => {
+    const { ctx, asked, articles } = await start()
+    await addAccount(ctx, 'fake', { credential: Buffer.from('secret') })
+    listGroup(ctx)
+    say(STRANGER, 'https://fake.test/a/900')
+    await settle()
+    expect(articles).toEqual([])
+    expect(asked).toEqual([])
+    // Once the admin's link found it, anyone's is the post's.
+    say(OWNER, 'https://fake.test/a/900')
+    await eventually(() => asked).toEqual(['1'])
+    const asking = say(STRANGER, 'https://fake.test/a/900', { mention: true })
+    await eventually(() =>
+      sends().some((c) =>
+        JSON.stringify(c.body.reply_parameters ?? '').includes(String(asking)),
+      ),
+    ).toBe(true)
+    expect(articles).toEqual(['900'])
   })
 
   test('where links are previewed, anyone’s posted link: the progress and a failure theirs alone, the preview everyone’s', async () => {

@@ -18,6 +18,7 @@ import {
   telegramDeliveries,
   telegramMedia,
   telegramPreviewChats,
+  xArticlePosts,
 } from '#db/schema.ts'
 import { getCollection } from '#library/read.ts'
 import { createShare } from '#library/shares.ts'
@@ -953,6 +954,16 @@ describe('the library in other chats', () => {
     expect(
       (await answer(inline(VIEWER, 'https://fake.test/p/9'))).results,
     ).toEqual([])
+    // An article's own link, as the post it is known to be published by.
+    ctx!.db
+      .insert(xArticlePosts)
+      .values({ articleId: '900', postId: '1', addedAt: new Date() })
+      .run()
+    expect(
+      (await answer(inline(VIEWER, 'https://fake.test/a/900'))).results.map(
+        (r) => r.id,
+      ),
+    ).toEqual([first])
 
     // Shared: its public link, which anyone may open.
     const share = createShare(ctx!.db, { target: 'collection', id: first! })

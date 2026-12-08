@@ -44,6 +44,11 @@ export const INLINE_RESULTS = 5
  */
 export const INLINE_CACHE = 30
 /**
+ * How long an inline answer waits for an article's post to be found, in
+ * ms (`postLink`); past it, the link is looked up as it is.
+ */
+export const INLINE_ARTICLE = 3000
+/**
  * Ends the id of a result sent without media it could carry: chosen, it
  * gets them (`chosenResult`). The id is what Telegram hands back, so even
  * an answer it kept says what went out, and a plain one, never marked,

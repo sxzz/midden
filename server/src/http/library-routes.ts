@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import * as v from 'valibot'
 import { bothExtras } from '#agent/query.ts'
+import { postLink } from '#capture/article-links.ts'
 import { initiators, type Initiator } from '#capture/owners.ts'
 import { captures, library } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
@@ -374,8 +375,9 @@ export function libraryRoutes(ctx: AccountsContext, links: OwnLinks) {
         inline,
         members,
         query(v.object({ q: text })),
-        (c) => {
+        async (c) => {
           const bot = links.bot?.()
+          const q = c.req.valid('query').q ?? ''
           const id = collectionOfLink(
             {
               db: ctx.db,
@@ -384,7 +386,8 @@ export function libraryRoutes(ctx: AccountsContext, links: OwnLinks) {
               ...(bot ? { bot } : {}),
             },
             c.get('principal'),
-            c.req.valid('query').q ?? '',
+            // An article's own link, as its post (`postLink`).
+            await postLink(ctx, q),
           )
           return c.json({ id: id ?? null })
         },

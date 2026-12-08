@@ -47,12 +47,34 @@ export interface Platform {
    */
   identity?: Identity
   /**
+   * Articles whose own links name no post (X's `x.com/i/article/<id>`):
+   * the post that publishes one, asked through an account of `providerId`.
+   */
+  articles?: Articles
+  /**
    * Providers the platform no longer has, which captures and saved content
    * may still name (Threads read through Instagram accounts until
    * 2026-12): such a source gives way to the one whoever asks would get
    * now, their selection or none (`capture/retired-source.ts`).
    */
   retiredProviders?: readonly string[]
+}
+
+export interface Articles {
+  providerId: string
+  /** The article id of an article's own link; undefined for any other. */
+  idOf: (url: string) => string | undefined
+  /** The link of the post with this id. */
+  postURL: (postId: string) => string
+  /**
+   * The id of the post that publishes the article, through the account;
+   * undefined when the platform names none.
+   */
+  post: (
+    articleId: string,
+    credential: Credential,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>
 }
 
 /** One of a platform's own media files, to open. */

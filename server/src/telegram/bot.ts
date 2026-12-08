@@ -5,6 +5,7 @@ import {
   type ApiClientOptions,
   type Context,
 } from 'grammy'
+import { postLink, postLinks } from '#capture/article-links.ts'
 import { middenLink } from '#library/link-lookup.ts'
 import { PUBLIC } from '#users/principal.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
@@ -25,6 +26,7 @@ import {
   BIND_BUTTON,
   chosenResult,
   entryMedia,
+  INLINE_ARTICLE,
   INLINE_CACHE,
   INLINE_PLACEHOLDER,
   inlineCollections,
@@ -479,6 +481,11 @@ export async function startBot(
     // Links to midden are shown, not captured.
     const origins = middenOrigins(previews)
     const isMidden = (link: string) => !!middenLink(link, origins, username)
+    // An article's own link, as its post: asked of the platform with the
+    // admin's account only for the admin and bound users, so that anyone
+    // in a group does not spend it.
+    const postsOf = (links: string[]) =>
+      postLinks(ctx, links, { ask: !!sender })
     if (group && !ephemeralId && !text.trimStart().startsWith('/')) {
       // A post in a group, addressed or not: each of its midden links,
       // previewed for everyone; someone bound to nobody sees only shares.
@@ -526,8 +533,10 @@ export async function startBot(
                 messageId: message.message_id,
                 from: update.from!.id,
                 updateId: update.update.update_id,
-                links: messageLinks(message).filter(
-                  (link) => validLink(link) && !isMidden(link),
+                links: await postsOf(
+                  messageLinks(message).filter(
+                    (link) => validLink(link) && !isMidden(link),
+                  ),
                 ),
                 sender,
               },
@@ -550,8 +559,10 @@ export async function startBot(
     }
     // A reply to the bot is about its own message, not the links in what
     // the bot said.
-    const links = (toBot ? messageLinks(message) : threadLinks(message)).filter(
-      (link) => validLink(link) && !isMidden(link),
+    const links = await postsOf(
+      (toBot ? messageLinks(message) : threadLinks(message)).filter(
+        (link) => validLink(link) && !isMidden(link),
+      ),
     )
     // A message forwarded in private is about where it came from.
     const forward = group ? undefined : forwardOf(message)
@@ -673,7 +684,15 @@ export async function startBot(
       })
       return
     }
-    const ids = inlineCollections(previews, principalOf(sender), query.query)
+    // An article's own link, as its post (`postLink`), within a moment:
+    // the answer waits for it.
+    const ids = inlineCollections(
+      previews,
+      principalOf(sender),
+      await postLink(ctx, query.query, {
+        signal: AbortSignal.timeout(INLINE_ARTICLE),
+      }),
+    )
     const entries = inlineEntries(previews, ids)
     // No upload here: a result without its media gets them once chosen.
     const answer = (rich: boolean) =>

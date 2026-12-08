@@ -1,6 +1,7 @@
 import { and, desc, eq, ne } from 'drizzle-orm'
 import { Hono, type Context } from 'hono'
 import * as v from 'valibot'
+import { postLink } from '#capture/article-links.ts'
 import { OptionsBody, optionsJson, resolveOptions } from '#capture/options.ts'
 import {
   initiators,
@@ -350,11 +351,12 @@ export function captureRoutes(
             options: v.optional(OptionsBody),
           }),
         ),
-        (c) => {
+        async (c) => {
           const input = c.req.valid('json')
           const job = captureURL(
             ctx,
-            input.url,
+            // An article's own link, as its post (`postLink`).
+            await postLink(ctx, input.url),
             c.get('principal').userId,
             idempotencyKey(c),
             resolveOptions(input.options),

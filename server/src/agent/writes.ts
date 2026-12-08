@@ -1,11 +1,12 @@
+import { eq, sql } from 'drizzle-orm'
+import * as v from 'valibot'
+import { revokeAccount, type AccountsContext } from '#accounts/accounts.ts'
 // The agent API's writes, for the admin's `rw` tokens: capturing,
 // updating, tags, notes, folders, and pausing background work. They run on
 // the web process like the web app's own: each is a small transaction that
 // at most enqueues jobs. Nothing deletes content: that is the admin's, in
 // the web app, signed in (`adminSession` on /v1).
-import { eq, sql } from 'drizzle-orm'
-import * as v from 'valibot'
-import { revokeAccount, type AccountsContext } from '#accounts/accounts.ts'
+import { postLink } from '#capture/article-links.ts'
 import { OptionsBody, resolveOptions } from '#capture/options.ts'
 import { captureURL } from '#capture/records.ts'
 import { startPlannedUpdate } from '#capture/update-start.ts'
@@ -130,7 +131,8 @@ export function writeRoutes(
     )
     const job = captureURL(
       ctx,
-      input.url,
+      // An article's own link, as its post (`postLink`).
+      await postLink(ctx, input.url),
       as(c).principal.userId,
       idempotencyKey(c),
       resolveOptions(input.options),

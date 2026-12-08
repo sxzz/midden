@@ -1,10 +1,12 @@
 import { guard, type Platform } from '../platform.ts'
 import { ResolveResponse, Visibility, type FetchRequest } from '../protocol.ts'
 import { status } from '../rpc.ts'
+import { articleId, articlePost } from './article-post.ts'
 import { listedMedia } from './avatar.ts'
 import { decodeCredential, prepareCredential } from './credential.ts'
 import { entityTypes } from './entity-schemas.ts'
 import { identifyHandle } from './identify.ts'
+import { postURL } from './links.ts'
 import { ProviderError } from './provider.ts'
 import { listRelations } from './relations.ts'
 import { hosts, profileTarget, resolveTarget } from './resolve.ts'
@@ -34,6 +36,7 @@ export function createXPlatform(
   connectionCheck = checkSession,
   relationsList = listRelations,
   identify = identifyHandle,
+  articleLookup = articlePost,
 ): Platform {
   function validate(req: FetchRequest) {
     const target = resolveTarget(req.url)
@@ -136,6 +139,16 @@ export function createXPlatform(
             const credential = account?.()
             return credential ? decodeCredential(credential) : undefined
           }),
+        ),
+    },
+    // An article's own link, through the account (`article-post.ts`).
+    articles: {
+      providerId: 'x-session',
+      idOf: articleId,
+      postURL: (id) => postURL(id),
+      post: (article, credential, signal) =>
+        guard(signal, failure, (signal) =>
+          articleLookup(decodeCredential(credential), article, signal),
         ),
     },
     checkConnection: (providerId, credential, signal) =>
