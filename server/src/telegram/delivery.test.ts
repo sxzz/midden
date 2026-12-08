@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { eq } from 'drizzle-orm'
 import { GrammyError, type Api } from 'grammy'
 import { afterEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
@@ -66,9 +67,12 @@ function fakeApi(
     fileOutages?: number
     /** Telegram will not edit a text message into one with media. */
     refuseMediaEdit?: boolean
+    /** Sends to this chat are never answered until `release`d. */
+    hang?: string
   } = {},
 ) {
   let outages = options.fileOutages ?? 0
+  const hung = Promise.withResolvers<void>()
   const calls: { method: string; args: unknown[] }[] = []
   let next = 100
   const record =
@@ -78,6 +82,8 @@ function fakeApi(
     ) =>
     async (...args: unknown[]) => {
       calls.push({ method, args })
+      if (options.hang !== undefined && args[0] === options.hang)
+        await hung.promise
       return result(args)
     }
   // An ephemeral message has no id everyone knows, but its own; a bot
@@ -132,7 +138,7 @@ function fakeApi(
       (args[1] as unknown[]).map(() => ({ message_id: next++ })),
     ),
   }
-  return { api: api as unknown as Api, calls }
+  return { api: api as unknown as Api, calls, release: hung.resolve }
 }
 
 function setup(
@@ -146,6 +152,8 @@ function setup(
     text?: string
     /** GIFs after the images: files, which no rich message holds. */
     gifs?: number
+    hang?: string
+    limitMs?: number
   } = {},
 ) {
   const total = images + (options.gifs ?? 0)
@@ -183,10 +191,11 @@ function setup(
       ),
   })
   ctx.queue.start()
-  const { api, calls } = fakeApi(options)
+  const { api, calls, release } = fakeApi(options)
   const worker = new DeliveryWorker({
     ctx,
     api,
+    ...(options.limitMs ? { limitMs: options.limitMs } : {}),
     media: new Media({
       api,
       db: ctx.db,
@@ -196,7 +205,7 @@ function setup(
     miniApp: 'MiddenBot',
   })
   const admin: Sender = { role: 'admin', userId: adminId(ctx.db) }
-  return { ctx, worker, calls, admin }
+  return { ctx, worker, calls, admin, release }
 }
 
 const request = (sender: Sender | undefined, patch: Partial<Request>) =>
@@ -319,6 +328,48 @@ describe('telegram delivery', () => {
         url: `https://t.me/MiddenBot?startapp=r_${job.submissionId}`,
       },
     ])
+  })
+
+  test('a delivery Telegram never answers holds up none of the others, and is not run twice at once', async () => {
+    const { ctx, worker, calls, release } = setup(0, {
+      hang: 'stuck',
+      limitMs: 50,
+    })
+    const job = submit(ctx, {
+      userId: adminId(ctx.db),
+      url: 'https://fake.test/p/1',
+    })
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: 'stuck' })
+    enqueueDelivery(ctx, { ref: job.submissionId, chatId: '42' })
+    const sentTo = () => calls.map((c) => c.args[0])
+    await worker.runDue()
+    expect(sentTo()).toEqual(['stuck', '42'])
+    // Tried again later, as a failure is.
+    const stuck = () =>
+      ctx.db
+        .select()
+        .from(telegramDeliveries)
+        .where(eq(telegramDeliveries.chatId, 'stuck'))
+        .get()!
+    expect(stuck()).toMatchObject({ state: 'pending', failures: 1 })
+    expect(stuck().nextAt.getTime()).toBeGreaterThan(Date.now())
+    // Due again while its call still waits: left alone.
+    const due = () =>
+      ctx.db
+        .update(telegramDeliveries)
+        .set({ nextAt: new Date(0) })
+        .where(eq(telegramDeliveries.chatId, 'stuck'))
+        .run()
+    due()
+    await worker.runDue()
+    expect(sentTo()).toEqual(['stuck', '42'])
+    // Answered at last: it goes on from what was sent.
+    release()
+    await expect.poll(() => stuck().messageId).not.toBeNull()
+    due()
+    await worker.runDue()
+    expect(sentTo()).toEqual(['stuck', '42', 'stuck'])
+    expect(calls.at(-1)!.method).toBe('editMessageText')
   })
 
   test('in a group, progress and errors go to the asker alone', async () => {

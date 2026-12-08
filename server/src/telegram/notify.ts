@@ -1,4 +1,5 @@
 import { Api, type ApiClientOptions } from 'grammy'
+import { telegramClient } from './api-client.ts'
 import type { Logger } from '#log.ts'
 
 const TIMEOUT_SECONDS = 15
@@ -14,10 +15,10 @@ export function sendOnlyNotifier(options: {
   logger: Logger
   client?: ApiClientOptions
 }): (text: string) => void {
-  const api = new Api(options.token, {
-    timeoutSeconds: TIMEOUT_SECONDS,
-    ...options.client,
-  })
+  const api = new Api(
+    options.token,
+    telegramClient({ timeoutSeconds: TIMEOUT_SECONDS, ...options.client }),
+  )
   return (text) => {
     api
       .sendMessage(Number(options.owner), text)

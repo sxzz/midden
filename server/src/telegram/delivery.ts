@@ -1,4 +1,4 @@
-import { and, asc, eq, lte } from 'drizzle-orm'
+import { and, asc, eq, lte, notInArray } from 'drizzle-orm'
 import { GrammyError, type Api } from 'grammy'
 import { loadRequest } from '#capture/identity.ts'
 import { loadPreview } from '#capture/preview.ts'
@@ -59,6 +59,13 @@ import type { Media } from './media.ts'
 import type { InlineKeyboardMarkup, Message } from 'grammy/types'
 
 const POLL = 5000
+/**
+ * How long one delivery's turn may take before the others go on without
+ * it: deliveries are sent one at a time, and a Bot API call can wait for
+ * grammY's 500-second timeout. Its call goes on meanwhile; the delivery is
+ * tried again later, as a failure is, once that call has settled.
+ */
+const DELIVERY_LIMIT = 60_000
 const MIN_BACKOFF = 5000
 const MAX_BACKOFF = 600_000
 /** A link previewed is looked at this often while its fetch runs. */
@@ -85,7 +92,12 @@ export interface Deliverer {
   /** The web app's address, which public links are under. */
   webAppUrl?: string
   now?: () => number
+  /** `DELIVERY_LIMIT`, shorter in tests. */
+  limitMs?: number
 }
+
+/** A delivery's turn that took longer than its limit. */
+class Stalled extends Error {}
 
 /**
  * Queue a submission's messages to a chat; one delivery per chat. With
@@ -145,6 +157,8 @@ export function enqueueDelivery(
 
 export class DeliveryWorker {
   readonly #d: Deliverer
+  /** Deliveries whose work still runs after their turn ended. */
+  readonly #inFlight = new Set<string>()
   #timer: NodeJS.Timeout | undefined
   #running = false
   #stopped = false
@@ -195,6 +209,10 @@ export class DeliveryWorker {
             and(
               eq(telegramDeliveries.state, 'pending'),
               lte(telegramDeliveries.nextAt, new Date(this.#now())),
+              // Never two runs of one delivery at once.
+              this.#inFlight.size
+                ? notInArray(telegramDeliveries.id, [...this.#inFlight])
+                : undefined,
             ),
           )
           .orderBy(
@@ -220,8 +238,21 @@ export class DeliveryWorker {
   }
 
   async #runOne(delivery: Delivery): Promise<void> {
+    const limit = this.#d.limitMs ?? DELIVERY_LIMIT
+    const work = this.#deliver(delivery)
+    this.#inFlight.add(delivery.id)
+    work.finally(() => this.#inFlight.delete(delivery.id)).catch(() => {})
+    let timer: NodeJS.Timeout | undefined
     try {
-      const again = await this.#deliver(delivery)
+      const again = await Promise.race([
+        work,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Stalled(`still running after ${limit} ms`)),
+            limit,
+          )
+        }),
+      ])
       this.#update(delivery.id, {
         failures: 0,
         ...(again
@@ -255,13 +286,17 @@ export class DeliveryWorker {
         )
         this.#d.ctx.logger.warn(
           { err: error, delivery: delivery.id },
-          'delivery failed',
+          error instanceof Stalled
+            ? 'delivery stalled; going on with the others'
+            : 'delivery failed',
         )
         this.#update(delivery.id, {
           failures: delivery.failures + 1,
           nextAt: new Date(this.#now() + delay),
         })
       }
+    } finally {
+      clearTimeout(timer)
     }
   }
 

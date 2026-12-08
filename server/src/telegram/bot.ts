@@ -8,6 +8,7 @@ import {
 import { middenLink } from '#library/link-lookup.ts'
 import { PUBLIC } from '#users/principal.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
+import { telegramClient } from './api-client.ts'
 import {
   BIND_FIRST,
   handle,
@@ -74,6 +75,8 @@ export interface BotOptions {
   version: string
   /** grammY's API client options; tests point `apiRoot` at a fake. */
   client?: ApiClientOptions
+  /** How long a connection to Telegram may idle in the pool (`IDLE_SOCKET`). */
+  idleSocketMs?: number
   /** After each message or button handled, which may have written. */
   onWrite?: () => void
 }
@@ -197,7 +200,9 @@ export async function startBot(
 ): Promise<RunningBot> {
   const { ctx, owner } = options
   const { logger } = ctx
-  const bot = new Bot(options.token, { client: options.client })
+  const bot = new Bot(options.token, {
+    client: telegramClient(options.client, options.idleSocketMs),
+  })
   bot.use(async (_update, next) => {
     try {
       await next()
