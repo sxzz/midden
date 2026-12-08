@@ -91,7 +91,12 @@ const answer: FakeFetch = (req) => ({
  * The bot over the made-up platform; `sizes` are what the media server
  * states of a file (HEAD), which answers its bytes otherwise.
  */
-async function start(options: { sizes?: Record<string, number> } = {}) {
+async function start(
+  options: {
+    sizes?: Record<string, number>
+    platform?: Partial<Platform>
+  } = {},
+) {
   const fetch = { current: answer }
   const asked: string[] = []
   const media: { method: string; url: string }[] = []
@@ -117,6 +122,7 @@ async function start(options: { sizes?: Record<string, number> } = {}) {
             return id === '900' ? '1' : undefined
           },
         },
+        ...options.platform,
       },
     ],
     handlers: captureHandlers,
@@ -296,6 +302,40 @@ describe('a link without its scheme', { timeout: 15_000 }, () => {
     )
   })
 })
+
+describe(
+  'links of a platform previewed by default',
+  { timeout: 15_000 },
+  () => {
+    test('sent in private are previewed, not saved', async () => {
+      const { ctx } = await start({ platform: { linkAction: 'preview' } })
+      send(OWNER, POST)
+      await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+      expect(shown().at(-1)).toMatchObject({
+        buttons: [
+          [
+            { text: '原帖', url: POST },
+            { text: '收藏', callback_data: `/preview_save ${previewId(ctx)}` },
+          ],
+        ],
+      })
+      expect(rows(ctx, submissions)).toBe(0)
+    })
+
+    test('only previewed when the platform saves nothing', async () => {
+      const { ctx } = await start({
+        platform: {
+          linkAction: 'preview',
+          previewOnly: '暂不支持保存此平台的内容。',
+        },
+      })
+      send(OWNER, POST)
+      await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+      expect(shown().at(-1)!.buttons).toEqual([[{ text: '原帖', url: POST }]])
+      expect(rows(ctx, submissions)).toBe(0)
+    })
+  },
+)
 
 describe('/p in private', { timeout: 15_000 }, () => {
   test('a link is fetched, shown as a capture result shows it, and nothing is saved', async () => {

@@ -64,6 +64,11 @@ export interface Platform {
    */
   previewOnly?: string
   /**
+   * What a link sent to the bot in private does: `preview` shows it, with
+   * 「收藏」 to save it (unless `previewOnly`), rather than save it at once.
+   */
+  linkAction?: 'preview'
+  /**
    * Providers the platform no longer has, which captures and saved content
    * may still name (Threads read through Instagram accounts until
    * 2026-12): such a source gives way to the one whoever asks would get

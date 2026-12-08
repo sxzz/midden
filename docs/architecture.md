@@ -778,6 +778,7 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
 - 作者：UP 主是上下文账号（`authored_by`），头像加 `@200w_200h_1c.webp` 作缩略图；作为 related（`refreshAfterSeconds` 60）提交，prefetch 是这次回答里的资料卡，所以作者的抓取不再请求。账号单独抓取时请求 `x/web-interface/card`：名称、签名、粉丝、关注、投稿数、获赞、认证，头像和主页封面（`space.l_img`）。
 - 错误（`errors.ts`）：-404、-626、62002 为 `NOT_FOUND`，原站状态 `deleted`（不加 explicit，照常复查）；链接的 P 超过视频的 P 数时也是（「视频没有第 n P」）；62004（审核中）为 `UNAVAILABLE`；62012（仅 UP 主可见）、87007/87008（充电专属）、-10403（地区限制）、-403 为 `PERMISSION_DENIED`；-412、-799、-509、HTTP 412 与 429 是限流（`rate-limited`，结束时间按「限流」的 `bilibili:public`）。HTTP 的其他状态（包括 404）只是暂时不可用，从不当作已删除。
 - 来源：一个 provider `bilibili-web`（`authentication: 'none'`，`VISIBILITY_PUBLIC`），没有采集账号，所以采集账号面板不列出它，预览也用它。
+- 私聊中发来的链接先预览（`linkAction`，见「Telegram Bot」）。
 
 ## 原始响应
 
@@ -981,6 +982,8 @@ Bot 在网页进程中运行。worker 的通知（存储用量提醒与周报）
 Bot 只做四件事：采集（私聊中发链接，或转发频道的动态）、预览链接而不保存（`/p` 和群组中的链接，见「链接预览」）、帮人登录（`/passkey`、`/login` 与 Mini App 的入口）和通知；查看、整理、更新、删除收藏和管理采集账号都在网页中。
 
 消息里的链接（`text.ts` 的 `messageLinks`，私聊、`/p` 与群组都经它）：带标题的链接（`text_link`）、Telegram 标出的链接（`url`）和以 `http(s)://` 开头的词，先正文后说明文字，去重。Telegram 也把没有协议头的地址（`x.com/…`、`bilibili.com/video/…`）标成链接，这样的补上 `https://`，与网页的采集表单相同。
+
+先预览的平台（`Platform.linkAction: 'preview'`，Bilibili）：私聊中发来（包括转发的消息里）的这些链接不采集，而是交给 `previewLinks`，与 `/p` 相同，保存用预览下的「收藏」（平台只预览时没有）；同一条消息里其他平台的链接照常采集，回答合在一起（`commands.ts` 的 `save`）。`/help` 在私聊中为每个这样的平台加一句：「Bilibili 链接只预览，不保存。」，能保存时是「… 链接默认只预览，按「收藏」保存。」。群组本来只预览，inline 本来就是预览，网页、Agent API 和「收藏」照常保存（平台只预览时都答它的那句话）。
 
 回答谁：管理员（`OWNER_TELEGRAM_ID`）和绑定了 Telegram 账号的用户（见「认证」的 Telegram 账号），每条消息按发送者的 Telegram id 查一次（`telegramPrincipal`）。群组中同样回答管理员和绑定的用户（Q142），只在他们 @Bot、用 `/命令@Bot`、回复 Bot 的消息时，或消息以 Bot 在群组中有的命令开头、不带 @（`/preview`、`/p`、`/usage`、`/help`）时，其他人忽略；`/命令@别的Bot` 和 Bot 在群组中没有的命令（如 `/start`）不理会，它们可能是别的 Bot 的；管理员开启了链接预览的群组里，任何成员的链接都预览（见「链接预览」）。群组中的链接只预览，不采集。每个人采集的发起者都是他自己（多用户设计 10.10），用他的账号选择；结果、进度回复在他发消息的聊天中。群组中只有结果（动态或账号的预览、账号采集结束时的汇总、`/usage`）大家都看得到；进度（「正在采集…」、排队、限流、账号采集的进度和「中止」按钮）、错误（不能用的命令、「请在私聊中使用此命令。」、链接无效、采集失败……）和 `/help` 是 ephemeral 消息，只有发起的人看得到（见下文「群组中的 ephemeral 消息」）。私聊中没有 ephemeral 消息。私聊中两者以外的人每条消息都得到一句「先在网页的「设置 → 登录方式」中绑定 Telegram。」和打开网页这一页的「打开设置」按钮（`WEB_APP_URL` 是 https 时）。
 

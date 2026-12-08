@@ -98,7 +98,12 @@ export function commandsFor(role: BotRole, group: boolean): CommandInfo[] {
   )
 }
 
-export function helpText(role: BotRole, group: boolean): string {
+export function helpText(
+  role: BotRole,
+  group: boolean,
+  /** Platforms whose links sent in private are previewed (`linkAction`). */
+  previewed: { name: string; saves: boolean }[] = [],
+): string {
   const lines = [
     // A forward is read in private only (`forwards.ts`); in groups links
     // are only previewed.
@@ -106,6 +111,13 @@ export function helpText(role: BotRole, group: boolean): string {
       ? '提到 Bot 并附上支持的平台链接，或使用 /p，查看预览（不保存）；预览下的「收藏」保存到自己的收藏库。'
       : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
   ]
+  if (!group)
+    for (const { name, saves } of previewed)
+      lines.push(
+        saves
+          ? `${name} 链接默认只预览，按「收藏」保存。`
+          : `${name} 链接只预览，不保存。`,
+      )
   for (const command of commandsFor(role, group))
     lines.push(`/${command.name} — ${command.description}`)
   return lines.join('\n')

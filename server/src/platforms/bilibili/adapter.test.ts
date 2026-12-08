@@ -471,6 +471,7 @@ describe('short links', () => {
 describe('saving', () => {
   test('is off unless asked for: links are only previewed', () => {
     expect(platform([]).previewOnly).toBe(SAVING_OFF)
+    expect(platform([]).linkAction).toBe('preview')
     expect(SAVING_OFF).toBe('暂不支持保存哔哩哔哩内容。')
     expect(
       createBilibiliPlatform({ saving: true, fetcher: fixture([]) })

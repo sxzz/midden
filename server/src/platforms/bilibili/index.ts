@@ -113,6 +113,8 @@ export function createBilibiliPlatform(
       ],
     },
     ...(options.saving ? {} : { previewOnly: SAVING_OFF }),
+    // Videos are large: one is looked at before it is kept.
+    linkAction: 'preview',
     resolve: resolveTarget,
     shortLinks: {
       normal: shortLink,

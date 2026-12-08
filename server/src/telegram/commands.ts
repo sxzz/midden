@@ -320,7 +320,17 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
         )
         if (start) return login(c, sender, start)
       }
-      let text = helpText(sender.role, request.group)
+      let text = helpText(
+        sender.role,
+        request.group,
+        c.ctx.platforms
+          .all()
+          .filter((p) => p.linkAction === 'preview')
+          .map((p) => ({
+            name: p.description.displayName,
+            saves: !p.previewOnly,
+          })),
+      )
       const entities: MessageEntity[] = []
       if (request.command === 'start') {
         text += '\n\n版本：'
@@ -530,12 +540,19 @@ function save(c: CommandContext, request: Request): Reply {
   if (request.links.length > MAX_LINKS) return { text: '每次最多 200 个链接。' }
   const seen = new Set<string>()
   const errors: string[] = []
+  // Links of a platform that previews them first (`linkAction`).
+  const previewed: string[] = []
   let count = 0
   for (const link of request.links) {
     let identity: string
     try {
+      const { platform, target } = ctx.platforms.resolve(link)
+      if (platform.linkAction === 'preview') {
+        previewed.push(link)
+        continue
+      }
       // A profile named by handle is the same request in any letter case.
-      identity = targetIdentity(ctx.platforms.resolve(link).target)
+      identity = targetIdentity(target)
     } catch {
       continue
     }
@@ -554,7 +571,14 @@ function save(c: CommandContext, request: Request): Reply {
       errors.push(safeError(error))
     }
   }
-  if (errors.length) return { text: errors.join('\n') }
+  const preview = previewed.length
+    ? previewLinks(c, { ...request, links: previewed })
+    : {}
+  if (errors.length || preview.text)
+    return {
+      text: [...errors, preview.text].filter(Boolean).join('\n'),
+    }
+  if (previewed.length) return {}
   // A forward of something else than a channel post says why, unless a
   // link in it was saved.
   if (count === 0 && !request.group)

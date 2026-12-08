@@ -328,7 +328,7 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ## Bilibili
 
-Bilibili 的链接现在只预览、不保存：网页、Agent API 和 Bot 保存时都回答「暂不支持保存哔哩哔哩内容。」，预览下没有「收藏」。它以访客身份读取，没有采集账号，不需要任何设置，也不经 `SESSION_PROXY`。结构见架构文档「Bilibili」。
+Bilibili 的链接现在只预览、不保存：私聊中发给 Bot 的 Bilibili 链接得到预览（与 `/p` 相同），网页、Agent API 保存时回答「暂不支持保存哔哩哔哩内容。」，预览下没有「收藏」。它以访客身份读取，没有采集账号，不需要任何设置，也不经 `SESSION_PROXY`。结构见架构文档「Bilibili」。
 
 - 机房的地址请求过多时 Bilibili 会拦截它（HTTP 412），可能持续几小时。Bilibili 的请求因此一次一个、间隔 300 毫秒；被拦截时「后台任务」的「限流」一栏出现 `bilibili:public`，期间的预览答「来源平台限流，请稍后再试。」。
 - 任务日志中它的请求记为 `upstream`，`provider` 为 `bilibili-api`；视频的 CDN 与短链接按主机名记。
