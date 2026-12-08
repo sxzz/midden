@@ -256,7 +256,7 @@ test('the admin’s invite has a Telegram link beside the web one', async ({
     if (path === '/invites') return r.fulfill({ json: [invite] })
     return r.fallback()
   })
-  await page.goto('/settings/admin/users')
+  await page.goto('/settings/users')
   await page
     .getByRole('region', { name: '用户' })
     .getByRole('button', { name: /^小红/ })

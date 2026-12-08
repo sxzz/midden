@@ -158,7 +158,7 @@ for (const width of [390, 1280]) {
           json: r.request().url().endsWith('/users') ? [] : [INVITE],
         }),
       )
-      await page.goto('/settings/admin/users')
+      await page.goto('/settings/users')
       const row = page.locator('.invite')
       const open = row.locator('> .row')
       const card = page.locator('.section-body', { has: row })
@@ -199,7 +199,7 @@ test('every user’s row keeps the inset on both sides, the admin’s too', asyn
           })),
     }),
   )
-  await page.goto('/settings/admin/users')
+  await page.goto('/settings/users')
   const rows = page.locator('.user')
   await expect(rows).toHaveCount(2)
   for (const row of await rows.all()) {

@@ -145,9 +145,9 @@ test('moves between the three tabs, lighting the one shown', async ({
   await expect(tab(page, '设置')).toHaveAttribute('aria-current', 'page')
   // A section is a page below it, which keeps it lit; tapping it goes
   // back to its root.
-  await page.getByRole('link', { name: '管理员面板' }).click()
-  await expect(page).toHaveURL(/\/settings\/admin$/)
-  await expect(page.locator('h1')).toHaveText('管理员面板')
+  await page.getByRole('link', { name: /^关于/ }).click()
+  await expect(page).toHaveURL(/\/settings\/about$/)
+  await expect(page.locator('h1')).toHaveText('关于')
   await expect(tab(page, '设置')).toHaveAttribute('aria-current', 'page')
   await tab(page, '设置').click()
   await expect(page.locator('h1')).toHaveText('设置')
@@ -288,8 +288,8 @@ test('each tab returns to the page and scroll it was left on', async ({
   await expect(tab(page, '探索')).toHaveAttribute('href', '/')
   await tab(page, '设置').click()
   await expect(page.locator('h1')).toHaveText('设置')
-  await page.getByRole('link', { name: '管理员面板' }).click()
-  await expect(page).toHaveURL(/\/settings\/admin$/)
+  await page.getByRole('link', { name: /^关于/ }).click()
+  await expect(page).toHaveURL(/\/settings\/about$/)
   await expect(tab(page, '探索')).toHaveAttribute(
     'href',
     `/collection/${items[0]!.id}`,
@@ -299,12 +299,12 @@ test('each tab returns to the page and scroll it was left on', async ({
   await expect(page.locator('h1')).toHaveText('动态')
   await expect.poll(() => scrollY(page)).toBe(left)
   // Settings kept its section too.
-  await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
+  await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/about')
   // A reload keeps every tab where it was.
   await page.reload()
   await expect(page.locator('h1')).toHaveText('动态')
   await expect.poll(() => scrollY(page)).toBe(left)
-  await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/admin')
+  await expect(tab(page, '设置')).toHaveAttribute('href', '/settings/about')
   // Back goes to Explore's list, never to Settings, which is behind this
   // entry in the browser's history (tab-history.spec.ts).
   await expect(
@@ -314,7 +314,7 @@ test('each tab returns to the page and scroll it was left on', async ({
   await expect(page.locator('h1')).toHaveText('收藏库')
   await expect(tab(page, '探索')).toHaveAttribute('aria-current', 'page')
   await page.goBack()
-  await expect(page).toHaveURL(/\/settings\/admin$/)
+  await expect(page).toHaveURL(/\/settings\/about$/)
   await expect(tab(page, '设置')).toHaveAttribute('aria-current', 'page')
 })
 

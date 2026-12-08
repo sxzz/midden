@@ -121,12 +121,12 @@ test("a section's rows are in the text colour too: only what deletes is red", as
     route.fulfill({ status: 500, json: { error: '读取失败' } }),
   )
   const pages: [string, RegExp][] = [
-    ['/settings/admin/telegram', /填写ID或链接/],
-    ['/settings/admin/backup', /备份心跳超时/],
-    ['/settings/admin/jobs', /暂停全部/],
-    ['/settings/admin/origins', /添加域名/],
+    ['/settings/telegram', /填写ID或链接/],
+    ['/settings/backup', /备份心跳超时/],
+    ['/settings/jobs', /暂停全部/],
+    ['/settings/origins', /添加域名/],
     ['/settings/tokens', /创建令牌/],
-    ['/settings/admin/storage', /重试/],
+    ['/settings/storage', /重试/],
   ]
   let checked = 0
   for (const [path, row] of pages) {

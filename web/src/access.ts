@@ -1,3 +1,4 @@
+import { findSection } from './settings-sections'
 import { tabOf } from './tabbar'
 import { can } from './user'
 import type {
@@ -8,14 +9,16 @@ import type {
 
 /**
  * Where a page the signed-in user has no use for leads instead, or
- * nothing when they may open it: Captures is for whoever captures, Admin Panel
- * for the admin's session. The server refuses their requests anyway.
+ * nothing when they may open it: Captures is for whoever captures, the
+ * sections under 「管理」 for the admin's session. The server refuses their
+ * requests anyway.
  */
 export function redirectFor(
   to: Pick<RouteLocationNormalized, 'name' | 'params'>,
 ): RouteLocationRaw | undefined {
   if (tabOf(to.name) === 'captures' && !can.capture) return '/'
-  if (to.params.section === 'admin' && !can.admin) return '/settings'
+  if (findSection(String(to.params.section ?? ''))?.admin && !can.admin)
+    return '/settings'
   return undefined
 }
 

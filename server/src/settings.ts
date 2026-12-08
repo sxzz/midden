@@ -101,4 +101,4 @@ export function setTelegramApp(
 
 /** What to do where Telegram capture needs the application and has none. */
 export const TELEGRAM_APP_MISSING =
-  '还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash'
+  '还没有配置 Telegram 应用：请在「设置 → Telegram」填写 api_id 与 api_hash'

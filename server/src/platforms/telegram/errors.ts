@@ -63,7 +63,7 @@ export function rpcError(error: {
   if (/^(?:API_ID_INVALID|API_ID_PUBLISHED_FLOOD)$/.test(name))
     return new ProviderError(
       status.FAILED_PRECONDITION,
-      'Telegram 不接受这个 api_id 或 api_hash，请在管理员面板检查',
+      'Telegram 不接受这个 api_id 或 api_hash，请在「设置 → Telegram」检查',
     )
   if (/^(?:CHANNEL_PRIVATE|CHANNEL_INVALID|CHAT_ADMIN_REQUIRED)$/.test(name))
     return new ProviderError(

@@ -196,7 +196,7 @@ test.describe('fullscreen on a phone', () => {
     expect(
       await accounts.evaluate((el) => getComputedStyle(el).maxHeight),
     ).toBe(`${844 - top(PORTRAIT) - 16}px`)
-    await page.goto('/settings/admin/users')
+    await page.goto('/settings/users')
     await page.getByRole('button', { name: /^小红/ }).click()
     const sheet = page.getByRole('dialog', { name: '邀请小红' })
     await sheet.getByRole('button', { name: '复制链接' }).click()

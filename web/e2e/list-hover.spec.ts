@@ -22,7 +22,7 @@ const SCREENS = [
   `/collection/${PROFILE_ID}`,
   '/captures',
   '/settings',
-  '/settings/admin',
+  '/settings/jobs',
   '/settings/interface',
   '/settings/about',
 ]

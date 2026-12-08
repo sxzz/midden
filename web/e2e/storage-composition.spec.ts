@@ -56,7 +56,7 @@ test('Storage Usage says when the database was counted and counts again', async 
     if (path === '/v1/origins') return r.fulfill({ json: [] })
     return r.fulfill({ json: { items: [] } })
   })
-  await page.goto('/#/settings/admin/storage')
+  await page.goto('/#/settings/storage')
   await expect(page.getByText(/统计于(昨天)?\d\d:\d\d，用时/)).toBeVisible()
   await page.getByRole('button', { name: '重新统计' }).click()
   await expect(page.getByRole('button', { name: '统计中…' })).toBeDisabled()

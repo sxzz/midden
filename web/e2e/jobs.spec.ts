@@ -42,7 +42,7 @@ test('background jobs lists rate limits and ends one early', async ({
     if (path === '/v1/queue') return r.fulfill({ json: view(limits) })
     return r.fulfill({ json: { items: [] } })
   })
-  await page.goto('/settings/admin/jobs')
+  await page.goto('/settings/jobs')
   const row = page.locator('.limit', { hasText: 'X @owner · UserTweets' })
   // To the second, on Background Jobs; today the clock alone, past midnight
   // tomorrow's.
@@ -94,7 +94,7 @@ test('background jobs lists the slow queries, newest first', async ({
       return r.fulfill({ json: { items: slow } })
     return r.fulfill({ json: { items: [] } })
   })
-  await page.goto('/settings/admin/jobs')
+  await page.goto('/settings/jobs')
   await expect(page.getByText('慢查询（300 ms以上）')).toBeVisible()
   const first = page.locator('.slow').first()
   await expect(first).toContainText('GET /agent/v1/posts')
@@ -126,7 +126,7 @@ for (const width of [390, 1280]) {
         return r.fulfill({ json: state() })
       return r.fulfill({ json: { items: [] } })
     })
-    await page.goto('/settings/admin/jobs')
+    await page.goto('/settings/jobs')
     const worker = page.locator('.worker')
     await expect(worker).toHaveText(/后台进程\s*运行中/)
     // The state is no control; pausing is a row of its own below it.

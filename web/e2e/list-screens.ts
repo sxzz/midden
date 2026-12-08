@@ -1,4 +1,10 @@
-import { folders, mockDesktop, POST_ID, PROFILE_ID } from './desktop-mock'
+import {
+  folders,
+  mockDesktop,
+  POST_ID,
+  profile,
+  PROFILE_ID,
+} from './desktop-mock'
 import { expect, type Page } from './test'
 import type { Locator } from '@playwright/test'
 
@@ -678,6 +684,12 @@ export async function mockLists(page: Page) {
     const url = new URL(request.url())
     const path = url.pathname
     const json = (body: unknown) => r.fulfill({ json: body })
+    // The library's accounts: the profile alone.
+    if (
+      path === '/v1/collections' &&
+      url.searchParams.get('entity_type')?.includes('profile')
+    )
+      return json({ items: [profile] })
     switch (path) {
       case '/v1/session':
         return json(session)
@@ -829,31 +841,30 @@ export const LIST_SCREENS: ListScreen[] = [
     card: SHEET,
   },
   { name: 'settings-shares', path: '/settings/shares', ready: '秋天的风景' },
-  { name: 'settings-admin', path: '/settings/admin', ready: '后台任务' },
   {
     name: 'settings-admin-users',
-    path: '/settings/admin/users',
+    path: '/settings/users',
     ready: '小明',
   },
   {
     name: 'settings-admin-origins',
-    path: '/settings/admin/origins',
+    path: '/settings/origins',
     ready: 'archive.example.test',
   },
   {
     name: 'settings-admin-storage',
-    path: '/settings/admin/storage',
+    path: '/settings/storage',
     ready: 'example-private',
   },
-  { name: 'settings-admin-jobs', path: '/settings/admin/jobs', ready: '小明' },
+  { name: 'settings-admin-jobs', path: '/settings/jobs', ready: '小明' },
   {
     name: 'settings-admin-backup',
-    path: '/settings/admin/backup',
+    path: '/settings/backup',
     ready: '备份心跳超时',
   },
   {
     name: 'settings-admin-telegram',
-    path: '/settings/admin/telegram',
+    path: '/settings/telegram',
     ready: '备份群',
   },
   { name: 'settings-about', path: '/settings/about', ready: '源代码' },
@@ -926,6 +937,29 @@ export const LIST_SCREENS: ListScreen[] = [
     open: async (page) => {
       await openSheet(page, page.getByRole('button', { name: WATCH_ROW }))
     },
+    card: SHEET,
+  },
+  {
+    // A list row's ⋯: the post is shared, so its public page opens too.
+    name: 'row-post-menu',
+    path: '/',
+    ready: '今天在山顶看到了云海',
+    open: (page) =>
+      openSheet(
+        page,
+        page.locator('.row').first().getByRole('button', { name: '更多操作' }),
+      ),
+    card: SHEET,
+  },
+  {
+    name: 'row-profile-menu',
+    path: '/?entity_type=x.profile',
+    ready: '记录山野与城市之间的日常',
+    open: (page) =>
+      openSheet(
+        page,
+        page.locator('.row').first().getByRole('button', { name: '更多操作' }),
+      ),
     card: SHEET,
   },
   {

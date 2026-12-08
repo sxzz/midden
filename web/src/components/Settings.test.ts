@@ -81,14 +81,29 @@ describe('Settings', () => {
     mockApi()
     const el = mount(SettingsView)
     expect(links(el)).toEqual({
+      '界面›': '/settings/interface',
       '账号›': '/settings/account',
       '登录方式›': '/settings/login',
       'API令牌›': '/settings/tokens',
-      '公开链接›': '/settings/shares',
-      '管理员面板›': '/settings/admin',
-      '界面›': '/settings/interface',
       '关于›': '/settings/about',
+      '公开链接›': '/settings/shares',
+      '用户›': '/settings/users',
+      '域名›': '/settings/origins',
+      '存储用量›': '/settings/storage',
+      '后台任务›': '/settings/jobs',
+      '数据库备份›': '/settings/backup',
+      'Telegram›': '/settings/telegram',
     })
+    // Everyone's sections, then the admin's, each group under its heading.
+    const nav = el.querySelector('nav')!
+    expect(
+      [...nav.children]
+        .filter((child) => child.matches('h2, a'))
+        .map((child) =>
+          child.matches('h2') ? `# ${child.textContent?.trim()}` : '·',
+        )
+        .join(''),
+    ).toBe('# 通用·····# 管理·······')
     // Capture Accounts and Scheduled Updates live under Captures now.
     expect(el.textContent).not.toContain('采集账号')
     expect(el.textContent).not.toContain('定期更新')
@@ -103,7 +118,7 @@ describe('Settings', () => {
     input.value = '任务'
     input.dispatchEvent(new Event('input'))
     await settle()
-    expect(Object.values(links(el))).toEqual(['/settings/admin/jobs'])
+    expect(Object.values(links(el))).toEqual(['/settings/jobs'])
     expect(el.querySelector('mark')?.textContent).toBe('任务')
     expect(el.textContent).not.toContain('退出登录')
     input.value = '没有这一项'
@@ -112,18 +127,19 @@ describe('Settings', () => {
     expect(el.textContent).toContain('没有找到「没有这一项」')
   })
 
-  it('shows a section with its entries, and a line only where it says more', async () => {
-    route.params = { section: 'admin' }
+  it('shows a line under a section’s title only where it says more', async () => {
+    route.params = { section: 'jobs' }
     mockApi()
     const el = mount(SettingsView)
     await settle()
-    expect(el.querySelector('.pane-hint')).toBeNull()
-    expect(links(el)).toMatchObject({
-      '用户邀请、撤销与备注›': '/settings/admin/users',
-      '域名可以打开网页、用通行密钥登录的地址›': '/settings/admin/origins',
-      '存储用量媒体、原始响应与数据库占用的空间›': '/settings/admin/storage',
-      '后台任务队列、暂停与限流›': '/settings/admin/jobs',
-    })
+    expect(el.querySelector('.pane-hint')?.textContent?.trim()).toBe(
+      '队列、暂停与限流',
+    )
+    unmount()
+    route.params = { section: 'account' }
+    const account = mount(SettingsView)
+    await settle()
+    expect(account.querySelector('.pane-hint')).toBeNull()
   })
 
   it('has Signed-in Devices under Login Methods', async () => {
@@ -247,23 +263,23 @@ describe('Admin Panel', () => {
 
   it('holds the domains, and nothing to delete outside development', async () => {
     api(false)
-    const el = mount(AdminView, { entry: 'origins' })
+    const el = mount(AdminView, { page: 'origins' })
     await settle()
     // Its own heading names it.
     expect(titles(el)).toEqual([])
     expect(el.textContent).toContain('midden.test')
     expect(el.textContent).not.toContain('删除全部')
-    const plain = mount(AdminView)
+    const storage = mount(AdminView, { page: 'storage' })
     await settle()
-    expect(plain.textContent).not.toContain('删除全部')
+    expect(storage.textContent).not.toContain('删除全部')
   })
 
-  it('offers deleting everything on a development server', async () => {
+  it('offers deleting everything on a development server, under 存储用量', async () => {
     const calls = api(true)
     const cleared = vi.fn()
-    const el = mount(AdminView, { onCleared: cleared })
+    const el = mount(AdminView, { page: 'storage', onCleared: cleared })
     await settle()
-    expect(titles(el)).toEqual(['开发模式'])
+    expect(titles(el)).toContain('开发模式')
     const button = [...el.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === '删除全部收藏和采集记录',
     )!
@@ -290,7 +306,7 @@ describe('Admin Panel', () => {
 
   it('says so where Litestream is not configured', async () => {
     api(false)
-    const el = mount(AdminView, { entry: 'backup' })
+    const el = mount(AdminView, { page: 'backup' })
     await settle()
     expect(el.textContent).toContain('没有配置Litestream。')
   })
@@ -302,7 +318,7 @@ describe('Admin Panel', () => {
       stale: false,
       stale_after_minutes: 20,
     })
-    const el = mount(AdminView, { entry: 'backup' })
+    const el = mount(AdminView, { page: 'backup' })
     await settle()
     expect(titles(el)).toEqual([])
     expect(el.textContent).toContain('上次心跳3分钟前')
@@ -317,7 +333,7 @@ describe('Admin Panel', () => {
       stale: true,
       stale_after_minutes: 20,
     })
-    const el = mount(AdminView, { entry: 'backup' })
+    const el = mount(AdminView, { page: 'backup' })
     await settle()
     expect(el.textContent).toContain('超过20分钟没有心跳')
   })
@@ -329,7 +345,7 @@ describe('Admin Panel', () => {
       stale: false,
       stale_after_minutes: 20,
     })
-    const el = mount(AdminView, { entry: 'backup' })
+    const el = mount(AdminView, { page: 'backup' })
     await settle()
     const button = (label: string) =>
       [...el.querySelectorAll('button')].find((b) =>
@@ -396,7 +412,7 @@ describe('Admin Panel', () => {
 
     it('has no storage chat without a bot', async () => {
       telegramApi(null, () => undefined)
-      const el = mount(AdminView, { entry: 'telegram' })
+      const el = mount(AdminView, { page: 'telegram' })
       await settle()
       expect(el.textContent).toContain('api_hash')
       expect(titles(el)).toEqual([])
@@ -411,7 +427,7 @@ describe('Admin Panel', () => {
         chat: chats.find((c) => c.id === chat) ?? null,
         chats,
       }))
-      const el = mount(AdminView, { entry: 'telegram' })
+      const el = mount(AdminView, { page: 'telegram' })
       await settle()
       expect(titles(el)).toEqual(['存图频道'])
       expect([...rows(el)].map((b) => b.textContent?.trim())).toEqual([
@@ -439,7 +455,7 @@ describe('Admin Panel', () => {
           )
         return { chat: CHANNEL, chats: [] }
       })
-      const el = mount(AdminView, { entry: 'telegram' })
+      const el = mount(AdminView, { page: 'telegram' })
       await settle()
       row(el, '填写ID或链接').click()
       await settle()
@@ -480,7 +496,7 @@ describe('Admin Panel', () => {
         },
         () => ({ chat: null, chats: [] }),
       )
-      const el = mount(AdminView, { entry: 'telegram' })
+      const el = mount(AdminView, { page: 'telegram' })
       await settle()
       expect(el.querySelector('[role=alert]')?.textContent).toContain(
         '机器人已不在这个频道或群组中',

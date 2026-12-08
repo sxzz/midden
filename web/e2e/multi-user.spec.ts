@@ -250,7 +250,7 @@ const controls = (page: Page) =>
     )
 /** What only the admin may do: delete from the pool, share, administer. */
 const ADMIN_CONTROLS =
-  /^删除$|删除这条|删除此媒体|删除媒体|删除所有视频|删除\d+项|公开分享|管理员面板|^用户$|恢复|全站/
+  /^删除$|删除这条|删除此媒体|删除媒体|删除所有视频|删除\d+项|公开分享|^管理$|^存储用量|^后台任务|^用户$|恢复|全站/
 
 test.describe('a user', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
@@ -305,6 +305,10 @@ test.describe('a user', () => {
     await expect(
       page.getByRole('navigation', { name: '设置的分区' }).getByRole('link'),
     ).toHaveText([/^界面/, /^账号/, /^登录方式/, /^API令牌/, /^关于/])
+    // One group: no heading over it.
+    await expect(
+      page.getByRole('navigation', { name: '设置的分区' }).getByRole('heading'),
+    ).toHaveCount(0)
     // Their own folders, with what they save.
     await page.goto(`/folder/${folders[0]!.id}`)
     await expect(page.locator('h1')).toHaveText('风景摄影')
@@ -572,19 +576,16 @@ test.describe('the admin', () => {
       return r.fallback()
     })
     // From the account's menu.
-    await page.goto('/settings/admin')
-    await expect(
-      page.getByRole('link', { name: /^用户\s*邀请、撤销与备注/ }),
-    ).toBeVisible()
+    await page.goto('/settings')
+    await expect(page.getByRole('link', { name: /^用户/ })).toBeVisible()
     await page.getByRole('button', { name: '账号菜单' }).click()
     await expect(page.getByRole('menuitem')).toHaveText([
       '修改昵称',
-      '管理员面板',
       '用户',
       '退出登录',
     ])
     await page.getByRole('menuitem', { name: '用户' }).click()
-    await expect(page).toHaveURL(/\/settings\/admin\/users$/)
+    await expect(page).toHaveURL(/\/settings\/users$/)
     const pane = page.getByRole('region', { name: '用户' })
     await expect(pane.locator('.user')).toHaveCount(2)
     await expect(pane.locator('.user').first()).toContainText('管理员')
@@ -593,7 +594,7 @@ test.describe('the admin', () => {
     await expect(
       page.getByRole('region', { name: '全站统计' }).locator('dt'),
     ).toContainText(['今天采集', '今天更新'])
-    await page.goto('/settings/admin/users')
+    await page.goto('/settings/users')
     // The admin's own row is no button: nothing to do to them.
     await expect(pane.locator('button.user')).toHaveCount(1)
     await expect(pane.locator('button.user')).toContainText(
@@ -718,7 +719,7 @@ test.describe('the admin', () => {
         })
       return r.fallback()
     })
-    await page.goto('/settings/admin/users')
+    await page.goto('/settings/users')
     await page.locator('.invite').getByRole('button', { name: /^小红/ }).click()
     const link = page.getByRole('dialog', { name: '邀请小红' })
     await link.getByRole('button', { name: '复制链接' }).click()

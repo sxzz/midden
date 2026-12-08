@@ -64,7 +64,7 @@ for (const viewport of [
         })
       return r.fallback()
     })
-    await page.goto('/settings/admin/users')
+    await page.goto('/settings/users')
     await page.getByRole('button', { name: /^小红/ }).click()
     const sheet = page.getByRole('dialog', { name: '邀请小红' })
     await sheet.getByRole('button', { name: '复制链接' }).click()

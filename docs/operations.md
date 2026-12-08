@@ -70,7 +70,7 @@ networks:
 
 浏览器用通行密钥登录，或用 Bot 的 `/login` 链接登录；Telegram 中的 Mini App 自动登录（所有者，以及绑定了 Telegram 的查看者）。
 
-- 网页可以登录的域名：`WEB_APP_URL` 的域名，加上在网页「设置 → 管理员面板 → 域名」中添加的域名。不在列表中的域名不能登录，也不能写入。
+- 网页可以登录的域名：`WEB_APP_URL` 的域名，加上在网页「设置 → 域名」中添加的域名。不在列表中的域名不能登录，也不能写入。
 - 第一次登录：管理员还没有通行密钥时，网页进程每次启动在日志中记下初始链接（`WEB_APP_URL` 的域名下的 `/passkey#<令牌>`）：
 
   ```sh
@@ -82,12 +82,12 @@ networks:
 - 也可以在 Telegram 私聊 Bot 发送 `/passkey`，点开「在浏览器中添加」，在打开的页面（`WEB_APP_URL` 的域名）上创建通行密钥，创建后即已登录。链接 10 分钟内有效，只能用一次。绑定了 Telegram 的查看者也可以这样给自己添加。
 - 通行密钥只能在创建它的域名上使用。每个域名各需要一个：`WEB_APP_URL` 的域名可以用 `/passkey` 的链接创建，其他域名在那里登录后从「设置 → 登录方式」添加。
 - 配置了 Bot 时通行密钥可以全部删除（Telegram 还能登录），再发送 `/passkey` 即可添加新的；没有 Bot 时最后一个通行密钥不能删除。管理员一个通行密钥都没有时，重启 `midden` 时日志中也有一个新的初始链接，之前的不再有效。
-- 新增域名：在已登录的域名上打开「设置 → 管理员面板 → 域名」，输入新域名的 https 地址添加；然后打开新域名的登录页，点「使用Telegram登录」，按 Bot 发来的链接登录，再在「设置 → 登录方式」创建它的第一个通行密钥。
+- 新增域名：在已登录的域名上打开「设置 → 域名」，输入新域名的 https 地址添加；然后打开新域名的登录页，点「使用Telegram登录」，按 Bot 发来的链接登录，再在「设置 → 登录方式」创建它的第一个通行密钥。
 - 删除域名：同时删除这个域名的通行密钥，之前发出的这个域名的 `/passkey`、`/login` 链接失效。没有配置 Bot、而管理员最后的通行密钥在这个域名上时不能删除（否则管理员无法再登录），先在别的域名上添加通行密钥。`WEB_APP_URL` 的域名不能删除。添加和删除域名时 Bot 给所有者发一条消息。
 
 用户（见[多用户设计](design/multi-user.md)）：所有者是唯一的管理员；其他人是查看者，只能读，不能采集、更新、整理（标签、备注、收藏夹）、分享或删除，网页上也不显示这些操作。
 
-- 邀请：管理员在「设置 → 管理员面板 → 用户」点「邀请」，填备注（1 到 32 字，注册后成为管理员对他的备注），生成一次性链接 `WEB_APP_URL` 下的 `/invite#<令牌>`，7 天内有效，只能注册一次。未用的邀请列在用户下面：点开再次看到并复制链接，「重新生成」换一个链接（旧的立即失效，从现在起 7 天有效），也可以撤销。令牌加密存放，密钥由 `SECRET_KEY` 派生：换了 `SECRET_KEY` 后还有效的邀请看不到链接，重新生成即可。
+- 邀请：管理员在「设置 → 用户」点「邀请」，填备注（1 到 32 字，注册后成为管理员对他的备注），生成一次性链接 `WEB_APP_URL` 下的 `/invite#<令牌>`，7 天内有效，只能注册一次。未用的邀请列在用户下面：点开再次看到并复制链接，「重新生成」换一个链接（旧的立即失效，从现在起 7 天有效），也可以撤销。令牌加密存放，密钥由 `SECRET_KEY` 派生：换了 `SECRET_KEY` 后还有效的邀请看不到链接，重新生成即可。
 - Bot 在运行时，邀请还有一个 Telegram 的链接（`https://t.me/<Bot>?startapp=i_<令牌>`），与网页的链接一起显示、复制，同样 7 天内有效、只能用一次。需要在 BotFather 中设置了 Main Mini App（见 README「接入 Telegram」）。
 - 注册：朋友打开链接，填昵称和通行密钥名称，创建通行密钥后即以查看者登录。在 Telegram 中打开 Telegram 的链接时只填昵称，加入后他的 Telegram 账号就绑定给了他，以后 Mini App 自动登录，通行密钥可以以后再加。多用户只在 `WEB_APP_URL` 的域名上：注册只在这个来源上接受，查看者的通行密钥也只能在这里登录。已经用它注册的人登录着再打开这个链接时直接回到首页；邀请页左上角有回首页的按钮。链接失效（过期、已用、已撤销）时页面写「邀请链接已失效」。Bot 不发通知。
 - 查看者看到的：导航只有「探索」「关系」「设置」；收藏夹只有公开中的（看不到它们的条件，在收藏夹内筛选由服务端以收藏夹为起点）；没有标签和「我的整理」；设置只有「账号」（昵称）、「登录方式」（通行密钥与 Telegram，含已登录的设备）、「API 令牌」、「界面」、「关于」。
@@ -104,7 +104,7 @@ networks:
 
 - 构建时 `VITE_API_URL` 设为 API 的来源，网页的请求都发到那里，带上 API 域名的会话 Cookie（`credentials: 'include'`）；`scripts/prepare-web-assets.ts` 把它加进 CSP 的 `connect-src`、`img-src`、`media-src`；构建时还要设 `MIDDEN_MEDIA_URL` 为媒体的公开域名（`MEDIA_PUBLIC_URL` 的来源），没有设置时构建失败。
 - `WEB_APP_URL` 是网页的地址（`https://web.example.com/`）：API 只对它和「域名」中添加的来源回答 CORS。网页的域名与 API 必须是同一个站点（同一个注册域名，如这里的 `example.com`），否则阻止第三方 Cookie 的浏览器（Safari 等）不会把 Cookie 发给 API，网页无法登录。
-- 网页的地址是根下的普通路径（如 `/settings/admin/jobs`），不是文件的路径都返回 `index.html`：Cloudflare 上由 `web/wrangler.json` 的 `not_found_handling: "single-page-application"` 回答，随部署生效，不需要在控制台另外设置。其他静态托管也需要同样的回退。
+- 网页的地址是根下的普通路径（如 `/settings/jobs`），不是文件的路径都返回 `index.html`：Cloudflare 上由 `web/wrangler.json` 的 `not_found_handling: "single-page-application"` 回答，随部署生效，不需要在控制台另外设置。其他静态托管也需要同样的回退。
 - 以前的 `/app/…` 地址由 `_redirects`（`scripts/prepare-web-assets.ts`）永久重定向到根下同样的路径。网页域名上旧的 API 路径（`/v1/` 等）不再转发也不重定向：重定向到另一个来源时客户端会去掉 `Authorization`，调用的地方要改成 API 的域名。
 - 会话 Cookie 只属于 API 的域名，所以网页或 API 换了域名后要重新登录一次；通行密钥属于网页的域名（RP ID），网页域名不变就照常可用。
 - 添加到桌面（桌面导航栏底部深色模式按钮下方（带文字的导航栏中在右边）的图标按钮，手机上是设置列表中「深色模式」下面的一行）：Chrome、Edge 按 `web/public/manifest.webmanifest` 把网页安装为独立窗口的应用。iOS 的 Safari 没有安装提示，改为下载 `/midden.mobileconfig`：一个 Web Clip 描述文件，全屏打开 `https://<MIDDEN_WEB_HOSTNAME>/`，可以删除。它由 `scripts/prepare-web-assets.ts` 在构建时按环境变量 `MIDDEN_WEB_HOSTNAME`（网页的域名，如 `midden.example.com`；`web` 工作流传入同名的仓库变量，没有设置时构建失败）生成，标识符和 UUID 由域名派生，每次构建都一样，再次安装替换原来的；`_headers` 给它 `Content-Type: application/x-apple-aspen-config`。描述文件没有签名，iOS 显示「未验证」。从主屏幕打开的网页与 Safari 不共用 Cookie，第一次要再登录一次。服务端自己提供网页时没有这个文件。
@@ -209,7 +209,7 @@ docker compose pull && docker compose up -d    # 更新（自动部署见下）
 
 手动 `docker compose up -d` 先换网页进程（它应用迁移），再换 worker；其间旧的 worker 若发现数据库有它不认识的迁移，就停止取任务，等被换掉。自动部署先停 worker，见下。
 
-暂停后台任务（例如在数据库上做别的事之前）：网页「设置 → 管理员面板 → 后台任务」的「暂停全部」，或只暂停上传、原始响应移出；采集记录页可以暂停单次更新。暂停存在数据库中，重启和部署后仍然有效，要手动「继续」。`docker compose stop midden-worker` 也能停下全部任务（正在运行的回到队列），网页照常服务，新的任务排队等它回来。
+暂停后台任务（例如在数据库上做别的事之前）：网页「设置 → 后台任务」的「暂停全部」，或只暂停上传、原始响应移出；采集记录页可以暂停单次更新。暂停存在数据库中，重启和部署后仍然有效，要手动「继续」。`docker compose stop midden-worker` 也能停下全部任务（正在运行的回到队列），网页照常服务，新的任务排队等它回来。
 
 服务启动的顺序见 [架构](architecture.md#启动顺序)：先监听 HTTP，Telegram Bot 在后台启动，Telegram 慢或不可用不影响 `/healthz`。`compose.yaml` 的健康检查超时 10 秒，启动后 2 分钟内（`start_period`）的失败不计入；两个容器都一样。
 
@@ -271,10 +271,10 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ### 配置应用
 
-每个 MTProto 客户端都以一个应用的 `api_id` 和 `api_hash` 登录，它们在管理员面板中填写，不是环境变量：
+每个 MTProto 客户端都以一个应用的 `api_id` 和 `api_hash` 登录，它们在「设置 → Telegram」中填写，不是环境变量：
 
 1. 在 <https://my.telegram.org> 用一个 Telegram 账号登录，「API development tools」中创建一个应用，得到 `api_id`（数字）和 `api_hash`（32 位十六进制）。
-2. 网页「设置 → 管理员面板 → Telegram」中分别填入并保存。两项都有后，这一页写「已配置，可以添加Telegram采集账号」。
+2. 网页「设置 → Telegram」中分别填入并保存。两项都有后，这一页写「已配置，可以添加Telegram采集账号」。
 3. 留空保存即清除。已登录的账号各自记着登录时所用的应用，之后改填别的应用不影响它们，只影响之后的登录。
 
 没有配置时，添加 Telegram 账号和采集 Telegram 链接都会提示去这里填写。
@@ -299,7 +299,7 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 
 ### 排查
 
-- 「Telegram 不接受这个 api_id 或 api_hash」：管理员面板中的值不对。
+- 「Telegram 不接受这个 api_id 或 api_hash」：「设置 → Telegram」中的值不对。
 - 「Telegram 登录已失效，请重新添加账号」：会话在 Telegram 一侧被终止，重新扫码。
 - 「采集账号看不到这个频道：私有频道需要账号先加入」：链接是 `t.me/c/…` 而账号不在这个频道里。
 - 任务日志中 Telegram 的请求记为 `upstream`，`provider` 为 `telegram`、`operation` 为方法名（如 `messages.getHistory`），没有地址；会话、登录 token 和密码从不出现在日志中。
@@ -463,7 +463,7 @@ S3 密钥由 `CF_API_TOKEN` 派生（[Cloudflare 文档](https://developers.clou
 
      应为 `true`。服务回收媒体时清除成功记 `cache purged`。
 
-   - 分析数据：「设置 → 管理员面板 → 存储用量」显示 R2 的两个存储桶和「本期费用」，并且已设置计费周期起始日（见「计费周期」）；日志中没有 `storage analytics unavailable`。
+   - 分析数据：「设置 → 存储用量」显示 R2 的两个存储桶和「本期费用」，并且已设置计费周期起始日（见「计费周期」）；日志中没有 `storage analytics unavailable`。
 
 4. 从 `.env` 删去 `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`CF_PURGE_TOKEN`（服务已不读它们，不必重启），`unset TOKEN`。
 5. 在 Cloudflare 撤销旧 token：「R2 → Manage API tokens」中媒体用的那个（`<bucket>` 的 Object Read & Write），以及「My Profile → API Tokens」中清除缓存的那个。Litestream 的 token 保留：它仍用自己的密钥（见「Litestream」）；只有把 `LITESTREAM_*` 改成由 `CF_API_TOKEN` 派生的一对、`docker compose up -d litestream` 之后心跳正常，才可以撤销它。
@@ -669,9 +669,9 @@ R2 Standard：存储 $0.015/GB·月，Class A 操作（PUT、分段上传、LIST
 
 `litestream.yml` 的 `heartbeat-url` 指向服务的 8081 端口（`server/src/litestream.ts`；compose 只发布 8080，这个端口只有同一网络中的容器能访问）。Litestream 只在最近 5 分钟内的同步都成功时每 5 分钟发一次心跳：容器没有运行、token 错误、网络或 R2 故障时都没有心跳。数据库没有写入时仍有心跳：Litestream 0.5.18 的复制循环在没有新数据时按 `sync-interval` 空转一次，没有文件要上传也记为同步成功（`replica.go`，注释「so idle databases continue recording sync health for heartbeats」），所以不需要服务定期写一行来保持心跳；只有从未写入过的空数据库不发。
 
-服务设置了 `LITESTREAM_ACCESS_KEY_ID` 时监听这个端口：超过「备份心跳超时」（默认 20 分钟，从服务启动时算起）没有收到心跳，就由 Bot 告诉所有者「数据库备份：20 分钟没有收到 Litestream 的心跳」，日志记 `litestream heartbeat missing`（error）；之后收到心跳时发「数据库备份：Litestream 的心跳已恢复」，记 `litestream heartbeat resumed`。服务启动后的第一次心跳记 `litestream heartbeat received`（info），之后的心跳不记日志，所以确认备份在工作不必再等 20 分钟：看这条日志，或看下面的管理员面板。Litestream 上传失败后按 1 秒起翻倍、最长 5 分钟的间隔重试，所以故障排除后几分钟内才恢复。没有配置 Bot 时只记日志。服务重启后重新计时，故障持续时每次部署后会再提醒一次。
+服务设置了 `LITESTREAM_ACCESS_KEY_ID` 时监听这个端口：超过「备份心跳超时」（默认 20 分钟，从服务启动时算起）没有收到心跳，就由 Bot 告诉所有者「数据库备份：20 分钟没有收到 Litestream 的心跳」，日志记 `litestream heartbeat missing`（error）；之后收到心跳时发「数据库备份：Litestream 的心跳已恢复」，记 `litestream heartbeat resumed`。服务启动后的第一次心跳记 `litestream heartbeat received`（info），之后的心跳不记日志，所以确认备份在工作不必再等 20 分钟：看这条日志，或看下面的「设置 → 数据库备份」。Litestream 上传失败后按 1 秒起翻倍、最长 5 分钟的间隔重试，所以故障排除后几分钟内才恢复。没有配置 Bot 时只记日志。服务重启后重新计时，故障持续时每次部署后会再提醒一次。
 
-「备份心跳超时」是管理员设置，不是环境变量：网页「设置 → 管理员面板 → 数据库备份」中修改，存在数据库的 `settings` 表（键 `litestream_timeout_minutes`，整数 1 到 1440 分钟，没有设置时为 20），监控每次检查时读取，改后立即生效，不必重启。Litestream 每 5 分钟发一次心跳（`litestream.yml` 的 `heartbeat-interval`），低于 5 分钟的值会让正常的备份也被报告，只在测试告警时有意义。
+「备份心跳超时」是管理员设置，不是环境变量：网页「设置 → 数据库备份」中修改，存在数据库的 `settings` 表（键 `litestream_timeout_minutes`，整数 1 到 1440 分钟，没有设置时为 20），监控每次检查时读取，改后立即生效，不必重启。Litestream 每 5 分钟发一次心跳（`litestream.yml` 的 `heartbeat-interval`），低于 5 分钟的值会让正常的备份也被报告，只在测试告警时有意义。
 
 同一面板显示「上次心跳 3 分钟前」，超时则显示「超过 20 分钟没有心跳」；`GET /v1/instance` 的 `litestream` 字段给出同样的内容：`enabled`、`last_heartbeat_at`（没有收到过为 `null`）、`stale`、`stale_after_minutes`；没有设置 `LITESTREAM_ACCESS_KEY_ID` 时 `enabled` 为 `false`，面板不显示这一部分。`PUT /v1/instance/litestream` 修改超时（`{"stale_after_minutes": 20}`）。上次心跳的时间也存在 `settings` 表（`litestream_last_heartbeat_at`），重启后仍能显示，但超时仍从服务启动时算起。每次心跳（每 5 分钟）写一次这一行，Litestream 随之多上传一个很小的文件。
 
@@ -771,7 +771,7 @@ rm ~/Library/LaunchAgents/org.midden.backup.plist
 
 ## 存储用量
 
-「设置 → 管理员面板 → 存储用量」（`GET /v1/storage`，代码在 `server/src/usage/`）分为几组：
+「设置 → 存储用量」（`GET /v1/storage`，代码在 `server/src/usage/`）分为几组：
 
 - R2：一组卡片，数字大、名称小而淡。标题「R2」后面淡淡地写着「本期（11-21 – 12-21）」，最上面是本期的费用合计，下面是 Class A 操作、Class B 操作和存储各一张卡：本期已用量（操作次数以「万」为单位，如「114.1 万」，不足一万时写整数）、免费额度、已用比例和金额，算法见「费用」。再下面较小的是每个存储桶一行：存储（最近一天的最大值，载荷加元数据）、对象数和本期的 Class A、Class B 次数，用 · 隔开（次数的写法同卡片），媒体存在 R2 时还有缩略图；最后是读取分析数据的时间和「刷新」（立即重读，距上次不到 1 分钟时不重读）。
 - 本机：可用磁盘与总容量、数据库文件（空闲页与 WAL）、缩略图、媒体目录（每天统计）、部署前的数据库备份，以及「按占用空间排列收藏」（收藏库按占用空间排序，`/?sort=storage`）。
@@ -973,7 +973,7 @@ docker compose up -d --wait midden && docker compose up -d --wait midden-worker
 
 ## 排查
 
-- 两个进程：`docker compose ps` 中 `midden` 与 `midden-worker` 都应是 healthy。worker 不健康或没在运行时网页照常服务，任务排队；管理员面板「后台任务」显示「后台进程没有响应」。
+- 两个进程：`docker compose ps` 中 `midden` 与 `midden-worker` 都应是 healthy。worker 不健康或没在运行时网页照常服务，任务排队；「设置 → 后台任务」显示「后台进程没有响应」。
 - 网页慢：日志 `slow request`（超过 500 毫秒的请求，带路径和毫秒数；`thread: true` 是在读线程上运行的，`waitMs` 是等线程的时间、`runMs` 是执行的时间，它不挡别的请求）和 `event loop lag`（网页进程停顿超过 200 毫秒），各自 10 秒内最多一条，`skipped` 是其间省略的条数；「后台任务」页显示最近一分钟的请求耗时和主线程、读线程各有几个慢请求。worker 的 `slow write transaction`（持有写锁超过 200 毫秒或等锁超过 1 秒，带任务 `job`，不在任务中时带定时器或维护步骤 `task`）、`worker slowing down`（节流降低并发，带原因：`web lag`、`slow web requests`、`lock wait`、`write duty`）说明是谁在占用数据库；降低并发时「后台任务」页写出原因。`database is locked` 是等写锁超过 busy timeout（网页进程 2 秒，worker 10 秒）。
 - 查询慢：读取线程上 300 毫秒以上的语句记 `slow query`（路由、查询或筛选、SQL、参数、毫秒数、行数，2 秒内最多一条，`skipped` 是其间省略的条数），最新 500 条留在 `slow_queries` 表中，「后台任务」页的「慢查询」列出最新的 100 条。要加索引时先看这里：同一条 SQL 反复出现的，用 `EXPLAIN QUERY PLAN` 和其中的参数在数据库副本上试。
 - `GET /healthz` 返回 `ok` 表示 HTTP 服务与数据库正常，不含 Telegram；Bot 的状态看 `GET /v1/instance` 的 `bot`，或日志中的 `telegram bot started`、`telegram bot start failed; retrying`、`telegram bot could not start`。

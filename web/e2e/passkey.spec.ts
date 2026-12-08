@@ -551,7 +551,7 @@ test('the settings page adds a domain and removes it with its passkeys', async (
     }
     return r.fulfill({ json: { items: [] } })
   })
-  await page.goto(`${APP}settings/admin/origins`)
+  await page.goto(`${APP}settings/origins`)
   const domains = page.getByRole('region', { name: '域名' })
   await expect(domains).toContainText('midden.test')
   await expect(domains).toContainText('Mini App地址')

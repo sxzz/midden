@@ -1,13 +1,16 @@
 /**
  * Settings' structure, as X lays out its settings: sections, some with a line
  * that says what the name alone does not, and at most one more level of
- * entries. The address names them: /settings/<section>[/<entry>].
+ * entries. The address names them: /settings/<section>[/<entry>]. The list
+ * shows every section on its first level, in two groups: everyone's under
+ * 「通用」, then the admin's under 「管理」 (there was an Admin Panel section
+ * holding the admin's as entries; its addresses lead to them, router.ts).
  */
 export interface SettingsEntry {
   value: string
   label: string
   hint?: string
-  icon: 'globe' | 'disk' | 'queue' | 'backup' | 'devices' | 'users' | 'telegram'
+  icon: 'devices'
 }
 export interface SettingsSection {
   value: string
@@ -16,9 +19,17 @@ export interface SettingsSection {
   /** What a search finds it by besides its name and line: what it holds. */
   terms?: readonly string[]
   entries?: readonly SettingsEntry[]
-  /** The admin's alone (`can.admin`): no one else has such a section. */
+  /**
+   * The admin's alone (`can.admin`): no one else has such a section. They
+   * form the group 「管理」.
+   */
   admin?: boolean
 }
+
+/** The heading of everyone's group of sections, shown beside the admin's. */
+export const GENERAL_GROUP = '通用'
+/** The heading of the admin's group of sections. */
+export const ADMIN_GROUP = '管理'
 
 export const settingsSections: readonly SettingsSection[] = [
   { value: 'interface', label: '界面', terms: ['字号', '触感反馈'] },
@@ -40,6 +51,7 @@ export const settingsSections: readonly SettingsSection[] = [
     label: 'API令牌',
     hint: '脚本与AI代理读写收藏用的令牌。',
   },
+  { value: 'about', label: '关于', terms: ['版本', '构建时间', '源代码'] },
   {
     value: 'shares',
     label: '公开链接',
@@ -48,50 +60,54 @@ export const settingsSections: readonly SettingsSection[] = [
     admin: true,
   },
   {
-    value: 'admin',
-    label: '管理员面板',
+    value: 'users',
+    label: '用户',
+    hint: '邀请、撤销与备注',
+    terms: ['邀请'],
     admin: true,
-    entries: [
-      {
-        value: 'users',
-        label: '用户',
-        hint: '邀请、撤销与备注',
-        icon: 'users',
-      },
-      {
-        value: 'origins',
-        label: '域名',
-        hint: '可以打开网页、用通行密钥登录的地址',
-        icon: 'globe',
-      },
-      {
-        value: 'storage',
-        label: '存储用量',
-        hint: '媒体、原始响应与数据库占用的空间',
-        icon: 'disk',
-      },
-      {
-        value: 'jobs',
-        label: '后台任务',
-        hint: '队列、暂停与限流',
-        icon: 'queue',
-      },
-      {
-        value: 'backup',
-        label: '数据库备份',
-        hint: 'Litestream的复制与心跳',
-        icon: 'backup',
-      },
-      {
-        value: 'telegram',
-        label: 'Telegram',
-        hint: '采集频道所用的应用，内联模式的存图频道',
-        icon: 'telegram',
-      },
-    ],
   },
-  { value: 'about', label: '关于', terms: ['版本', '构建时间', '源代码'] },
+  {
+    value: 'origins',
+    label: '域名',
+    hint: '可以打开网页、用通行密钥登录的地址',
+    admin: true,
+  },
+  {
+    value: 'storage',
+    label: '存储用量',
+    hint: '媒体、原始响应与数据库占用的空间',
+    admin: true,
+  },
+  {
+    value: 'jobs',
+    label: '后台任务',
+    hint: '队列、暂停与限流',
+    admin: true,
+  },
+  {
+    value: 'backup',
+    label: '数据库备份',
+    hint: 'Litestream的复制与心跳',
+    admin: true,
+  },
+  {
+    value: 'telegram',
+    label: 'Telegram',
+    hint: '采集频道所用的应用，内联模式的存图频道',
+    terms: ['api_id', 'api_hash', '存图频道'],
+    admin: true,
+  },
 ]
+
+/** The admin's sections that were entries of the Admin Panel. */
+export const ADMIN_PANEL_ENTRIES = [
+  'users',
+  'origins',
+  'storage',
+  'jobs',
+  'backup',
+  'telegram',
+] as const
 
 export function findSection(value: string) {
   return settingsSections.find((s) => s.value === value)
@@ -135,11 +151,16 @@ export function searchSettings(
     label: string
     hint?: string
     terms?: readonly string[]
+    admin?: boolean
   }) =>
     !q ||
-    [item.label, item.hint, ...(item.terms ?? [])].some((text) =>
-      text?.toLowerCase().includes(q),
-    )
+    [
+      item.label,
+      item.hint,
+      ...(item.terms ?? []),
+      // The group's heading finds its sections.
+      item.admin ? ADMIN_GROUP : GENERAL_GROUP,
+    ].some((text) => text?.toLowerCase().includes(q))
   return {
     sections: sections.filter(has),
     entries: q

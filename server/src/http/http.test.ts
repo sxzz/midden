@@ -453,7 +453,7 @@ describe('api', () => {
     expect(unset.status).toBe(400)
     expect(await unset.json()).toEqual({
       error:
-        '还没有配置 Telegram 应用：请在「设置 → 管理员面板 → Telegram」填写 api_id 与 api_hash',
+        '还没有配置 Telegram 应用：请在「设置 → Telegram」填写 api_id 与 api_hash',
     })
     setTelegramApp(ctx!.db, { apiId: 123456, apiHash: 'a'.repeat(32) })
     expect(await (await call('/accounts')).json()).toMatchObject({

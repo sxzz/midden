@@ -15,7 +15,7 @@ import PublicHome from './components/PublicHome.vue'
 import SettingsView from './components/SettingsView.vue'
 import TelegramBind from './components/TelegramBind.vue'
 import WatchesView from './components/WatchesView.vue'
-import { settingsSections } from './settings-sections'
+import { ADMIN_PANEL_ENTRIES, settingsSections } from './settings-sections'
 import type { HistoryTab } from './share'
 
 // The graph page brings sigma and graphology: loaded only when opened.
@@ -100,6 +100,13 @@ export const router = createRouter({
     { path: '/settings', name: 'settings', component: SettingsView },
     // Passkeys had a section of their own before Login Methods held them.
     { path: '/settings/passkeys', redirect: '/settings/login' },
+    // The admin's pages were entries of an Admin Panel section; they are
+    // sections of the list now, under 「管理」.
+    { path: '/settings/admin', redirect: '/settings' },
+    {
+      path: `/settings/admin/:entry(${ADMIN_PANEL_ENTRIES.join('|')})`,
+      redirect: (to) => `/settings/${String(to.params.entry)}`,
+    },
     {
       path: '/settings/passkeys/sessions',
       redirect: '/settings/login/sessions',

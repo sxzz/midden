@@ -139,9 +139,10 @@ test.describe('from 1280px', () => {
     // menu; capture accounts live under Captures.
     await expect(rail(page)).toContainText('管理员')
     await page.getByRole('button', { name: '账号菜单' }).click()
-    await expect(
-      page.getByRole('menuitem', { name: '管理员面板' }),
-    ).toHaveAttribute('href', '/settings/admin')
+    await expect(page.getByRole('menuitem', { name: '用户' })).toHaveAttribute(
+      'href',
+      '/settings/users',
+    )
     await expect(page.getByRole('menuitem', { name: '退出登录' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: '采集账号' })).toHaveCount(
       0,
@@ -302,7 +303,7 @@ for (const width of [390, 800, 1024, 1280, 1600]) {
       // A long bio, URL, place and counts, a banner, wide pictures.
       [`/collection/${PROFILE_ID}`, '.row'],
       [`/collection/${POST_ID}`, '.post'],
-      ['/settings/admin/origins', '.pane'],
+      ['/settings/origins', '.pane'],
     ] as const) {
       await page.goto(address)
       await page.locator(ready).first().waitFor()

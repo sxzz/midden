@@ -96,25 +96,15 @@ onUnmounted(() => {
       >
         修改昵称
       </button>
-      <template v-if="can.admin">
-        <AppLink
-          :class="[ITEM, 'text-text']"
-          role="menuitem"
-          :to="{ name: 'settings-section', params: { section: 'admin' } }"
-          @navigate="menu = false"
-          >管理员面板</AppLink
-        >
-        <AppLink
-          :class="[ITEM, 'text-text']"
-          role="menuitem"
-          :to="{
-            name: 'settings-entry',
-            params: { section: 'admin', entry: 'users' },
-          }"
-          @navigate="menu = false"
-          >用户</AppLink
-        >
-      </template>
+      <!-- The rest of 「管理」 is in Settings' list, a tab away. -->
+      <AppLink
+        v-if="can.admin"
+        :class="[ITEM, 'text-text']"
+        role="menuitem"
+        :to="{ name: 'settings-section', params: { section: 'users' } }"
+        @navigate="menu = false"
+        >用户</AppLink
+      >
       <button
         v-if="browser"
         type="button"

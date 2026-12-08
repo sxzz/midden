@@ -348,7 +348,7 @@ test('deleting everything shows what goes and needs the phrase typed', async ({
   })
   await page.goto('/')
   await expect(page.getByText('要删除的收藏')).toBeVisible()
-  await openSettings(page, '管理员面板')
+  await openSettings(page, '存储用量')
   await page
     .getByRole('button', { name: '删除全部收藏和采集记录', exact: true })
     .click()
@@ -396,9 +396,8 @@ test('deleting everything is not offered outside development', async ({
     if (path === '/v1/library/delete-all') asked = true
     return r.fulfill({ json: { items: [] } })
   })
-  await page.goto('/settings/admin')
-  await expect(page.locator('h1')).toHaveText('管理员面板')
-  await expect(page.getByRole('link', { name: /^域名/ })).toBeVisible()
+  await page.goto('/settings/storage')
+  await expect(page.locator('h1')).toHaveText('存储用量')
   await expect(page.getByText('删除全部收藏和采集记录')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '开发模式' })).toHaveCount(0)
   expect(asked).toBe(false)

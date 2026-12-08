@@ -8,7 +8,7 @@ import { expect, test } from './test'
 test('a deep link loads its page directly', async ({ page }) => {
   await mockDesktop(page)
   for (const [address, title] of [
-    ['/settings/admin/jobs', '后台任务'],
+    ['/settings/jobs', '后台任务'],
     ['/captures/watches', '采集'],
     ['/relations', '关系'],
   ] as const) {
@@ -21,7 +21,7 @@ test('a deep link loads its page directly', async ({ page }) => {
     page
       .getByRole('navigation', { name: '主导航' })
       .getByRole('link', { name: '设置' }),
-  ).toHaveAttribute('href', '/settings/admin/jobs')
+  ).toHaveAttribute('href', '/settings/jobs')
 })
 
 test('an old hash address leads to its plain one', async ({ page }) => {

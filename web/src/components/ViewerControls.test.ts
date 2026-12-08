@@ -98,7 +98,7 @@ describe('the session', () => {
     expect(currentUser().detail).toBe(`管理员 · ${location.host}`)
   })
 
-  it('leaves Captures and Admin Panel out for a viewer', () => {
+  it('leaves Captures and the admin’s sections out for a viewer', () => {
     setSession(VIEWER)
     expect(shownTabs().map((t) => t.label)).toEqual(['探索', '关系', '设置'])
     expect(shownSections(can.admin).map((s) => s.label)).toEqual([
@@ -114,12 +114,11 @@ describe('the session', () => {
     ).toBeUndefined()
     expect(redirectFor({ name: 'captures', params: {} })).toBe('/')
     expect(redirectFor({ name: 'capture', params: { id: 'r' } })).toBe('/')
-    expect(
-      redirectFor({
-        name: 'settings-entry',
-        params: { section: 'admin', entry: 'users' },
-      }),
-    ).toBe('/settings')
+    // Every section under 「管理」, public links among them.
+    for (const section of ['users', 'jobs', 'shares'])
+      expect(
+        redirectFor({ name: 'settings-section', params: { section } }),
+      ).toBe('/settings')
     expect(
       redirectFor({ name: 'settings-section', params: { section: 'tokens' } }),
     ).toBeUndefined()
@@ -134,7 +133,7 @@ describe('the session', () => {
       '关系',
       '设置',
     ])
-    expect(shownSections(can.admin).map((s) => s.value)).toContain('admin')
+    expect(shownSections(can.admin).map((s) => s.value)).toContain('users')
     expect(redirectFor({ name: 'captures', params: {} })).toBeUndefined()
   })
 })

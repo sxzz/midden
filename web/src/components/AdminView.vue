@@ -18,18 +18,17 @@ import TelegramStorageSection from './TelegramStorageSection.vue'
 import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
 
-// Settings -> Admin Panel: what concerns the whole server rather than one person's
-// settings. Its entries (settings-sections.ts) are shown here one at a
-// time: the domains the app may be used from; what storage is used; the
-// background jobs; where Litestream replicates the database; the Telegram
-// application capture accounts sign in as, and, with a bot, the chat inline
-// mode stores media in. Without an entry, on a
-// development server, deleting everything.
-// The charts and the job list load with their entries, not with the app.
+// Settings' sections under 「管理」, one at a time (settings-sections.ts):
+// the domains the app may be used from; what storage is used (on a
+// development server, with deleting everything below it); the background
+// jobs; where Litestream replicates the database; the Telegram application
+// capture accounts sign in as, and, with a bot, the chat inline mode stores
+// media in. Users and public links have views of their own.
+// The charts and the job list load with their pages, not with the app.
 const StorageView = defineVaporAsyncComponent(() => import('./StorageView.vue'))
 const JobsView = defineVaporAsyncComponent(() => import('./JobsView.vue'))
-/** The entry shown, from the address (see SettingsView). */
-defineProps<{ entry?: string }>()
+/** The section shown, from the address (see SettingsView). */
+defineProps<{ page: string }>()
 const emit = defineEmits<{
   /** Everything saved was deleted; lists must not show it any more. */
   cleared: []
@@ -94,10 +93,10 @@ async function clearAll() {
 </script>
 
 <template>
-  <OriginList v-if="entry === 'origins'" bare />
-  <StorageView v-else-if="entry === 'storage'" />
-  <JobsView v-else-if="entry === 'jobs'" />
-  <template v-else-if="entry === 'backup'">
+  <OriginList v-if="page === 'origins'" bare />
+  <StorageView v-else-if="page === 'storage'" />
+  <JobsView v-else-if="page === 'jobs'" />
+  <template v-else-if="page === 'backup'">
     <BackupSection
       v-if="litestream"
       :status="litestream"
@@ -108,7 +107,7 @@ async function clearAll() {
       没有配置Litestream。
     </p>
   </template>
-  <template v-else-if="entry === 'telegram'">
+  <template v-else-if="page === 'telegram'">
     <TelegramAppSection :app="telegramApp" @saved="telegramApp = $event" />
     <TelegramStorageSection
       v-if="telegramStorage"
@@ -116,7 +115,7 @@ async function clearAll() {
       @saved="telegramStorage = $event"
     />
   </template>
-  <ListSection v-else-if="dev" title="开发模式">
+  <ListSection v-if="page === 'storage' && dev" title="开发模式">
     <ListRow
       label="删除全部收藏和采集记录"
       variant="destructive"

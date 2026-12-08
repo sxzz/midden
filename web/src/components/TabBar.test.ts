@@ -97,7 +97,7 @@ function leftOn() {
     explore: [page(ACCOUNTS, true), page('/collection/1')],
     captures: [page('/captures', true), page('/captures/1')],
     relations: [page(CENTRE, true)],
-    settings: [page('/settings', true), page('/settings/admin')],
+    settings: [page('/settings', true), page('/settings/jobs')],
   }
 }
 /** A media query list that matches only the queries given. */
@@ -136,7 +136,7 @@ it('links each other tab to the page it was left on, as a real link', async () =
   at('relations', CENTRE)
   const el = mount()
   expect(tab(el, '探索').getAttribute('href')).toBe('/collection/1')
-  expect(tab(el, '设置').getAttribute('href')).toBe('/settings/admin')
+  expect(tab(el, '设置').getAttribute('href')).toBe('/settings/jobs')
   expect(tab(el, '采集').getAttribute('href')).toBe('/captures/1')
   tabStacks.value = {
     ...tabStacks.value,

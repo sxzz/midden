@@ -4,7 +4,7 @@
 
 - 在 Telegram 私聊 Bot 发送链接即可保存，每条消息最多 200 个链接；群聊中需 @Bot。
 - 自动下载图片与视频，按内容去重；重新抓取时保留内容变化前的版本。
-- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Threads 需要添加自己的 Threads 账号（粘贴 threads.com 登录后的 Cookie）。Telegram 频道用一个 Telegram 账号读取：在管理员面板填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
+- X 默认通过 FxTwitter 公共接口采集，无需账号；也可添加自己的 X 账号。Instagram 需要添加自己的账号。Threads 需要添加自己的 Threads 账号（粘贴 threads.com 登录后的 Cookie）。Telegram 频道用一个 Telegram 账号读取：在「设置 → Telegram」填写应用的 `api_id` 与 `api_hash` 后扫码登录，见 `docs/operations.md`「Telegram 频道」。
 - 保存账号时会连同时间线中的动态一起保存，可按条件筛选、继续翻页或中止。
 - 网页（含 Telegram Mini App）用于浏览、筛选、多选更新、标签与备注、管理采集账号；管理员还可以删除和管理用户。
 
@@ -38,7 +38,7 @@ docker compose up -d
 | --- | --- |
 | `SECRET_KEY` | 必填，见上 |
 | `TELEGRAM_BOT_TOKEN`、`OWNER_TELEGRAM_ID` | Telegram Bot 的 token 与所有者的用户 ID，需同时设置；不设置则不启动 Bot，也无法添加第一个通行密钥 |
-| `WEB_APP_URL` | 网页的公开 HTTPS 地址，只写域名（如 `https://midden.example.com/`），也是 Mini App 的地址；设置后才能登录网页。网页的其他域名在「设置 → 管理员面板 → 域名」中添加 |
+| `WEB_APP_URL` | 网页的公开 HTTPS 地址，只写域名（如 `https://midden.example.com/`），也是 Mini App 的地址；设置后才能登录网页。网页的其他域名在「设置 → 域名」中添加 |
 | `DATA_PATH` | 宿主机上的数据目录，默认 `./data` |
 | `PORT` | 宿主机端口，默认 `8080` |
 | `LOG_LEVEL` | 日志级别，默认 `info` |

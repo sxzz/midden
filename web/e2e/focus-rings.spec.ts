@@ -50,7 +50,7 @@ test.describe('in a dialog', () => {
     }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await mockDesktop(page)
-      await page.goto('/settings/admin/origins')
+      await page.goto('/settings/origins')
       await page.getByRole('button', { name: '添加域名' }).click()
       const dialog = page.getByRole('dialog', { name: '添加域名' })
       const field = dialog.getByRole('textbox', { name: '地址' })

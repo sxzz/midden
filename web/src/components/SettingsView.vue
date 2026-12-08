@@ -9,7 +9,13 @@ import { host } from '../host'
 import { hasSidebar, isRail } from '../layout'
 import { showSensitive } from '../sensitive'
 import { buildFacts, REPOSITORY } from '../settings'
-import { searchSettings, shownSections, splitMatch } from '../settings-sections'
+import {
+  ADMIN_GROUP,
+  GENERAL_GROUP,
+  searchSettings,
+  shownSections,
+  splitMatch,
+} from '../settings-sections'
 import { darkTheme } from '../theme'
 import { can, currentUser } from '../user'
 import AdminView from './AdminView.vue'
@@ -31,7 +37,7 @@ import UsersView from './UsersView.vue'
 // right, the first section when none is; narrower, each is a page of its
 // own, which Back leaves.
 const emit = defineEmits<{
-  /** Everything saved was deleted (Admin Panel, development only). */
+  /** Everything saved was deleted (存储用量, development only). */
   cleared: []
 }>()
 const route = useRoute()
@@ -68,6 +74,23 @@ const level = computed(() =>
 )
 const query = shallowRef('')
 const found = computed(() => searchSettings(query.value, sections))
+/**
+ * The sections found, in their groups: everyone's under 「通用」, then the
+ * admin's under 「管理」; a group with none found is left out. Without the
+ * admin's group the list is one group, and has no heading.
+ */
+const groups = computed(() =>
+  [
+    {
+      heading: can.admin ? GENERAL_GROUP : '',
+      sections: found.value.sections.filter((s) => !s.admin),
+    },
+    {
+      heading: ADMIN_GROUP,
+      sections: found.value.sections.filter((s) => s.admin),
+    },
+  ].filter((group) => group.sections.length),
+)
 const sectionLink = (value: string) => ({
   name: 'settings-section',
   params: { section: value },
@@ -108,6 +131,9 @@ const TEXT_ROW = `${ROW} text-text`
 const ROW_BELOW =
   'mt-2 shadow-[inset_0_1px_0_var(--separator)] [.switch-row+&]:mt-0'
 const HINT = 'text-13 leading-[1.4] text-subtle'
+/** A group's heading in the list (「管理」), as a grouped section's title. */
+const GROUP_HEADING =
+  'group-heading m-0 px-heading pb-2 pt-5 text-15 font-semibold text-subtle'
 /** The chosen section: shaded, with a bar at its right edge, as X's. */
 const ON =
   'bg-fill after:(content-empty absolute inset-y-0 right-0 w-0.5 bg-link)'
@@ -120,13 +146,7 @@ const COLUMN_HEAD =
   'sticky top-[var(--app-inset-top)] z-5 min-h-[3.3125rem] flex items-center gap-3 bg-page/85 px-inset py-1 frosted-[0.75rem]'
 const HEADING = 'm-0 truncate text-19 font-bold'
 const ENTRY_ICONS = {
-  globe: 'i-lucide-globe',
-  disk: 'i-lucide-database',
   devices: 'i-lucide-monitor-smartphone',
-  users: 'i-lucide-users',
-  queue: 'i-lucide-list',
-  backup: 'i-lucide-cloud-upload',
-  telegram: 'i-lucide-send',
 }
 </script>
 
@@ -170,30 +190,35 @@ const ENTRY_ICONS = {
         />
       </form>
       <nav class="rows mb-5.5 flex flex-col" aria-label="设置的分区">
-        <AppLink
-          v-for="item in found.sections"
-          :key="item.value"
-          :class="[TEXT_ROW, split && section?.value === item.value && ON]"
-          :to="sectionLink(item.value)"
-          :aria-current="
-            split && section?.value === item.value ? 'page' : undefined
-          "
-        >
-          <span class="flex-1 gap-0.5 grid min-w-0">
-            <span class="row-label wrap-anywhere"
-              ><template
-                v-for="(part, i) in splitMatch(item.label, query)"
-                :key="i"
-                ><mark v-if="part.hit" :class="MARK">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              ></span
-            >
-            <small v-if="query && item.hint" :class="HINT">{{
-              item.hint
-            }}</small>
-          </span>
-          <span :class="CHEVRON" aria-hidden="true">›</span>
-        </AppLink>
+        <template v-for="group in groups" :key="group.heading">
+          <h2 v-if="group.heading" :class="GROUP_HEADING">
+            {{ group.heading }}
+          </h2>
+          <AppLink
+            v-for="item in group.sections"
+            :key="item.value"
+            :class="[TEXT_ROW, split && section?.value === item.value && ON]"
+            :to="sectionLink(item.value)"
+            :aria-current="
+              split && section?.value === item.value ? 'page' : undefined
+            "
+          >
+            <span class="flex-1 gap-0.5 grid min-w-0">
+              <span class="row-label wrap-anywhere"
+                ><template
+                  v-for="(part, i) in splitMatch(item.label, query)"
+                  :key="i"
+                  ><mark v-if="part.hit" :class="MARK">{{ part.text }}</mark
+                  ><template v-else>{{ part.text }}</template></template
+                ></span
+              >
+              <small v-if="query && item.hint" :class="HINT">{{
+                item.hint
+              }}</small>
+            </span>
+            <span :class="CHEVRON" aria-hidden="true">›</span>
+          </AppLink>
+        </template>
         <AppLink
           v-for="{ section: owner, entry: item } in found.entries"
           :key="`${owner.value}/${item.value}`"
@@ -327,13 +352,7 @@ const ENTRY_ICONS = {
         {{ entry ? entry.hint : section.hint }}
       </p>
       <template v-if="entry">
-        <UsersView v-if="entry.value === 'users'" />
-        <AdminView
-          v-else-if="section.value === 'admin'"
-          :entry="entry.value"
-          @cleared="emit('cleared')"
-        />
-        <SessionList v-else-if="entry.value === 'sessions'" />
+        <SessionList v-if="entry.value === 'sessions'" />
       </template>
       <template v-else>
         <nav
@@ -372,8 +391,10 @@ const ENTRY_ICONS = {
         <LoginMethods v-else-if="section.value === 'login'" />
         <ApiTokens v-else-if="section.value === 'tokens'" bare />
         <ShareList v-else-if="section.value === 'shares'" />
+        <UsersView v-else-if="section.value === 'users'" />
         <AdminView
-          v-else-if="section.value === 'admin'"
+          v-else-if="section.admin"
+          :page="section.value"
           @cleared="emit('cleared')"
         />
         <template v-else-if="section.value === 'interface'">

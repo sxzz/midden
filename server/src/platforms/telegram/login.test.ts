@@ -98,7 +98,8 @@ describe('signing in by QR code', () => {
     expect(await until(id, 'failed')).toEqual({
       id,
       state: 'failed',
-      error: 'Telegram 不接受这个 api_id 或 api_hash，请在管理员面板检查',
+      error:
+        'Telegram 不接受这个 api_id 或 api_hash，请在「设置 → Telegram」检查',
     })
     expect(stored).toEqual([])
   })

@@ -6,14 +6,34 @@ it('gives a line only where the name alone does not say it', () => {
     shownSections(true).map((s) => [s.value, s.hint]),
   )
   expect(hints).toEqual({
+    interface: undefined,
     account: undefined,
     login: undefined,
     tokens: '脚本与AI代理读写收藏用的令牌。',
-    shares: '公开分享的收藏夹、账号和动态：链接、自定义地址与取消公开。',
-    admin: undefined,
-    interface: undefined,
     about: undefined,
+    shares: '公开分享的收藏夹、账号和动态：链接、自定义地址与取消公开。',
+    users: '邀请、撤销与备注',
+    origins: '可以打开网页、用通行密钥登录的地址',
+    storage: '媒体、原始响应与数据库占用的空间',
+    jobs: '队列、暂停与限流',
+    backup: 'Litestream的复制与心跳',
+    telegram: '采集频道所用的应用，内联模式的存图频道',
   })
+})
+
+it('lists everyone’s sections, then the admin’s, all on the first level', () => {
+  const admin = (s: { admin?: boolean }) => !!s.admin
+  expect(shownSections(true).map(admin)).toEqual([
+    ...Array.from({ length: 5 }).fill(false),
+    ...Array.from({ length: 7 }).fill(true),
+  ])
+  expect(shownSections(false).some(admin)).toBe(false)
+  // Only Login Methods still has an entry.
+  expect(
+    shownSections(true)
+      .filter((s) => s.entries)
+      .map((s) => s.value),
+  ).toEqual(['login'])
 })
 
 it('searches names and the lines there are', () => {
@@ -24,10 +44,29 @@ it('searches names and the lines there are', () => {
     searchSettings('ai', shownSections(true)).sections.map((s) => s.value),
   ).toEqual(['tokens'])
   expect(
-    searchSettings('心跳', shownSections(true)).entries.map(
+    searchSettings('心跳', shownSections(true)).sections.map((s) => s.value),
+  ).toEqual(['backup'])
+  expect(
+    searchSettings('设备', shownSections(true)).entries.map(
       (e) => e.entry.value,
     ),
-  ).toEqual(['backup'])
+  ).toEqual(['sessions'])
+  // A group's heading finds the group; 「管理」 is the admin's alone.
+  expect(
+    searchSettings('管理', shownSections(true)).sections.map((s) => s.value),
+  ).toEqual([
+    'shares',
+    'users',
+    'origins',
+    'storage',
+    'jobs',
+    'backup',
+    'telegram',
+  ])
+  expect(searchSettings('管理', shownSections(false)).sections).toEqual([])
+  expect(
+    searchSettings('通用', shownSections(true)).sections.map((s) => s.value),
+  ).toEqual(['interface', 'account', 'login', 'tokens', 'about'])
 })
 
 it('finds a section by what it holds, Haptics only where the device has it', () => {
@@ -36,8 +75,9 @@ it('finds a section by what it holds, Haptics only where the device has it', () 
       (s) => s.value,
     )
   expect(found('昵称')).toEqual(['account'])
-  expect(found('通行密钥')).toEqual(['login'])
-  expect(found('telegram')).toEqual(['login'])
+  expect(found('通行密钥')).toEqual(['login', 'origins'])
+  expect(found('telegram')).toEqual(['login', 'telegram'])
+  expect(found('存图')).toEqual(['telegram'])
   expect(found('字号')).toEqual(['interface'])
   expect(found('源代码')).toEqual(['about'])
   expect(found('触感')).toEqual(['interface'])
