@@ -137,9 +137,10 @@ describe('commands', () => {
   test('each person gets only what they may use', () => {
     const names = (role: 'admin' | 'user', group: boolean) =>
       commandsFor(role, group).map((c) => c.name)
-    // A user saves too, in private and in groups (Q142), and sees the
-    // library's totals, read-only, as the admin does.
-    for (const role of ['admin', 'user'] as const) {
+    // A user saves too, in private (Q142), and sees the library's totals,
+    // read-only, as the admin does. In groups links are previewed, never
+    // saved (Q18); the admin alone turns a group's previews on.
+    for (const role of ['admin', 'user'] as const)
       expect(names(role, false)).toEqual([
         'start',
         'save',
@@ -149,8 +150,8 @@ describe('commands', () => {
         'login',
         'help',
       ])
-      expect(names(role, true)).toEqual(['save', 'usage', 'help'])
-    }
+    expect(names('user', true)).toEqual(['p', 'usage', 'help'])
+    expect(names('admin', true)).toEqual(['p', 'preview', 'usage', 'help'])
     // In groups, help is the asker's alone.
     expect(
       commandsFor('user', true)
@@ -161,7 +162,7 @@ describe('commands', () => {
       '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。\n/start — 开始使用\n/save — 保存动态\n/p — 预览链接（不保存）\n/usage — 查看收藏库统计\n/passkey — 添加网页登录的通行密钥\n/login — 在浏览器中登录\n/help — 查看使用帮助',
     )
     expect(helpText('admin', true)).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
+      '提到 Bot 并附上支持的平台链接，或使用 /p，查看预览（不保存）；预览下的「收藏」保存到自己的收藏库。\n/p — 预览链接（不保存）\n/preview — 开关本群的链接预览\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
     )
   })
 })

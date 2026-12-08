@@ -17,6 +17,7 @@ import {
   passkeyTokens,
   telegramDeliveries,
   telegramMedia,
+  telegramPreviewChats,
 } from '#db/schema.ts'
 import { getCollection } from '#library/read.ts'
 import { createShare } from '#library/shares.ts'
@@ -198,24 +199,6 @@ function send(from: number, chat: object, text: string, mention = false) {
   return id
 }
 
-/** A group message that mentions the bot, as `@MiddenBot <text>`. */
-function mention(from: number, text: string) {
-  const id = nextId++
-  const full = `@MiddenBot ${text}`
-  pending.push({
-    update_id: id,
-    message: {
-      message_id: id,
-      date: 0,
-      chat: groupChat,
-      from: person(from),
-      text: full,
-      entities: [{ type: 'mention', offset: 0, length: 10 }],
-    },
-  })
-  return id
-}
-
 function press(from: number, chat: object, data: string) {
   const id = nextId++
   pending.push({
@@ -301,10 +284,15 @@ describe('the bot', () => {
       chat_id: GROUP,
       user_id: OWNER,
     })
-    expect(names(member)).toEqual(['save', 'usage', 'help'])
+    expect(names(member)).toEqual(['p', 'preview', 'usage', 'help'])
     // Help is for the asker alone: the group does not see their /help.
     expect(member.body.commands).toEqual([
-      { command: 'save', description: '保存动态' },
+      { command: 'p', description: '预览链接（不保存）' },
+      {
+        command: 'preview',
+        description: '开关本群的链接预览',
+        is_ephemeral: true,
+      },
       { command: 'usage', description: '查看收藏库统计' },
       { command: 'help', description: '查看使用帮助', is_ephemeral: true },
     ])
@@ -316,7 +304,7 @@ describe('the bot', () => {
       chat_id: GROUP,
       user_id: VIEWER,
     })
-    expect(names(theirs)).toEqual(['save', 'usage', 'help'])
+    expect(names(theirs)).toEqual(['p', 'usage', 'help'])
   })
 
   test('in private: the admin, a bound user, anyone else once per message', async () => {
@@ -480,18 +468,18 @@ describe('the bot', () => {
     send(OWNER, privateChat(OWNER), '/start')
     await untilSent(3)
     const [userHelp, help, started] = sent()
-    const text =
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助'
+    const intro =
+      '提到 Bot 并附上支持的平台链接，或使用 /p，查看预览（不保存）；预览下的「收藏」保存到自己的收藏库。'
     // Help is the asker's alone.
     expect(userHelp).toMatchObject({
       chat_id: String(GROUP),
-      text,
+      text: `${intro}\n/p — 预览链接（不保存）\n/usage — 查看收藏库统计\n/help — 查看使用帮助`,
       reply_parameters: { message_id: theirs },
       ephemeral_message_parameters: { receiver_user_id: VIEWER },
     })
     expect(help).toMatchObject({
       chat_id: String(GROUP),
-      text,
+      text: `${intro}\n/p — 预览链接（不保存）\n/preview — 开关本群的链接预览\n/usage — 查看收藏库统计\n/help — 查看使用帮助`,
       reply_parameters: { message_id: asked },
       ephemeral_message_parameters: { receiver_user_id: OWNER },
     })
@@ -625,18 +613,35 @@ describe('the bot', () => {
   })
 
   const UUID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
-  /** Lets the delivery worker look again now, not in five seconds. */
-  const due = () =>
+  /** The group's links previewed, as `/preview on` there leaves it. */
+  const listGroup = () =>
     ctx!.db
-      .update(telegramDeliveries)
-      .set({ nextAt: new Date(0) })
+      .insert(telegramPreviewChats)
+      .values({ chatId: String(GROUP), title: 'G', addedAt: new Date() })
       .run()
+  /** A plain group message with a link in it, addressed to nobody. */
+  function post(from: number, url: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      message: {
+        message_id: id,
+        date: 0,
+        chat: groupChat,
+        from: person(from),
+        text: url,
+        entities: [{ type: 'url', offset: 0, length: url.length }],
+      },
+    })
+    return id
+  }
 
-  test('in a group: progress and errors are the asker’s alone, the result everyone’s', async () => {
+  test('a link posted in a group whose links are previewed: progress and errors are the poster’s alone, the preview everyone’s', async () => {
     closeGate()
     await start({ capture: true })
-    const asked = mention(VIEWER, 'https://fake.test/p/1')
-    // Its progress: to the asker alone, replying to their message.
+    listGroup()
+    const asked = post(VIEWER, 'https://fake.test/p/1')
+    // Its progress: to the poster alone, replying to their message.
     await expect.poll(() => sent().length, { timeout: 3000 }).toBe(1)
     const [progress] = sent()
     expect(progress).toMatchObject({
@@ -654,14 +659,13 @@ describe('the bot', () => {
       .toEqual(expect.any(Number))
     const delivery = ctx!.db.select().from(telegramDeliveries).get()!
     expect(delivery).toMatchObject({
+      kind: 'preview',
       receiverId: String(VIEWER),
       ephemeral: true,
       messageId: expect.any(Number),
     })
-    // Done: the asker's progress goes, the post is everyone's.
+    // Done: the poster's progress goes, the preview is everyone's.
     openGate()
-    await ctx!.queue.drain()
-    due()
     await expect.poll(() => sent().length, { timeout: 3000 }).toBe(2)
     expect(calls('deleteEphemeralMessage').map((c) => c.body)).toEqual([
       {
@@ -681,12 +685,11 @@ describe('the bot', () => {
     expect(result).not.toHaveProperty('ephemeral_message_parameters')
     expect(result.text).not.toMatch(UUID)
     expect(JSON.stringify(result.rich_message)).not.toContain('blockquote')
-    // Its buttons are under it, not in it: links, the ids in them alone.
-    expect(result.buttons.flat().map((b) => b.text)).toEqual([
-      '原帖',
-      '在小程序中打开',
-    ])
+    // Its buttons are under it, not in it.
+    expect(result.buttons.flat().map((b) => b.text)).toEqual(['原帖', '收藏'])
     expect(JSON.stringify(result.rich_message)).not.toContain('"buttons"')
+    // Nothing is saved.
+    expect(ctx!.db.select().from(captures).all()).toEqual([])
     // An error is the asker's alone too.
     send(OWNER, groupChat, '/login@MiddenBot', true)
     await untilSent(3)
@@ -697,9 +700,10 @@ describe('the bot', () => {
     })
   })
 
-  test('a group whose bot Telegram takes no ephemeral messages from (not its admin): the asker’s messages are dropped, never shown to the group; results still are', async () => {
+  test('a group whose bot Telegram takes no ephemeral messages from (not its admin): the poster’s messages are dropped, never shown to the group; previews still are', async () => {
     closeGate()
     await start({ capture: true })
+    listGroup()
     telegram.reply = (call) =>
       call.method === 'getUpdates'
         ? { result: pending.splice(0) }
@@ -717,8 +721,8 @@ describe('the bot', () => {
       ['sendRichMessage', receiver],
       ['sendMessage', receiver],
     ])
-    // A capture's progress too; the delivery stops trying.
-    const asked = mention(VIEWER, 'https://fake.test/p/1')
+    // A preview's progress too; the delivery stops trying.
+    const asked = post(VIEWER, 'https://fake.test/p/1')
     await expect
       .poll(
         () => ctx!.db.select().from(telegramDeliveries).get()?.receiverRefused,
@@ -730,20 +734,9 @@ describe('the bot', () => {
       receiverId: String(VIEWER),
       messageId: null,
     })
-    // Looked at again: still nothing sent.
-    due()
-    await expect
-      .poll(
-        () => ctx!.db.select().from(telegramDeliveries).get()!.nextAt.getTime(),
-        { timeout: 3000 },
-      )
-      .toBeGreaterThan(0)
-    expect(sent()).toHaveLength(4)
     expect(shown()).toEqual([])
-    // The result is everyone's, as ever: a message of its own.
+    // The preview is everyone's, as ever: a message of its own.
     openGate()
-    await ctx!.queue.drain()
-    due()
     await expect.poll(() => shown().length, { timeout: 3000 }).toBe(1)
     expect(shown()[0]).toMatchObject({
       chat_id: String(GROUP),
@@ -1306,6 +1299,30 @@ describe('the library in other chats', () => {
     send(OWNER, groupChat, '/help@MiddenBot', true)
     await untilSent(3)
     expect(sent()[2]!.text).toContain('/help')
+  })
+
+  test('in a group whose links are previewed, anyone’s public midden link is previewed; nothing beyond it', async () => {
+    const [first] = await saved()
+    ctx!.db
+      .insert(telegramPreviewChats)
+      .values({ chatId: String(GROUP), title: 'G', addedAt: new Date() })
+      .run()
+    const share = createShare(ctx!.db, { target: 'collection', id: first! })
+    const asked = post(STRANGER, `${WEB}s/${share.slug}`)
+    await untilSent(1)
+    expect(sent()[0]).toMatchObject({
+      chat_id: String(GROUP),
+      reply_parameters: { message_id: asked },
+      text: 'Author：\nhello',
+    })
+    expect(sent()[0]).not.toHaveProperty('ephemeral_message_parameters')
+    // A link into the library itself: not theirs to see.
+    post(STRANGER, `${WEB}collection/${first}`)
+    await untilSent(2)
+    expect(sent()[1]).toMatchObject({
+      text: '这个链接的内容不存在、已不再公开，或你没有权限查看。',
+      ephemeral_message_parameters: { receiver_user_id: STRANGER },
+    })
   })
 
   test('a midden link in a group with pictures: one rich message, a collage of them, the text and its buttons under it', async () => {

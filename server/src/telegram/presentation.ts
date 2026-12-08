@@ -40,6 +40,8 @@ export interface CommandInfo {
   users: boolean
   /** In groups too. */
   groups: boolean
+  /** In groups alone (it is about the group). */
+  groupsOnly?: boolean
   /**
    * In groups, its answer is for whoever asked alone (`is_ephemeral` in the
    * group's command menu); otherwise everyone there sees it.
@@ -49,9 +51,20 @@ export interface CommandInfo {
 
 export const COMMANDS: CommandInfo[] = [
   { name: 'start', description: '开始使用', users: true, groups: false },
-  { name: 'save', description: '保存动态', users: true, groups: true },
+  // In groups links are only previewed; saving is the 「收藏」 button's.
+  { name: 'save', description: '保存动态', users: true, groups: false },
   // A link shown without being saved (`capture/preview.ts`).
-  { name: 'p', description: '预览链接（不保存）', users: true, groups: false },
+  { name: 'p', description: '预览链接（不保存）', users: true, groups: true },
+  // Members' links previewed in this group (`preview-chats.ts`).
+  {
+    name: 'preview',
+    description: '开关本群的链接预览',
+    users: false,
+    groups: true,
+    groupsOnly: true,
+    // Its answers are the admin's alone (Q21): so is their command.
+    ephemeral: true,
+  },
   // The site-wide totals, read-only: the same for everyone who may ask.
   { name: 'usage', description: '查看收藏库统计', users: true, groups: true },
   {
@@ -78,15 +91,16 @@ export const COMMANDS: CommandInfo[] = [
 /** The commands `role` may use in a private chat or a group. */
 export function commandsFor(role: BotRole, group: boolean): CommandInfo[] {
   return COMMANDS.filter(
-    (c) => (role === 'admin' || c.users) && (!group || c.groups),
+    (c) => (role === 'admin' || c.users) && (group ? c.groups : !c.groupsOnly),
   )
 }
 
 export function helpText(role: BotRole, group: boolean): string {
   const lines = [
-    // A forward is read in private only (`forwards.ts`).
+    // A forward is read in private only (`forwards.ts`); in groups links
+    // are only previewed.
     group
-      ? '发送支持的平台链接保存内容（每次最多 200 个）。'
+      ? '提到 Bot 并附上支持的平台链接，或使用 /p，查看预览（不保存）；预览下的「收藏」保存到自己的收藏库。'
       : '发送支持的平台链接保存内容（每次最多 200 个），或转发频道的动态。',
   ]
   for (const command of commandsFor(role, group))

@@ -88,9 +88,10 @@ export interface Deliverer {
 }
 
 /**
- * Queue a submission's messages to a chat; one delivery per chat. In a
- * group, `receiverId` is who asked: its progress and errors are theirs
- * alone.
+ * Queue a submission's messages to a chat; one delivery per chat. With
+ * `group`, `receiverId` is who asked: its progress and errors are theirs
+ * alone (ephemeral). Without it, in a group too (a preview asked aloud),
+ * everything is everyone's, the progress edited into the result.
  */
 export function enqueueDelivery(
   ctx: Pick<AccountsContext, 'db' | 'now'>,
@@ -450,8 +451,9 @@ export class DeliveryWorker {
   /**
    * A link previewed (`link_previews`): progress while it is fetched, then
    * the link as a capture's result shows it, edited from the progress where
-   * the chat saw that (in private), or, in a group, published after the
-   * asker's progress goes; a failure is the asker's, as a capture's is.
+   * the chat saw that (in private, or asked aloud in a group), or published
+   * after the poster's ephemeral progress goes (a link posted in a group);
+   * a failure is wherever the progress was, as a capture's is.
    */
   async #preview(delivery: Delivery): Promise<boolean | number> {
     const row = loadPreview(this.#d.ctx.db, delivery.ref)

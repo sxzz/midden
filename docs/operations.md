@@ -305,6 +305,27 @@ Telegram 频道用一个 Telegram 用户账号读取（MTProto，库是 teleprot
 - 任务日志中 Telegram 的请求记为 `upstream`，`provider` 为 `telegram`、`operation` 为方法名（如 `messages.getHistory`），没有地址；会话、登录 token 和密码从不出现在日志中。
 - teleproto 不随 Renovate 自动合并（`.github/renovate.json5`），它的更新 PR 需要人看过再合并。
 
+## Telegram 群组预览
+
+在一个群里开启后，成员发的支持的平台链接都会得到预览（不保存），预览下的「收藏」让管理员和绑定了 Telegram 的用户以自己保存。结构见架构文档「链接预览」。
+
+### 开启
+
+1. 把 Bot 拉进群（管理员本人拉进去时 Bot 会私信提示下一步）。
+2. 把 Bot 设为这个群的管理员，不需要勾选任何权限。这样 Bot 能看到成员的消息，也能给发链接的人发只有他看得到的进度和失败原因。
+3. 管理员在群里发 `/preview on`。Bot 只回答管理员本人（ephemeral 消息，群里看不到；Telegram 不收时改为私信）：本群已开启；回答里有「Bot 看不到成员的消息」时，说明第 2 步没有做到。
+4. 关闭：群里发 `/preview off`。查看状态：群里发 `/preview`。Bot 被移出群时自动关闭，并私信管理员。
+
+### 隐私模式
+
+不想把 Bot 设为管理员时，也可以在 BotFather 中 `/setprivacy` → 选这个 Bot → Disable，然后把 Bot 移出群再重新拉进来（隐私模式的改动只对之后加入的群生效）。不推荐：关掉隐私模式后 Bot 会收到它所在的每个群的全部消息，而且不是管理员的 Bot 发不了只给一个人看的消息，被动预览的进度和失败就没有了，预览本身照常公开发出。
+
+### 限制
+
+- 每个群每 5 分钟最多 5 个预览、每小时 20 个；每个成员每 10 分钟 5 个；一条消息最多 3 个链接。同一个链接在同一个群 24 小时内只自动预览一次。管理员不受这些限制。这些计数只在网页进程的内存中，重启后清零。
+- 需要采集账号的平台（Instagram、Threads、Telegram）用管理员选中的账号，每个账号每小时最多为管理员以外的人预览 30 个链接；X 只用 FxTwitter，不借账号。
+- 「后台任务」全部暂停时不预览。
+
 ## 依赖更新
 
 Renovate（账号级安装的 GitHub App）按 `.github/renovate.json5` 每周开一批 PR：配置继承 `github>sxzz/renovate-config`（每周、非主版本合并为一个 PR），并开启 `automerge`。PR 的 test 工作流通过后自动合并，合并到 `main` 即触发上面的自动部署。`third_party/**`（Atmosphere 的固定提交与补丁）不在更新范围内，按 `third_party/atmosphere-patches/README.md` 手动更新。Renovate 更新 lockfile 时不生成 Atmosphere，只靠仓库中的 `third_party/atmosphere/package.json` 解析这个工作区包。teleproto（Telegram 采集账号的会话经它使用）仍会有更新 PR，但不自动合并，看过再合并。GitHub Actions 的更新保持开启：工作流按提交摘要固定并带版本注释，Renovate 会同时更新摘要和注释。

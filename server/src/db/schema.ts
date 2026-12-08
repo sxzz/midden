@@ -2023,6 +2023,23 @@ export const telegramChats = sqliteTable(
 )
 
 /**
+ * Groups whose members' links the bot previews (`telegram/preview-chats.ts`):
+ * turned on by the admin's `/preview on` there, off by `/preview off`, or
+ * gone with the bot. Keyed by the group alone: a supergroup it became
+ * (`migrate_to_chat_id`) takes the row over.
+ */
+export const telegramPreviewChats = sqliteTable('telegram_preview_chats', {
+  chatId: text().primaryKey(),
+  title: text().notNull(),
+  username: text(),
+  // Whether the bot was last known unable to read members' messages there
+  // (privacy mode on, and not the group's admin): it previews nothing
+  // that is not addressed to it.
+  hidden: bool().notNull().default(false),
+  addedAt: timestamp().notNull(),
+})
+
+/**
  * Links fetched to be shown in Telegram without being saved
  * (`#capture/preview.ts`): what the platform returned, validated as a
  * capture's would be, for a day; the row itself for a month, so that a

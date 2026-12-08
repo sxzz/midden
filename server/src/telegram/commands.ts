@@ -22,7 +22,6 @@ import { appURL, miniAppLink } from './links.ts'
 import { parseLoginStart, type LoginStart } from './login-start.ts'
 import {
   COMMANDS,
-  commandsFor,
   helpText,
   type BotRole,
   type Keyboard,
@@ -32,6 +31,7 @@ import { PREVIEWS } from './previews.ts'
 import { formatBytes } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Principal } from '#users/principal.ts'
+import type { GroupLimits } from './group-limits.ts'
 import type { MessageEntity } from 'grammy/types'
 
 /** Who sent a message: the admin, or a user whose Telegram is bound. */
@@ -77,10 +77,18 @@ export interface Reply {
    * expire.
    */
   unsent?: () => void
+  /**
+   * In a group, the asker's alone, which Telegram may refuse as an
+   * ephemeral message: then it goes to their private chat as this
+   * instead, never to the group. Without it, it is dropped.
+   */
+  privately?: string
 }
 
 export interface CommandContext {
   ctx: AccountsContext
+  /** How many links are previewed in groups; none counted without it. */
+  limits?: GroupLimits
   webAppUrl?: string
   /** The bot's username while the Mini App can sign in; its buttons need it. */
   miniApp?: string
@@ -170,10 +178,11 @@ export function handle(c: CommandContext, request: Request): Reply {
   const { sender } = request
   if (!sender) return stranger(c)
   const info = COMMANDS.find((command) => command.name === request.command)
-  if (info && !commandsFor(sender.role, false).includes(info))
-    return { text: GENERIC }
+  if (info && sender.role !== 'admin' && !info.users) return { text: GENERIC }
   if (request.group && info && !info.groups)
     return { text: '请在私聊中使用此命令。' }
+  if (!request.group && info?.groupsOnly)
+    return { text: '请在群组中使用此命令。' }
   try {
     return run(c, request, sender)
   } catch (error) {
@@ -317,7 +326,7 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
     case 'save':
       return save(c, request)
     case 'p':
-      return preview(c, request, sender)
+      return previewLinks(c, request)
     case 'passkey':
       return passkey(c, sender)
     case 'login':
@@ -365,14 +374,33 @@ function saveChannel(
   }
 }
 
+/** An ask in a group past its previews' limits (`group-limits.ts`). */
+export const GROUP_BUSY = '本群预览太频繁，请稍后再试。'
+
 /**
  * Show links without saving them (`capture/preview.ts`), up to `PREVIEWS`
- * of them: one in the library as it is saved there, any other fetched
- * for the asker. Each is a delivery of its own, its progress edited into
- * it; what cannot be previewed is said at once.
+ * of them: one in the library from its saved version, any other fetched
+ * for the asker (who may be bound to nobody, in a group whose links are
+ * previewed). Each is a delivery of its own.
+ *
+ * In private and when asked aloud in a group (`active`: @Bot, a reply to
+ * it, /p), all is in the open: the progress, a reply to the asker, is
+ * edited into the preview or why not, and what cannot be previewed is
+ * said at once. A link merely posted in a group whose links are previewed
+ * (passive) shows only its preview to everyone; its progress and failure
+ * are the poster's alone, and nothing else is said. In groups, but for the
+ * admin, previews are limited (`GroupLimits`), and a link posted again
+ * within a day is passed over unless asked for.
  */
-function preview(c: CommandContext, request: Request, sender: Sender): Reply {
+export function previewLinks(
+  c: CommandContext,
+  request: Request,
+  active = true,
+): Reply {
   const { ctx } = c
+  const { sender } = request
+  const admin = sender?.role === 'admin'
+  const limits = request.group ? c.limits : undefined
   const seen = new Set<string>()
   const errors: string[] = []
   for (const link of request.links) {
@@ -384,29 +412,65 @@ function preview(c: CommandContext, request: Request, sender: Sender): Reply {
     }
     if (seen.has(identity)) continue
     if (seen.add(identity).size > PREVIEWS) break
+    const room = limits?.room(request.chatId, request.from, identity, {
+      exempt: admin,
+      repeat: !active,
+    })
+    if (room === 'seen') continue
+    if (room === 'busy') {
+      errors.push(GROUP_BUSY)
+      break
+    }
     const saved = platformCollection(ctx, link)
     try {
       const ref =
         saved ??
         requestPreview(ctx, {
           url: link,
-          userId: sender.userId,
-          admin: sender.role === 'admin',
+          userId: sender?.userId ?? null,
+          admin,
         }).id
       enqueueDelivery(ctx, {
         kind: saved ? 'preview_saved' : 'preview',
         ref,
-        chatId: request.chatId,
+        ...previewTarget(request, active),
       })
+      limits?.count(request.chatId, request.from, identity, admin)
     } catch (error) {
       errors.push(isAppError(error) ? error.message : safeError(error))
     }
   }
-  if (errors.length) return { text: errors.join('\n') }
-  if (!request.links.length) return { text: '请在 /p 后附上要预览的链接。' }
+  if (request.group && !active) {
+    if (errors.length)
+      ctx.logger.debug(
+        { chat: request.chatId, errors },
+        'telegram group links not previewed',
+      )
+    return {}
+  }
+  // Asked aloud in a group: answered aloud.
+  const aloud = request.group ? { public: true } : {}
+  if (errors.length) return { ...aloud, text: [...new Set(errors)].join('\n') }
+  if (!request.links.length)
+    return { ...aloud, text: '请在 /p 后附上要预览的链接。' }
   // Links, none of them one a platform takes: as when sent to be saved.
-  if (!seen.size) return { text: UNSUPPORTED }
+  if (!seen.size) return { ...aloud, text: UNSUPPORTED }
   return {}
+}
+
+/** Where a preview's messages go: see `previewLinks`. */
+function previewTarget(request: Request, active: boolean) {
+  if (!request.group) return { chatId: request.chatId }
+  // Nobody else sees an ephemeral ask, so nothing everyone sees replies
+  // to it.
+  const replyTo = request.ephemeralId ? undefined : request.messageId
+  if (active && !request.ephemeralId) return { chatId: request.chatId, replyTo }
+  return {
+    chatId: request.chatId,
+    group: true,
+    replyTo,
+    receiverId: request.from === undefined ? undefined : String(request.from),
+  }
 }
 
 /**

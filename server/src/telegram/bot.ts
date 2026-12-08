@@ -6,10 +6,12 @@ import {
   type Context,
 } from 'grammy'
 import { middenLink } from '#library/link-lookup.ts'
+import { PUBLIC } from '#users/principal.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import {
   BIND_FIRST,
   handle,
+  previewLinks,
   principalOf,
   type Reply,
   type Request,
@@ -17,6 +19,7 @@ import {
 } from './commands.ts'
 import { DeliveryWorker } from './delivery.ts'
 import { forwardOf } from './forwards.ts'
+import { GroupLimits } from './group-limits.ts'
 import {
   BIND_BUTTON,
   chosenResult,
@@ -31,6 +34,11 @@ import {
 } from './inline.ts'
 import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
+import {
+  previewChatMember,
+  PreviewChats,
+  previewCommand,
+} from './preview-chats.ts'
 import { middenOrigins, previewInGroup, SAVE_PREVIEW } from './previews.ts'
 import {
   description,
@@ -335,7 +343,15 @@ export async function startBot(
     bot: username,
   }
 
+  const previewChats = new PreviewChats(ctx.db)
+  const limits = new GroupLimits(ctx.now)
+  const botSelf = {
+    id: bot.botInfo.id,
+    readsAll: bot.botInfo.can_read_all_group_messages === true,
+  }
+
   const commandContext = {
+    limits,
     ctx,
     webAppUrl: options.webAppUrl,
     miniApp,
@@ -396,7 +412,12 @@ export async function startBot(
       } catch {
         logger.warn('links of an unsent reply were left to expire')
       }
-      // The asker's alone is never shown to the group instead: dropped.
+      // The asker's alone is never shown to the group instead: sent to
+      // them in private when it says how, otherwise dropped.
+      if (ephemeral && isRefused(error) && result.privately) {
+        await send({ chatId: String(trigger.from) }, { text: result.privately })
+        return
+      }
       if (ephemeral && isRefused(error)) {
         logger.debug(
           { error_code: 400 },
@@ -410,15 +431,26 @@ export async function startBot(
 
   bot.on('message', async (update: Context) => {
     const message = update.message!
+    // A group become a supergroup: its previews go on there.
+    if (message.migrate_to_chat_id) {
+      const from = String(message.chat.id)
+      const to = String(message.migrate_to_chat_id)
+      previewChats.move(from, to)
+      limits.move(from, to)
+      return
+    }
     const chat = usableChat(message, update.from)
     if (!chat) return
     const sender = senderOf(ctx, update.from!.id, owner)
     const group = chat === 'group'
+    const chatId = String(message.chat.id)
     // In groups the bot answers the admin and bound users, each as
-    // themselves (Q142), and only when addressed.
-    if (group && !sender) return
+    // themselves (Q142), when addressed; in a group whose links it
+    // previews (`/preview on`), everyone's links.
+    const listed = group && previewChats.has(chatId)
+    if (group && !sender && !listed) return
     const member = `member:${message.chat.id}:${update.from!.id}`
-    if (group && !scoped.has(member))
+    if (group && sender && !scoped.has(member))
       scope(
         member,
         {
@@ -426,7 +458,7 @@ export async function startBot(
           chat_id: message.chat.id,
           user_id: update.from!.id,
         },
-        botCommands(sender!.role, true),
+        botCommands(sender.role, true),
       )
     else if (
       !group &&
@@ -442,8 +474,8 @@ export async function startBot(
     const origins = middenOrigins(previews)
     const isMidden = (link: string) => !!middenLink(link, origins, username)
     if (group && !ephemeralId && !text.trimStart().startsWith('/')) {
-      // A bound person's post in a group, addressed or not: each of its
-      // midden links, previewed for everyone.
+      // A post in a group, addressed or not: each of its midden links,
+      // previewed for everyone; someone bound to nobody sees only shares.
       const midden = messageLinks(message)
         .filter(validLink)
         .flatMap((link) => middenLink(link, origins, username) ?? [])
@@ -453,17 +485,51 @@ export async function startBot(
           {
             api: bot.api,
             media,
-            chatId: String(message.chat.id),
+            chatId,
             messageId: message.message_id,
             from: update.from!.id,
-            principal: principalOf(sender!),
+            principal: sender ? principalOf(sender) : PUBLIC,
           },
           midden,
         )
     }
+    // Asked aloud in a group: @Bot, `/command@Bot`, a reply to the bot, or
+    // an ephemeral command; any other post is passive.
+    let toBot = false
     if (group) {
       const addressed = addressedText(message, username)
-      if (!addressed.addressed && !ephemeralId) return
+      toBot =
+        !addressed.addressed &&
+        message.reply_to_message?.from?.id === botSelf.id
+      if (!addressed.addressed && !toBot && !ephemeralId) {
+        if (listed)
+          await reply(
+            {
+              chatId,
+              group,
+              messageId: message.message_id,
+              from: update.from!.id,
+            },
+            previewLinks(
+              commandContext,
+              {
+                command: 'p',
+                arg: '',
+                group,
+                chatId,
+                messageId: message.message_id,
+                from: update.from!.id,
+                updateId: update.update.update_id,
+                links: messageLinks(message).filter(
+                  (link) => validLink(link) && !isMidden(link),
+                ),
+                sender,
+              },
+              false,
+            ),
+          )
+        return
+      }
       text = addressed.text
     }
     const [first = '', ...rest] = text.trim().split(FIELDS)
@@ -476,7 +542,9 @@ export async function startBot(
       command = name
       arg = rest.join(' ').trim()
     }
-    const links = threadLinks(message).filter(
+    // A reply to the bot is about its own message, not the links in what
+    // the bot said.
+    const links = (toBot ? messageLinks(message) : threadLinks(message)).filter(
       (link) => validLink(link) && !isMidden(link),
     )
     // A message forwarded in private is about where it came from.
@@ -494,11 +562,13 @@ export async function startBot(
       COMMANDS.every((c) => c.name !== command)
     )
       return
+    // In a group, a link is previewed, never saved (Q18).
+    if (group && !first.startsWith('/')) command = 'p'
     const request: Request = {
       command,
       arg,
       group,
-      chatId: String(message.chat.id),
+      chatId,
       messageId: message.message_id,
       ...(ephemeralId ? { ephemeralId } : {}),
       from: update.from!.id,
@@ -508,10 +578,36 @@ export async function startBot(
       ...(forward && command === 'save' ? { forward } : {}),
       sender,
     }
-    await reply(
-      { ...request, from: update.from!.id },
-      handle(commandContext, request),
-    )
+    const trigger = { ...request, from: update.from!.id }
+    // Anyone may ask for a preview in a group whose links are previewed.
+    if (group && command === 'p') {
+      await reply(trigger, previewLinks(commandContext, request))
+      return
+    }
+    if (group && !sender) return
+    if (group && command === 'preview' && sender?.role === 'admin') {
+      await reply(
+        trigger,
+        await previewCommand(
+          {
+            api: bot.api,
+            chats: previewChats,
+            platforms: ctx.platforms,
+            bot: botSelf,
+          },
+          {
+            id: message.chat.id,
+            title: ('title' in message.chat && message.chat.title) || '',
+            ...('username' in message.chat && message.chat.username
+              ? { username: message.chat.username }
+              : {}),
+          },
+          arg,
+        ),
+      )
+      return
+    }
+    await reply(trigger, handle(commandContext, request))
   })
 
   bot.on('callback_query:data', async (update) => {
@@ -659,6 +755,16 @@ export async function startBot(
       'telegram bot membership changed',
     )
     chatMemberChanged(ctx.db, botId, owner, change)
+    const notice = previewChatMember(previewChats, change, {
+      owner,
+      readsAll: botSelf.readsAll,
+    })
+    if (notice)
+      bot.api
+        .sendMessage(Number(owner), notice)
+        .catch((error: unknown) =>
+          logger.warn({ err: error }, 'telegram preview chat notice failed'),
+        )
   })
 
   bot.catch((error) =>

@@ -651,7 +651,7 @@ describe('telegram commands', () => {
     expect(
       handle(c, request(admin, { command: 'help', group: true })).text,
     ).toBe(
-      '发送支持的平台链接保存内容（每次最多 200 个）。\n/save — 保存动态\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
+      '提到 Bot 并附上支持的平台链接，或使用 /p，查看预览（不保存）；预览下的「收藏」保存到自己的收藏库。\n/p — 预览链接（不保存）\n/preview — 开关本群的链接预览\n/usage — 查看收藏库统计\n/help — 查看使用帮助',
     )
     // Without the Mini App, no button.
     expect(

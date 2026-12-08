@@ -1,7 +1,7 @@
 // Links previewed without being saved (/p), against a fake Telegram and a
 // made-up platform whose fetches the real queue runs.
 import { Buffer } from 'node:buffer'
-import { count } from 'drizzle-orm'
+import { count, eq } from 'drizzle-orm'
 import { pino } from 'pino'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { captureHandlers } from '#capture/handlers.ts'
@@ -15,6 +15,7 @@ import {
   linkPreviews,
   submissions,
   telegramDeliveries,
+  telegramPreviewChats,
 } from '#db/schema.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
@@ -597,5 +598,386 @@ describe('a preview as a collection', () => {
       previewView({ ctx: c }, { ...row(null), payload: null }),
     ).toBeUndefined()
     c.queue.stop().catch(() => {})
+  })
+})
+
+describe('in groups', { timeout: 15_000 }, () => {
+  const BOT = { id: 42, is_bot: true, first_name: 'Midden' }
+  /**
+   * A group message: a link merely posted, or asked aloud (@Bot, a reply
+   * to the bot, a command).
+   */
+  function say(
+    from: number,
+    text: string,
+    how: { mention?: boolean; replyToBot?: boolean; chat?: object } = {},
+  ) {
+    const id = nextId++
+    const full = how.mention ? `@MiddenBot ${text}` : text
+    const entities: { type: string; offset: number; length: number }[] = [
+      ...full.matchAll(/https?:\/\/\S+/g),
+    ].map((m) => ({ type: 'url', offset: m.index, length: m[0].length }))
+    if (how.mention)
+      entities.unshift({ type: 'mention', offset: 0, length: 10 })
+    if (full.startsWith('/'))
+      entities.unshift({
+        type: 'bot_command',
+        offset: 0,
+        length: full.split(' ', 1)[0]!.length,
+      })
+    pending.push({
+      update_id: id,
+      message: {
+        message_id: id,
+        date: 0,
+        chat: how.chat ?? groupChat,
+        from: person(from),
+        text: full,
+        entities,
+        ...(how.replyToBot
+          ? {
+              reply_to_message: {
+                message_id: 1,
+                date: 0,
+                chat: groupChat,
+                from: BOT,
+                text: `Author：\nhello ${POST}`,
+              },
+            }
+          : {}),
+      },
+    })
+    return id
+  }
+  /** The group's links previewed, as `/preview on` leaves it. */
+  const listGroup = (c: AccountsContext) =>
+    c.db
+      .insert(telegramPreviewChats)
+      .values({ chatId: String(GROUP), title: 'G', addedAt: new Date() })
+      .run()
+  const sends = () =>
+    telegram.calls.filter(
+      (call) =>
+        call.method === 'sendMessage' || call.method === 'sendRichMessage',
+    )
+  /** Time for anything else to be sent: a message in private, answered. */
+  async function settle() {
+    const before = shown().length
+    send(OWNER, '/p')
+    await eventually(() => shown().length).toBe(before + 1)
+  }
+
+  test('asked aloud: progress for everyone, replying to the asker, edited into the preview; nothing saved, even for a bound user', async () => {
+    const { ctx, fetch } = await start()
+    fetch.current = async (req) => {
+      await eventually(() => shown().length).toBe(1)
+      return answer(req)
+    }
+    const asked = say(VIEWER, POST, { mention: true })
+    await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+    const [progress] = sends()
+    expect(progress!.body).toMatchObject({
+      chat_id: String(GROUP),
+      reply_parameters: { message_id: asked },
+    })
+    expect(progress!.body).not.toHaveProperty('ephemeral_message_parameters')
+    expect(readMessage(progress!.body).text).toBe(`正在获取预览…\n${POST}`)
+    expect(shown().at(-1)).toMatchObject({ method: 'editMessageText' })
+    expect(rows(ctx, captures)).toBe(0)
+    expect(rows(ctx, linkPreviews)).toBe(1)
+  })
+
+  test('asked aloud, a failure is everyone’s too, in place of the progress', async () => {
+    const { fetch } = await start()
+    fetch.current = async () => {
+      await eventually(() => sends().length).toBe(1)
+      throw new FakeFailure(status.NOT_FOUND, '动态不存在')
+    }
+    say(OWNER, `/p@MiddenBot ${POST}`)
+    await eventually(() => shown().at(-1)).toMatchObject({
+      method: 'editMessageText',
+      text: `预览失败\n输入：${POST}\n动态不存在`,
+    })
+    for (const call of sends())
+      expect(call.body).not.toHaveProperty('ephemeral_message_parameters')
+  })
+
+  test('a reply to the bot asks aloud, for the links of the reply alone', async () => {
+    const { ctx } = await start()
+    say(VIEWER, '好看', { replyToBot: true })
+    say(VIEWER, 'https://fake.test/p/2', { replyToBot: true })
+    await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+    expect(
+      ctx.db
+        .select({ url: linkPreviews.url })
+        .from(linkPreviews)
+        .all()
+        .map((r) => r.url),
+    ).toEqual(['https://fake.test/p/2'])
+  })
+
+  test('where links are not previewed, a link merely posted, or anyone bound to nobody, gets nothing', async () => {
+    const { ctx } = await start()
+    say(VIEWER, POST)
+    say(STRANGER, POST, { mention: true })
+    say(STRANGER, `/p@MiddenBot ${POST}`)
+    await settle()
+    expect(rows(ctx, linkPreviews)).toBe(0)
+    expect(sends().map((c) => c.body.chat_id)).not.toContain(String(GROUP))
+  })
+
+  test('where links are previewed, anyone’s posted link: the progress and a failure theirs alone, the preview everyone’s', async () => {
+    const { ctx, fetch } = await start()
+    listGroup(ctx)
+    // The platform answers once the progress shows.
+    fetch.current = async (req) => {
+      await eventually(() => sends().length).toBe(1)
+      return answer(req)
+    }
+    const asked = say(STRANGER, POST)
+    await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+    const [progress, result] = sends()
+    expect(progress!.body).toMatchObject({
+      chat_id: String(GROUP),
+      reply_parameters: { message_id: asked },
+      ephemeral_message_parameters: { receiver_user_id: STRANGER },
+    })
+    expect(result!.body.chat_id).toBe(String(GROUP))
+    expect(JSON.parse(String(result!.body.reply_parameters))).toEqual({
+      message_id: asked,
+    })
+    expect(result!.body).not.toHaveProperty('ephemeral_message_parameters')
+    // Asked for by nobody bound.
+    expect(ctx.db.select().from(linkPreviews).get()?.userId).toBeNull()
+    // A failure: the poster's alone.
+    fetch.current = async () => {
+      await eventually(() => sends().length).toBe(3)
+      throw new FakeFailure(status.NOT_FOUND, '动态不存在')
+    }
+    say(STRANGER, 'https://fake.test/p/2')
+    await eventually(() => sends().at(-1)?.body).toMatchObject({
+      ephemeral_message_parameters: { receiver_user_id: STRANGER },
+    })
+    await eventually(
+      () => calls('editEphemeralMessageText').at(-1)?.body,
+    ).toMatchObject({ chat_id: String(GROUP), receiver_user_id: STRANGER })
+    expect(
+      readMessage(calls('editEphemeralMessageText').at(-1)!.body).text,
+    ).toBe('预览失败\n输入：https://fake.test/p/2\n动态不存在')
+    // Asked aloud by someone bound to nobody: in the open.
+    fetch.current = answer
+    const aloud = say(STRANGER, 'https://fake.test/p/3', { mention: true })
+    await eventually(
+      () =>
+        ctx.db
+          .select()
+          .from(telegramDeliveries)
+          .where(eq(telegramDeliveries.replyTo, aloud))
+          .get()?.state,
+    ).toBe('done')
+    expect(
+      ctx.db
+        .select()
+        .from(telegramDeliveries)
+        .where(eq(telegramDeliveries.replyTo, aloud))
+        .get(),
+    ).toMatchObject({ group: false, receiverId: null })
+    expect(sends().at(-1)!.body).not.toHaveProperty(
+      'ephemeral_message_parameters',
+    )
+  })
+
+  test('a link posted again within a day is passed over, unless asked for or posted by the admin; unsupported links say nothing', async () => {
+    const { ctx } = await start()
+    listGroup(ctx)
+    const deliveries = () => rows(ctx, telegramDeliveries)
+    say(STRANGER, `${POST} https://elsewhere.test/x`)
+    await eventually(deliveries).toBe(1)
+    say(VIEWER, POST)
+    await settle()
+    expect(deliveries()).toBe(1)
+    say(VIEWER, POST, { mention: true })
+    await eventually(deliveries).toBe(2)
+    say(OWNER, POST)
+    await eventually(deliveries).toBe(3)
+  })
+
+  test('past the group’s limits, a posted link gets nothing, one asked aloud is told so; the admin is not counted', async () => {
+    const { ctx } = await start()
+    listGroup(ctx)
+    const deliveries = () => rows(ctx, telegramDeliveries)
+    // Five a member, in ten minutes.
+    for (let i = 1; i <= 5; i++) say(STRANGER, `https://fake.test/p/${i}`)
+    await eventually(deliveries).toBe(5)
+    say(STRANGER, 'https://fake.test/p/6')
+    say(STRANGER, 'https://fake.test/p/7', { mention: true })
+    const busy = () =>
+      sends().find(
+        (c) => readMessage(c.body).text === '本群预览太频繁，请稍后再试。',
+      )
+    await eventually(() => busy()?.body.chat_id).toBe(String(GROUP))
+    expect(busy()!.body).not.toHaveProperty('ephemeral_message_parameters')
+    expect(deliveries()).toBe(5)
+    say(OWNER, 'https://fake.test/p/8')
+    await eventually(deliveries).toBe(6)
+  })
+
+  test('/preview, by the admin in the group: every answer theirs alone, with how to let the bot read members’ messages when it cannot', async () => {
+    const { ctx } = await start()
+    let status = 'member'
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'getChatMember'
+          ? { result: { status, user: BOT } }
+          : defaultReply(call)
+    const theirs = { ephemeral_message_parameters: { receiver_user_id: OWNER } }
+    say(OWNER, '/preview@MiddenBot on')
+    await eventually(() => sends().at(-1)?.body).toMatchObject({
+      chat_id: String(GROUP),
+      ...theirs,
+    })
+    expect(readMessage(sends().at(-1)!.body).text).toBe(
+      '本群已开启链接预览：Fake 链接会得到预览，不会保存。\n\nBot 看不到成员的消息：把 Bot 设为本群管理员（不需要任何权限）；或在 BotFather 中 /setprivacy → Disable，再把 Bot 移出、重新加入本群。',
+    )
+    expect(calls('getChatMember')[0]!.body).toMatchObject({
+      chat_id: GROUP,
+      user_id: 42,
+    })
+    expect(ctx.db.select().from(telegramPreviewChats).all()).toMatchObject([
+      { chatId: String(GROUP), title: 'G', hidden: true },
+    ])
+    // Made the group's admin: nothing more to do.
+    status = 'administrator'
+    say(OWNER, '/preview@MiddenBot on')
+    await eventually(() => readMessage(sends().at(-1)!.body).text).toBe(
+      '本群已开启链接预览：Fake 链接会得到预览，不会保存。',
+    )
+    expect(sends().at(-1)!.body).toMatchObject(theirs)
+    expect(ctx.db.select().from(telegramPreviewChats).get()?.hidden).toBe(false)
+    say(OWNER, '/preview@MiddenBot')
+    await eventually(() => readMessage(sends().at(-1)!.body).text).toBe(
+      '本群已开启链接预览。',
+    )
+    expect(sends().at(-1)!.body).toMatchObject(theirs)
+    // Nobody else's: the generic answer, theirs alone.
+    say(VIEWER, '/preview@MiddenBot off')
+    await eventually(() => sends().at(-1)?.body).toMatchObject({
+      ephemeral_message_parameters: { receiver_user_id: VIEWER },
+    })
+    expect(readMessage(sends().at(-1)!.body).text).toBe(
+      '操作失败，使用 /help 查看用法。',
+    )
+    expect(rows(ctx, telegramPreviewChats)).toBe(1)
+    say(OWNER, '/preview@MiddenBot off')
+    await eventually(() => readMessage(sends().at(-1)!.body).text).toBe(
+      '本群已关闭链接预览。',
+    )
+    expect(sends().at(-1)!.body).toMatchObject(theirs)
+    expect(rows(ctx, telegramPreviewChats)).toBe(0)
+    // Nothing the group sees.
+    expect(sends().filter((c) => !c.body.ephemeral_message_parameters)).toEqual(
+      [],
+    )
+    // Only in a group.
+    send(OWNER, '/preview on')
+    await eventually(() => shown().at(-1)?.text).toBe('请在群组中使用此命令。')
+  })
+
+  test('/preview answers Telegram takes no ephemeral message for go to the admin’s private chat, naming the group; never to the group', async () => {
+    const { ctx } = await start()
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.body.ephemeral_message_parameters
+          ? { error_code: 400, description: 'Bad Request: not allowed' }
+          : call.method === 'getChatMember'
+            ? { result: { status: 'member', user: BOT } }
+            : defaultReply(call)
+    const privately = () =>
+      sends().filter((c) => String(c.body.chat_id) === String(OWNER))
+    say(OWNER, '/preview@MiddenBot on')
+    await eventually(() => privately().length).toBe(1)
+    expect(readMessage(privately()[0]!.body).text).toBe(
+      '「G」已开启链接预览：Fake 链接会得到预览，不会保存。\n\nBot 看不到成员的消息：把 Bot 设为「G」管理员（不需要任何权限）；或在 BotFather 中 /setprivacy → Disable，再把 Bot 移出、重新加入「G」。',
+    )
+    expect(rows(ctx, telegramPreviewChats)).toBe(1)
+    say(OWNER, '/preview@MiddenBot off')
+    await eventually(() => privately().length).toBe(2)
+    expect(readMessage(privately()[1]!.body).text).toBe('「G」已关闭链接预览。')
+    say(OWNER, '/preview@MiddenBot')
+    await eventually(() => privately().length).toBe(3)
+    expect(readMessage(privately()[2]!.body).text).toBe(
+      '「G」未开启链接预览，发送 /preview on 开启。',
+    )
+    expect(
+      sends().filter(
+        (c) =>
+          String(c.body.chat_id) === String(GROUP) &&
+          !c.body.ephemeral_message_parameters,
+      ),
+    ).toEqual([])
+  })
+
+  const membership = (old: string, now: string, from = OWNER) =>
+    pending.push({
+      update_id: nextId++,
+      my_chat_member: {
+        chat: groupChat,
+        from: person(from),
+        date: 0,
+        old_chat_member: { status: old, user: BOT },
+        new_chat_member: { status: now, user: BOT },
+      },
+    })
+
+  test('made the group’s admin, the bot reads members’ messages; gone from it, its previews are off, the admin told; added again by the admin, how to turn them on', async () => {
+    const { ctx } = await start()
+    listGroup(ctx)
+    ctx.db.update(telegramPreviewChats).set({ hidden: true }).run()
+    const toOwner = () =>
+      sends()
+        .filter((c) => String(c.body.chat_id) === String(OWNER))
+        .map((c) => readMessage(c.body).text)
+        .filter((text) => text.startsWith('Bot '))
+    membership('member', 'administrator')
+    await eventually(
+      () => ctx.db.select().from(telegramPreviewChats).get()?.hidden,
+    ).toBe(false)
+    membership('administrator', 'kicked', VIEWER)
+    await eventually(toOwner).toEqual([
+      'Bot 已离开「G」，这个群的链接预览已关闭。',
+    ])
+    expect(rows(ctx, telegramPreviewChats)).toBe(0)
+    membership('kicked', 'member')
+    await eventually(() => toOwner().at(-1)).toBe(
+      'Bot 已加入「G」：在群里发送 /preview on 开启链接预览。',
+    )
+    // Someone else adding it: the admin is not told.
+    membership('member', 'left', VIEWER)
+    membership('left', 'member', VIEWER)
+    await settle()
+    expect(toOwner()).toHaveLength(2)
+  })
+
+  test('a group become a supergroup keeps its previews', async () => {
+    const { ctx } = await start()
+    ctx.db
+      .insert(telegramPreviewChats)
+      .values({ chatId: '-5', title: 'G', addedAt: new Date() })
+      .run()
+    pending.push({
+      update_id: nextId++,
+      message: {
+        message_id: nextId++,
+        date: 0,
+        chat: { id: -5, type: 'group', title: 'G' },
+        from: person(OWNER),
+        migrate_to_chat_id: -1005,
+      },
+    })
+    await eventually(
+      () => ctx.db.select().from(telegramPreviewChats).get()?.chatId,
+    ).toBe('-1005')
   })
 })
