@@ -5,6 +5,7 @@ import { watchInstall } from './composables/useInstall'
 import { followStartParam, loadHost } from './host'
 import { followShare } from './share'
 import { trackInput } from './sheet-focus'
+import { trackNavigations, watchStaleChunks } from './stale-chunks'
 import { trackTabs } from './tab-state'
 import { applyTextSize } from './text-size'
 import './style.css'
@@ -22,6 +23,8 @@ document.addEventListener('gesturestart', (event) => event.preventDefault())
 trackInput()
 // Chrome's install prompt may come before the app has mounted.
 watchInstall()
+// A deploy leaves this page's lazy parts behind: it loads again (stale-chunks.ts).
+watchStaleChunks()
 // Text size as it changes; index.html applies the stored one before the first paint.
 applyTextSize()
 // The Mini App's SDK reads its launch data from the address
@@ -36,6 +39,7 @@ void loadHost()
     // Set before the first navigation, which installing the router starts.
     followShare(router)
     trackTabs(router)
+    trackNavigations(router)
     const app = createVaporApp(App).use(router)
     return router.isReady().then(() => app.mount('#app'))
   })

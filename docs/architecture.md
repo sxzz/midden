@@ -895,6 +895,15 @@ Threads 的动态与账号是自己的记录（`threads.post`、`threads.profile
 
 `/healthz` 只反映 HTTP 服务与数据库（执行一次 `SELECT 1`，失败时 503），不看 Bot 的状态。Bot 的状态在 `GET /v1/instance` 的 `bot` 字段：`off`（未配置）、`starting`、`running`、`failed`、`stopped`。
 
+## 升级时的提示
+
+部署会重建网页进程的容器，服务约有 15–60 秒不可用。网页在底部显示一条提示，而不是看起来卡住。
+
+- 连接状态（`web/src/connection.ts`）全应用只有一份，API 客户端（`api.ts`）把每个请求的结果报给它：回答带 `X-Midden-Upgrading` 时是「升级中」；代理的 502/503/504（没有服务器自己的错误正文）或网络错误（设备在线时）是「连不上」；请求等待超过 3 秒时，另外直接问一次 `GET /v1/health`（不需要登录，带 CORS；`/healthz` 没有 CORS，另一个源的网页读不到），它 3 秒内没有成功回答也是「连不上」（网关把请求挂起等新容器时就是这样）。服务器自己的任何回答（带 `X-Midden-Version` 的，包括 404、401）都说明它在。
+- 提示在 `AppToast` 的区域中、在 toast 之上，样式相同，跟随安全区域与底部标签栏（Mini App 与公开页同样）：升级中为「服务器正在升级，大约需要半分钟到1分钟，完成后会自动恢复。」，原因不明时为「服务器可能正在升级，大约需要半分钟到1分钟，完成后会自动恢复。」。显示期间按 1、2、3、5、5… 秒的间隔问 `/v1/health`，成功即隐藏。之后读取失败的内容由 `useRetry` 立即重新读取（只有读取，即 `GET`）；修改不自动重试，照常显示失败的 toast。
+- 新版本：服务器在 `/v1` 的每个回答和 `/healthz` 上用 `X-Midden-Version` 给出 `BUILD_REVISION`（没有设置时不给）。某个回答的版本既不同于这个页面看到的第一个版本、也不同于页面自己的构建（`__BUILD_VERSION__`）时，提示「已更新到新版本」和「刷新页面」，可以关闭（同一个版本不再提示）。不自动刷新：半填的面板、输入的查询、查看器的位置、长列表的滚动位置都会丢失，没有一个检查能可靠地认出它们；旧页面在刷新前仍可使用。
+- 旧构建的懒加载模块：部署之后旧的带哈希的文件不再存在，加载失败时 Vite 发出 `vite:preloadError`，`stale-chunks.ts` 在路由要去的地址上重新加载页面一次；60 秒内再次失败则不再重新加载（记在 `sessionStorage`），错误照常抛出。
+
 ## Telegram Bot
 
 启动（`launchBot`）：`getMe`、管理员私聊的 `setMyCommands`、`default`/`all_private_chats`/`all_group_chats` 三个范围的 `deleteMyCommands`、两次 `setChatMenuButton`、`setMySettings`（打开 inline mode 和 inline feedback，只有它失败时照常启动），每个请求 15 秒超时，全部成功后才开始长轮询（`allowed_updates`：`message`、`callback_query`、`inline_query`、`chosen_inline_result`、`my_chat_member`）和发送 `telegram_deliveries`，所以失败的一次尝试不留下任何在运行的东西。失败（超时、网络错误、5xx、429）后整组重试，间隔从 5 秒起翻倍，最长 5 分钟；Telegram 给出 `retry_after` 且更长时按它等待。日志：每次失败 `telegram bot start failed; retrying`（warn，带 `attempt`、`retryInMs`），成功 `telegram bot started`（带 `attempt`）。Telegram 拒绝请求本身（429 以外的 4xx，如 token 被撤销）时不再重试，记 `telegram bot could not start`（error），状态为 `failed`，服务照常运行，只是没有 Bot。

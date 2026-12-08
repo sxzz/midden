@@ -5,24 +5,16 @@ import {
   type InferResponseType,
   type parseResponse,
 } from 'hono/client'
-import { shallowRef } from 'vue'
+import { API_URL, API_CREDENTIALS as credentials } from './api-url'
+import { markDown, noteAnswer, serverDown, watchRequest } from './connection'
 import { host } from './host'
 import { queryErrorText } from './query-errors'
 import type { Api } from '@midden/server/api'
 
-const TRAILING_SLASHES = /\/+$/
+export { API_URL }
 // A path on the same origin: one slash, not `//host`.
 const SERVER_RELATIVE = /^\/(?!\/)/
 
-/**
- * Where the API is, without a trailing slash: `VITE_API_URL` at build time
- * (`https://api.example.com`), or empty for the page's own origin
- * (the dev server's proxy, a server that serves the app itself).
- */
-export const API_URL: string = (import.meta.env.VITE_API_URL ?? '').replace(
-  TRAILING_SLASHES,
-  '',
-)
 /** The API's address as an agent is given it: always absolute. */
 export const apiAddress = () => API_URL || location.origin
 
@@ -31,12 +23,7 @@ export const OFFLINE = '离线'
 export const MAINTENANCE = '停机维护中'
 export const UNREACHABLE = '无法连接服务器'
 
-/**
- * Whether the server is away (stopped for a deploy, or not reached at all)
- * as last asked: then what failed is read again by itself, at growing
- * intervals, and at once when it answers again (useRetry).
- */
-export const serverDown = shallowRef(false)
+export { serverDown }
 
 /**
  * A request that got no answer, in the app's words: this device offline,
@@ -46,25 +33,28 @@ export const serverDown = shallowRef(false)
 export function networkError(e: unknown) {
   if (!(e instanceof TypeError)) return e
   if (globalThis.navigator?.onLine === false) return new APIError(0, OFFLINE)
-  serverDown.value = true
+  markDown()
   return new APIError(0, UNREACHABLE)
 }
 
 /** The server's `/v1` API, typed from its route definitions. */
 export const client = hc<Api>(`${API_URL}/v1`, {
   fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+    const settled = watchRequest()
     try {
       // Ahead of images and video, which share the same connection. The
       // session cookie is the API host's, sent to it from this origin too.
       const response = await fetch(input, {
         priority: 'high',
         ...init,
-        credentials: API_URL ? 'include' : 'same-origin',
+        credentials,
       })
-      if (response.ok) serverDown.value = false
+      noteAnswer(response)
       return response
     } catch (e) {
       throw networkError(e)
+    } finally {
+      settled()
     }
   },
 })
@@ -107,7 +97,7 @@ export async function call<T extends ClientResponse<unknown>>(
     }
     // No answer of ours: the proxy in front, while the server restarts.
     if (!body.error && [502, 503, 504].includes(response.status)) {
-      serverDown.value = true
+      markDown()
       throw new APIError(response.status, MAINTENANCE)
     }
     // A query it cannot run, in the app's words.
