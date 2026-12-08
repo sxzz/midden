@@ -30,12 +30,8 @@ import { richMessage } from './rich.ts'
 import { RICH_TEXT } from './send.ts'
 import { clipEntities, prefix, validEntities } from './text.ts'
 import type { Principal } from '#users/principal.ts'
-import type { Media } from './media.ts'
-import type {
-  InlineQueryResult,
-  InputRichBlock,
-  InputRichMessageContent,
-} from 'grammy/types'
+import type { Media, RichMedia } from './media.ts'
+import type { InlineQueryResult, InputRichMessageContent } from 'grammy/types'
 
 // Inline mode (`@<bot> <words>` in any chat): a bound person's library, as
 // the web app's search finds it, sent as the posts and accounts themselves.
@@ -279,9 +275,17 @@ export function inlineThumbnail(
 export interface InlineEntry {
   view: CollectionView
   message: ReturnType<typeof previewMessage>
-  /** What Telegram can take of its media. */
+  /** What Telegram can take of the media its message opens with. */
   media: AssetView[]
+  /** Those within its text (an article's images, `RichMedia.inText`). */
+  inText: AssetView[]
 }
+
+/** All of an entry's media, those it opens with first. */
+export const entryMedia = (entry: InlineEntry): AssetView[] => [
+  ...entry.media,
+  ...entry.inText,
+]
 
 export function inlineEntries(
   p: PreviewContext,
@@ -289,10 +293,12 @@ export function inlineEntries(
 ): InlineEntry[] {
   return ids.map((id) => {
     const view = getCollection(p.ctx, id)
+    const message = previewMessage(p, view)
     return {
       view,
-      message: previewMessage(p, view),
+      message,
       media: sendableAssets(messageAssets(view)).assets,
+      inText: message.inText ?? [],
     }
   })
 }
@@ -301,16 +307,17 @@ export function inlineEntries(
 export function richEntryMedia(entries: readonly InlineEntry[]): AssetView[][] {
   return entries
     .filter((e) => e.message.text.length <= RICH_TEXT)
-    .map((e) => e.media)
+    .map(entryMedia)
 }
 
 const richResult = (
   message: InlineEntry['message'],
-  media: readonly InputRichBlock[] | undefined,
+  media: Pick<RichMedia, 'blocks' | 'inText'> | undefined,
 ) =>
   richMessage(
     message.sections!,
-    media,
+    media?.blocks,
+    media?.inText,
   ) as InputRichMessageContent['rich_message']
 
 /** An inline result's buttons, under its message. */
@@ -331,7 +338,8 @@ export function inlineResults(
   entries: readonly InlineEntry[],
   rich: boolean,
 ): InlineQueryResult[] {
-  return entries.map(({ view, message, media: assets }): InlineQueryResult => {
+  return entries.map((entry): InlineQueryResult => {
+    const { view, message, media: assets, inText } = entry
     const thumbnail = inlineThumbnail(p, view)
     const common = {
       type: 'article' as const,
@@ -343,13 +351,16 @@ export function inlineResults(
     }
     if (rich && message.text.length <= RICH_TEXT) {
       // Its media are file ids alone (`uploaded`): nothing to upload.
-      const shown = media.richMedia(assets, { uploaded: true })
-      const later = !shown && !!media.missing(assets)?.length
+      const shown = media.richMedia(assets, { uploaded: true, inText })
+      // Media within the text are left out while Telegram lacks some.
+      const later =
+        (!shown || shown.inText.length < inText.length) &&
+        !!media.missing(entryMedia(entry))?.length
       return {
         ...common,
         ...(later ? { id: `${view.id}${ADD_MEDIA}` } : {}),
         input_message_content: {
-          rich_message: richResult(message, shown?.blocks),
+          rich_message: richResult(message, shown),
         },
       }
     }
@@ -391,6 +402,9 @@ export function withInlineMedia(
   entry: InlineEntry,
 ): InputRichMessageContent['rich_message'] | undefined {
   if (entry.message.text.length > RICH_TEXT) return undefined
-  const shown = media.richMedia(entry.media, { uploaded: true })
-  return shown && richResult(entry.message, shown.blocks)
+  const shown = media.richMedia(entry.media, {
+    uploaded: true,
+    inText: entry.inText,
+  })
+  return shown && richResult(entry.message, shown)
 }

@@ -24,6 +24,7 @@ import { GroupLimits } from './group-limits.ts'
 import {
   BIND_BUTTON,
   chosenResult,
+  entryMedia,
   INLINE_CACHE,
   INLINE_PLACEHOLDER,
   inlineCollections,
@@ -722,7 +723,7 @@ export async function startBot(
     if (!addMedia || !messageId || !senderOf(ctx, chosen.from.id, owner)) return
     const [entry] = inlineEntries(previews, [id])
     for (let attempt = 0; ; attempt++) {
-      await uploads.upload(entry!.media)
+      await uploads.upload(entryMedia(entry!))
       if (stopping) return
       const rich = withInlineMedia(media, entry!)
       // No storage chat, or an upload failed (logged): it stays as it is.
@@ -736,7 +737,7 @@ export async function startBot(
       } catch (error) {
         // A file id learnt earlier and no longer good: uploaded once more.
         if (attempt > 0 || !isInvalidFileId(error)) throw error
-        media.forget(entry!.media)
+        media.forget(entryMedia(entry!))
       }
     }
   }

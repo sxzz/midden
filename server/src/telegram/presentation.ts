@@ -1,6 +1,9 @@
 import { usernamePattern as TELEGRAM_HANDLE } from '#platforms/telegram/resolve.ts'
+import { articleAssets, articleOf, articleSections } from './article.ts'
 import { miniAppLink, startParam } from './links.ts'
+import { sendableAssets } from './parts.ts'
 import { joinSections, type Section } from './rich.ts'
+import { RICH_TEXT } from './send.ts'
 import type { AssetView, CollectionView, EntityView } from '#library/views.ts'
 import type { InlineKeyboardButton, MessageEntity } from 'grammy/types'
 
@@ -223,7 +226,19 @@ function profileSections(collection: CollectionView): Section[] {
 
 export interface CollectionMessage extends Rendered {
   keyboard: Keyboard
+  /**
+   * The media a rich message shows within its text (an article's images,
+   * `RichMedia.inText`), apart from those it opens with (`messageAssets`).
+   */
+  inText?: AssetView[]
 }
+
+/**
+ * Of a rich message's characters, those left to the rest when an article's
+ * body is cut to fit: notes added after (`withOversized`) and the fold's
+ * summary.
+ */
+const SPARE_TEXT = 1000
 
 /**
  * A button to the Mini App opening what `param` names; none without one
@@ -256,9 +271,11 @@ export function collectionMessage(
   } = {},
 ): CollectionMessage {
   const sections: Section[] = []
+  const article = isProfile(collection) ? undefined : articleOf(collection)
+  // An article's sections come last, cut to what the rest leaves.
   if (isProfile(collection)) {
     sections.push(...profileSections(collection))
-  } else {
+  } else if (!article) {
     const author = collection.author_name?.trim() ?? ''
     const body = collection.text.trim()
     // Only what the post has: no stand-in author.
@@ -301,6 +318,24 @@ export function collectionMessage(
     reasons.add(reason)
   for (const reason of reasons)
     sections.push({ text: `未完整保存原因：${reason}` })
+  let inText: AssetView[] | undefined
+  if (article) {
+    const head = articleSections(
+      collection,
+      article,
+      {
+        author: collection.author_name?.trim() ?? '',
+        url: profileURL(authorEntity(collection)),
+      },
+      {
+        text: RICH_TEXT - joinSections(sections).text.length - SPARE_TEXT,
+        opens: sendableAssets(messageAssets(collection)).assets.length,
+      },
+    )
+    // The title, opening and body before the notes.
+    sections.unshift(...head.sections, ...(head.body ? [head.body] : []))
+    if (head.inText.length) inText = head.inText
+  }
 
   const source = isProfile(collection) ? hostLabel(options.platform) : '原帖'
   // One row: the original beside the way into midden.
@@ -314,12 +349,23 @@ export function collectionMessage(
       ).flat(),
     ],
   ]
-  return { ...rendered(sections, keyboard), keyboard }
+  return {
+    ...rendered(sections, keyboard),
+    keyboard,
+    ...(inText && { inText }),
+  }
 }
 
-/** For a profile, Telegram shows only its avatar. */
-export function messageAssets(collection: CollectionView) {
-  if (!isProfile(collection)) return collection.assets
+/**
+ * The media a message opens with. For a profile, Telegram shows only its
+ * avatar; for an article, its cover and the post's other media, the
+ * article's images being within its text (`CollectionMessage.inText`).
+ */
+export function messageAssets(collection: CollectionView): AssetView[] {
+  if (!isProfile(collection)) {
+    const article = articleOf(collection)
+    return article ? articleAssets(collection, article) : collection.assets
+  }
   const avatar = avatarOf(root(collection))
   return avatar ? [avatar] : []
 }

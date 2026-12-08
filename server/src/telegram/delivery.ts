@@ -647,7 +647,7 @@ export class DeliveryWorker {
   async #final(
     delivery: Delivery,
     collection: CollectionView,
-    message: Pick<CollectionMessage, 'sections' | 'keyboard'>,
+    message: Pick<CollectionMessage, 'sections' | 'keyboard' | 'inText'>,
     /** What is said of each medium too large for Telegram. */
     oversizedNote = OVERSIZED,
   ): Promise<void> {
@@ -671,6 +671,7 @@ export class DeliveryWorker {
         sections,
         message.keyboard,
         assets,
+        message.inText,
       )
       if (rich === 'sent') return
       // Telegram refused the rich message: plain from here on.
@@ -732,22 +733,25 @@ export class DeliveryWorker {
    * included, since Bot API 10.4); a new message follows only when that
    * one is gone or Telegram will not edit it so. `unfit` when it does not
    * fit one (files, too many media or too much to upload, too long a
-   * text), `refused` when Telegram refused it: the parts follow then.
+   * text), `refused` when Telegram refused it: the parts follow then. Media
+   * within the text (an article's images) are left out when they would
+   * not fit, or once Telegram refused the message with them.
    */
   async #rich(
     delivery: Delivery,
     sections: Section[],
     keyboard: Keyboard,
     assets: AssetView[],
+    inText: AssetView[] = [],
   ): Promise<'sent' | 'unfit' | 'refused'> {
     const { api } = this.#d
-    const media = assets.length ? this.#d.media.richMedia(assets) : undefined
+    const media = this.#d.media.richMedia(assets, { inText })
     if (
       (assets.length && !media) ||
       joinSections(sections).text.length > RICH_TEXT
     )
       return 'unfit'
-    const rich = richMessage(sections, media?.blocks)
+    const rich = richMessage(sections, media?.blocks, media?.inText)
     const markup = { reply_markup: { inline_keyboard: keyboard } }
     const target = this.#target(delivery, 'chat')
     const status = this.#current(delivery)
@@ -781,6 +785,13 @@ export class DeliveryWorker {
       return this.#richDone(delivery)
     } catch (error) {
       if (!isRefused(error)) throw error
+      if (media?.inText.length) {
+        this.#d.ctx.logger.warn(
+          { delivery: delivery.id, description: description(error) },
+          'telegram refused a rich result with media in its text; sending it without them',
+        )
+        return this.#rich(delivery, sections, keyboard, assets)
+      }
       this.#d.ctx.logger.warn(
         { delivery: delivery.id, description: description(error) },
         'telegram refused a rich result; sending it in parts',

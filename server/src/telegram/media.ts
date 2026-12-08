@@ -93,11 +93,17 @@ const TOO_LARGE_KEPT = 1000
 
 /** The media a rich message carries, and how to learn their file ids. */
 export interface RichMedia {
+  /** Those it opens with: one block, or collages. */
   blocks: InputRichBlock[]
+  /** Those within its text, a block each, in order (`SectionBlock`). */
+  inText: InputRichBlock[]
   learn: (message: Message) => void
 }
 
-/** The file ids of a rich message's photos and videos, in order. */
+/**
+ * The file ids of a rich message's photos and videos, in order, those in
+ * collages, details, quotes and lists among them.
+ */
 function richFileIds(blocks: readonly RichBlock[]): string[] {
   return blocks.flatMap((block) => {
     if (block.type === 'photo')
@@ -106,11 +112,16 @@ function richFileIds(blocks: readonly RichBlock[]): string[] {
         .slice(0, 1)
         .map((p) => p.file_id)
     if (block.type === 'video') return [block.video.file_id]
-    if (block.type === 'collage' || block.type === 'slideshow')
-      return richFileIds(block.blocks)
+    if (block.type === 'list')
+      return block.items.flatMap((item) => richFileIds(item.blocks))
+    if ('blocks' in block && Array.isArray(block.blocks))
+      return richFileIds(block.blocks as RichBlock[])
     return []
   })
 }
+
+/** A rich message whose media are all left out: nothing to learn. */
+const NO_MEDIA: RichMedia = { blocks: [], inText: [], learn: () => {} }
 
 /** Items in as few groups of at most `max` as they need, as even as can be. */
 export function evenly<T>(items: readonly T[], max: number): T[][] {
@@ -450,21 +461,41 @@ export class Media {
 
   /**
    * Photos and videos as the media of a rich message: one block, or
-   * collages (`collages`). None when they don't fit one:
-   * files, GIFs and WebM (sent as documents), more than `RICH_MEDIA`, or
-   * too much to upload at once. With `uploaded`, only media Telegram
-   * already has (an inline result can upload nothing).
+   * collages (`collages`), and those shown within its text (`inText`, a
+   * block each). None when they don't fit one: files, GIFs and WebM (sent
+   * as documents), more than `RICH_MEDIA`, or too much to upload at once;
+   * the media within the text are then left out, should the rest fit. With
+   * `uploaded`, only media Telegram already has (an inline result can
+   * upload nothing).
    */
   richMedia(
     assets: readonly Sendable[],
-    { uploaded = false } = {},
+    options: { uploaded?: boolean; inText?: readonly Sendable[] } = {},
   ): RichMedia | undefined {
-    if (assets.length === 0 || assets.length > RICH_MEDIA) return undefined
-    const kinds = assets.map(representation)
+    const inText = options.inText ?? []
+    if (assets.length + inText.length === 0) return undefined
+    return (
+      this.#richMedia(assets, inText, options.uploaded) ??
+      (inText.length
+        ? this.#richMedia(assets, [], options.uploaded)
+        : undefined)
+    )
+  }
+
+  #richMedia(
+    assets: readonly Sendable[],
+    inText: readonly Sendable[],
+    uploaded = false,
+  ): RichMedia | undefined {
+    const all = [...assets, ...inText]
+    // Only the text's, left out: a message of text alone.
+    if (all.length === 0) return NO_MEDIA
+    if (all.length > RICH_MEDIA) return undefined
+    const kinds = all.map(representation)
     if (kinds.includes('document')) return undefined
     let upload = 0
     let uncached = false
-    const blocks = assets.map((asset, i): InputRichBlock => {
+    const blocks = all.map((asset, i): InputRichBlock => {
       const { cached: _, ...input } = this.#input(asset, kinds[i]!, true)
       if (typeof input.media !== 'string') {
         upload += asset.size
@@ -475,19 +506,23 @@ export class Media {
         : { type: 'photo', photo: { ...input, type: 'photo' } }
     })
     if (upload > RICH_UPLOAD || (uploaded && uncached)) return undefined
+    const first = blocks.slice(0, assets.length)
     return {
       blocks:
-        blocks.length === 1
-          ? blocks
-          : collages(blocks).map((group): InputRichBlock => ({
+        first.length <= 1
+          ? first
+          : collages(first).map((group): InputRichBlock => ({
               type: 'collage',
               blocks: group,
             })),
+      inText: blocks.slice(assets.length),
       learn: (message) => {
+        // In the order they were given: those it opens with, then the
+        // text's, as the message has them.
         const ids = richFileIds(message.rich_message?.blocks ?? [])
-        if (ids.length !== assets.length) return
+        if (ids.length !== all.length) return
         for (const [i, id] of ids.entries())
-          this.#remember(assets[i]!, kinds[i]!, id)
+          this.#remember(all[i]!, kinds[i]!, id)
       },
     }
   }

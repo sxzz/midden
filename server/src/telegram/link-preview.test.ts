@@ -264,6 +264,85 @@ describe('/p in private', { timeout: 15_000 }, () => {
     ).toMatchObject({ kind: 'preview', state: 'done' })
   })
 
+  /** A made-up X Article: its cover, then an image within its body. */
+  const article: FakeFetch = (req) => ({
+    text: `https://x.com/i/article/9${req.externalId}`,
+    authorName: 'Author',
+    resources: [0, 1].map((n) => ({
+      url: `https://m.test/${req.externalId}/${n}.jpg`,
+      kind: 'image',
+      immutableKey: `image:${req.externalId}:${n}`,
+      altText: '',
+      sensitive: false,
+      purpose: '',
+    })),
+    graph: postGraph(
+      req.externalId,
+      {
+        article: {
+          id: `9${req.externalId}`,
+          title: 'A made-up article',
+          cover: 0,
+          blocks: [
+            { type: 'paragraph', text: 'Its opening.' },
+            { type: 'image', media: [1] },
+            { type: 'heading', level: 1, text: 'A part' },
+          ],
+        },
+      },
+      undefined,
+      { resourceIndices: [0, 1] },
+    ),
+  })
+  type Block = { type: string; blocks?: Block[] }
+  const richOf = (call: { body: Record<string, unknown> }) =>
+    JSON.parse(String(call.body.rich_message)) as { blocks: Block[] }
+  const folded = (call: { body: Record<string, unknown> }) =>
+    richOf(call)
+      .blocks.find((b) => b.type === 'details')
+      ?.blocks?.map((b) => b.type)
+
+  test('an X Article: its cover, title and opening, the body folded with its image in place', async () => {
+    const { fetch, media } = await start()
+    fetch.current = article
+    send(OWNER, `/p ${POST}`)
+    await eventually(() => shown().at(-1)?.text).toBe(
+      'Author：\nA made-up article\n\nIts opening.\nA part\n\n全文：\nIts opening.\n\n\n\nA part',
+    )
+    const edit = telegram.calls.findLast((call) => call.body.rich_message)!
+    expect(richOf(edit).blocks.map((b) => b.type)).toEqual([
+      'photo',
+      'paragraph',
+      'paragraph',
+      'details',
+    ])
+    expect(folded(edit)).toEqual(['paragraph', 'photo', 'heading'])
+    expect(media.filter((m) => m.method === 'GET').map((m) => m.url)).toEqual([
+      'https://m.test/1/0.jpg',
+      'https://m.test/1/1.jpg',
+    ])
+  })
+
+  test('an X Article Telegram takes no image within the text of: sent again without it', async () => {
+    const { fetch } = await start()
+    fetch.current = article
+    const inFold = (call: { body: Record<string, unknown> }) =>
+      !!call.body.rich_message && !!folded(call)?.includes('photo')
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : inFold(call)
+          ? { error_code: 400, description: 'Bad Request: not allowed' }
+          : defaultReply(call)
+    send(OWNER, `/p ${POST}`)
+    await eventually(() =>
+      ctx!.db.select().from(telegramDeliveries).get(),
+    ).toMatchObject({ kind: 'preview', state: 'done' })
+    const last = telegram.calls.findLast((call) => call.body.rich_message)!
+    expect(richOf(last).blocks[0]).toMatchObject({ type: 'photo' })
+    expect(folded(last)).toEqual(['paragraph', 'heading'])
+  })
+
   test('a bound user previews too; asking twice shows it twice, fetched once', async () => {
     const { asked } = await start()
     send(VIEWER, `/p ${POST}`)

@@ -10,6 +10,14 @@ import type {
 // the message, never `buttons` blocks in it, which Telegram renders poorly.
 
 /**
+ * A block of a section's own rich form: Telegram's, or media the message
+ * shows within its text (`media` indexes the message's `inText` media),
+ * left out when the message carries none of them.
+ */
+export type SectionBlock =
+  InputRichBlock | { type: 'in_text'; media: number[]; caption?: string }
+
+/**
  * A part of a message: a paragraph, or one collapsed under `summary` in a
  * rich message (in a plain one, it is a paragraph like the others).
  */
@@ -17,6 +25,11 @@ export interface Section {
   text: string
   entities?: MessageEntity[]
   summary?: string
+  /**
+   * Its rich form, in place of a paragraph of `text`: a plain message,
+   * which cannot show it, has `text` alone, under no summary.
+   */
+  blocks?: SectionBlock[]
 }
 
 /**
@@ -36,8 +49,9 @@ export function joinSections(
   for (const section of sections) {
     if (!section.text) continue
     if (text) text += '\n\n'
-    if (section.summary) text += `${section.summary}：\n`
-    if (section.summary && collapse)
+    const summary = section.blocks ? undefined : section.summary
+    if (summary) text += `${summary}：\n`
+    if (summary && collapse)
       entities.push({
         type: 'expandable_blockquote',
         offset: text.length,
@@ -113,26 +127,50 @@ function richNode(entity: MessageEntity, text: string): RichText | undefined {
   }
 }
 
+/** Media within the text: its blocks, one medium or a collage of them. */
+function inTextBlock(
+  block: Extract<SectionBlock, { type: 'in_text' }>,
+  inText: readonly InputRichBlock[],
+): InputRichBlock | undefined {
+  const media = block.media.flatMap((at) => (inText[at] ? [inText[at]] : []))
+  const caption = block.caption ? { caption: { text: block.caption } } : {}
+  if (media.length > 1) return { type: 'collage', blocks: media, ...caption }
+  const [one] = media
+  return one && (one.type === 'photo' || one.type === 'video')
+    ? { ...one, ...caption }
+    : one
+}
+
 /**
  * A rich message of sections: its media first (a photo or video, or
- * collages), then each section a paragraph or a collapsed `details` block.
+ * collages), then each section a paragraph or a collapsed `details` block,
+ * or its own blocks, with the media shown within them (`inText`).
  */
 export function richMessage(
   sections: readonly Section[],
   media: readonly InputRichBlock[] = [],
+  inText: readonly InputRichBlock[] = [],
 ): InputRichMessage & { blocks: InputRichBlock[] } {
   const blocks: InputRichBlock[] = [...media]
   for (const section of sections) {
-    if (!section.text) continue
-    const paragraph = {
-      type: 'paragraph' as const,
-      text: richText(section.text, section.entities),
-    }
-    blocks.push(
-      section.summary
-        ? { type: 'details', summary: section.summary, blocks: [paragraph] }
-        : paragraph,
-    )
+    const own = section.blocks?.flatMap((block) => {
+      const out = block.type === 'in_text' ? inTextBlock(block, inText) : block
+      return out ? [out] : []
+    })
+    if (!own && !section.text) continue
+    const content = own ?? [
+      {
+        type: 'paragraph' as const,
+        text: richText(section.text, section.entities),
+      },
+    ]
+    if (section.summary)
+      blocks.push({
+        type: 'details',
+        summary: section.summary,
+        blocks: content,
+      })
+    else blocks.push(...content)
   }
   // Bare links, mentions and hashtags in a post stay clickable, as in a
   // plain message, where clients find them.

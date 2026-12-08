@@ -80,7 +80,7 @@ export function publicLink(p: PreviewContext, id: string): string | undefined {
 export function previewMessage(
   p: PreviewContext,
   view: CollectionView,
-): Rendered & { keyboard: NonNullable<Rendered['keyboard']> } {
+): Rendered & Pick<CollectionMessage, 'keyboard' | 'inText'> {
   const message = collectionMessage(view, 'complete', {
     platform: p.ctx.platforms.nameOf(view.url),
   })
@@ -98,7 +98,11 @@ export function previewMessage(
           ).flat()),
     ],
   ]
-  return { ...rendered(message.sections!, keyboard), keyboard }
+  return {
+    ...rendered(message.sections!, keyboard),
+    keyboard,
+    ...(message.inText && { inText: message.inText }),
+  }
 }
 
 /** At most this many previews for one message. */
@@ -146,12 +150,12 @@ export async function previewInGroup(
     const keyboard = { inline_keyboard: message.keyboard }
     const { assets, oversized } = sendableAssets(messageAssets(view))
     const sections = withOversized(message.sections!, oversized)
-    const media = assets.length ? g.media.richMedia(assets) : undefined
+    const media = g.media.richMedia(assets, { inText: message.inText })
     if (media && rendered(sections).text.length <= RICH_TEXT)
       try {
         const sent = await g.api.sendRichMessage(
           g.chatId,
-          richMessage(sections, media.blocks),
+          richMessage(sections, media.blocks, media.inText),
           { ...replyParameters(target), reply_markup: keyboard },
         )
         media.learn(sent)
