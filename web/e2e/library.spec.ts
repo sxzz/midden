@@ -629,6 +629,20 @@ test('a post reads its author as last seen and notes when it was deleted', async
   await more.click()
   await page.getByRole('menuitem', { name: '显示最新资料' }).click()
   await expect(header.locator('.name')).toHaveText('新名字')
+
+  // Why the original may no longer open is said on the item that opens it,
+  // which the card's own menu leaves to the card: there, on its copy row.
+  const menu = page.getByRole('menu')
+  const item = (name: string) =>
+    menu.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+  await more.click()
+  await expect(item('复制X链接')).toHaveText('复制X链接 · 已删除')
+  await page.keyboard.press('Escape')
+  await page.goto('/')
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await expect(item('打开X原帖')).toHaveText('打开X原帖 · 已删除')
+  await expect(item('打开X原帖')).toHaveAttribute('href', post.url)
+  await expect(item('复制X链接')).toHaveText('复制X链接')
 })
 
 test('list media loads only near the viewport and leaves the API ahead', async ({

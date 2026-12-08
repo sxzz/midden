@@ -11,14 +11,14 @@ import { miniAppBot } from '../start-links'
 import { can, telegramBot } from '../user'
 
 /**
- * The links of a post's or an account's ⋯ (ActionMenu), a row each: the
- * row copies; at its end, the original and the public link open (in the
- * Mini App, in the device's browser), and the link alone is shared: in the
- * Mini App through Telegram, in a browser through the system's share sheet
- * where it has one. Telegram's own share, in the Mini App's menu, sends the
- * bot's profile link and cannot be changed. Prepared messages
- * (`shareMessage`) are not used, as each needs the server to make one
- * through the Bot API.
+ * The links of a post's or an account's ⋯ (ActionMenu): first the
+ * original and the public link open, an item each (in the Mini App, in the
+ * device's browser); then each link's row copies it, and a button at the
+ * row's end shares the link alone: in the Mini App through Telegram, in a
+ * browser through the system's share sheet where it has one. Telegram's
+ * own share, in the Mini App's menu, sends the bot's profile link and
+ * cannot be changed. Prepared messages (`shareMessage`) are not used, as
+ * each needs the server to make one through the Bot API.
  */
 const props = defineProps<{
   collection: Collection
@@ -28,7 +28,7 @@ const props = defineProps<{
   item: Record<string, unknown>
   /**
    * The menu of the collection's own page, whose card links to the
-   * original already: its row copies and shares, and does not open.
+   * original already: the original copies and shares, and does not open.
    */
   detail?: boolean
 }>()
@@ -113,6 +113,10 @@ const choices = computed(() =>
     telegram: shareSlug.value ? undefined : telegram.value,
   }),
 )
+/** The links that open from the menu, each an item of its own. */
+const opens = computed(() =>
+  choices.value.filter((choice) => choice.open && choice.url),
+)
 const copyLink = useCopyLink()
 // Read before `chose`, which may let go of the row the menu is for.
 function copy({ url, name }: LinkChoice) {
@@ -136,7 +140,7 @@ function opened(event: MouseEvent, url: string) {
   emit('chose')
 }
 
-/** Left and right move between a row's copy, open and share. */
+/** Left and right move between a row's copy and share. */
 function sideways(event: KeyboardEvent) {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   const buttons = [
@@ -156,11 +160,31 @@ function sideways(event: KeyboardEvent) {
 </script>
 
 <template>
+  <!-- Opening first, its own group: the menu's most usual use. -->
+  <div v-for="choice in opens" :key="choice.key" class="action-row relative">
+    <a
+      class="action"
+      v-bind="item"
+      :href="choice.url"
+      target="_blank"
+      rel="noopener noreferrer"
+      @click="opened($event, choice.url!)"
+    >
+      <span :class="choice.icon" class="lead text-subtle" aria-hidden="true" />
+      <span
+        >{{ choice.open
+        }}<span v-if="choice.reason" class="text-subtle font-normal">
+          · {{ choice.reason }}</span
+        ></span
+      >
+    </a>
+  </div>
+  <hr v-if="opens.length" class="separator" />
   <div
     v-for="choice in choices"
     :key="choice.key"
     class="action-row relative"
-    :data-ends="Number(!!choice.open) + Number(shares)"
+    :data-ends="Number(shares)"
     @keydown="sideways"
   >
     <button
@@ -173,53 +197,25 @@ function sideways(event: KeyboardEvent) {
       <span :class="choice.icon" class="lead text-subtle" aria-hidden="true" />
       <span
         >复制{{ choice.name
-        }}<span v-if="choice.reason" class="text-subtle font-normal">
+        }}<span
+          v-if="choice.reason && !opens.includes(choice)"
+          class="text-subtle font-normal"
+        >
           · {{ choice.reason }}</span
         ></span
       >
     </button>
-    <div
-      v-if="choice.open || shares"
-      class="flex right-2 top-1/2 absolute -translate-y-1/2"
+    <button
+      v-if="shares"
+      type="button"
+      class="icon-button size-9 right-2 top-1/2 absolute focus-visible:outline-offset--2 disabled:opacity-40 -translate-y-1/2"
+      v-bind="item"
+      :disabled="!choice.url"
+      :aria-label="`分享${choice.name}${tg ? '到Telegram' : ''}`"
+      :title="`分享${choice.name}${tg ? '到Telegram' : ''}`"
+      @click="share(choice)"
     >
-      <template v-if="choice.open">
-        <a
-          v-if="choice.url"
-          class="icon-button size-9 focus-visible:outline-offset--2"
-          v-bind="item"
-          :href="choice.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="choice.open"
-          :title="choice.open"
-          @click="opened($event, choice.url)"
-        >
-          <span class="i-lucide-arrow-up-right size-4.5" aria-hidden="true" />
-        </a>
-        <button
-          v-else
-          type="button"
-          class="icon-button size-9 disabled:opacity-40"
-          v-bind="item"
-          disabled
-          :aria-label="choice.open"
-          :title="choice.open"
-        >
-          <span class="i-lucide-arrow-up-right size-4.5" aria-hidden="true" />
-        </button>
-      </template>
-      <button
-        v-if="shares"
-        type="button"
-        class="icon-button size-9 focus-visible:outline-offset--2 disabled:opacity-40"
-        v-bind="item"
-        :disabled="!choice.url"
-        :aria-label="`分享${choice.name}${tg ? '到Telegram' : ''}`"
-        :title="`分享${choice.name}${tg ? '到Telegram' : ''}`"
-        @click="share(choice)"
-      >
-        <span class="i-lucide-share size-4.5" aria-hidden="true" />
-      </button>
-    </div>
+      <span class="i-lucide-share size-4.5" aria-hidden="true" />
+    </button>
   </div>
 </template>

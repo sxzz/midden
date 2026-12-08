@@ -16,9 +16,9 @@ import { showSheet } from '../../sheet-focus'
  * action sheet with `label` as its title. The default slot holds the
  * actions, each with the class `action` (and `destructive` for red ones)
  * and the slot's `item` bound on it, which makes it a `menuitem` in the
- * dropdown. An `action-row` holds an action and up to two buttons at its
- * end (LinkRows, `data-ends` saying how many), all taking `item`, which up
- * and down pass as one; an `<hr class="separator">` parts groups of them. A choice
+ * dropdown. An `action-row` holds an action and a button at its end
+ * (LinkRows, `data-ends="1"`), both taking `item`, which up and down pass
+ * as one; an `<hr class="separator">` parts groups of them. A choice
  * closes the dropdown at once, before its own handler runs; the owner
  * closes the sheet.
  */
@@ -319,21 +319,13 @@ function chose(event: MouseEvent) {
   width: 1.125rem;
   height: 1.125rem;
 }
-/* An action with buttons at its end (`data-ends`, how many): room for
-   them, on both sides where the text is centred, the leading icon's side
-   only as wide as it needs where two would leave a narrow phone's label
-   too little. */
+/* An action with a leading icon or a button at its end (`data-ends="1"`):
+   room for them, on both sides where the text is centred. */
 .sheet :deep(.action-row .action) {
   padding-inline: 3rem;
 }
-.sheet :deep(.action-row[data-ends='2'] .action) {
-  padding-right: 5.25rem;
-}
 .dropdown :deep(.action-row[data-ends='1'] .action) {
   padding-right: 3.25rem;
-}
-.dropdown :deep(.action-row[data-ends='2'] .action) {
-  padding-right: 5.5rem;
 }
 .sheet :deep(.action-row .action:disabled),
 .dropdown :deep(.action-row .action:disabled) {

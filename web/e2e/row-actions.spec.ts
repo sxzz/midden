@@ -312,10 +312,11 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await page.goto('/')
   await row(page, '四张照片').getByRole('button', { name: '更多操作' }).click()
   const menu = page.getByRole('menu')
-  // The original opens from its link's row, an icon at its end.
+  // The original opens from an item of its own, ahead of the links' rows.
   await expect(menu.getByRole('menuitem').filter({ hasText: /\S/ })).toHaveText(
     [
       '更新',
+      '打开X原帖',
       '复制X链接',
       '复制本站链接',
       '我的整理',
@@ -346,10 +347,7 @@ test('a row’s ⋯ offers its page’s actions, and a viewer only what they may
   await row(page, '四张照片').getByRole('button', { name: '更多操作' }).click()
   await expect(
     page.getByRole('menu').getByRole('menuitem').filter({ hasText: /\S/ }),
-  ).toHaveText(['复制X链接', '复制本站链接'])
-  await expect(
-    page.getByRole('menu').getByRole('menuitem', { name: '打开X原帖' }),
-  ).toBeVisible()
+  ).toHaveText(['打开X原帖', '复制X链接', '复制本站链接'])
 })
 
 test('a mention in a row links to the saved account', async ({ page }) => {
@@ -497,7 +495,7 @@ test('in a browser, someone with Telegram bound copies the Mini App’s link too
     .toBe(`https://t.me/ExampleBot?startapp=c_${singleId}`)
 })
 
-test('a link’s row opens the original and shares the link alone through the system', async ({
+test('the original opens from its own item; a link’s row shares the link alone through the system', async ({
   page,
 }) => {
   // Linux Chromium has no share sheet: a stand-in records what it is given,
@@ -526,19 +524,23 @@ test('a link’s row opens the original and shares the link alone through the sy
     'href',
     'https://x.com/mountain_log/status/2',
   )
+  await expect(item('打开X原帖')).toHaveAttribute('target', '_blank')
   // This site's link is the page already: it shares, and does not open.
   await expect(item('分享本站链接')).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: /^打开/ })).toHaveCount(1)
-  // Left and right go along a row: copy, open, share.
-  await item('复制X链接').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(item('打开X原帖')).toBeFocused()
+  // The copy rows keep only their share at the end.
+  await expect(menu.locator('.action-row a')).toHaveCount(1)
+  await item('打开X原帖').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('复制X链接')).toBeFocused()
+  // Left and right go along a row: copy, share.
   await page.keyboard.press('ArrowRight')
   await expect(item('分享X链接')).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(item('分享X链接')).toBeFocused()
   await page.keyboard.press('ArrowLeft')
-  await expect(item('打开X原帖')).toBeFocused()
+  await expect(item('复制X链接')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
   // The row's buttons pass as one going down.
   await page.keyboard.press('ArrowDown')
   await expect(item('复制本站链接')).toBeFocused()
@@ -564,7 +566,7 @@ test('a link’s row opens the original and shares the link alone through the sy
 test.describe('with touch', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('the link rows’ icons fit a narrow phone’s sheet, rows as tall as before', async ({
+  test('the link rows’ share buttons fit a narrow phone’s sheet, rows as tall as before', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -574,8 +576,13 @@ test.describe('with touch', () => {
     await mock(page)
     await page.goto('/')
     await row(page, '一张照片').getByRole('button', { name: '更多操作' }).tap()
-    const rows = page.getByRole('dialog').locator('.action-row')
+    const rows = page.getByRole('dialog').locator('.action-row[data-ends="1"]')
     await expect(rows).toHaveCount(2)
+    // Opening is an action of its own, as tall as any.
+    const opener = page
+      .getByRole('dialog')
+      .getByRole('link', { name: '打开X原帖' })
+    expect((await opener.boundingBox())!.height).toBe(52)
     for (const one of await rows.all()) {
       const box = (await one.boundingBox())!
       // An action's own height (3.25rem).

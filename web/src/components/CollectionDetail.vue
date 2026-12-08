@@ -678,9 +678,9 @@ const CARD_BUTTON =
         @saved="emit('annotationsSaved')"
       />
     </ListSection>
-    <!-- The card's overflow menu: which profile the authors show, copy link and
-         share links (LinkRows), public share (with how it is public), then the deletions,
-         red and last. -->
+    <!-- The card's overflow menu: which profile the authors show, the links
+         to open, copy and share (LinkRows), public share (with how it is
+         public), then the deletions, red and last. -->
     <ActionMenu
       v-if="collection"
       v-slot="{ item }"
