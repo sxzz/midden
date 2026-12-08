@@ -60,7 +60,7 @@ export const INLINE_PLACEHOLDER = '链接或搜索词'
 /** Offered to someone the bot does not know: their chat with the bot. */
 export const BIND_BUTTON = { text: '先绑定Telegram', start_parameter: 'bind' }
 
-const TITLE = 64
+export const TITLE = 64
 const DESCRIPTION = 100
 /** A plain message's limit, for when Telegram refuses the rich one. */
 const PLAIN = 4096
@@ -140,7 +140,7 @@ function defaultOrder(
     : 'published'
 }
 
-function cut(value: string, max: number): string {
+export function cut(value: string, max: number): string {
   const chars = [...value]
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : value
 }
@@ -278,6 +278,8 @@ export function inlineThumbnail(
 
 /** A collection as an inline result: its message, and its media. */
 export interface InlineEntry {
+  /** The result's id: the collection's, or a link preview's (`p:<id>`). */
+  id: string
   view: CollectionView
   message: ReturnType<typeof previewMessage>
   /** What Telegram can take of the media its message opens with. */
@@ -300,6 +302,7 @@ export function inlineEntries(
     const view = getCollection(p.ctx, id)
     const message = previewMessage(p, view)
     return {
+      id,
       view,
       message,
       media: sendableAssets(messageAssets(view)).assets,
@@ -344,12 +347,12 @@ export function inlineResults(
   rich: boolean,
 ): InlineQueryResult[] {
   return entries.map((entry): InlineQueryResult => {
-    const { view, message, media: assets, inText } = entry
+    const { id, view, message, media: assets, inText } = entry
     const thumbnail = inlineThumbnail(p, view)
     const common = {
       type: 'article' as const,
       // Never shown; Telegram's handle on the result.
-      id: view.id,
+      id,
       ...inlineListing(view, p.ctx.platforms.nameOf(view.url)),
       ...(thumbnail ? { thumbnail_url: thumbnail } : {}),
       reply_markup: inlineKeyboard({ message }),
@@ -363,7 +366,7 @@ export function inlineResults(
         !!media.missing(entryMedia(entry))?.length
       return {
         ...common,
-        ...(later ? { id: `${view.id}${ADD_MEDIA}` } : {}),
+        ...(later ? { id: `${id}${ADD_MEDIA}` } : {}),
         input_message_content: {
           rich_message: richResult(message, shown),
         },
@@ -385,7 +388,10 @@ export function inlineResults(
   })
 }
 
-/** The collection a chosen result is, and whether it awaits its media. */
+/**
+ * The collection (or link preview, `p:<id>`) a chosen result is, and
+ * whether it awaits its media.
+ */
 export function chosenResult(resultId: string): {
   id: string
   addMedia: boolean

@@ -1,0 +1,1 @@
+ALTER TABLE `telegram_deliveries` ADD `inline_message_id` text;

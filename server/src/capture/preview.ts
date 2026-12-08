@@ -100,6 +100,29 @@ function previewSource(
 }
 
 /**
+ * The preview of the link's target fetched or queued in the last day,
+ * which `requestPreview` answers with instead of fetching it again.
+ */
+export function recentPreview(
+  ctx: Pick<CaptureContext, 'db' | 'now' | 'platforms'>,
+  url: string,
+): LinkPreview | undefined {
+  const identity = targetIdentity(ctx.platforms.resolve(url).target)
+  return ctx.db
+    .select()
+    .from(linkPreviews)
+    .where(
+      and(
+        eq(linkPreviews.identity, identity),
+        gte(linkPreviews.createdAt, new Date(now(ctx) - PREVIEW_REUSE)),
+        inArray(linkPreviews.state, ['queued', 'done']),
+      ),
+    )
+    .orderBy(desc(linkPreviews.createdAt))
+    .get()
+}
+
+/**
  * A preview of a link for whoever asks: one fetched or queued in the last
  * day for the same target, else a new one queued. Refused while all
  * background work is paused, and once the account it would use fetched
@@ -115,18 +138,7 @@ export function requestPreview(
   const { platform, target } = ctx.platforms.resolve(input.url)
   const identity = targetIdentity(target)
   const at = now(ctx)
-  const reused = db
-    .select()
-    .from(linkPreviews)
-    .where(
-      and(
-        eq(linkPreviews.identity, identity),
-        gte(linkPreviews.createdAt, new Date(at - PREVIEW_REUSE)),
-        inArray(linkPreviews.state, ['queued', 'done']),
-      ),
-    )
-    .orderBy(desc(linkPreviews.createdAt))
-    .get()
+  const reused = recentPreview(ctx, input.url)
   if (reused) return reused
   const source = previewSource(ctx, platform)
   return db.transaction((tx) => {

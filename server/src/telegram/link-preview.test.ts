@@ -36,6 +36,7 @@ import { bindAccount } from '#users/telegram.ts'
 import { adminId } from '#users/users.ts'
 import { launchBot, type BotHandle } from './launch.ts'
 import { livePreviewMessage, previewView } from './previews.ts'
+import { setStorageChat } from './storage-chat.ts'
 import type { LinkPreview } from '#capture/preview.ts'
 import type { Platform } from '#platforms/platform.ts'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
@@ -1127,5 +1128,263 @@ describe('in groups', { timeout: 15_000 }, () => {
     await eventually(
       () => ctx.db.select().from(telegramPreviewChats).get()?.chatId,
     ).toBe('-1005')
+  })
+})
+
+describe('inline mode', { timeout: 15_000 }, () => {
+  function inline(from: number, query: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      inline_query: { id: `i${id}`, from: person(from), query, offset: '' },
+    })
+    return `i${id}`
+  }
+  interface Answer {
+    results: {
+      id: string
+      title: string
+      description?: string
+      input_message_content: Record<string, unknown>
+      reply_markup?: { inline_keyboard: unknown[][] }
+    }[]
+    cache_time?: number
+    button?: unknown
+  }
+  async function answered(id: string): Promise<Answer> {
+    const find = () =>
+      calls('answerInlineQuery').findLast(
+        (call) => call.body.inline_query_id === id,
+      )
+    await eventually(find).toBeDefined()
+    const body = find()!.body
+    return {
+      ...body,
+      results: (typeof body.results === 'string'
+        ? JSON.parse(body.results)
+        : body.results) as Answer['results'],
+    } as Answer
+  }
+  /** A result `from` picked, now inline message `messageId`. */
+  function choose(from: number, resultId: string, messageId: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      chosen_inline_result: {
+        result_id: resultId,
+        from: person(from),
+        query: '',
+        inline_message_id: messageId,
+      },
+    })
+  }
+  /** A press of a button under inline message `messageId`. */
+  function pressInline(from: number, messageId: string, data: string) {
+    const id = nextId++
+    pending.push({
+      update_id: id,
+      callback_query: {
+        id: `q${id}`,
+        from: person(from),
+        chat_instance: 'c',
+        data,
+        inline_message_id: messageId,
+      },
+    })
+  }
+  const source = { text: '原帖', url: POST }
+  const markup = (body: Record<string, unknown>) =>
+    (typeof body.reply_markup === 'string'
+      ? JSON.parse(body.reply_markup)
+      : body.reply_markup) as { inline_keyboard: unknown[][] }
+
+  test('a link not in the library: its preview, as /p shows it, with the same buttons; nothing saved', async () => {
+    const { ctx } = await start()
+    const result = (await answered(inline(VIEWER, POST))).results
+    const id = previewId(ctx)
+    expect(result).toHaveLength(1)
+    // Telegram lacks its image: marked to get it once chosen.
+    expect(result[0]).toMatchObject({
+      id: `p:${id}:media`,
+      title: 'Author：hello',
+      reply_markup: {
+        inline_keyboard: [
+          [source, { text: '收藏', callback_data: `/preview_save ${id}` }],
+        ],
+      },
+    })
+    expect(readMessage({ ...result[0]!.input_message_content }).text).toBe(
+      'Author：\nhello',
+    )
+    for (const table of [collections, library, captures, assets])
+      expect(rows(ctx, table)).toBe(0)
+    // Asked again: the same preview, not fetched again.
+    await answered(inline(VIEWER, POST))
+    expect(rows(ctx, linkPreviews)).toBe(1)
+  })
+
+  test('a preview chosen without its media: stored silently, then the message edited with them', async () => {
+    const { ctx } = await start()
+    // Made-up storage chat.
+    setStorageChat(ctx.db, {
+      id: '-1001234567890',
+      type: 'channel',
+      title: '存图',
+    })
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'sendPhoto'
+          ? {
+              result: {
+                message_id: 9,
+                date: 0,
+                chat: { id: -1001234567890, type: 'channel' },
+                photo: [{ file_id: 'stored-1', width: 1, height: 1 }],
+              },
+            }
+          : defaultReply(call)
+    const [result] = (await answered(inline(OWNER, POST))).results
+    expect(result!.id).toBe(`p:${previewId(ctx)}:media`)
+    choose(OWNER, result!.id, 'inline-1')
+    await eventually(() => calls('editMessageText').at(-1)?.body).toMatchObject(
+      { inline_message_id: 'inline-1' },
+    )
+    // An upload is a form: its fields are strings.
+    expect(calls('sendPhoto')[0]!.body).toMatchObject({
+      chat_id: '-1001234567890',
+      disable_notification: 'true',
+    })
+    const rich = calls('editMessageText').at(-1)!.body.rich_message as {
+      blocks: { type: string }[]
+    }
+    expect(rich.blocks.map((b) => b.type)).toEqual(['photo', 'paragraph'])
+    expect(JSON.stringify(rich)).toContain('stored-1')
+  })
+
+  test('a preview slower than the answer: a placeholder, filled in once chosen', async () => {
+    const { ctx, fetch } = await start()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    fetch.current = async (req) => {
+      await held
+      return answer(req)
+    }
+    const placeholder = await answered(inline(OWNER, POST))
+    const id = previewId(ctx)
+    expect(placeholder.cache_time).toBe(0)
+    expect(placeholder.results).toMatchObject([
+      {
+        id: `p:${id}:fill`,
+        title: `预览：${POST}`,
+        description: '选中后补全',
+        input_message_content: { message_text: POST },
+        reply_markup: {
+          inline_keyboard: [
+            [source, { text: '收藏', callback_data: `/preview_save ${id}` }],
+          ],
+        },
+      },
+    ])
+    choose(OWNER, `p:${id}:fill`, 'inline-1')
+    release()
+    // No storage chat: the preview without its image.
+    await eventually(() => calls('editMessageText').at(-1)?.body).toMatchObject(
+      { inline_message_id: 'inline-1' },
+    )
+    const edit = calls('editMessageText').at(-1)!.body
+    expect(readMessage(edit)).toMatchObject({
+      rich: true,
+      text: 'Author：\nhello',
+    })
+    expect(markup(edit).inline_keyboard).toEqual([
+      [source, { text: '收藏', callback_data: `/preview_save ${id}` }],
+    ])
+  })
+
+  test('a placeholder whose preview fails says why, with the link', async () => {
+    const { ctx, fetch } = await start()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    fetch.current = async () => {
+      await held
+      throw new FakeFailure(status.NOT_FOUND, 'gone', { kind: 'not_found' })
+    }
+    await answered(inline(OWNER, POST))
+    choose(OWNER, `p:${previewId(ctx)}:fill`, 'inline-1')
+    release()
+    await eventually(() => calls('editMessageText').at(-1)?.body).toMatchObject(
+      { inline_message_id: 'inline-1' },
+    )
+    const edit = calls('editMessageText').at(-1)!.body
+    expect(String(edit.text)).toMatch(
+      /^预览失败\n输入：https:\/\/fake\.test\/p\/1\n/,
+    )
+    expect(markup(edit).inline_keyboard).toEqual([[source]])
+  })
+
+  test('「收藏」 under an inline message saves for the presser and follows on that message', async () => {
+    const { ctx, viewer } = await start()
+    await answered(inline(VIEWER, POST))
+    const id = previewId(ctx)
+    pressInline(VIEWER, 'inline-1', `/preview_save ${id}`)
+    await eventually(() => rows(ctx, library)).toBe(1)
+    expect(ctx.db.select({ by: library.addedBy }).from(library).all()).toEqual([
+      { by: viewer },
+    ])
+    await expect
+      .poll(
+        () => {
+          const edit = calls('editMessageReplyMarkup').at(-1)?.body
+          return edit && [edit.inline_message_id, markup(edit).inline_keyboard]
+        },
+        { timeout: 5000 },
+      )
+      .toEqual([
+        'inline-1',
+        [
+          [
+            source,
+            {
+              text: '已收藏 · 在小程序中打开',
+              url: expect.stringMatching(
+                /^https:\/\/t\.me\/MiddenBot\?startapp=c_/,
+              ),
+            },
+          ],
+        ],
+      ])
+    // Someone unbound: told to bind, nothing saved.
+    pressInline(STRANGER, 'inline-1', `/preview_save ${id}`)
+    await eventually(
+      () => calls('answerCallbackQuery').at(-1)?.body,
+    ).toMatchObject({ text: '先在网页的「设置 → 登录方式」中绑定 Telegram。' })
+    expect(rows(ctx, captures)).toBe(1)
+  })
+
+  test('a link no platform takes, or a preview refused, has no result; past a person’s limit, neither', async () => {
+    const { ctx } = await start()
+    expect(
+      (await answered(inline(VIEWER, 'https://elsewhere.test/x'))).results,
+    ).toEqual([])
+    expect(rows(ctx, linkPreviews)).toBe(0)
+    // Twenty new links in ten minutes for a bound user; the admin is not counted.
+    for (let i = 1; i <= 20; i++)
+      await answered(inline(VIEWER, `https://fake.test/p/${i}`))
+    expect(
+      await answered(inline(VIEWER, 'https://fake.test/p/21')),
+    ).toMatchObject({
+      results: [],
+      cache_time: 0,
+      button: { text: '预览太频繁，请稍后再试。', start_parameter: 'preview' },
+    })
+    expect(rows(ctx, linkPreviews)).toBe(20)
+    // One already fetched is no new fetch.
+    expect(
+      (await answered(inline(VIEWER, 'https://fake.test/p/3'))).results,
+    ).toHaveLength(1)
+    expect(
+      (await answered(inline(OWNER, 'https://fake.test/p/21'))).results,
+    ).toHaveLength(1)
   })
 })

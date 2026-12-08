@@ -52,6 +52,11 @@ export interface Request {
    * which has no `messageId`: answers to the asker reply to this one.
    */
   ephemeralId?: number
+  /**
+   * A button pressed under a message sent in inline mode, which names no
+   * chat: `chatId` is then the presser's private chat.
+   */
+  inlineMessageId?: string
   /** The asker's Telegram id: in groups, progress and errors are theirs. */
   from?: number
   updateId: number
@@ -504,8 +509,11 @@ function savePreview(
     ref: submissionId,
     chatId: request.chatId,
     group: request.group,
-    // The preview, whose keyboard it edits and its failure replies to.
-    replyTo: request.messageId,
+    // The preview, whose keyboard it edits and its failure replies to;
+    // sent in inline mode, by its own id.
+    ...(request.inlineMessageId
+      ? { inlineMessageId: request.inlineMessageId }
+      : { replyTo: request.messageId }),
     receiverId: request.from === undefined ? undefined : String(request.from),
   })
   return {}

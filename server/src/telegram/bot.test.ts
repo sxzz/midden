@@ -951,8 +951,10 @@ describe('the library in other chats', () => {
       expect(
         (await answer(inline(VIEWER, link))).results.map((r) => r.id),
       ).toEqual([first])
+    // A link no platform takes: nothing. (One not saved is previewed,
+    // link-preview.test.ts.)
     expect(
-      (await answer(inline(VIEWER, 'https://fake.test/p/9'))).results,
+      (await answer(inline(VIEWER, 'https://elsewhere.test/p/9'))).results,
     ).toEqual([])
     // An article's own link, as the post it is known to be published by.
     ctx!.db

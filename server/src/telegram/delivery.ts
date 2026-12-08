@@ -115,6 +115,8 @@ export function enqueueDelivery(
     group?: boolean
     replyTo?: number
     receiverId?: string
+    /** An inline message a save_button delivery follows, in place of `replyTo`. */
+    inlineMessageId?: string
   },
 ): void {
   // A preview is shown anew each time it is asked for, even of one link.
@@ -149,6 +151,7 @@ export function enqueueDelivery(
       chatId: input.chatId,
       group: input.group ?? false,
       replyTo: input.replyTo,
+      inlineMessageId: input.inlineMessageId,
       receiverId: input.group ? input.receiverId : undefined,
       nextAt: new Date(ctx.now?.() ?? Date.now()),
     })
@@ -442,24 +445,30 @@ export class DeliveryWorker {
     const request = row ? undefined : loadRequest(db, delivery.ref)
     if (!row && !request) return false
     const source = saveSource(db, keySource(row ? row.key : request!.idemKey))
-    if (!source || !delivery.replyTo) return false
+    const { replyTo, inlineMessageId } = delivery
+    if (!source || (!replyTo && !inlineMessageId)) return false
     const saved =
       row?.state === 'complete' || row?.state === 'partial'
         ? { saved: row.collectionId }
         : undefined
     const failed = row?.state === 'failed' || request?.state === 'failed'
     // `progress`: 1 once 「收藏中…」 shows, 2 once its end does.
+    // A preview sent in inline mode is edited by its own id; a failure
+    // goes to the presser's private chat (`chatId`).
     const keyboard = async (save: Parameters<typeof previewKeyboard>[2]) => {
+      const markup = {
+        reply_markup: {
+          inline_keyboard: previewKeyboard(this.#d, source, save),
+        },
+      }
       try {
-        await this.#d.api.editMessageReplyMarkup(
-          delivery.chatId,
-          delivery.replyTo!,
-          {
-            reply_markup: {
-              inline_keyboard: previewKeyboard(this.#d, source, save),
-            },
-          },
-        )
+        await (inlineMessageId
+          ? this.#d.api.editMessageReplyMarkupInline(inlineMessageId, markup)
+          : this.#d.api.editMessageReplyMarkup(
+              delivery.chatId,
+              replyTo!,
+              markup,
+            ))
       } catch (error) {
         if (!unchanged(error) && !gone(error)) throw error
       }

@@ -1981,6 +1981,9 @@ export const telegramDeliveries = sqliteTable(
     receiverRefused: bool().notNull().default(false),
     // The status or header message, edited in place.
     messageId: integer(),
+    // An inline message whose keyboard a save_button delivery follows (a
+    // preview sent in inline mode): it has no chat or message id.
+    inlineMessageId: text(),
     // messageId is an ephemeral message's id (the receiver's), not a
     // message everyone sees.
     ephemeral: bool().notNull().default(false),

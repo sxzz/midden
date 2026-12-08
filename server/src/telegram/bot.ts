@@ -6,7 +6,8 @@ import {
   type Context,
 } from 'grammy'
 import { postLink, postLinks } from '#capture/article-links.ts'
-import { middenLink } from '#library/link-lookup.ts'
+import { loadPreview, type LinkPreview } from '#capture/preview.ts'
+import { isLink, middenLink } from '#library/link-lookup.ts'
 import { PUBLIC } from '#users/principal.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import { telegramClient } from './api-client.ts'
@@ -19,9 +20,18 @@ import {
   type Request,
   type Sender,
 } from './commands.ts'
-import { DeliveryWorker } from './delivery.ts'
+import { DeliveryWorker, PREVIEW_TIMEOUT } from './delivery.ts'
 import { forwardOf } from './forwards.ts'
 import { GroupLimits } from './group-limits.ts'
+import {
+  CHOSEN_PREVIEW_WAIT,
+  chosenPreview,
+  inlinePreview,
+  InlinePreviewLimits,
+  PREVIEW_GONE,
+  previewEntry,
+  settledPreview,
+} from './inline-preview.ts'
 import {
   BIND_BUTTON,
   chosenResult,
@@ -35,6 +45,7 @@ import {
   inlineResults,
   richEntryMedia,
   withInlineMedia,
+  type InlineEntry,
 } from './inline.ts'
 import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
@@ -43,7 +54,13 @@ import {
   PreviewChats,
   previewCommand,
 } from './preview-chats.ts'
-import { middenOrigins, previewInGroup, SAVE_PREVIEW } from './previews.ts'
+import {
+  middenOrigins,
+  previewInGroup,
+  previewKeyboard,
+  previewView,
+  SAVE_PREVIEW,
+} from './previews.ts'
 import {
   description,
   isRefused,
@@ -357,6 +374,7 @@ export async function startBot(
 
   const previewChats = new PreviewChats(ctx.db)
   const limits = new GroupLimits(ctx.now)
+  const inlineLimits = new InlinePreviewLimits(ctx.now)
   const botSelf = {
     id: bot.botInfo.id,
     readsAll: bot.botInfo.can_read_all_group_messages === true,
@@ -641,6 +659,31 @@ export async function startBot(
     // own; buttons of earlier versions (list, update, delete…) do nothing
     // now.
     const sender = senderOf(ctx, query.from.id, owner)
+    // A preview sent in inline mode, in any chat: no message, only its
+    // own id. Saved for whoever presses, as anywhere; anything said is
+    // theirs, in the press's answer.
+    if (!message && query.inline_message_id && first === SAVE_PREVIEW) {
+      const result =
+        sender && query.data.length <= 64
+          ? handle(commandContext, {
+              command: first.slice(1),
+              arg: rest.join(' ').trim(),
+              group: false,
+              // A failure later goes to their private chat.
+              chatId: String(query.from.id),
+              messageId: 0,
+              inlineMessageId: query.inline_message_id,
+              from: query.from.id,
+              updateId: update.update.update_id,
+              links: [],
+              sender,
+            }).text
+          : BIND_FIRST
+      await update
+        .answerCallbackQuery(result ? { text: result } : undefined)
+        .catch(() => {})
+      return
+    }
     // Anyone in a group may see a preview's 「收藏」; only the admin and
     // bound users save, each as themselves.
     if (chat && !sender && first === SAVE_PREVIEW) {
@@ -691,14 +734,44 @@ export async function startBot(
     }
     // An article's own link, as its post (`postLink`), within a moment:
     // the answer waits for it.
-    const ids = inlineCollections(
-      previews,
-      principalOf(sender),
+    const text = (
       await postLink(ctx, query.query, {
         signal: AbortSignal.timeout(INLINE_ARTICLE),
-      }),
-    )
-    const entries = inlineEntries(previews, ids)
+      })
+    ).trim()
+    const ids = inlineCollections(previews, principalOf(sender), text)
+    let entries: InlineEntry[] = inlineEntries(previews, ids)
+    // A platform's link not in the library: its preview, as /p shows it.
+    const preview =
+      !ids.length && isLink(text)
+        ? await inlinePreview(previews, {
+            url: text,
+            sender,
+            limits: inlineLimits,
+          })
+        : undefined
+    if (preview && !('entry' in preview)) {
+      // Why there is none, above the (empty) results; a placeholder, asked
+      // again as typing goes on, until the preview is there.
+      await bot.api.answerInlineQuery(
+        query.id,
+        'placeholder' in preview ? [preview.placeholder] : [],
+        {
+          cache_time: 0,
+          is_personal: true,
+          ...('refused' in preview
+            ? {
+                button: {
+                  text: preview.refused || '无法预览这个链接。',
+                  start_parameter: 'preview',
+                },
+              }
+            : {}),
+        },
+      )
+      return
+    }
+    if (preview) entries = [preview.entry]
     // No upload here: a result without its media gets them once chosen.
     const answer = (rich: boolean) =>
       bot.api.answerInlineQuery(
@@ -721,7 +794,7 @@ export async function startBot(
         await answer(true)
       }
     } catch (error) {
-      if (!isRefused(error) || !ids.length) throw error
+      if (!isRefused(error) || !entries.length) throw error
       logger.warn(
         { description: description(error) },
         'telegram refused rich inline results; answering plain',
@@ -742,28 +815,98 @@ export async function startBot(
   // inline message can't be edited with an upload). Telegram names the
   // message only when it has buttons, which every result has.
   async function addInlineMedia(chosen: ChosenInlineResult) {
-    const { id, addMedia } = chosenResult(chosen.result_id)
     const messageId = chosen.inline_message_id
-    if (!addMedia || !messageId || !senderOf(ctx, chosen.from.id, owner)) return
-    const [entry] = inlineEntries(previews, [id])
+    if (!messageId || !senderOf(ctx, chosen.from.id, owner)) return
+    const preview = chosenPreview(chosen.result_id)
+    if (preview?.fill) {
+      await fillInlinePreview(messageId, preview.previewId)
+      return
+    }
+    const { id, addMedia } = chosenResult(chosen.result_id)
+    if (!addMedia) return
+    const row = preview && loadPreview(ctx.db, preview.previewId)
+    const entry = preview
+      ? row && (await measuredPreview(row))
+      : inlineEntries(previews, [id])[0]
+    if (!entry) return
+    await withMedia(messageId, entry)
+  }
+
+  /** A preview's entry, its media measured: too large ones are left out. */
+  async function measuredPreview(row: LinkPreview) {
+    const view = previewView(previews, row)
+    if (!view) return
+    await media.measure(view.assets)
+    return previewEntry(previews, row, view)
+  }
+
+  /** An inline message edited to show its media, once uploaded. */
+  async function withMedia(messageId: string, entry: InlineEntry) {
     for (let attempt = 0; ; attempt++) {
-      await uploads.upload(entryMedia(entry!))
+      await uploads.upload(entryMedia(entry))
       if (stopping) return
-      const rich = withInlineMedia(media, entry!)
+      const rich = withInlineMedia(media, entry)
       // No storage chat, or an upload failed (logged): it stays as it is.
       if (!rich) return
       try {
         // Its buttons again: an edit without them drops them.
         await bot.api.editMessageTextInline(messageId, rich, {
-          reply_markup: inlineKeyboard(entry!),
+          reply_markup: inlineKeyboard(entry),
         })
         return
       } catch (error) {
         // A file id learnt earlier and no longer good: uploaded once more.
         if (attempt > 0 || !isInvalidFileId(error)) throw error
-        media.forget(entryMedia(entry!))
+        media.forget(entryMedia(entry))
       }
     }
+  }
+
+  /**
+   * A placeholder sent: once its preview is fetched, the message is the
+   * preview, with its media where they can be uploaded (else without);
+   * failed, why, with the link's own button.
+   */
+  async function fillInlinePreview(messageId: string, previewId: string) {
+    const row = await settledPreview(ctx.db, previewId, CHOSEN_PREVIEW_WAIT)
+    if (!row || stopping) return
+    const entry = row.state === 'done' ? await measuredPreview(row) : undefined
+    if (!entry) {
+      const why =
+        row.state === 'queued'
+          ? PREVIEW_TIMEOUT
+          : row.state === 'failed'
+            ? (row.error ?? '')
+            : PREVIEW_GONE
+      const keyboard = previewKeyboard(previews, row)
+      await bot.api.editMessageTextInline(
+        messageId,
+        `预览失败\n输入：${row.input}\n${why}`,
+        {
+          link_preview_options: { is_disabled: true },
+          reply_markup: { inline_keyboard: [[keyboard[0]![0]!]] },
+        },
+      )
+      return
+    }
+    await withMedia(messageId, entry)
+    if (stopping || withInlineMedia(media, entry)) return
+    // No storage chat, or its media could not go: without them, as the
+    // answer would have been (plain where too long for a rich message).
+    const [result] = inlineResults(previews, media, [entry], true)
+    const content =
+      result?.type === 'article' ? result.input_message_content : undefined
+    const reply_markup = inlineKeyboard(entry)
+    if (content && 'rich_message' in content)
+      await bot.api.editMessageTextInline(messageId, content.rich_message, {
+        reply_markup,
+      })
+    else if (content && 'message_text' in content)
+      await bot.api.editMessageTextInline(messageId, content.message_text, {
+        ...(content.entities ? { entities: content.entities } : {}),
+        link_preview_options: { is_disabled: true },
+        reply_markup,
+      })
   }
   // Apart from the update loop too: uploads take a while.
   bot.on('chosen_inline_result', (update) => {
