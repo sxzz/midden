@@ -10,16 +10,16 @@ import {
   type AssetView,
   type CollectionView,
 } from '#library/views.ts'
-import { appURL, startParam } from './links.ts'
+import { appURL, miniAppLink, startParam } from './links.ts'
 import { deliveryParts, sendableAssets, withOversized } from './parts.ts'
 import {
   collectionMessage,
   hostLabel,
-  isProfile,
   messageAssets,
   miniAppButton,
   rendered,
   type CollectionMessage,
+  type Keyboard,
   type Rendered,
 } from './presentation.ts'
 import { richMessage } from './rich.ts'
@@ -36,6 +36,7 @@ import type { LinkPreview } from '#capture/preview.ts'
 import type { Principal } from '#users/principal.ts'
 import type { Media, RemoteMedia } from './media.ts'
 import type { Api } from 'grammy'
+import type { InlineKeyboardButton } from 'grammy/types'
 
 // A post or account of the library as a Telegram message, outside of a
 // capture: an inline result (inline.ts), and the preview of a midden link
@@ -274,19 +275,75 @@ export function previewView(
   return view
 }
 
+/** The button that saves a link previewed, for whoever presses it. */
+export const SAVE_PREVIEW = '/preview_save'
+/** What a button that only says something does: nothing. */
+const INERT = '/preview_saving'
+export const savePreviewData = (id: string) => `${SAVE_PREVIEW} ${id}`
+
+/** A previewed link's own button: 「原帖」, or 「在 <平台> 查看」 for an account. */
+function sourceButton(p: PreviewContext, url: string): InlineKeyboardButton {
+  let collection = false
+  try {
+    collection = p.ctx.platforms.resolve(url).target.collection
+  } catch {
+    // A link the platforms no longer resolve is still the original.
+  }
+  return {
+    text: collection ? hostLabel(p.ctx.platforms.nameOf(url)) : '原帖',
+    url,
+  }
+}
+
+/**
+ * A link previewed's keyboard, one row: the original, and 「收藏」 to save
+ * it; 「收藏中…」 while that runs; once saved, the way to it in midden
+ * (its public page, else the Mini App).
+ */
+export function previewKeyboard(
+  p: PreviewContext,
+  preview: { id: string; url: string },
+  save?: 'saving' | { saved: string },
+): Keyboard {
+  const source = sourceButton(p, preview.url)
+  if (!save)
+    return [
+      [source, { text: '收藏', callback_data: savePreviewData(preview.id) }],
+    ]
+  if (save === 'saving')
+    return [[source, { text: '收藏中…', callback_data: INERT }]]
+  const share = publicLink(p, save.saved)
+  return [
+    [
+      source,
+      share
+        ? { text: '打开公开页面', url: share }
+        : p.miniApp
+          ? {
+              text: '已收藏 · 在小程序中打开',
+              url: miniAppLink(p.miniApp, startParam.collection(save.saved)),
+            }
+          : { text: '已收藏', callback_data: INERT },
+    ],
+  ]
+}
+
 /**
  * A link previewed as a message: the text a capture's result has, its
  * media too large for Telegram to be seen on the platform, what was not
- * fetched said so; no way into midden, as nothing is saved. Its keyboard
- * is the link to the original (「在 <平台> 查看」 for an account).
+ * fetched said so; no way into midden, as nothing is saved, but the
+ * button that saves it (`previewKeyboard`).
  */
 export function livePreviewMessage(
   p: PreviewContext,
   view: CollectionView,
   state: 'complete' | 'partial',
+  previewId: string,
 ): CollectionMessage {
   const platform = p.ctx.platforms.nameOf(view.url)
   const message = collectionMessage(view, state, { platform, live: true })
-  const source = isProfile(view) ? hostLabel(platform) : '原帖'
-  return { ...message, keyboard: [[{ text: source, url: view.url }]] }
+  return {
+    ...message,
+    keyboard: previewKeyboard(p, { id: previewId, url: view.url }),
+  }
 }

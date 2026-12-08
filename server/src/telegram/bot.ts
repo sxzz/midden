@@ -8,6 +8,7 @@ import {
 import { middenLink } from '#library/link-lookup.ts'
 import { boundAccounts, telegramPrincipal } from '#users/telegram.ts'
 import {
+  BIND_FIRST,
   handle,
   principalOf,
   type Reply,
@@ -30,7 +31,7 @@ import {
 } from './inline.ts'
 import { isInvalidFileId, Media } from './media.ts'
 import { COMMANDS, commandsFor, type BotRole } from './presentation.ts'
-import { middenOrigins, previewInGroup } from './previews.ts'
+import { middenOrigins, previewInGroup, SAVE_PREVIEW } from './previews.ts'
 import {
   description,
   isRefused,
@@ -79,7 +80,7 @@ const FIELDS = /\s+/
  * the rest are links.
  */
 const STOP = '/collection_stop'
-const ACTIONS = new Set([STOP, '/channel_save'])
+const ACTIONS = new Set([STOP, '/channel_save', SAVE_PREVIEW])
 
 /**
  * The kind of chat an update comes from when the bot may answer it: a
@@ -522,6 +523,12 @@ export async function startBot(
     // own; buttons of earlier versions (list, update, delete…) do nothing
     // now.
     const sender = senderOf(ctx, query.from.id, owner)
+    // Anyone in a group may see a preview's 「收藏」; only the admin and
+    // bound users save, each as themselves.
+    if (chat && !sender && first === SAVE_PREVIEW) {
+      await update.answerCallbackQuery({ text: BIND_FIRST }).catch(() => {})
+      return
+    }
     if (!chat || !sender || !ACTIONS.has(first) || query.data.length > 64) {
       await update.answerCallbackQuery().catch(() => {})
       return

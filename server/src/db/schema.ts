@@ -1950,8 +1950,12 @@ export const telegramDeliveries = sqliteTable(
     id: text().primaryKey(),
     // What `ref` is: a submission's id (capture); a link preview's
     // (`link_previews.id`); a saved collection's, shown for a link
-    // previewed that is in the library (preview_saved).
-    kind: text({ enum: ['capture', 'preview', 'preview_saved'] })
+    // previewed that is in the library (preview_saved); the submission a
+    // preview's 「收藏」 started, whose keyboard (`message_id`) follows it
+    // (save_button).
+    kind: text({
+      enum: ['capture', 'preview', 'preview_saved', 'save_button'],
+    })
       .notNull()
       .default('capture'),
     ref: text().notNull(),

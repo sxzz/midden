@@ -36,7 +36,8 @@ import {
   type Keyboard,
   type Rendered,
 } from './presentation.ts'
-import { livePreviewMessage, previewView } from './previews.ts'
+import { keySource, saveSource } from './preview-save.ts'
+import { livePreviewMessage, previewKeyboard, previewView } from './previews.ts'
 import { joinSections, richMessage, type Section } from './rich.ts'
 import {
   deleteSent,
@@ -62,6 +63,11 @@ const MIN_BACKOFF = 5000
 const MAX_BACKOFF = 600_000
 /** A link previewed is looked at this often while its fetch runs. */
 const PREVIEW_POLL = 500
+/**
+ * A preview's 「收藏」 is looked at this often while its save runs: the
+ * button pressed should change soon after the save does.
+ */
+const SAVE_POLL = 1000
 /** A preview not fetched by then is given up: someone waits for it. */
 const PREVIEW_WAIT = 90_000
 export const PREVIEW_PROGRESS = '正在获取预览…'
@@ -365,12 +371,80 @@ export class DeliveryWorker {
       await this.#final(
         delivery,
         view,
-        livePreviewMessage(this.#d, view, 'complete'),
+        // Its 「收藏」 names the collection, as there is no preview.
+        livePreviewMessage(this.#d, view, 'complete', view.id),
         OVERSIZED_LIVE,
       )
       return false
     }
+    if (delivery.kind === 'save_button') return this.#saveButton(delivery)
     return this.#capture(delivery)
+  }
+
+  /**
+   * The keyboard of a link previewed whose 「收藏」 was pressed (`replyTo`,
+   * the preview's message), following the capture it started (`ref`, a
+   * submission, or a handle's request): 「收藏中…」 at once, the way to it
+   * in midden once saved, 「收藏」 again when that failed, and then why,
+   * to the presser alone: in a group an ephemeral message, in private a
+   * reply to the preview. Nothing else of the capture is said.
+   */
+  async #saveButton(delivery: Delivery): Promise<boolean | number> {
+    const { db } = this.#d.ctx
+    const row = db
+      .select({
+        key: submissions.idemKey,
+        input: submissions.input,
+        state: captures.state,
+        error: captures.error,
+        collectionId: captures.collectionId,
+      })
+      .from(submissions)
+      .innerJoin(captures, eq(captures.id, submissions.captureId))
+      .where(eq(submissions.id, delivery.ref))
+      .get()
+    const request = row ? undefined : loadRequest(db, delivery.ref)
+    if (!row && !request) return false
+    const source = saveSource(db, keySource(row ? row.key : request!.idemKey))
+    if (!source || !delivery.replyTo) return false
+    const saved =
+      row?.state === 'complete' || row?.state === 'partial'
+        ? { saved: row.collectionId }
+        : undefined
+    const failed = row?.state === 'failed' || request?.state === 'failed'
+    // `progress`: 1 once 「收藏中…」 shows, 2 once its end does.
+    const keyboard = async (save: Parameters<typeof previewKeyboard>[2]) => {
+      try {
+        await this.#d.api.editMessageReplyMarkup(
+          delivery.chatId,
+          delivery.replyTo!,
+          {
+            reply_markup: {
+              inline_keyboard: previewKeyboard(this.#d, source, save),
+            },
+          },
+        )
+      } catch (error) {
+        if (!unchanged(error) && !gone(error)) throw error
+      }
+    }
+    if (!saved && !failed) {
+      if (delivery.progress === 0) {
+        await keyboard('saving')
+        this.#update(delivery.id, { progress: 1 })
+      }
+      return SAVE_POLL
+    }
+    if (delivery.progress < 2) {
+      await keyboard(saved)
+      this.#update(delivery.id, { progress: 2 })
+    }
+    if (failed)
+      await this.#status(delivery, {
+        text: `收藏失败\n输入：${row?.input ?? request!.input}\n${row?.error ?? request!.error}`,
+        entities: [],
+      })
+    return false
   }
 
   /**
@@ -409,6 +483,7 @@ export class DeliveryWorker {
         this.#d,
         view,
         row.payload?.incomplete ? 'partial' : 'complete',
+        row.id,
       ),
       OVERSIZED_LIVE,
     )

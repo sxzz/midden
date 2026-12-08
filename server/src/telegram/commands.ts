@@ -27,6 +27,7 @@ import {
   type BotRole,
   type Keyboard,
 } from './presentation.ts'
+import { saveKey, saveSource } from './preview-save.ts'
 import { PREVIEWS } from './previews.ts'
 import { formatBytes } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
@@ -137,13 +138,15 @@ const openButton = (c: CommandContext): Keyboard =>
  * For anyone neither the admin nor bound, in private: where to bind their
  * Telegram account, Settings -> Login Methods on the web.
  */
+export const BIND_FIRST = '先在网页的「设置 → 登录方式」中绑定 Telegram。'
+
 function stranger(c: CommandContext): Reply {
   let settings: URL | undefined
   try {
     settings = c.webAppUrl ? appURL(c.webAppUrl, '/settings/login') : undefined
   } catch {}
   return {
-    text: '先在网页的「设置 → 登录方式」中绑定 Telegram。',
+    text: BIND_FIRST,
     // Telegram takes no button to a plain http or local address.
     keyboard:
       settings?.protocol === 'https:'
@@ -328,6 +331,9 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
       stopCollection(c.ctx, request.arg)
       deliverSubmission(c, request, request.arg)
       return { text: '已中止。' }
+    // The 「收藏」 button under a link previewed.
+    case 'preview_save':
+      return savePreview(c, request, sender)
     // The button under a forwarded channel post.
     case 'channel_save': {
       const channel = channelOf(request.arg)
@@ -400,6 +406,44 @@ function preview(c: CommandContext, request: Request, sender: Sender): Reply {
   if (!request.links.length) return { text: '请在 /p 后附上要预览的链接。' }
   // Links, none of them one a platform takes: as when sent to be saved.
   if (!seen.size) return { text: UNSUPPORTED }
+  return {}
+}
+
+/**
+ * Save a link previewed, for whoever pressed its 「收藏」 (the admin or a
+ * bound user, each as themselves): a capture as sending its link would
+ * start, the default options for an account. Nothing of it is said but
+ * the preview's keyboard following it, and a failure, the presser's
+ * (`save_button`). Pressing again starts nothing new, unless it failed.
+ */
+function savePreview(
+  c: CommandContext,
+  request: Request,
+  sender: Sender,
+): Reply {
+  const { db } = c.ctx
+  const source = saveSource(db, requireId(request.arg))
+  if (!source) return { text: '这个预览已过期，请重新发送链接。' }
+  let submissionId: string
+  try {
+    submissionId = captureURL(
+      c.ctx,
+      source.input,
+      sender.userId,
+      saveKey(db, source.id, sender.userId),
+    ).submissionId
+  } catch (error) {
+    return { text: isAppError(error) ? error.message : safeError(error) }
+  }
+  enqueueDelivery(c.ctx, {
+    kind: 'save_button',
+    ref: submissionId,
+    chatId: request.chatId,
+    group: request.group,
+    // The preview, whose keyboard it edits and its failure replies to.
+    replyTo: request.messageId,
+    receiverId: request.from === undefined ? undefined : String(request.from),
+  })
   return {}
 }
 
