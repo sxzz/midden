@@ -20,13 +20,36 @@ type Group = Pick<Chat.GroupChat | Chat.SupergroupChat, 'id' | 'title'> & {
   username?: string
 }
 
+/**
+ * Each database's chat ids, read once (every group message asks), shared
+ * by the bot's and the web app's: a group removed on the web is off at
+ * once.
+ */
+const known = new WeakMap<Database, Set<string>>()
+
+export interface PreviewChat {
+  id: string
+  title: string
+  username: string | null
+  /** What keeps the bot from reading members' messages there, if known. */
+  problem: string | null
+  added_at: string
+}
+
 export class PreviewChats {
   readonly #db: Database
-  /** The rows' chat ids, read once: every group message asks. */
-  #ids: Set<string> | undefined
 
   constructor(db: Database) {
     this.#db = db
+  }
+
+  set #ids(ids: Set<string> | undefined) {
+    if (ids) known.set(this.#db, ids)
+    else known.delete(this.#db)
+  }
+
+  get #ids(): Set<string> | undefined {
+    return known.get(this.#db)
   }
 
   has(chatId: string): boolean {
@@ -38,6 +61,22 @@ export class PreviewChats {
         .map((row) => row.id),
     )
     return this.#ids.has(chatId)
+  }
+
+  /** For the admin panel, first turned on first. */
+  list(): PreviewChat[] {
+    return this.#db
+      .select()
+      .from(telegramPreviewChats)
+      .orderBy(telegramPreviewChats.addedAt, telegramPreviewChats.chatId)
+      .all()
+      .map((row) => ({
+        id: row.chatId,
+        title: row.title,
+        username: row.username,
+        problem: row.hidden ? hiddenHint('该群') : null,
+        added_at: row.addedAt.toISOString(),
+      }))
   }
 
   turnOn(chat: Group, hidden: boolean, now = new Date()): void {

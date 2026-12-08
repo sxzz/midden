@@ -12,6 +12,7 @@ import {
   TELEGRAM_API_ID_MAX,
   telegramAppSettings,
 } from '#settings.ts'
+import { PreviewChats } from '#telegram/preview-chats.ts'
 import {
   botIdOf,
   setStorageChat,
@@ -448,6 +449,21 @@ export function createApi(options: HttpOptions) {
           return c.json(telegramStorageJson(bot.token))
         },
       )
+      // Groups whose members' links the bot previews: turned on only by
+      // the admin's /preview on in the group, which shows they are there;
+      // here they are listed and removed.
+      .get('/instance/telegram-previews', inline, (c) =>
+        options.telegram
+          ? c.json(new PreviewChats(ctx.db).list())
+          : c.json({ error: '服务器未配置Telegram机器人' }, 404),
+      )
+      .delete('/instance/telegram-previews/:chat', inline, (c) => {
+        if (!options.telegram)
+          return c.json({ error: '服务器未配置Telegram机器人' }, 404)
+        const chats = new PreviewChats(ctx.db)
+        chats.turnOff(c.req.param('chat'))
+        return c.json(chats.list())
+      })
       // The application Telegram capture accounts sign in as: public
       // values the admin enters, each by itself; null clears one.
       .put(

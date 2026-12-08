@@ -390,6 +390,10 @@ describe('Admin Panel', () => {
     const telegramApi = (
       storage: object | null,
       put: (chat: string | null) => unknown,
+      previews: (
+        path: string,
+        request: { method: string },
+      ) => unknown = () => [],
     ) =>
       mockApi((path, request) => {
         if (path === '/instance')
@@ -401,6 +405,8 @@ describe('Admin Panel', () => {
           }
         if (path === '/instance/telegram-storage' && request.method === 'PUT')
           return put(JSON.parse(request.body!).chat)
+        if (path.startsWith('/instance/telegram-previews'))
+          return previews(path, request)
         return
       })
     const rows = (el: HTMLElement) =>
@@ -428,8 +434,10 @@ describe('Admin Panel', () => {
         chats,
       }))
       const el = mount(AdminView, { page: 'telegram' })
+      // The instance, then the preview groups it shows.
       await settle()
-      expect(titles(el)).toEqual(['存图频道'])
+      await settle()
+      expect(titles(el)).toEqual(['存图频道', '预览群组'])
       expect([...rows(el)].map((b) => b.textContent?.trim())).toEqual([
         '不使用✓',
         '备份群群组 · @backup_group',
@@ -483,6 +491,60 @@ describe('Admin Panel', () => {
       // Saved, though the bot administers no chat it learnt of.
       expect(row(el, '存图').textContent).toContain('频道')
       expect(row(el, '存图').textContent).toContain('✓')
+    })
+
+    it('lists the preview groups and removes one', async () => {
+      // Made-up groups.
+      const BOOKS = {
+        id: '-1001111111111',
+        title: '读书会',
+        username: null,
+        problem: null,
+        added_at: '2026-01-02T03:04:05.000Z',
+      }
+      const TRIPS = {
+        id: '-1002222222222',
+        title: '旅行',
+        username: 'trips',
+        problem:
+          'Bot 看不到成员的消息：把 Bot 设为该群管理员（不需要任何权限）。',
+        added_at: '2026-01-03T03:04:05.000Z',
+      }
+      const calls = telegramApi(
+        { chat: null, chats: [] },
+        () => undefined,
+        (path, request) =>
+          request.method === 'DELETE' ? [TRIPS] : [BOOKS, TRIPS],
+      )
+      const el = mount(AdminView, { page: 'telegram' })
+      // The instance, then the preview groups it shows.
+      await settle()
+      await settle()
+      const section = () =>
+        [...el.querySelectorAll('section')].find(
+          (s) => s.querySelector('h2')?.textContent?.trim() === '预览群组',
+        )!
+      expect(section().textContent).toContain('读书会')
+      expect(section().textContent).toContain('@trips')
+      expect(section().textContent).toContain('Bot 看不到成员的消息')
+      section()
+        .querySelector<HTMLButtonElement>('[aria-label="移除读书会"]')!
+        .click()
+      await settle()
+      const removal = calls.mock.calls.find(([, r]) => r.method === 'DELETE')!
+      expect(removal[0]).toBe(`/instance/telegram-previews/${BOOKS.id}`)
+      expect(section().textContent).not.toContain('读书会')
+      expect(section().textContent).toContain('旅行')
+    })
+
+    it('says how to add a preview group when there is none', async () => {
+      telegramApi({ chat: null, chats: [] }, () => undefined)
+      const el = mount(AdminView, { page: 'telegram' })
+      // The instance, then the preview groups it shows.
+      await settle()
+      await settle()
+      expect(el.textContent).toContain('还没有群组。')
+      expect(el.textContent).toContain('/preview on')
     })
 
     it('says when the storage chat can no longer be used', async () => {

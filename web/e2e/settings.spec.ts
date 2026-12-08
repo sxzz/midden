@@ -230,6 +230,59 @@ test.describe('on a wide window', () => {
     )
     expect(sent).toEqual([channel.id, '@nope', null])
   })
+
+  test('the preview groups: listed, and removed', async ({ page }) => {
+    await mockDesktop(page)
+    // Made-up groups.
+    let chats = [
+      {
+        id: '-1001111111111',
+        title: '读书会',
+        username: null,
+        problem: null,
+        added_at: '2026-01-02T03:04:05.000Z',
+      },
+      {
+        id: '-1002222222222',
+        title: '旅行',
+        username: 'trips',
+        problem:
+          'Bot 看不到成员的消息：把 Bot 设为该群管理员（不需要任何权限）。',
+        added_at: '2026-01-03T03:04:05.000Z',
+      },
+    ]
+    const removed: string[] = []
+    await page.route('**/v1/instance', (route) =>
+      route.fulfill({
+        json: {
+          dev: false,
+          bot: 'running',
+          litestream: { enabled: false },
+          telegram_app: { api_id: null, api_hash: null },
+          telegram_storage: { chat: null, chats: [] },
+        },
+      }),
+    )
+    await page.route('**/v1/instance/telegram-previews**', (route) => {
+      if (route.request().method() === 'DELETE') {
+        const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+        removed.push(id)
+        chats = chats.filter((c) => c.id !== id)
+      }
+      return route.fulfill({ json: chats })
+    })
+    await page.goto('/settings/telegram')
+    const section = page.locator('.section', {
+      has: page.getByRole('heading', { name: '预览群组' }),
+    })
+    await expect(section).toContainText('读书会')
+    await expect(section).toContainText('@trips')
+    await expect(section).toContainText('Bot 看不到成员的消息')
+    await section.getByRole('button', { name: '移除读书会' }).click()
+    await expect(section).not.toContainText('读书会')
+    await expect(page.getByText('已移除「读书会」。')).toBeVisible()
+    expect(removed).toEqual(['-1001111111111'])
+  })
 })
 
 test('on a phone, each level is a page of its own', async ({ page }) => {

@@ -274,6 +274,25 @@ const instance = {
   },
 }
 
+/** Groups whose links the bot previews (made up), one it cannot read. */
+const previewChats = [
+  {
+    id: '-1001111111111',
+    title: '读书会',
+    username: null,
+    problem: null,
+    added_at: ago(30),
+  },
+  {
+    id: '-1002222222222',
+    title: '旅行',
+    username: 'trips_example',
+    problem:
+      'Bot 看不到成员的消息：把 Bot 设为该群管理员（不需要任何权限）；或在 BotFather 中 /setprivacy → Disable，再把 Bot 移出、重新加入该群。',
+    added_at: ago(2),
+  },
+]
+
 const GiB = 2 ** 30
 const bucketDay = (day: string, bytes: number) => ({
   day,
@@ -709,6 +728,8 @@ export async function mockLists(page: Page) {
         return json(invites)
       case '/v1/instance':
         return json(instance)
+      case '/v1/instance/telegram-previews':
+        return json(previewChats)
       case '/v1/storage':
         return json(storage)
       case '/v1/queue':

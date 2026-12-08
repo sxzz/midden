@@ -9,6 +9,7 @@ import { status } from '#platforms/rpc.ts'
 import { createTelegramPlatform } from '#platforms/telegram/index.ts'
 import { FakeTelegram } from '#platforms/telegram/test-fixtures.ts'
 import { setTelegramApp, telegramApp } from '#settings.ts'
+import { PreviewChats } from '#telegram/preview-chats.ts'
 import {
   chatMemberChanged,
   storageChat,
@@ -615,6 +616,47 @@ describe('api', () => {
     expect(await (await put(null)).json()).toMatchObject({ chat: null })
     expect(storageChat(ctx!.db)).toBeUndefined()
     expect((await put('x'.repeat(300))).status).toBe(400)
+  })
+
+  test('lists the preview groups and removes one, off for the bot at once', async () => {
+    const { call } = setup()
+    // The bot's own, in the same process: it reads the list once.
+    const bot = new PreviewChats(ctx!.db)
+    bot.turnOn({ id: -11, title: '读书会' }, false, new Date(1000))
+    bot.turnOn(
+      { id: -22, title: '旅行', username: 'trips' },
+      true,
+      new Date(2000),
+    )
+    expect(bot.has('-11')).toBe(true)
+    const listed = await (await call('/instance/telegram-previews')).json()
+    expect(listed).toEqual([
+      {
+        id: '-11',
+        title: '读书会',
+        username: null,
+        problem: null,
+        added_at: new Date(1000).toISOString(),
+      },
+      {
+        id: '-22',
+        title: '旅行',
+        username: 'trips',
+        problem: expect.stringContaining('Bot 看不到成员的消息'),
+        added_at: new Date(2000).toISOString(),
+      },
+    ])
+    const removed = await call('/instance/telegram-previews/-11', {
+      method: 'DELETE',
+    })
+    const left = (await removed.json()) as { id: string }[]
+    expect(left.map((c) => c.id)).toEqual(['-22'])
+    expect(bot.has('-11')).toBe(false)
+    // Gone already: the list as it is.
+    expect(
+      (await call('/instance/telegram-previews/-11', { method: 'DELETE' }))
+        .status,
+    ).toBe(200)
   })
 
   test('shows Litestream and edits its heartbeat timeout only when configured', async () => {

@@ -17,7 +17,7 @@ it('gives a line only where the name alone does not say it', () => {
     storage: '媒体、原始响应与数据库占用的空间',
     jobs: '队列、暂停与限流',
     backup: 'Litestream的复制与心跳',
-    telegram: '采集频道所用的应用，内联模式的存图频道',
+    telegram: '采集频道所用的应用，内联模式的存图频道，预览群组',
   })
 })
 

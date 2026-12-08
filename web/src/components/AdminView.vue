@@ -14,6 +14,7 @@ import BackupSection from './BackupSection.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import OriginList from './OriginList.vue'
 import TelegramAppSection from './TelegramAppSection.vue'
+import TelegramPreviewSection from './TelegramPreviewSection.vue'
 import TelegramStorageSection from './TelegramStorageSection.vue'
 import ListRow from './ui/ListRow.vue'
 import ListSection from './ui/ListSection.vue'
@@ -23,7 +24,8 @@ import ListSection from './ui/ListSection.vue'
 // development server, with deleting everything below it); the background
 // jobs; where Litestream replicates the database; the Telegram application
 // capture accounts sign in as, and, with a bot, the chat inline mode stores
-// media in. Users and public links have views of their own.
+// media in and the groups it previews links in. Users and public links have
+// views of their own.
 // The charts and the job list load with their pages, not with the app.
 const StorageView = defineVaporAsyncComponent(() => import('./StorageView.vue'))
 const JobsView = defineVaporAsyncComponent(() => import('./JobsView.vue'))
@@ -114,6 +116,7 @@ async function clearAll() {
       :storage="telegramStorage"
       @saved="telegramStorage = $event"
     />
+    <TelegramPreviewSection v-if="telegramStorage" />
   </template>
   <ListSection v-if="page === 'storage' && dev" title="开发模式">
     <ListRow

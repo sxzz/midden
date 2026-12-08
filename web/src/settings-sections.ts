@@ -93,8 +93,8 @@ export const settingsSections: readonly SettingsSection[] = [
   {
     value: 'telegram',
     label: 'Telegram',
-    hint: '采集频道所用的应用，内联模式的存图频道',
-    terms: ['api_id', 'api_hash', '存图频道'],
+    hint: '采集频道所用的应用，内联模式的存图频道，预览群组',
+    terms: ['api_id', 'api_hash', '存图频道', '预览群组'],
     admin: true,
   },
 ]
