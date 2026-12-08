@@ -1,14 +1,25 @@
+import { cacheKey, mediaKey } from '#capture/media-key.ts'
+import { mediaSize, reuseKey } from '#capture/media-reuse.ts'
 import { allowedOrigins } from '#http/origins.ts'
 import { linkedCollection, type MiddenLink } from '#library/link-lookup.ts'
 import { getCollection } from '#library/read.ts'
 import { listShares } from '#library/shares.ts'
+import {
+  applyMetrics,
+  hydrate,
+  type AssetView,
+  type CollectionView,
+} from '#library/views.ts'
 import { appURL, startParam } from './links.ts'
 import { deliveryParts, sendableAssets, withOversized } from './parts.ts'
 import {
   collectionMessage,
+  hostLabel,
+  isProfile,
   messageAssets,
   miniAppButton,
   rendered,
+  type CollectionMessage,
   type Rendered,
 } from './presentation.ts'
 import { richMessage } from './rich.ts'
@@ -21,9 +32,9 @@ import {
   type TextTarget,
 } from './send.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
-import type { CollectionView } from '#library/views.ts'
+import type { LinkPreview } from '#capture/preview.ts'
 import type { Principal } from '#users/principal.ts'
-import type { Media } from './media.ts'
+import type { Media, RemoteMedia } from './media.ts'
 import type { Api } from 'grammy'
 
 // A post or account of the library as a Telegram message, outside of a
@@ -180,4 +191,102 @@ export async function previewInGroup(
         'telegram refused an ephemeral note on a link; nobody is told',
       )
     })
+}
+
+// --- Links previewed, not saved ---------------------------------------------
+
+/**
+ * What a remote medium's address suggests it is, enough for how Telegram
+ * shows it (`representation`): a video is an MP4 (X's GIFs are too), an
+ * image a JPEG unless its name says otherwise.
+ */
+function remoteMime(kind: string, url: string): string | undefined {
+  if (kind === 'video') return 'video/mp4'
+  if (kind !== 'image') return undefined
+  const path = URL.parse(url)?.pathname.toLowerCase() ?? ''
+  if (path.endsWith('.png')) return 'image/png'
+  if (path.endsWith('.webp')) return 'image/webp'
+  if (path.endsWith('.gif')) return 'image/gif'
+  return 'image/jpeg'
+}
+
+/**
+ * A link previewed (`capture/preview.ts`) as a collection, for the
+ * messages a saved one has: its media on the platform's servers, each to
+ * be streamed to Telegram (`RemoteMedia`). Media only the platform hands
+ * out (a Telegram channel's, read through an account) are left out, and
+ * so is what the platform says cannot be had. Undefined once what was
+ * fetched is no longer kept.
+ */
+export function previewView(
+  p: PreviewContext,
+  row: LinkPreview,
+): CollectionView | undefined {
+  if (!row.payload) return undefined
+  const { platforms } = p.ctx
+  const platform = platforms.byId(row.adapterId)
+  const { target } = platforms.resolve(row.url)
+  const assets = (row.resources ?? []).map(
+    (resource, position): AssetView & { remote?: RemoteMedia } => {
+      const own = !!platform.media?.handles(resource.url)
+      const key = mediaKey(target.platform, resource)
+      const { width, height } = mediaSize(resource)
+      return {
+        id: '',
+        position,
+        ...(resource.purpose ? { purpose: resource.purpose } : {}),
+        state: resource.unavailable ? 'unavailable' : own ? 'skipped' : 'ready',
+        ...(resource.altText ? { alt_text: resource.altText } : {}),
+        sensitive: resource.sensitive,
+        size: 0,
+        kind: resource.kind,
+        ...(own ? {} : { mime: remoteMime(resource.kind, resource.url) }),
+        ...(width && height ? { width, height } : {}),
+        ...(resource.thumbnailUrl
+          ? { thumbnail_url: resource.thumbnailUrl }
+          : {}),
+        ...(own || resource.unavailable
+          ? {}
+          : {
+              remote: {
+                url: resource.url,
+                reuseKey: reuseKey({
+                  cacheKey: cacheKey(target.platform, resource, key),
+                  mediaKey: key,
+                }),
+              },
+            }),
+      }
+    },
+  )
+  const at = (row.fetchedAt ?? row.createdAt).toISOString()
+  const view: CollectionView = {
+    id: '',
+    url: row.url,
+    external_id: target.externalId,
+    provider_id: row.providerId,
+    revision_id: '',
+    ...hydrate(row.payload, assets),
+    observed_at: at,
+    created_at: at,
+  }
+  applyMetrics(view.graph, row.payload.metrics)
+  return view
+}
+
+/**
+ * A link previewed as a message: the text a capture's result has, its
+ * media too large for Telegram to be seen on the platform, what was not
+ * fetched said so; no way into midden, as nothing is saved. Its keyboard
+ * is the link to the original (「在 <平台> 查看」 for an account).
+ */
+export function livePreviewMessage(
+  p: PreviewContext,
+  view: CollectionView,
+  state: 'complete' | 'partial',
+): CollectionMessage {
+  const platform = p.ctx.platforms.nameOf(view.url)
+  const message = collectionMessage(view, state, { platform, live: true })
+  const source = isProfile(view) ? hostLabel(platform) : '原帖'
+  return { ...message, keyboard: [[{ text: source, url: view.url }]] }
 }

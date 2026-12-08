@@ -1948,7 +1948,12 @@ export const telegramDeliveries = sqliteTable(
   'telegram_deliveries',
   {
     id: text().primaryKey(),
-    // The submission's id.
+    // What `ref` is: a submission's id (capture); a link preview's
+    // (`link_previews.id`); a saved collection's, shown for a link
+    // previewed that is in the library (preview_saved).
+    kind: text({ enum: ['capture', 'preview', 'preview_saved'] })
+      .notNull()
+      .default('capture'),
     ref: text().notNull(),
     chatId: text().notNull(),
     group: bool().notNull().default(false),

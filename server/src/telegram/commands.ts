@@ -1,11 +1,13 @@
 import { safeError } from '#capture/errors.ts'
 import { sha256Hex } from '#capture/json.ts'
 import { ownRecord } from '#capture/owners.ts'
+import { requestPreview, targetIdentity } from '#capture/preview.ts'
 import { captureURL } from '#capture/records.ts'
 import { stopCollection } from '#capture/related.ts'
 import { AppError, isAppError } from '#errors.ts'
 import { allowedOrigins } from '#http/origins.ts'
 import { createPasskeyToken, dropPasskeyTokens } from '#http/passkeys.ts'
+import { platformCollection } from '#library/link-lookup.ts'
 import { libraryStats } from '#library/stats.ts'
 import { createLoginToken, dropLoginTokens } from '#users/login-links.ts'
 import { enqueueDelivery } from './delivery.ts'
@@ -25,6 +27,7 @@ import {
   type BotRole,
   type Keyboard,
 } from './presentation.ts'
+import { PREVIEWS } from './previews.ts'
 import { formatBytes } from './text.ts'
 import type { AccountsContext } from '#accounts/accounts.ts'
 import type { Principal } from '#users/principal.ts'
@@ -148,6 +151,9 @@ function stranger(c: CommandContext): Reply {
         : [],
   }
 }
+
+/** A message without a link a platform takes, in private. */
+const UNSUPPORTED = '请发送支持的链接，或使用 /help。'
 
 /** The sender as the web would see them: for whose records are theirs. */
 export const principalOf = (sender: Sender): Principal => ({
@@ -307,6 +313,8 @@ function run(c: CommandContext, request: Request, sender: Sender): Reply {
     }
     case 'save':
       return save(c, request)
+    case 'p':
+      return preview(c, request, sender)
     case 'passkey':
       return passkey(c, sender)
     case 'login':
@@ -351,6 +359,50 @@ function saveChannel(
   }
 }
 
+/**
+ * Show links without saving them (`capture/preview.ts`), up to `PREVIEWS`
+ * of them: one in the library as it is saved there, any other fetched
+ * for the asker. Each is a delivery of its own, its progress edited into
+ * it; what cannot be previewed is said at once.
+ */
+function preview(c: CommandContext, request: Request, sender: Sender): Reply {
+  const { ctx } = c
+  const seen = new Set<string>()
+  const errors: string[] = []
+  for (const link of request.links) {
+    let identity: string
+    try {
+      identity = targetIdentity(ctx.platforms.resolve(link).target)
+    } catch {
+      continue
+    }
+    if (seen.has(identity)) continue
+    if (seen.add(identity).size > PREVIEWS) break
+    const saved = platformCollection(ctx, link)
+    try {
+      const ref =
+        saved ??
+        requestPreview(ctx, {
+          url: link,
+          userId: sender.userId,
+          admin: sender.role === 'admin',
+        }).id
+      enqueueDelivery(ctx, {
+        kind: saved ? 'preview_saved' : 'preview',
+        ref,
+        chatId: request.chatId,
+      })
+    } catch (error) {
+      errors.push(isAppError(error) ? error.message : safeError(error))
+    }
+  }
+  if (errors.length) return { text: errors.join('\n') }
+  if (!request.links.length) return { text: '请在 /p 后附上要预览的链接。' }
+  // Links, none of them one a platform takes: as when sent to be saved.
+  if (!seen.size) return { text: UNSUPPORTED }
+  return {}
+}
+
 function save(c: CommandContext, request: Request): Reply {
   const { ctx } = c
   const forward = request.forward
@@ -364,14 +416,8 @@ function save(c: CommandContext, request: Request): Reply {
   for (const link of request.links) {
     let identity: string
     try {
-      const { target } = ctx.platforms.resolve(link)
-      identity = [
-        target.platform,
-        target.kind,
-        target.objectScope,
-        // A profile named by handle is the same request in any letter case.
-        target.externalId || `@${target.handle!.toLowerCase()}`,
-      ].join('|')
+      // A profile named by handle is the same request in any letter case.
+      identity = targetIdentity(ctx.platforms.resolve(link).target)
     } catch {
       continue
     }
@@ -395,10 +441,7 @@ function save(c: CommandContext, request: Request): Reply {
   // link in it was saved.
   if (count === 0 && !request.group)
     return {
-      text:
-        forward && 'refused' in forward
-          ? forward.refused
-          : '请发送支持的链接，或使用 /help。',
+      text: forward && 'refused' in forward ? forward.refused : UNSUPPORTED,
     }
   if (forward && 'post' in forward)
     return {

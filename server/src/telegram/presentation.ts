@@ -50,6 +50,8 @@ export interface CommandInfo {
 export const COMMANDS: CommandInfo[] = [
   { name: 'start', description: '开始使用', users: true, groups: false },
   { name: 'save', description: '保存动态', users: true, groups: true },
+  // A link shown without being saved (`capture/preview.ts`).
+  { name: 'p', description: '预览链接（不保存）', users: true, groups: false },
   // The site-wide totals, read-only: the same for everyone who may ask.
   { name: 'usage', description: '查看收藏库统计', users: true, groups: true },
   {
@@ -228,7 +230,16 @@ export function miniAppButton(
 export function collectionMessage(
   collection: CollectionView,
   state: string,
-  options: { miniApp?: string; reasons?: string[]; platform?: string } = {},
+  options: {
+    miniApp?: string
+    reasons?: string[]
+    platform?: string
+    /**
+     * A link fetched for a preview, not saved: what it lacks is said as
+     * not fetched, without the reasons a saved one gives.
+     */
+    live?: boolean
+  } = {},
 ): CollectionMessage {
   const sections: Section[] = []
   if (isProfile(collection)) {
@@ -247,7 +258,10 @@ export function collectionMessage(
           : [],
     })
   }
-  if (state === 'partial') sections.push({ text: '部分内容未保存' })
+  if (options.live) {
+    if (state === 'partial' || collection.warnings.length)
+      sections.push({ text: '部分内容未能获取' })
+  } else if (state === 'partial') sections.push({ text: '部分内容未保存' })
   const unavailable = collection.assets.filter(
     (a) => a.state === 'unavailable',
   ).length
@@ -261,13 +275,15 @@ export function collectionMessage(
         .join('\n'),
     })
   const reasons = new Set<string>()
-  for (const reason of [
-    ...collection.warnings,
-    ...collection.assets
-      .filter((a) => a.state === 'failed' && a.error)
-      .map((a) => a.error!),
-    ...(options.reasons ?? []),
-  ])
+  for (const reason of options.live
+    ? []
+    : [
+        ...collection.warnings,
+        ...collection.assets
+          .filter((a) => a.state === 'failed' && a.error)
+          .map((a) => a.error!),
+        ...(options.reasons ?? []),
+      ])
     reasons.add(reason)
   for (const reason of reasons)
     sections.push({ text: `未完整保存原因：${reason}` })

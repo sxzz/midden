@@ -224,10 +224,17 @@ export async function startBot(
     db: ctx.db,
     blobs: ctx.blobs,
     botId,
+    ...(ctx.fetch ? { fetch: ctx.fetch } : {}),
   })
   const uploads = new StorageUploads({ db: ctx.db, logger, media })
   let stopping = false
-  const worker = new DeliveryWorker({ ctx, api: bot.api, media, miniApp })
+  const worker = new DeliveryWorker({
+    ctx,
+    api: bot.api,
+    media,
+    miniApp,
+    webAppUrl: options.webAppUrl,
+  })
 
   // Each person sees the commands they may use (commandsFor): the admin and
   // each bound user in their chat and, once they write there, in each
@@ -495,7 +502,8 @@ export async function startBot(
       ...(ephemeralId ? { ephemeralId } : {}),
       from: update.from!.id,
       updateId: update.update.update_id,
-      links: command === 'save' ? links : [],
+      // A link to save, or to preview (/p).
+      links: command === 'save' || command === 'p' ? links : [],
       ...(forward && command === 'save' ? { forward } : {}),
       sender,
     }

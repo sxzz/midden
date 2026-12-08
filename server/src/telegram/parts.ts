@@ -42,6 +42,8 @@ function textParts(text: string, entities: MessageEntity[]): Part[] {
 }
 
 export const OVERSIZED = '文件超过 Telegram 大小限制，请在网页查看。'
+/** The same for a link previewed, whose media are on its platform alone. */
+export const OVERSIZED_LIVE = '文件超过 Telegram 大小限制，请在原帖查看。'
 
 /** The media Telegram can take, and whether some were too large for it. */
 export function sendableAssets(assets: readonly AssetView[]): {
@@ -57,10 +59,11 @@ export function sendableAssets(assets: readonly AssetView[]): {
 export function withOversized(
   sections: readonly Section[],
   oversized: number,
+  note = OVERSIZED,
 ): Section[] {
   return [
     ...sections,
-    ...Array.from({ length: oversized }, () => ({ text: OVERSIZED })),
+    ...Array.from({ length: oversized }, () => ({ text: note })),
   ]
 }
 

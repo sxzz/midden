@@ -1,6 +1,7 @@
 import { and, asc, eq, lte } from 'drizzle-orm'
 import { GrammyError, type Api } from 'grammy'
 import { loadRequest } from '#capture/identity.ts'
+import { loadPreview } from '#capture/preview.ts'
 import {
   captureWaits,
   collectionProgress,
@@ -15,10 +16,12 @@ import {
   telegramDeliveries,
 } from '#db/schema.ts'
 import { readJobControl } from '#jobs/control.ts'
-import { getCaptureCollection } from '#library/read.ts'
+import { getCaptureCollection, getCollection } from '#library/read.ts'
 import { startParam } from './links.ts'
 import {
   deliveryParts,
+  OVERSIZED,
+  OVERSIZED_LIVE,
   sendableAssets,
   withOversized,
   type Part,
@@ -29,9 +32,11 @@ import {
   miniAppButton,
   progressMessage,
   waitLabel,
+  type CollectionMessage,
   type Keyboard,
   type Rendered,
 } from './presentation.ts'
+import { livePreviewMessage, previewView } from './previews.ts'
 import { joinSections, richMessage, type Section } from './rich.ts'
 import {
   deleteSent,
@@ -47,23 +52,32 @@ import {
   type Sent,
   type TextTarget,
 } from './send.ts'
-import type { CaptureContext } from '#capture/context.ts'
-import type { AssetView } from '#library/views.ts'
+import type { AccountsContext } from '#accounts/accounts.ts'
+import type { AssetView, CollectionView } from '#library/views.ts'
 import type { Media } from './media.ts'
 import type { InlineKeyboardMarkup, Message } from 'grammy/types'
 
 const POLL = 5000
 const MIN_BACKOFF = 5000
 const MAX_BACKOFF = 600_000
+/** A link previewed is looked at this often while its fetch runs. */
+const PREVIEW_POLL = 500
+/** A preview not fetched by then is given up: someone waits for it. */
+const PREVIEW_WAIT = 90_000
+export const PREVIEW_PROGRESS = '正在获取预览…'
+export const PREVIEW_TIMEOUT = '预览超时，请稍后再试。'
 
 type Delivery = typeof telegramDeliveries.$inferSelect
+export type DeliveryKind = Delivery['kind']
 
 export interface Deliverer {
-  ctx: CaptureContext
+  ctx: AccountsContext
   api: Api
   media: Media
   /** The bot's username while the Mini App can sign in; its buttons need it. */
   miniApp?: string
+  /** The web app's address, which public links are under. */
+  webAppUrl?: string
   now?: () => number
 }
 
@@ -73,8 +87,10 @@ export interface Deliverer {
  * alone.
  */
 export function enqueueDelivery(
-  ctx: CaptureContext,
+  ctx: Pick<AccountsContext, 'db' | 'now'>,
   input: {
+    /** A submission's (the default), or what `kind` says. */
+    kind?: DeliveryKind
     ref: string
     chatId: string
     group?: boolean
@@ -82,16 +98,20 @@ export function enqueueDelivery(
     receiverId?: string
   },
 ): void {
-  const existing = ctx.db
-    .select({ id: telegramDeliveries.id })
-    .from(telegramDeliveries)
-    .where(
-      and(
-        eq(telegramDeliveries.ref, input.ref),
-        eq(telegramDeliveries.chatId, input.chatId),
-      ),
-    )
-    .get()
+  // A preview is shown anew each time it is asked for, even of one link.
+  const existing =
+    (input.kind ?? 'capture') === 'capture'
+      ? ctx.db
+          .select({ id: telegramDeliveries.id })
+          .from(telegramDeliveries)
+          .where(
+            and(
+              eq(telegramDeliveries.ref, input.ref),
+              eq(telegramDeliveries.chatId, input.chatId),
+            ),
+          )
+          .get()
+      : undefined
   if (existing) {
     // Reopen it, e.g. a stopped collection.
     ctx.db
@@ -105,6 +125,7 @@ export function enqueueDelivery(
     .insert(telegramDeliveries)
     .values({
       id: newId(),
+      kind: input.kind ?? 'capture',
       ref: input.ref,
       chatId: input.chatId,
       group: input.group ?? false,
@@ -197,7 +218,11 @@ export class DeliveryWorker {
       this.#update(delivery.id, {
         failures: 0,
         ...(again
-          ? { nextAt: new Date(this.#now() + POLL) }
+          ? {
+              nextAt: new Date(
+                this.#now() + (typeof again === 'number' ? again : POLL),
+              ),
+            }
           : { state: 'done' }),
       })
     } catch (error) {
@@ -326,8 +351,72 @@ export class DeliveryWorker {
     this.#sent(delivery, await sendText(api, target, rendered, this.#options))
   }
 
+  /**
+   * A delivery's messages. Returns whether to come back later, and when
+   * if sooner than usual (in ms).
+   */
+  async #deliver(delivery: Delivery): Promise<boolean | number> {
+    if (delivery.kind === 'preview') return this.#preview(delivery)
+    if (delivery.kind === 'preview_saved') {
+      // A link previewed that is in the library: its saved version, the
+      // platform not asked, shown as a live one is, so that nothing tells
+      // it was saved.
+      const view = getCollection(this.#d.ctx, delivery.ref)
+      await this.#final(
+        delivery,
+        view,
+        livePreviewMessage(this.#d, view, 'complete'),
+        OVERSIZED_LIVE,
+      )
+      return false
+    }
+    return this.#capture(delivery)
+  }
+
+  /**
+   * A link previewed (`link_previews`): progress while it is fetched, then
+   * the link as a capture's result shows it, edited from the progress where
+   * the chat saw that (in private), or, in a group, published after the
+   * asker's progress goes; a failure is the asker's, as a capture's is.
+   */
+  async #preview(delivery: Delivery): Promise<boolean | number> {
+    const row = loadPreview(this.#d.ctx.db, delivery.ref)
+    if (!row) return false
+    const fail = async (why: string) => {
+      await this.#status(delivery, {
+        text: `预览失败\n输入：${row.input}\n${why}`,
+        entities: [],
+      })
+      return false
+    }
+    if (row.state === 'queued') {
+      if (this.#now() - delivery.createdAt.getTime() > PREVIEW_WAIT)
+        return fail(PREVIEW_TIMEOUT)
+      await this.#status(delivery, {
+        text: `${PREVIEW_PROGRESS}\n${row.input}`,
+        entities: [],
+      })
+      return PREVIEW_POLL
+    }
+    if (row.state === 'failed') return fail(row.error ?? '')
+    const view = previewView(this.#d, row)
+    if (!view) return fail(PREVIEW_TIMEOUT)
+    await this.#d.media.measure(view.assets)
+    await this.#final(
+      delivery,
+      view,
+      livePreviewMessage(
+        this.#d,
+        view,
+        row.payload?.incomplete ? 'partial' : 'complete',
+      ),
+      OVERSIZED_LIVE,
+    )
+    return false
+  }
+
   /** A submission's message. Returns whether to come back later. */
-  async #deliver(delivery: Delivery): Promise<boolean> {
+  async #capture(delivery: Delivery): Promise<boolean> {
     const { db } = this.#d.ctx
     const { miniApp } = this.#d
     const submissionId = delivery.ref
@@ -422,10 +511,14 @@ export class DeliveryWorker {
       })
       return false
     }
+    const view = getCaptureCollection(this.#d.ctx, capture.id)
     await this.#final(
       delivery,
-      getCaptureCollection(this.#d.ctx, capture.id),
-      capture.state,
+      view,
+      collectionMessage(view, capture.state, {
+        miniApp,
+        platform: this.#d.ctx.platforms.nameOf(view.url),
+      }),
     )
     return false
   }
@@ -441,16 +534,14 @@ export class DeliveryWorker {
    */
   async #final(
     delivery: Delivery,
-    collection: Parameters<typeof collectionMessage>[0],
-    state: string,
+    collection: CollectionView,
+    message: Pick<CollectionMessage, 'sections' | 'keyboard'>,
+    /** What is said of each medium too large for Telegram. */
+    oversizedNote = OVERSIZED,
   ): Promise<void> {
-    const message = collectionMessage(collection, state, {
-      miniApp: this.#d.miniApp,
-      platform: this.#d.ctx.platforms.nameOf(collection.url),
-    })
     const keyboard = { inline_keyboard: message.keyboard }
     const { assets, oversized } = sendableAssets(messageAssets(collection))
-    const sections = withOversized(message.sections!, oversized)
+    const sections = withOversized(message.sections!, oversized, oversizedNote)
     const parts = deliveryParts(sections, assets)
     const target = this.#target(delivery, 'chat')
     const { api, media } = this.#d

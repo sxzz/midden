@@ -1,0 +1,1 @@
+ALTER TABLE `telegram_deliveries` ADD `kind` text DEFAULT 'capture' NOT NULL;

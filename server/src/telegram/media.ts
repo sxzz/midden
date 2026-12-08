@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import { GrammyError, InputFile, type Api } from 'grammy'
-import { streamMedia } from '#capture/media-fetch.ts'
+import { mediaURL, streamMedia } from '#capture/media-fetch.ts'
 import { cachedBlob } from '#capture/media-reuse.ts'
+import { OversizeError } from '#capture/size-limit.ts'
 import { blobs as blobRows, telegramMedia } from '#db/schema.ts'
 import type { BlobStore } from '#blob/store.ts'
 import type { Database } from '#db/client.ts'
@@ -85,6 +86,10 @@ export const RICH_MEDIA = 3 * COLLAGE
 const RICH_UPLOAD = 50_000_000
 /** A remote medium streamed to Telegram is given up after this long. */
 const STREAM_TIMEOUT = 5 * 60_000
+/** How long a remote medium's server is given to state its size. */
+const MEASURE_TIMEOUT = 10_000
+/** Remote media found too large while streamed, remembered this many. */
+const TOO_LARGE_KEPT = 1000
 
 /** The media a rich message carries, and how to learn their file ids. */
 export interface RichMedia {
@@ -189,6 +194,8 @@ export class Media {
   readonly #s: MediaSender
   /** The sha256 of each remote medium streamed so far, once it ended. */
   readonly #streamed = new WeakMap<Sendable, string>()
+  /** Addresses of remote media that grew past `MAX_UPLOAD` as streamed. */
+  readonly #tooLarge = new Set<string>()
 
   constructor(sender: MediaSender) {
     this.#s = sender
@@ -312,15 +319,55 @@ export class Media {
    */
   async *#stream(asset: Sendable, url: string): AsyncGenerator<Uint8Array> {
     const hash = createHash('sha256')
-    for await (const chunk of streamMedia(url, {
-      signal: AbortSignal.timeout(STREAM_TIMEOUT),
-      maxBytes: MAX_UPLOAD,
-      fetch: this.#s.fetch,
-    })) {
-      hash.update(chunk)
-      yield chunk
+    try {
+      for await (const chunk of streamMedia(url, {
+        signal: AbortSignal.timeout(STREAM_TIMEOUT),
+        maxBytes: MAX_UPLOAD,
+        fetch: this.#s.fetch,
+      })) {
+        hash.update(chunk)
+        yield chunk
+      }
+    } catch (error) {
+      // Its server never said: known now, for `measure` to leave it out.
+      if (error instanceof OversizeError) {
+        if (this.#tooLarge.size >= TOO_LARGE_KEPT) this.#tooLarge.clear()
+        this.#tooLarge.add(url)
+      }
+      throw error
     }
     this.#streamed.set(asset, hash.digest('hex'))
+  }
+
+  /**
+   * The sizes of remote media Telegram has no file id of, as their servers
+   * state them (HEAD), so that one too large for Telegram is left out
+   * before anything is sent. Unknown stays 0: its upload still stops past
+   * the limit, and it is left out from then on.
+   */
+  async measure(assets: readonly Sendable[]): Promise<void> {
+    await Promise.all(
+      assets.map(async (asset) => {
+        if (!asset.remote || asset.size) return
+        if (this.#tooLarge.has(asset.remote.url)) {
+          asset.size = MAX_UPLOAD + 1
+          return
+        }
+        if (this.#cached(asset, representation(asset))) return
+        try {
+          const response = await (this.#s.fetch ?? fetch)(
+            mediaURL(asset.remote.url),
+            { method: 'HEAD', signal: AbortSignal.timeout(MEASURE_TIMEOUT) },
+          )
+          await response.body?.cancel()
+          const length = Number(response.headers.get('content-length') ?? NaN)
+          if (response.ok && Number.isSafeInteger(length) && length > 0)
+            asset.size = length
+        } catch {
+          // Unknown: the upload tells.
+        }
+      }),
+    )
   }
 
   /** One media message input, from the cache or as an upload. */
