@@ -51,6 +51,8 @@ export interface Host {
   start: () => void
   /** Bot API 8.0: open fullscreen (mobile Telegram apps). */
   requestFullscreen?: () => void
+  /** Bot API 8.0: back to the window (desktop and web Telegram). */
+  exitFullscreen?: () => void
   /** Header, background and bottom bar in `color` (`#rrggbb`), each where the client can. */
   paint: (color: string) => void
   backButton: HostButton
@@ -375,14 +377,16 @@ export function setupHost(back: () => void = () => history.back()) {
   insets()
   tg.start()
   // Menu button and inline web_app launches cannot declare fullscreen in the
-  // URL; request it on mobile Telegram clients (Bot API 8.0+) while leaving
-  // desktop Telegram in its own window.
-  if (
-    !tg.frame().fullscreen &&
-    (tg.platform === 'ios' || tg.platform === 'android')
-  ) {
+  // URL; request it on mobile Telegram clients (Bot API 8.0+). Desktop and
+  // web Telegram stay in their window: when Telegram launches the app
+  // fullscreen there anyway (a launch mode set for the bot's Main Mini App
+  // is not per platform; the SDK's viewport takes it from the launch
+  // parameters too), leave it. A later fullscreen is the user's own.
+  const mobile = tg.platform === 'ios' || tg.platform === 'android'
+  if (mobile !== tg.frame().fullscreen) {
     try {
-      tg.requestFullscreen?.()
+      if (mobile) tg.requestFullscreen?.()
+      else tg.exitFullscreen?.()
     } catch {}
   }
   const stops = [

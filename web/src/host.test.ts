@@ -175,6 +175,7 @@ function fakeHost(state: Partial<Host> = {}) {
     onFrame: listen(listeners.frame),
     start: () => calls.push('start'),
     requestFullscreen: () => calls.push('requestFullscreen'),
+    exitFullscreen: () => calls.push('exitFullscreen'),
     paint: (color) => calls.push(`paint ${color}`),
     backButton: { show: noop, hide: noop, onClick: () => noop },
     openLink: noop,
@@ -320,6 +321,41 @@ it('requests fullscreen on mobile Telegram (Bot API 8.0+) when not already fulls
     const { setupHost } = await open(tg)
     setupHost()()
     expect(calls).not.toContain('requestFullscreen')
+    vi.resetModules()
+  }
+})
+
+it('leaves fullscreen on desktop and web Telegram when launched in it', async () => {
+  for (const platform of [
+    'tdesktop',
+    'macos',
+    'web',
+    'weba',
+    'webk',
+    'unknown',
+  ]) {
+    const launched = fakeHost({ platform })
+    launched.set({ frame: { fullscreen: true } })
+    const a = await open(launched.tg)
+    a.setupHost()()
+    expect(launched.calls).toContain('exitFullscreen')
+    expect(launched.calls).not.toContain('requestFullscreen')
+    vi.resetModules()
+    // Gone fullscreen later: the user's choice, kept.
+    const windowed = fakeHost({ platform })
+    const b = await open(windowed.tg)
+    const stop = b.setupHost()
+    windowed.set({ frame: { fullscreen: true } })
+    expect(windowed.calls).not.toContain('exitFullscreen')
+    stop()
+    vi.resetModules()
+  }
+  for (const platform of ['ios', 'android']) {
+    const { tg, calls, set } = fakeHost({ platform })
+    set({ frame: { fullscreen: true } })
+    const { setupHost } = await open(tg)
+    setupHost()()
+    expect(calls).not.toContain('exitFullscreen')
     vi.resetModules()
   }
 })
