@@ -96,11 +96,6 @@ export function connect(): Host | undefined {
           void viewport.safeRequestFullscreen().catch(() => {})
         }
       : undefined,
-    exitFullscreen: viewport.exitFullscreen.isSupported()
-      ? () => {
-          void viewport.safeExitFullscreen().catch(() => {})
-        }
-      : undefined,
     paint(color) {
       // Before 6.9 the header takes only the theme's own two colours.
       if (miniApp.setHeaderColor.supports('rgb'))

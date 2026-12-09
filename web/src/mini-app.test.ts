@@ -60,8 +60,6 @@ const sdk = vi.hoisted(() => {
       expand: () => calls.push('expand'),
       requestFullscreen: { isSupported: at(8) },
       safeRequestFullscreen: async () => calls.push('requestFullscreen'),
-      exitFullscreen: { isSupported: at(8) },
-      safeExitFullscreen: async () => calls.push('exitFullscreen'),
       state: { subscribe: () => () => {} },
     },
     swipeBehavior: {
@@ -114,8 +112,6 @@ it('reads the launch data as Telegram gave it, for the server to check', async (
   expect(sdk.calls).toEqual(
     expect.arrayContaining(['init', 'ready', 'expand', 'disableVertical']),
   )
-  tg.exitFullscreen!()
-  expect(sdk.calls).toContain('exitFullscreen')
 })
 
 it('paints what the client can: the header from 6.9, the bottom bar from 7.10', async () => {
@@ -142,7 +138,6 @@ it('leaves out what an older client lacks, and its buttons do nothing', async ()
   expect(tg.haptics).toBeUndefined()
   expect(tg.downloadFile).toBeUndefined()
   expect(tg.requestFullscreen).toBeUndefined()
-  expect(tg.exitFullscreen).toBeUndefined()
   expect(tg.shareURL).toBeUndefined()
   tg.backButton.show()
   tg.start()

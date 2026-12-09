@@ -117,12 +117,6 @@ export async function miniApp(page: Page, options: MiniAppOptions = {}) {
           fullscreen = true
           answer('fullscreen_changed', { is_fullscreen: true })
         },
-        web_app_exit_fullscreen: () => {
-          if (!fullscreen)
-            return answer('fullscreen_failed', { error: 'ALREADY_EXITED' })
-          fullscreen = false
-          answer('fullscreen_changed', { is_fullscreen: false })
-        },
         web_app_set_header_color: ({ color }) => (state.header = color),
         web_app_setup_back_button: ({ is_visible }) =>
           (state.backButton = is_visible),

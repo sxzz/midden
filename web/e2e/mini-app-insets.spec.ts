@@ -261,52 +261,6 @@ test.describe('fullscreen turned sideways', () => {
   })
 })
 
-test.describe('Telegram Desktop', () => {
-  test.use({ viewport: { width: 1280, height: 800 } })
-
-  test('stays in its window, leaving a fullscreen launch, the header in place', async ({
-    page,
-  }) => {
-    // A launch mode set for the bot's Main Mini App opens it fullscreen on
-    // every client; Telegram Desktop gives no safe areas.
-    await miniApp(page, { platform: 'tdesktop', fullscreen: true })
-    await mockDesktop(page)
-    await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
-    await page.goto('/')
-    const tabs = page.getByRole('navigation', { name: '类型' })
-    await expect(tabs).toBeVisible()
-    await expect
-      .poll(async () => (await telegramState(page)).methods)
-      .toContain('web_app_exit_fullscreen')
-    const { methods } = await telegramState(page)
-    expect(methods).toContain('web_app_expand')
-    expect(methods).not.toContain('web_app_request_fullscreen')
-    await expect(page.locator('html')).not.toHaveClass(/host-control-row/)
-    expect(
-      await page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue(
-          '--app-inset-top',
-        ),
-      ),
-    ).toBe('0px')
-    expect((await box(tabs)).y).toBe(0)
-  })
-
-  test('opened in its window asks for nothing', async ({ page }) => {
-    await miniApp(page, { platform: 'tdesktop' })
-    await mockDesktop(page)
-    await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
-    await page.goto('/')
-    await expect(page.getByRole('navigation', { name: '类型' })).toBeVisible()
-    await expect
-      .poll(async () => (await telegramState(page)).methods)
-      .toContain('web_app_expand')
-    const { methods } = await telegramState(page)
-    expect(methods).not.toContain('web_app_request_fullscreen')
-    expect(methods).not.toContain('web_app_exit_fullscreen')
-  })
-})
-
 test('in a browser nothing moves', async ({ page }) => {
   await mockDesktop(page)
   await page.route('**/v1/session', (r) => r.fulfill({ json: ADMIN }))
