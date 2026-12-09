@@ -194,6 +194,49 @@ describe('the cycle’s R2 bill', () => {
     expect(cost.usd).toBeCloseTo(0.15 + 4.5 + 1.8)
   })
 
+  describe('storage is priced at each day’s rate', () => {
+    // 30-day cycles from the anchor; 60 GB a day is 2 GB-months per day.
+    const cycleFrom = (start: string) =>
+      billingCycle(at(`${start}T00:00:00Z`), start)
+    const daily = (cycle: BillingCycle, count = 30) =>
+      Array.from({ length: count }, (_, i) =>
+        day(
+          new Date(Date.parse(cycle.start) + i * DAY)
+            .toISOString()
+            .slice(0, 10),
+          60 * GB,
+        ),
+      )
+
+    test('a cycle before 2027-03-15 is billed at $0.015', () => {
+      const cycle = cycleFrom('2027-02-01')
+      const { storage } = cycleCost(daily(cycle), cycle)
+      expect(storage.used).toBeCloseTo(60)
+      expect(storage.billable).toBeCloseTo(50)
+      expect(storage.usd).toBeCloseTo(50 * 0.015, 9)
+    })
+
+    test('a cycle from 2027-03-15 on is billed at $0.0185', () => {
+      const cycle = cycleFrom('2027-03-15')
+      const { storage } = cycleCost(daily(cycle), cycle)
+      expect(storage.billable).toBeCloseTo(50)
+      expect(storage.usd).toBeCloseTo(50 * 0.0185, 9)
+    })
+
+    test('a cycle spanning 2027-03-15 bills each day at its own rate', () => {
+      // 03-01 through 03-30: 14 days at the old rate, 16 at the new. The
+      // free 10 GB-months come off the earliest days: the first 5 of them.
+      const cycle = cycleFrom('2027-03-01')
+      const { storage } = cycleCost(daily(cycle), cycle)
+      expect(storage.used).toBeCloseTo(60)
+      expect(storage.billable).toBeCloseTo(50)
+      expect(storage.usd).toBeCloseTo(9 * 2 * 0.015 + 16 * 2 * 0.0185, 9)
+      // Halfway through, only the old rate has applied so far.
+      const early = cycleCost(daily(cycle, 14), cycle).storage
+      expect(early.usd).toBeCloseTo((28 - 10) * 0.015, 9)
+    })
+  })
+
   test('operations are billed per started million', () => {
     const bill = (classA: number, classB = 0) =>
       cycleCost([day('2026-11-02', 0, classA, classB)], november)

@@ -3,9 +3,20 @@
  * https://developers.cloudflare.com/r2/pricing/ (read 2026-11-26). Egress is
  * free. A GB is 10^9 bytes, as in Cloudflare's R2 pricing calculator; the
  * pricing page does not say.
+ *
+ * Storage is priced per UTC day, in USD per GB-month: each rate applies from
+ * its day until the next one's. The 2027 rise reaches subscriptions started
+ * before 2027 on 2027-03-15 (newer ones pay it from the start); this
+ * deployment's is such a subscription, so the date is fixed here.
  */
 export const R2_PRICES = {
-  storage: { usdPerUnit: 0.015, free: 10 },
+  storage: {
+    rates: [
+      { from: '0000-01-01', usdPerUnit: 0.015 },
+      { from: '2027-03-15', usdPerUnit: 0.0185 },
+    ],
+    free: 10,
+  },
   classA: { usdPerMillion: 4.5, free: 1_000_000 },
   classB: { usdPerMillion: 0.36, free: 10_000_000 },
   bytesPerGB: 1e9,
@@ -143,15 +154,37 @@ export function billingCycle(
   }
 }
 
-/**
- * One line of the bill. Storage is charged in proportion to what is used;
- * operations are charged per million started, so a billable count of 1 costs
- * the whole million (the bill shows 17.53k billable Class A as $4.50).
- */
-function item(used: number, free: number, usdPerUnit: number): CostItem {
-  const billable = Math.max(0, used - free)
-  return { used, free, billable, usd: billable * usdPerUnit }
+/** The storage rate on a day (YYYY-MM-DD, UTC), in USD per GB-month. */
+export function storageRate(day: string): number {
+  return R2_PRICES.storage.rates.findLast((rate) => rate.from <= day)!
+    .usdPerUnit
 }
+
+/**
+ * The storage line of the bill, charged in proportion to what is used, each
+ * day's GB-months at that day's rate. The free tier comes off the earliest
+ * days first, so in a cycle that spans a price change it covers the days at
+ * the older rate.
+ */
+function storageItem(days: readonly R2Day[], length: number): CostItem {
+  const { free } = R2_PRICES.storage
+  let used = 0
+  let usd = 0
+  for (const { day, bytes } of days.toSorted((a, b) =>
+    a.day.localeCompare(b.day),
+  )) {
+    const gbMonths = bytes / R2_PRICES.bytesPerGB / length
+    const billable = Math.max(0, Math.min(gbMonths, used + gbMonths - free))
+    used += gbMonths
+    usd += billable * storageRate(day)
+  }
+  return { used, free, billable: Math.max(0, used - free), usd }
+}
+
+/**
+ * Operations are charged per million started, so a billable count of 1
+ * costs the whole million (the bill shows 17.53k billable Class A as $4.50).
+ */
 
 function operations(used: number, free: number, usdPerMillion: number) {
   const billable = Math.max(0, used - free)
@@ -168,25 +201,18 @@ function operations(used: number, free: number, usdPerMillion: number) {
  * of each day's peak over the cycle: a day adds its peak divided by the
  * cycle's length, so the amount grows through the cycle and reaches the
  * average on its last day (the bill's 41.91 GB-months is such an average,
- * 32 of them billable at $0.015). The free tier is the cycle's, taken off
- * what has accrued. Days outside the cycle are ignored.
+ * 32 of them billable at $0.015). Each day is priced at its own rate (see
+ * `storageItem`); the free tier is the cycle's, taken off what has accrued.
+ * Days outside the cycle are ignored.
  */
 export function cycleCost(
   days: readonly R2Day[],
   cycle: BillingCycle,
 ): CycleCost {
   const own = days.filter((d) => d.day >= cycle.start && d.day < cycle.end)
-  const gbMonths =
-    own.reduce((sum, d) => sum + d.bytes, 0) /
-    R2_PRICES.bytesPerGB /
-    cycle.length
   const classA = own.reduce((sum, d) => sum + d.classA, 0)
   const classB = own.reduce((sum, d) => sum + d.classB, 0)
-  const storage = item(
-    gbMonths,
-    R2_PRICES.storage.free,
-    R2_PRICES.storage.usdPerUnit,
-  )
+  const storage = storageItem(own, cycle.length)
   const a = operations(
     classA,
     R2_PRICES.classA.free,
