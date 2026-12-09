@@ -44,6 +44,12 @@ function textParts(text: string, entities: MessageEntity[]): Part[] {
 export const OVERSIZED = '文件超过 Telegram 大小限制，请在网页查看。'
 /** The same for a link previewed, whose media are on its platform alone. */
 export const OVERSIZED_LIVE = '文件超过 Telegram 大小限制，请在原帖查看。'
+/** Said while a message's videos are still on their way to Telegram. */
+export const VIDEO_PENDING = '正在获取视频…'
+/** Said of a video that never got to Telegram. */
+export const VIDEO_FAILED = '视频未能发送，请在网页查看。'
+/** The same for a link previewed. */
+export const VIDEO_FAILED_LIVE = '视频未能发送，请在原帖查看。'
 
 /** The media Telegram can take, and whether some were too large for it. */
 export function sendableAssets(assets: readonly AssetView[]): {

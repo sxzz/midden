@@ -546,6 +546,11 @@ export class Media {
     return size > RICH_UPLOAD ? undefined : missing
   }
 
+  /** Whether the remote medium grew past `MAX_UPLOAD` as it was streamed. */
+  tooLarge(asset: Sendable): boolean {
+    return !!asset.remote && this.#tooLarge.has(asset.remote.url)
+  }
+
   /** Drop these media's file ids, as Telegram refused one of them. */
   forget(assets: readonly Sendable[]): void {
     for (const asset of assets) {

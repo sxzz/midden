@@ -102,12 +102,15 @@ export function previewEntry(
     row.payload?.incomplete ? 'partial' : 'complete',
     row.id,
   )
+  const { assets, oversized } = sendableAssets(messageAssets(view))
   return {
     id: `${PREFIX}${row.id}`,
     view,
     message,
-    media: sendableAssets(messageAssets(view)).assets,
+    media: assets,
     inText: message.inText ?? [],
+    oversized,
+    live: true,
   }
 }
 

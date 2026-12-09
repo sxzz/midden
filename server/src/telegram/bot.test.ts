@@ -98,6 +98,8 @@ async function start(
     capture?: boolean
     /** Each captured post's images. */
     images?: number
+    /** Its one medium a video instead. */
+    video?: boolean
   } = {},
 ) {
   logged = []
@@ -106,10 +108,16 @@ async function start(
     ...(images.length
       ? {
           fetch: async (input: string | URL | Request) =>
-            // A JPEG's first bytes, and something of each image's own.
+            // A JPEG's (or an MP4's) first bytes, and something of each
+            // medium's own.
             new Response(
               Buffer.concat([
-                Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+                options.video
+                  ? Buffer.concat([
+                      Buffer.from([0, 0, 0, 0x18]),
+                      Buffer.from('ftypmp42'),
+                    ])
+                  : Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
                 Buffer.from(String(input)),
               ]),
             ),
@@ -132,8 +140,8 @@ async function start(
                 text: 'hello',
                 authorName: 'Author',
                 resources: images.map((i) => ({
-                  url: `https://m.test/${req.externalId}/${i}.jpg`,
-                  kind: 'image',
+                  url: `https://m.test/${req.externalId}/${i}.${options.video ? 'mp4' : 'jpg'}`,
+                  kind: options.video ? 'video' : 'image',
                   immutableKey: '',
                   altText: '',
                   sensitive: false,
@@ -825,8 +833,8 @@ describe('the library in other chats', () => {
   const ID = /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i
 
   /** Two posts saved, `hello` by Author; their ids, newest last. */
-  async function saved(images = 0) {
-    await start({ capture: true, images })
+  async function saved(images = 0, video = false) {
+    await start({ capture: true, images, video })
     for (const n of [1, 2])
       submit(ctx!, {
         userId: adminId(ctx!.db),
@@ -1184,6 +1192,30 @@ describe('the library in other chats', () => {
       .toContain('telegram inline result not given its media')
     // The bot goes on.
     await settled()
+  })
+
+  test('inline: a saved video on its way is said to be; one that fails, to be on the web', async () => {
+    const [first] = await saved(1, true)
+    expect(getCollection(ctx!, first!).assets[0]).toMatchObject({
+      kind: 'video',
+      state: 'ready',
+    })
+    setStorageChat(ctx!.db, { id: STORE, type: 'channel', title: '存图' })
+    telegram.reply = (call) =>
+      call.method === 'getUpdates'
+        ? { result: pending.splice(0) }
+        : call.method === 'sendVideo'
+          ? { error_code: 500, description: 'Internal Server Error' }
+          : defaultReply(call)
+    const [result] = (await answer(inline(OWNER, 'https://fake.test/p/1')))
+      .results
+    expect(result!.id).toBe(`${first}:media`)
+    expect(shown(result!).text).toBe('Author：\nhello\n\n正在获取视频…')
+    choose(OWNER, result!.id, 'inline-1')
+    await until('editMessageText', 1)
+    expect(readMessage(calls('editMessageText')[0]!.body).text).toBe(
+      'Author：\nhello\n\n视频未能发送，请在网页查看。',
+    )
   })
 
   test('inline: an edit refusing a file id learnt earlier stores them all again, and edits once more', async () => {

@@ -12,7 +12,14 @@ import {
 import { listThumbnail } from '#platforms/x/thumbnails.ts'
 import { OWNER_LIMITS, QueryError } from '#query/ast.ts'
 import { compileQuery } from '#query/compile.ts'
-import { sendableAssets } from './parts.ts'
+import {
+  OVERSIZED,
+  OVERSIZED_LIVE,
+  sendableAssets,
+  VIDEO_FAILED,
+  VIDEO_FAILED_LIVE,
+  VIDEO_PENDING,
+} from './parts.ts'
 import {
   authorEntity,
   avatarOf,
@@ -30,7 +37,7 @@ import { richMessage } from './rich.ts'
 import { RICH_TEXT } from './send.ts'
 import { clipEntities, prefix, validEntities } from './text.ts'
 import type { Principal } from '#users/principal.ts'
-import type { Media, RichMedia } from './media.ts'
+import type { Media, RichMedia, Sendable } from './media.ts'
 import type { InlineQueryResult, InputRichMessageContent } from 'grammy/types'
 
 // Inline mode (`@<bot> <words>` in any chat): a bound person's library, as
@@ -286,6 +293,10 @@ export interface InlineEntry {
   media: AssetView[]
   /** Those within its text (an article's images, `RichMedia.inText`). */
   inText: AssetView[]
+  /** How many of its media are too large for Telegram, left out. */
+  oversized: number
+  /** A link previewed, whose media are on its platform alone. */
+  live?: boolean
 }
 
 /** All of an entry's media, those it opens with first. */
@@ -301,12 +312,14 @@ export function inlineEntries(
   return ids.map((id) => {
     const view = getCollection(p.ctx, id)
     const message = previewMessage(p, view)
+    const { assets, oversized } = sendableAssets(messageAssets(view))
     return {
       id,
       view,
       message,
-      media: sendableAssets(messageAssets(view)).assets,
+      media: assets,
       inText: message.inText ?? [],
+      oversized,
     }
   })
 }
@@ -321,12 +334,47 @@ export function richEntryMedia(entries: readonly InlineEntry[]): AssetView[][] {
 const richResult = (
   message: InlineEntry['message'],
   media: Pick<RichMedia, 'blocks' | 'inText'> | undefined,
+  notes: readonly string[] = [],
 ) =>
   richMessage(
-    message.sections!,
+    [...message.sections!, ...notes.map((text) => ({ text }))],
     media?.blocks,
     media?.inText,
   ) as InputRichMessageContent['rich_message']
+
+/** The media of an entry Telegram has no file id of yet. */
+function lacking(media: Media, entry: InlineEntry): Set<Sendable> {
+  return new Set(media.missing(entryMedia(entry))?.map((m) => m.asset))
+}
+
+/**
+ * The videos of an entry Telegram has no file id of yet, which a chosen
+ * result waits for (`ADD_MEDIA`).
+ */
+export function lackingVideos(media: Media, entry: InlineEntry): Sendable[] {
+  return (media.missing(entryMedia(entry)) ?? [])
+    .filter((m) => m.kind === 'video')
+    .map((m) => m.asset)
+}
+
+/**
+ * What a result's message ends with: a note for each medium too large for
+ * Telegram, then, for videos it lacks, that they are on their way or, once
+ * `settled`, why each did not come. Photos lacking go without a word, as
+ * they come at once or not at all.
+ */
+function notes(media: Media, entry: InlineEntry, settled: boolean): string[] {
+  const oversized = entry.live ? OVERSIZED_LIVE : OVERSIZED
+  const out = Array.from<string>({ length: entry.oversized }).fill(oversized)
+  const videos = lackingVideos(media, entry)
+  if (!videos.length) return out
+  if (!settled) return [...out, VIDEO_PENDING]
+  const failed = entry.live ? VIDEO_FAILED_LIVE : VIDEO_FAILED
+  return [
+    ...out,
+    ...videos.map((video) => (media.tooLarge(video) ? oversized : failed)),
+  ]
+}
 
 /** An inline result's buttons, under its message. */
 export const inlineKeyboard = (entry: Pick<InlineEntry, 'message'>) => ({
@@ -338,13 +386,17 @@ export const inlineKeyboard = (entry: Pick<InlineEntry, 'message'>) => ({
  * Telegram refused that, plain; either with its buttons under it, without
  * which `chosen_inline_result` names no message. A rich one has the media
  * Telegram already has, all of them or none, as an inline answer can
- * upload nothing; one without them is marked to get them once chosen.
+ * upload nothing; one without them is marked to get them once chosen, and
+ * says its videos are on their way. Once `settled` (what could be uploaded
+ * was), a rich one has the media Telegram has, and says why each video
+ * left out is.
  */
 export function inlineResults(
   p: PreviewContext,
   media: Media,
   entries: readonly InlineEntry[],
   rich: boolean,
+  settled = false,
 ): InlineQueryResult[] {
   return entries.map((entry): InlineQueryResult => {
     const { id, view, message, media: assets, inText } = entry
@@ -358,17 +410,27 @@ export function inlineResults(
       reply_markup: inlineKeyboard({ message }),
     }
     if (rich && message.text.length <= RICH_TEXT) {
+      const left = settled ? lacking(media, entry) : undefined
+      const has = (asset: AssetView) => !left?.has(asset)
       // Its media are file ids alone (`uploaded`): nothing to upload.
-      const shown = media.richMedia(assets, { uploaded: true, inText })
+      const shown = media.richMedia(assets.filter(has), {
+        uploaded: true,
+        inText: inText.filter(has),
+      })
       // Media within the text are left out while Telegram lacks some.
       const later =
+        !settled &&
         (!shown || shown.inText.length < inText.length) &&
         !!media.missing(entryMedia(entry))?.length
       return {
         ...common,
         ...(later ? { id: `${id}${ADD_MEDIA}` } : {}),
         input_message_content: {
-          rich_message: richResult(message, shown),
+          rich_message: richResult(
+            message,
+            shown,
+            notes(media, entry, settled),
+          ),
         },
       }
     }
@@ -417,5 +479,5 @@ export function withInlineMedia(
     uploaded: true,
     inText: entry.inText,
   })
-  return shown && richResult(entry.message, shown)
+  return shown && richResult(entry.message, shown, notes(media, entry, true))
 }

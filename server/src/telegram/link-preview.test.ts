@@ -1387,6 +1387,126 @@ describe('inline mode', { timeout: 15_000 }, () => {
     expect(markup(edit).inline_keyboard).toEqual([[source]])
   })
 
+  describe('a video Telegram lacks', () => {
+    const VIDEO = 'https://m.test/1/0.mp4'
+    const STORE = '-1001234567890'
+    /** The post with one video, its media at `m.test`. */
+    const withVideo: FakeFetch = (req) => ({
+      ...answer(req),
+      resources: [
+        {
+          url: VIDEO,
+          kind: 'video',
+          immutableKey: 'video:1',
+          altText: '',
+          sensitive: false,
+          purpose: '',
+          width: 1280,
+          height: 720,
+        },
+      ],
+    })
+    /** The storage chat, and Telegram storing a video there, or failing. */
+    function storing(ok = true) {
+      setStorageChat(ctx!.db, { id: STORE, type: 'channel', title: '存图' })
+      telegram.reply = (call) =>
+        call.method === 'getUpdates'
+          ? { result: pending.splice(0) }
+          : call.method === 'sendVideo'
+            ? ok
+              ? {
+                  result: {
+                    message_id: 9,
+                    date: 0,
+                    chat: { id: Number(STORE), type: 'channel' },
+                    video: {
+                      file_id: 'stored-video',
+                      file_unique_id: 'u',
+                      width: 1280,
+                      height: 720,
+                      duration: 1,
+                    },
+                  },
+                }
+              : { error_code: 500, description: 'Internal Server Error' }
+            : defaultReply(call)
+    }
+    const edits = () =>
+      calls('editMessageText').map((call) => ({
+        text: readMessage(call.body).text,
+        video: JSON.stringify(call.body).includes('stored-video'),
+      }))
+
+    test('says it is on its way; once stored, the message has it and says no more', async () => {
+      const { ctx, fetch } = await start()
+      fetch.current = withVideo
+      storing()
+      const [result] = (await answered(inline(OWNER, POST))).results
+      expect(result!.id).toBe(`p:${previewId(ctx)}:media`)
+      expect(readMessage({ ...result!.input_message_content }).text).toBe(
+        'Author：\nhello\n\n正在获取视频…',
+      )
+      choose(OWNER, result!.id, 'inline-1')
+      await eventually(edits).toEqual([
+        { text: 'Author：\nhello', video: true },
+      ])
+    })
+
+    test('one that fails to upload, or with no storage chat, is said not to have gone', async () => {
+      const { fetch } = await start()
+      fetch.current = withVideo
+      const [result] = (await answered(inline(OWNER, POST))).results
+      choose(OWNER, result!.id, 'inline-1')
+      await eventually(edits).toEqual([
+        {
+          text: 'Author：\nhello\n\n视频未能发送，请在原帖查看。',
+          video: false,
+        },
+      ])
+
+      storing(false)
+      choose(OWNER, result!.id, 'inline-2')
+      await eventually(() => calls('editMessageText').length).toBe(2)
+      expect(calls('sendVideo')).toHaveLength(1)
+      expect(edits().at(-1)!.text).toBe(
+        'Author：\nhello\n\n视频未能发送，请在原帖查看。',
+      )
+    })
+
+    test('one too large for Telegram is said to be so', async () => {
+      const { fetch } = await start({ sizes: { [VIDEO]: 60_000_000 } })
+      fetch.current = withVideo
+      storing()
+      const [result] = (await answered(inline(OWNER, POST))).results
+      choose(OWNER, result!.id, 'inline-1')
+      await eventually(edits).toEqual([
+        {
+          text: 'Author：\nhello\n\n文件超过 Telegram 大小限制，请在原帖查看。',
+          video: false,
+        },
+      ])
+      expect(calls('sendVideo')).toEqual([])
+    })
+
+    test('a placeholder filled in says so too while the video is stored', async () => {
+      const { ctx, fetch } = await start()
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      fetch.current = async (req) => {
+        await held
+        return withVideo(req)
+      }
+      storing()
+      await answered(inline(OWNER, POST))
+      choose(OWNER, `p:${previewId(ctx)}:fill`, 'inline-1')
+      release()
+      await eventually(edits).toEqual([
+        { text: 'Author：\nhello\n\n正在获取视频…', video: false },
+        { text: 'Author：\nhello', video: true },
+      ])
+    })
+  })
+
   test('「收藏」 under an inline message saves for the presser and follows on that message', async () => {
     const { ctx, viewer } = await start()
     await answered(inline(VIEWER, POST))

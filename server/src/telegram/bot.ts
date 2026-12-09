@@ -43,6 +43,7 @@ import {
   inlineEntries,
   inlineKeyboard,
   inlineResults,
+  lackingVideos,
   richEntryMedia,
   withInlineMedia,
   type InlineEntry,
@@ -840,14 +841,31 @@ export async function startBot(
     return previewEntry(previews, row, view)
   }
 
-  /** An inline message edited to show its media, once uploaded. */
-  async function withMedia(messageId: string, entry: InlineEntry) {
+  /**
+   * An inline message edited to show its media, once uploaded. One whose
+   * videos did not come (no storage chat, an upload failed, logged, or
+   * one too large) says so instead; a `fill`ed placeholder is the preview
+   * in any case, saying its videos are on their way while they are
+   * uploaded.
+   */
+  async function withMedia(
+    messageId: string,
+    entry: InlineEntry,
+    fill = false,
+  ) {
+    const waiting = lackingVideos(media, entry).length > 0
+    if (fill && waiting) await settleInline(messageId, entry, false)
     for (let attempt = 0; ; attempt++) {
       await uploads.upload(entryMedia(entry))
       if (stopping) return
       const rich = withInlineMedia(media, entry)
-      // No storage chat, or an upload failed (logged): it stays as it is.
-      if (!rich) return
+      if (!rich) {
+        // Lacking only photos, a result as answered stays as it is; one
+        // with media found too large since says so.
+        if (fill || waiting || entry.oversized)
+          await settleInline(messageId, entry, true)
+        return
+      }
       try {
         // Its buttons again: an edit without them drops them.
         await bot.api.editMessageTextInline(messageId, rich, {
@@ -889,11 +907,20 @@ export async function startBot(
       )
       return
     }
-    await withMedia(messageId, entry)
-    if (stopping || withInlineMedia(media, entry)) return
-    // No storage chat, or its media could not go: without them, as the
-    // answer would have been (plain where too long for a rich message).
-    const [result] = inlineResults(previews, media, [entry], true)
+    await withMedia(messageId, entry, true)
+  }
+
+  /**
+   * An inline message edited to the result as answered (`inlineResults`),
+   * or once `settled`, with the media Telegram has and why others are left
+   * out; plain where too long for a rich message.
+   */
+  async function settleInline(
+    messageId: string,
+    entry: InlineEntry,
+    settled: boolean,
+  ) {
+    const [result] = inlineResults(previews, media, [entry], true, settled)
     const content =
       result?.type === 'article' ? result.input_message_content : undefined
     const reply_markup = inlineKeyboard(entry)
