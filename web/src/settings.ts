@@ -1,5 +1,7 @@
 export const REPOSITORY = 'https://github.com/sxzz/midden'
-const REVISION = /^([\da-f]{40})(-dirty)?$/
+// Twin of REVISION in server/src/telegram/commands.ts, which cannot import a
+// shared runtime value. 40 hex (SHA-1) or 64 (SHA-256) object names.
+const REVISION = /^([\da-f]{40}|[\da-f]{64})(-dirty)?$/
 
 /**
  * About: the build's commit, short and linked as the bot's /start shows it

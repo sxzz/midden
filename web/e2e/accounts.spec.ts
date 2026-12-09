@@ -244,7 +244,7 @@ test('adds, selects and deletes an X account', async ({ page }) => {
   })
   await expect(version).toHaveAttribute(
     'href',
-    /^https:\/\/github\.com\/sxzz\/midden\/commit\/[0-9a-f]{40}$/,
+    /^https:\/\/github\.com\/sxzz\/midden\/commit\/(?:[0-9a-f]{40}|[0-9a-f]{64})$/,
   )
   await expect(page.getByRole('link', { name: /^源代码/ })).toHaveAttribute(
     'href',

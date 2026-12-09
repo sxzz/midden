@@ -17,8 +17,9 @@ import { afterEach, beforeEach, describe, mock, test } from 'node:test'
 import { curlGet, deploy, type Get, type Response, type Run } from './deploy.ts'
 
 const IMAGE = 'ghcr.io/sxzz/midden'
-const OLD = 'a'.repeat(40)
-const NEW = 'b'.repeat(40)
+// `let`: one test below runs with SHA-256 object names (64 hex).
+let OLD = 'a'.repeat(40)
+let NEW = 'b'.repeat(40)
 const HEALTH = 'curl -fsS --max-time 5 http://127.0.0.1:8080/healthz'
 const SERVICES = 'docker compose config --services'
 const UP_LITESTREAM = 'docker compose up -d litestream'
@@ -188,6 +189,8 @@ describe('deploy', () => {
       writeFileSync(path.join(data, 'backups', 'deploy', name), 'older')
   })
   afterEach(() => {
+    OLD = 'a'.repeat(40)
+    NEW = 'b'.repeat(40)
     mock.restoreAll()
     if (profiles === undefined) delete process.env.COMPOSE_PROFILES
     else process.env.COMPOSE_PROFILES = profiles
@@ -202,51 +205,57 @@ describe('deploy', () => {
     call.startsWith('docker compose up -d --pull never') &&
     call.endsWith(`[${IMAGE}:sha-${NEW}]`)
 
-  test('without Litestream a rollback restores the copy taken while stopped', () => {
-    env('SECRET_KEY=x\n')
-    const fake = host(dir, unhealthy)
-    const result = deploy(dir, fake.run, fake)
+  for (const length of [40, 64])
+    test(`without Litestream a rollback restores the copy taken while stopped (${length} hex revisions)`, () => {
+      OLD = 'a'.repeat(length)
+      NEW = 'b'.repeat(length)
+      env('SECRET_KEY=x\n')
+      const fake = host(dir, unhealthy)
+      const result = deploy(dir, fake.run, fake)
 
-    assert.match(result, new RegExp(`^rolled back ${NEW}: unhealthy`))
-    assert.deepEqual(fake.calls, [
-      'git status --porcelain --untracked-files=normal',
-      `docker pull --quiet ${IMAGE}:latest`,
-      `docker image inspect ${IMAGE}:latest --format {{index .Config.Labels "org.opencontainers.image.revision"}}`,
-      'git fetch --quiet origin main',
-      `git merge-base --is-ancestor ${NEW} origin/main`,
-      'docker compose ps -q midden',
-      'docker inspect container --format {{.Image}}',
-      'docker image inspect sha256:old --format {{index .Config.Labels "org.opencontainers.image.revision"}}',
-      `docker pull --quiet ${IMAGE}:sha-${NEW}`,
-      `docker image inspect ${IMAGE}:sha-${NEW} --format {{index .Config.Labels "org.opencontainers.image.revision"}}`,
-      `docker pull --quiet ${IMAGE}:sha-${OLD}`,
-      SERVICES,
-      'docker compose stop midden',
-      `git checkout --quiet --detach ${NEW}`,
-      up(NEW),
-      SERVICES,
-      'docker compose stop midden',
-      `git checkout --quiet --detach ${OLD}`,
-      up(OLD),
-      HEALTH,
-      SERVICES,
-    ])
-    // The database and its WAL as the old version left them: no checkpoint
-    // ran on them.
-    assert.equal(
-      readFileSync(path.join(data, 'midden.db'), 'utf8'),
-      'as the old version left it',
-    )
-    assert.equal(readFileSync(path.join(data, 'midden.db-wal'), 'utf8'), 'wal')
-    assert.ok(!existsSync(path.join(data, 'midden.db-shm')))
-    // The previous deployment's copy stays as well.
-    const copy = snapshots().at(-1)!
-    assert.deepEqual(backupFiles(), [
-      'midden-2026-11-02.db',
-      copy,
-      `${copy}-wal`,
-    ])
-  })
+      assert.match(result, new RegExp(`^rolled back ${NEW}: unhealthy`))
+      assert.deepEqual(fake.calls, [
+        'git status --porcelain --untracked-files=normal',
+        `docker pull --quiet ${IMAGE}:latest`,
+        `docker image inspect ${IMAGE}:latest --format {{index .Config.Labels "org.opencontainers.image.revision"}}`,
+        'git fetch --quiet origin main',
+        `git merge-base --is-ancestor ${NEW} origin/main`,
+        'docker compose ps -q midden',
+        'docker inspect container --format {{.Image}}',
+        'docker image inspect sha256:old --format {{index .Config.Labels "org.opencontainers.image.revision"}}',
+        `docker pull --quiet ${IMAGE}:sha-${NEW}`,
+        `docker image inspect ${IMAGE}:sha-${NEW} --format {{index .Config.Labels "org.opencontainers.image.revision"}}`,
+        `docker pull --quiet ${IMAGE}:sha-${OLD}`,
+        SERVICES,
+        'docker compose stop midden',
+        `git checkout --quiet --detach ${NEW}`,
+        up(NEW),
+        SERVICES,
+        'docker compose stop midden',
+        `git checkout --quiet --detach ${OLD}`,
+        up(OLD),
+        HEALTH,
+        SERVICES,
+      ])
+      // The database and its WAL as the old version left them: no checkpoint
+      // ran on them.
+      assert.equal(
+        readFileSync(path.join(data, 'midden.db'), 'utf8'),
+        'as the old version left it',
+      )
+      assert.equal(
+        readFileSync(path.join(data, 'midden.db-wal'), 'utf8'),
+        'wal',
+      )
+      assert.ok(!existsSync(path.join(data, 'midden.db-shm')))
+      // The previous deployment's copy stays as well.
+      const copy = snapshots().at(-1)!
+      assert.deepEqual(backupFiles(), [
+        'midden-2026-11-02.db',
+        copy,
+        `${copy}-wal`,
+      ])
+    })
 
   test('a rollback stops Litestream first and starts it before the old version', () => {
     env('SECRET_KEY=x\nCOMPOSE_PROFILES=litestream\n')

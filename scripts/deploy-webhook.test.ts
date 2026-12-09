@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { sendTelegram, type TelegramDeps } from './deploy-webhook.ts'
+import {
+  linkCommits,
+  sendTelegram,
+  type TelegramDeps,
+} from './deploy-webhook.ts'
 
 const TOKEN = '123456:SECRET-token'
 const CHAT = '987654321'
@@ -130,5 +134,29 @@ describe('sendTelegram', () => {
     assert.match(logs[2]!, /HTTP 401 description=Unauthorized/)
     assert.ok(!all.includes(TOKEN))
     assert.ok(!all.includes(CHAT))
+  })
+})
+
+describe('linkCommits', () => {
+  for (const length of [40, 64])
+    test(`links a ${length}-hex commit, shortened to 7`, () => {
+      const sha = 'abcdef0123456789'.repeat(4).slice(0, length)
+      const { text, entities } = linkCommits(`deployed ${sha} (was x)`, 'o/r')
+      assert.equal(text, 'deployed abcdef0 (was x)')
+      assert.deepEqual(entities, [
+        {
+          type: 'text_link',
+          offset: 9,
+          length: 7,
+          url: `https://github.com/o/r/commit/${sha}`,
+        },
+      ])
+    })
+
+  test('leaves other hex runs alone', () => {
+    for (const length of [39, 41, 63, 65]) {
+      const run = 'a'.repeat(length)
+      assert.equal(linkCommits(`x ${run}`, 'o/r').text, `x ${run}`)
+    }
   })
 })

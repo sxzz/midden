@@ -28,7 +28,8 @@ import process from 'node:process'
 import { parseEnv } from 'node:util'
 
 const IMAGE = 'ghcr.io/sxzz/midden'
-const REVISION = /^[\da-f]{40}$/
+// A git object name: 40 hex (SHA-1) or 64 (SHA-256), never in between.
+const REVISION = /^(?:[\da-f]{40}|[\da-f]{64})$/
 // The compose profile, and service, of the Litestream sidecar.
 const LITESTREAM = 'litestream'
 // The job worker, beside the web process `midden` (versions before the

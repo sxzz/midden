@@ -166,7 +166,9 @@ function run(
   })
 }
 
-const COMMIT = /\b[\da-f]{40}\b/g
+// 40 hex (SHA-1) or 64 (SHA-256) object names; the boundaries reject longer
+// or shorter runs.
+const COMMIT = /\b(?:[\da-f]{40}|[\da-f]{64})\b/g
 
 interface TextLink {
   type: 'text_link'
@@ -179,7 +181,7 @@ interface TextLink {
  * Commit shas in `text` shortened to 7 characters and linked to the commit
  * on GitHub through `text_link` entities, so the text needs no escaping.
  */
-function linkCommits(
+export function linkCommits(
   text: string,
   repository: string,
 ): { text: string; entities: TextLink[] } {

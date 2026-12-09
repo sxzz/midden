@@ -667,7 +667,11 @@ describe('telegram delivery', () => {
 })
 
 describe('telegram commands', () => {
-  const START_REVISION = '0123456789abcdef0123456789abcdef01234567'
+  const START_REVISIONS = [
+    '0123456789abcdef0123456789abcdef01234567',
+    // SHA-256 object names are 64 hex.
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  ]
 
   test('/start and /help list what the sender may use, with the Open button alone', () => {
     const { ctx, admin } = setup(0)
@@ -709,24 +713,25 @@ describe('telegram commands', () => {
       handle({ ctx, version: 'abc' }, request(admin, { command: 'help' }))
         .keyboard,
     ).toEqual([])
-    for (const [version, label] of [
-      [START_REVISION, '0123456'],
-      [`${START_REVISION}-dirty`, '0123456-dirty'],
-    ]) {
-      const reply = handle(
-        { ctx, version },
-        request(admin, { command: 'start' }),
-      )
-      expect(reply.text).toContain(`\n\n版本：${label}`)
-      expect(reply.entities).toEqual([
-        {
-          type: 'text_link',
-          offset: reply.text!.length - label.length,
-          length: label.length,
-          url: `https://github.com/sxzz/midden/commit/${START_REVISION}`,
-        },
-      ])
-    }
+    for (const revision of START_REVISIONS)
+      for (const [version, label] of [
+        [revision, '0123456'],
+        [`${revision}-dirty`, '0123456-dirty'],
+      ]) {
+        const reply = handle(
+          { ctx, version },
+          request(admin, { command: 'start' }),
+        )
+        expect(reply.text).toContain(`\n\n版本：${label}`)
+        expect(reply.entities).toEqual([
+          {
+            type: 'text_link',
+            offset: reply.text!.length - label.length,
+            length: label.length,
+            url: `https://github.com/sxzz/midden/commit/${revision}`,
+          },
+        ])
+      }
   })
 
   test('/usage: the library’s totals, nothing by time; the same for every bound user, in private and in groups', async () => {

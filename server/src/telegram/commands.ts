@@ -107,7 +107,9 @@ const GENERIC = '操作失败，使用 /help 查看用法。'
 const NOT_HTTPS = '网页地址不是 https，无法发送链接。'
 
 const REPOSITORY = 'https://github.com/sxzz/midden'
-const REVISION = /^([\da-f]{40})(-dirty)?$/
+// Twin of REVISION in web/src/settings.ts (the server imports only types from
+// @midden/shared). 40 hex (SHA-1) or 64 (SHA-256) object names.
+const REVISION = /^([\da-f]{40}|[\da-f]{64})(-dirty)?$/
 
 /**
  * A build revision as its short sha linked to the commit; anything else,

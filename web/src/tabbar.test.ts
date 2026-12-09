@@ -123,14 +123,21 @@ it('opens Relations on the owner’s account, else the last one, else the first'
 })
 
 it('states the build: its commit linked, and when it was built', () => {
-  const sha = 'abcdef0123456789abcdef0123456789abcdef01'
-  expect(buildFacts(sha, '')).toEqual({
-    version: 'abcdef0',
-    commitURL: `https://github.com/sxzz/midden/commit/${sha}`,
-    url: `https://github.com/sxzz/midden/commit/${sha}`,
-    builtAt: '',
-  })
-  expect(buildFacts(`${sha}-dirty`, '').version).toBe('abcdef0-dirty')
+  // SHA-1 (40 hex) and SHA-256 (64 hex) object names.
+  for (const sha of [
+    'abcdef0123456789abcdef0123456789abcdef01',
+    'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+  ]) {
+    expect(buildFacts(sha, '')).toEqual({
+      version: 'abcdef0',
+      commitURL: `https://github.com/sxzz/midden/commit/${sha}`,
+      url: `https://github.com/sxzz/midden/commit/${sha}`,
+      builtAt: '',
+    })
+    expect(buildFacts(`${sha}-dirty`, '').version).toBe('abcdef0-dirty')
+  }
+  // Neither length: shown as it is.
+  expect(buildFacts('a'.repeat(50), '').version).toBe('a'.repeat(50))
   expect(buildFacts('dev', '2026-11-25T08:00:00Z')).toMatchObject({
     version: 'dev',
     commitURL: '',
