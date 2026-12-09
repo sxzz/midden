@@ -55,6 +55,7 @@ export function validEntities(
 }
 
 const TRIM = /^[<>[\]()，。！,!]+|[<>[\]()，。！,!]+$/g
+const SCHEME = /^[a-z][\w+.-]*:\/\//i
 const WHITESPACE = /\s+/
 
 interface Message {
@@ -67,7 +68,9 @@ interface Message {
 
 /**
  * Links in a message: hidden links, link entities and bare http(s) words,
- * from the text and then the caption, de-duplicated in order.
+ * from the text and then the caption, de-duplicated in order. Telegram
+ * marks an address written without its scheme (`x.com/…`) as a link
+ * too: it is an https one.
  */
 export function messageLinks(message: Message): string[] {
   const found: string[] = []
@@ -82,8 +85,10 @@ export function messageLinks(message: Message): string[] {
         entity.type === 'url' &&
         entity.offset >= 0 &&
         entity.offset + entity.length <= text.length
-      )
-        found.push(text.slice(entity.offset, entity.offset + entity.length))
+      ) {
+        const link = text.slice(entity.offset, entity.offset + entity.length)
+        found.push(SCHEME.test(link) ? link : `https://${link}`)
+      }
     }
     for (const word of text.split(WHITESPACE)) {
       const trimmed = word.replaceAll(TRIM, '')

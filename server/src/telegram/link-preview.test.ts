@@ -233,6 +233,70 @@ const previewId = (c: AccountsContext) =>
 const rows = (c: AccountsContext, table: SQLiteTable) =>
   c.db.select({ n: count() }).from(table).get()!.n
 
+describe('a link without its scheme', { timeout: 15_000 }, () => {
+  /** A message whose `links` Telegram marks as it does, scheme or not. */
+  function raw(chat: object, from: number, text: string, links: string[]) {
+    const id = nextId++
+    const entities = links.map((link) => ({
+      type: 'url',
+      offset: text.indexOf(link),
+      length: link.length,
+    }))
+    if (text.startsWith('/'))
+      entities.unshift({ type: 'bot_command', offset: 0, length: 2 })
+    pending.push({
+      update_id: id,
+      message: {
+        message_id: id,
+        date: 0,
+        chat,
+        from: person(from),
+        text,
+        entities,
+      },
+    })
+  }
+  const BARE = 'fake.test/p/1'
+
+  test('is previewed after /p, saved when sent, previewed when posted in a group', async () => {
+    const { ctx } = await start()
+    raw(privateChat(OWNER), OWNER, `/p ${BARE}`, [BARE])
+    await eventually(() => shown().at(-1)?.text).toBe('Author：\nhello')
+    expect(shown().at(-1)!.buttons[0]![0]).toEqual({ text: '原帖', url: POST })
+
+    raw(privateChat(OWNER), OWNER, BARE, [BARE])
+    await eventually(() => rows(ctx, submissions)).toBe(1)
+
+    ctx.db
+      .insert(telegramPreviewChats)
+      .values({ chatId: String(GROUP), title: 'G', addedAt: new Date() })
+      .run()
+    raw(groupChat, VIEWER, `看看 ${BARE}`, [BARE])
+    // Posted to the group for everyone.
+    await eventually(() =>
+      calls('sendRichMessage')
+        .filter(
+          (call) =>
+            call.body.chat_id === String(GROUP) &&
+            !call.body.ephemeral_message_parameters,
+        )
+        .map((call) => readMessage(call.body).text),
+    ).toEqual(['Author：\nhello'])
+  })
+
+  test('of no platform, after /p, is not taken for no link at all', async () => {
+    await start()
+    raw(privateChat(OWNER), OWNER, '/p example.test/x', ['example.test/x'])
+    await eventually(() => shown().at(-1)?.text).toBe(
+      '请发送支持的链接，或使用 /help。',
+    )
+    send(OWNER, '/p')
+    await eventually(() => shown().at(-1)?.text).toBe(
+      '请在 /p 后附上要预览的链接。',
+    )
+  })
+})
+
 describe('/p in private', { timeout: 15_000 }, () => {
   test('a link is fetched, shown as a capture result shows it, and nothing is saved', async () => {
     const { ctx, media, fetch } = await start()

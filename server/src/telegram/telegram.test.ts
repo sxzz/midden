@@ -78,6 +78,20 @@ describe('text', () => {
     ).toEqual(['https://x.com/a/status/1', 'https://x.com/b'])
   })
 
+  test('a link Telegram marks without its scheme is an https one', () => {
+    const text = '/p fake.test/p/1 和 HTTP://x.com/a'
+    expect(
+      messageLinks({
+        text,
+        entities: [
+          { type: 'bot_command', offset: 0, length: 2 },
+          { type: 'url', offset: 3, length: 13 },
+          { type: 'url', offset: 19, length: 14 },
+        ],
+      }),
+    ).toEqual(['https://fake.test/p/1', 'HTTP://x.com/a'])
+  })
+
   test('links of the replied-to message follow the own links', () => {
     const own = {
       text: '@OurBot https://a.test/1',
