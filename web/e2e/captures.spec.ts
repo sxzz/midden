@@ -1,4 +1,5 @@
 import { miniApp, telegramEvent, telegramState } from './mini-app'
+import { expectSegmentsFit } from './segments'
 import { expect, test } from './test'
 
 const post = '11111111-1111-4111-8111-111111111111'
@@ -82,6 +83,43 @@ test('a bare handle is captured as the account of the platform chosen, which is 
   await choice.getByText('Instagram').click()
   await expect(submit).toHaveText('采集')
   await expect(submit).toBeEnabled()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the platforms of handles and the scope show every name whole', async ({
+    page,
+  }) => {
+    await page.route('**/v1/**', (r) => {
+      const path = new URL(r.request().url()).pathname
+      if (path === '/v1/session')
+        return r.fulfill({
+          json: {
+            user: { id: 'a1', name: '管理员', role: 'admin' },
+            can: { capture: true, admin: true },
+          },
+        })
+      if (path === '/v1/captures' || path === '/v1/collections')
+        return r.fulfill({ json: { items: [] } })
+      return r.fulfill({ status: 404, json: { error: '内容不存在或已删除' } })
+    })
+    await page.goto('/captures')
+    await page
+      .getByRole('textbox', { name: '链接或用户名', exact: true })
+      .fill('@harbor_notes\ntide_office')
+    const platforms = page.getByRole('radiogroup', { name: '用户名所属平台' })
+    await expectSegmentsFit(platforms)
+    await expectSegmentsFit(
+      page.getByRole('radiogroup', { name: '采集记录的范围' }),
+    )
+    // The longest name chosen, in bold: still whole, and the one raised.
+    await platforms.getByText('Instagram').click()
+    await expect(
+      platforms.getByRole('radio', { name: 'Instagram' }),
+    ).toBeChecked()
+    await expectSegmentsFit(platforms)
+  })
 })
 
 test('submits links and follows the record until it finishes', async ({

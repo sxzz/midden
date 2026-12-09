@@ -270,7 +270,7 @@ async function submit() {
         }}</span>
         <SegmentedControl
           :model-value="handlePlatform"
-          class="flex-1 max-w-72 min-w-56"
+          class="flex-auto max-w-96"
           label="用户名所属平台"
           :options="PLATFORM_OPTIONS"
           @update:model-value="choosePlatform"
