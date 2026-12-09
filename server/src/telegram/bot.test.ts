@@ -1210,12 +1210,14 @@ describe('the library in other chats', () => {
     const [result] = (await answer(inline(OWNER, 'https://fake.test/p/1')))
       .results
     expect(result!.id).toBe(`${first}:media`)
-    expect(shown(result!).text).toBe('Author：\nhello\n\n正在获取视频…')
+    expect(shown(result!).paragraphs).toEqual([
+      'Author：\nhello\n\n正在获取视频…',
+    ])
     choose(OWNER, result!.id, 'inline-1')
     await until('editMessageText', 1)
-    expect(readMessage(calls('editMessageText')[0]!.body).text).toBe(
+    expect(readMessage(calls('editMessageText')[0]!.body).paragraphs).toEqual([
       'Author：\nhello\n\n视频未能发送，请在网页查看。',
-    )
+    ])
   })
 
   test('inline: an edit refusing a file id learnt earlier stores them all again, and edits once more', async () => {

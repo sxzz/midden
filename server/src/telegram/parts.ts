@@ -61,16 +61,32 @@ export function sendableAssets(assets: readonly AssetView[]): {
   return { assets: fit, oversized: ready.length - fit.length }
 }
 
+/** A note for each of `count` media too large to send. */
+export const oversizedNotes = (count: number, note = OVERSIZED): string[] =>
+  Array.from<string>({ length: count }).fill(note)
+
+/**
+ * A message's sections with its notes (media too large, videos on their
+ * way or not sent) after them, as one block: a line each, set apart from
+ * what is above by an empty line (`Section.note`). Every message with
+ * notes has them so.
+ */
+export function withNotes(
+  sections: readonly Section[],
+  notes: readonly string[],
+): Section[] {
+  return notes.length
+    ? [...sections, { text: notes.join('\n'), note: true }]
+    : [...sections]
+}
+
 /** A result's sections with a note for each medium too large to send. */
 export function withOversized(
   sections: readonly Section[],
   oversized: number,
   note = OVERSIZED,
 ): Section[] {
-  return [
-    ...sections,
-    ...Array.from({ length: oversized }, () => ({ text: note })),
-  ]
+  return withNotes(sections, oversizedNotes(oversized, note))
 }
 
 function inAlbums(assets: readonly AssetView[]): AssetView[][] {

@@ -1,5 +1,6 @@
 import type {
   InputRichBlock,
+  InputRichBlockParagraph,
   InputRichMessage,
   MessageEntity,
   RichText,
@@ -30,6 +31,12 @@ export interface Section {
    * which cannot show it, has `text` alone, under no summary.
    */
   blocks?: SectionBlock[]
+  /**
+   * The message's notes (`withNotes`): in a rich message, set apart from
+   * the paragraph above by an empty line within it, as paragraphs follow
+   * each other with no space between.
+   */
+  note?: boolean
 }
 
 /**
@@ -152,25 +159,39 @@ export function richMessage(
   inText: readonly InputRichBlock[] = [],
 ): InputRichMessage & { blocks: InputRichBlock[] } {
   const blocks: InputRichBlock[] = [...media]
+  // The paragraph the last section was, which notes join.
+  let paragraph: InputRichBlockParagraph | undefined
   for (const section of sections) {
+    const last = paragraph
+    paragraph = undefined
+    if (section.note && last && section.text) {
+      const below = `\n\n${section.text}`
+      last.text =
+        typeof last.text === 'string'
+          ? last.text + below
+          : [...(Array.isArray(last.text) ? last.text : [last.text]), below]
+      continue
+    }
     const own = section.blocks?.flatMap((block) => {
       const out = block.type === 'in_text' ? inTextBlock(block, inText) : block
       return out ? [out] : []
     })
     if (!own && !section.text) continue
-    const content = own ?? [
-      {
-        type: 'paragraph' as const,
+    if (!own) {
+      paragraph = {
+        type: 'paragraph',
         text: richText(section.text, section.entities),
-      },
-    ]
-    if (section.summary)
+      }
+    }
+    const content = own ?? [paragraph!]
+    if (section.summary) {
       blocks.push({
         type: 'details',
         summary: section.summary,
         blocks: content,
       })
-    else blocks.push(...content)
+      paragraph = undefined
+    } else blocks.push(...content)
   }
   // Bare links, mentions and hashtags in a post stay clickable, as in a
   // plain message, where clients find them.

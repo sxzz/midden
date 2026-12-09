@@ -437,9 +437,9 @@ describe('/p in private', { timeout: 15_000 }, () => {
   test('a medium larger than Telegram takes is left out, said to be on the original', async () => {
     const { media } = await start({ sizes: { [MEDIA]: BIG } })
     send(OWNER, `/p ${POST}`)
-    await eventually(() => shown().at(-1)?.text).toBe(
+    await eventually(() => shown().at(-1)?.paragraphs).toEqual([
       'Author：\nhello\n\n文件超过 Telegram 大小限制，请在原帖查看。',
-    )
+    ])
     expect(media.filter((m) => m.method === 'GET')).toEqual([])
   })
 
@@ -1433,7 +1433,7 @@ describe('inline mode', { timeout: 15_000 }, () => {
     }
     const edits = () =>
       calls('editMessageText').map((call) => ({
-        text: readMessage(call.body).text,
+        paragraphs: readMessage(call.body).paragraphs,
         video: JSON.stringify(call.body).includes('stored-video'),
       }))
 
@@ -1443,12 +1443,12 @@ describe('inline mode', { timeout: 15_000 }, () => {
       storing()
       const [result] = (await answered(inline(OWNER, POST))).results
       expect(result!.id).toBe(`p:${previewId(ctx)}:media`)
-      expect(readMessage({ ...result!.input_message_content }).text).toBe(
-        'Author：\nhello\n\n正在获取视频…',
-      )
+      expect(
+        readMessage({ ...result!.input_message_content }).paragraphs,
+      ).toEqual(['Author：\nhello\n\n正在获取视频…'])
       choose(OWNER, result!.id, 'inline-1')
       await eventually(edits).toEqual([
-        { text: 'Author：\nhello', video: true },
+        { paragraphs: ['Author：\nhello'], video: true },
       ])
     })
 
@@ -1459,7 +1459,7 @@ describe('inline mode', { timeout: 15_000 }, () => {
       choose(OWNER, result!.id, 'inline-1')
       await eventually(edits).toEqual([
         {
-          text: 'Author：\nhello\n\n视频未能发送，请在原帖查看。',
+          paragraphs: ['Author：\nhello\n\n视频未能发送，请在原帖查看。'],
           video: false,
         },
       ])
@@ -1468,9 +1468,9 @@ describe('inline mode', { timeout: 15_000 }, () => {
       choose(OWNER, result!.id, 'inline-2')
       await eventually(() => calls('editMessageText').length).toBe(2)
       expect(calls('sendVideo')).toHaveLength(1)
-      expect(edits().at(-1)!.text).toBe(
+      expect(edits().at(-1)!.paragraphs).toEqual([
         'Author：\nhello\n\n视频未能发送，请在原帖查看。',
-      )
+      ])
     })
 
     test('one too large for Telegram is said to be so', async () => {
@@ -1481,7 +1481,9 @@ describe('inline mode', { timeout: 15_000 }, () => {
       choose(OWNER, result!.id, 'inline-1')
       await eventually(edits).toEqual([
         {
-          text: 'Author：\nhello\n\n文件超过 Telegram 大小限制，请在原帖查看。',
+          paragraphs: [
+            'Author：\nhello\n\n文件超过 Telegram 大小限制，请在原帖查看。',
+          ],
           video: false,
         },
       ])
@@ -1501,8 +1503,8 @@ describe('inline mode', { timeout: 15_000 }, () => {
       choose(OWNER, `p:${previewId(ctx)}:fill`, 'inline-1')
       release()
       await eventually(edits).toEqual([
-        { text: 'Author：\nhello\n\n正在获取视频…', video: false },
-        { text: 'Author：\nhello', video: true },
+        { paragraphs: ['Author：\nhello\n\n正在获取视频…'], video: false },
+        { paragraphs: ['Author：\nhello'], video: true },
       ])
     })
   })

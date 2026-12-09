@@ -74,6 +74,8 @@ export function richPlain(text: unknown): string {
  */
 export function readMessage(body: Record<string, unknown>): {
   text: string
+  /** A rich message's paragraphs (a details block as one); else the text. */
+  paragraphs: string[]
   buttons: { text: string; url?: string; callback_data?: string }[][]
   rich: boolean
 } {
@@ -83,12 +85,10 @@ export function readMessage(body: Record<string, unknown>): {
   const rich = field<{ blocks: RichBlockLike[] }>(body.rich_message)
   const buttons =
     field<{ inline_keyboard?: [] }>(body.reply_markup)?.inline_keyboard ?? []
-  if (!rich)
-    return {
-      text: String(body.text ?? body.caption ?? ''),
-      buttons,
-      rich: false,
-    }
+  if (!rich) {
+    const text = String(body.text ?? body.caption ?? '')
+    return { text, paragraphs: [text], buttons, rich: false }
+  }
   const paragraphs: string[] = []
   for (const block of rich.blocks) {
     switch (block.type) {
@@ -102,7 +102,7 @@ export function readMessage(body: Record<string, unknown>): {
       }
     }
   }
-  return { text: paragraphs.join('\n\n'), buttons, rich: true }
+  return { text: paragraphs.join('\n\n'), paragraphs, buttons, rich: true }
 }
 
 async function readBody(

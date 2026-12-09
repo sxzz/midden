@@ -15,10 +15,12 @@ import { compileQuery } from '#query/compile.ts'
 import {
   OVERSIZED,
   OVERSIZED_LIVE,
+  oversizedNotes,
   sendableAssets,
   VIDEO_FAILED,
   VIDEO_FAILED_LIVE,
   VIDEO_PENDING,
+  withNotes,
 } from './parts.ts'
 import {
   authorEntity,
@@ -337,7 +339,7 @@ const richResult = (
   notes: readonly string[] = [],
 ) =>
   richMessage(
-    [...message.sections!, ...notes.map((text) => ({ text }))],
+    withNotes(message.sections!, notes),
     media?.blocks,
     media?.inText,
   ) as InputRichMessageContent['rich_message']
@@ -365,7 +367,7 @@ export function lackingVideos(media: Media, entry: InlineEntry): Sendable[] {
  */
 function notes(media: Media, entry: InlineEntry, settled: boolean): string[] {
   const oversized = entry.live ? OVERSIZED_LIVE : OVERSIZED
-  const out = Array.from<string>({ length: entry.oversized }).fill(oversized)
+  const out = oversizedNotes(entry.oversized, oversized)
   const videos = lackingVideos(media, entry)
   if (!videos.length) return out
   if (!settled) return [...out, VIDEO_PENDING]

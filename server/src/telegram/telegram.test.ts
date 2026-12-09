@@ -3,7 +3,10 @@ import { appURL, miniAppLink, startParam } from './links.ts'
 import { collages, videoSize } from './media.ts'
 import {
   deliveryParts,
+  OVERSIZED_LIVE,
   sendableAssets,
+  VIDEO_PENDING,
+  withNotes,
   withOversized,
   type Part,
 } from './parts.ts'
@@ -14,7 +17,7 @@ import {
   progressMessage,
   waitLabel,
 } from './presentation.ts'
-import { richMessage, richText, sectionsOf } from './rich.ts'
+import { joinSections, richMessage, richText, sectionsOf } from './rich.ts'
 import { addressedText, chunks, messageLinks, threadLinks } from './text.ts'
 import type { AssetView, CollectionView } from '#library/views.ts'
 
@@ -553,16 +556,52 @@ describe('deliveryParts', () => {
   test('oversized files become a notice in the text', () => {
     const { assets, oversized } = sendableAssets([
       asset('big', { size: 50_000_001 }),
+      asset('bigger', { size: 60_000_000 }),
     ])
     expect(
       deliveryParts(withOversized([{ text: 't' }], oversized), assets),
     ).toEqual([
       {
         kind: 'text',
-        text: 't\n\n文件超过 Telegram 大小限制，请在网页查看。',
+        text: 't\n\n文件超过 Telegram 大小限制，请在网页查看。\n文件超过 Telegram 大小限制，请在网页查看。',
         entities: [],
       },
     ])
+  })
+})
+
+describe('notes under a message', () => {
+  const paragraphs = (sections: Parameters<typeof richMessage>[0]) =>
+    richMessage(sections).blocks.map((b) =>
+      b.type === 'paragraph' ? b.text : b.type,
+    )
+
+  test('one block, an empty line under the text, the notes on lines of their own', () => {
+    const sections = withNotes(
+      [{ text: 'Author：\nhello' }],
+      [OVERSIZED_LIVE, VIDEO_PENDING],
+    )
+    const block = `${OVERSIZED_LIVE}\n${VIDEO_PENDING}`
+    // Paragraphs of a rich message sit with no space between them: the
+    // notes go into the text's own paragraph, after an empty line.
+    expect(paragraphs(sections)).toEqual([`Author：\nhello\n\n${block}`])
+    expect(joinSections(sections).text).toBe(`Author：\nhello\n\n${block}`)
+  })
+
+  test('alone, with no empty line before them; none, nothing', () => {
+    const sections = withNotes([{ text: '' }], [OVERSIZED_LIVE, VIDEO_PENDING])
+    const block = `${OVERSIZED_LIVE}\n${VIDEO_PENDING}`
+    expect(paragraphs(sections)).toEqual([block])
+    expect(joinSections(sections).text).toBe(block)
+    expect(withNotes([{ text: 't' }], [])).toEqual([{ text: 't' }])
+  })
+
+  test('under a folded part, a paragraph of their own', () => {
+    const sections = withNotes(
+      [{ text: 't' }, { summary: '媒体描述', text: '媒体 1：海' }],
+      [VIDEO_PENDING],
+    )
+    expect(paragraphs(sections)).toEqual(['t', 'details', VIDEO_PENDING])
   })
 })
 
