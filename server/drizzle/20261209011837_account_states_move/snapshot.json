@@ -1,7 +1,7 @@
 {
-  "id": "c4566d9f-0121-49e6-a7e9-ae56218a0b89",
+  "id": "72d2d9fb-eef9-42c4-b0ad-d02fcceb420e",
   "prevIds": [
-    "fdaa2d54-f973-4c52-a447-f66ce126920b"
+    "ba471fd9-59bd-4acf-8ff4-4fce7d07556a"
   ],
   "version": "7",
   "dialect": "sqlite",
@@ -12,6 +12,10 @@
     },
     {
       "name": "account_selections",
+      "entityType": "tables"
+    },
+    {
+      "name": "account_states",
       "entityType": "tables"
     },
     {
@@ -116,6 +120,10 @@
     },
     {
       "name": "library_version",
+      "entityType": "tables"
+    },
+    {
+      "name": "link_previews",
       "entityType": "tables"
     },
     {
@@ -255,6 +263,10 @@
       "entityType": "tables"
     },
     {
+      "name": "telegram_preview_chats",
+      "entityType": "tables"
+    },
+    {
       "name": "update_members",
       "entityType": "tables"
     },
@@ -292,6 +304,10 @@
     },
     {
       "name": "web_sessions",
+      "entityType": "tables"
+    },
+    {
+      "name": "x_article_posts",
       "entityType": "tables"
     },
     {
@@ -338,6 +354,86 @@
       "table": "account_selections",
       "name": "connection_id",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "entity_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "collection_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "state",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "since",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "confirmed_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "seen_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "ended_at",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -2637,6 +2733,156 @@
       "entityType": "columns"
     },
     {
+      "table": "link_previews",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "identity",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "url",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "input",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "adapter_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "provider_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "connection_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "user_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "counted",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "state",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'queued'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "payload",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "resources",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "error",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "link_previews",
+      "name": "fetched_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "login_tokens",
       "name": "digest",
       "type": "text",
@@ -4538,6 +4784,16 @@
     },
     {
       "table": "telegram_deliveries",
+      "name": "kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'capture'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_deliveries",
       "name": "ref",
       "type": "text",
       "notNull": true,
@@ -4600,6 +4856,16 @@
       "table": "telegram_deliveries",
       "name": "message_id",
       "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_deliveries",
+      "name": "inline_message_id",
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -4749,6 +5015,56 @@
     {
       "table": "telegram_peers",
       "name": "updated_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_preview_chats",
+      "name": "chat_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_preview_chats",
+      "name": "title",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_preview_chats",
+      "name": "username",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_preview_chats",
+      "name": "hidden",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "telegram_preview_chats",
+      "name": "added_at",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -5555,6 +5871,72 @@
       "default": null,
       "generated": null,
       "entityType": "columns"
+    },
+    {
+      "table": "x_article_posts",
+      "name": "article_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "x_article_posts",
+      "name": "post_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "x_article_posts",
+      "name": "added_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "account_states",
+      "name": "account_states_entity",
+      "columns": [
+        {
+          "value": "entity_id",
+          "isExpression": false
+        },
+        {
+          "value": "since",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "account_states",
+      "name": "account_states_current",
+      "columns": [
+        {
+          "value": "state",
+          "isExpression": false
+        },
+        {
+          "value": "entity_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"account_states\".\"confirmed_at\" IS NOT NULL AND \"account_states\".\"ended_at\" IS NULL",
+      "origin": "manual",
+      "entityType": "indexes"
     },
     {
       "table": "api_tokens",
@@ -6427,6 +6809,56 @@
       "entityType": "indexes"
     },
     {
+      "table": "link_previews",
+      "name": "link_previews_identity",
+      "columns": [
+        {
+          "value": "identity",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "link_previews",
+      "name": "link_previews_connection",
+      "columns": [
+        {
+          "value": "connection_id",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "link_previews",
+      "name": "link_previews_created",
+      "columns": [
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "login_tokens",
       "name": "login_tokens_expires",
       "columns": [
@@ -6740,11 +7172,11 @@
     },
     {
       "table": "shares",
-      "name": "shares_slug_live",
+      "name": "shares_slug_key_live",
       "columns": [
         {
-          "value": "slug",
-          "isExpression": false
+          "value": "replace(replace(\"slug\", char(65039), ''), char(65038), '')",
+          "isExpression": true
         }
       ],
       "isUnique": true,
@@ -7193,6 +7625,36 @@
       "where": null,
       "origin": "manual",
       "entityType": "indexes"
+    },
+    {
+      "table": "account_states",
+      "name": "fk_account_states_entity_id_entities_id_fk",
+      "columns": [
+        "entity_id"
+      ],
+      "tableTo": "entities",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "account_states",
+      "name": "fk_account_states_collection_id_collections_id_fk",
+      "columns": [
+        "collection_id"
+      ],
+      "tableTo": "collections",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
     },
     {
       "table": "api_token_usage",
@@ -8157,6 +8619,15 @@
       "entityType": "pks"
     },
     {
+      "table": "account_states",
+      "name": "account_states_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "api_tokens",
       "name": "api_tokens_pk",
       "columns": [
@@ -8348,6 +8819,15 @@
     {
       "table": "library_version",
       "name": "library_version_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "link_previews",
+      "name": "link_previews_pk",
       "columns": [
         "id"
       ],
@@ -8589,6 +9069,15 @@
       "entityType": "pks"
     },
     {
+      "table": "telegram_preview_chats",
+      "name": "telegram_preview_chats_pk",
+      "columns": [
+        "chat_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "update_pages",
       "name": "update_pages_pk",
       "columns": [
@@ -8656,6 +9145,15 @@
       "name": "web_sessions_pk",
       "columns": [
         "digest"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "x_article_posts",
+      "name": "x_article_posts_pk",
+      "columns": [
+        "article_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { assets, captures } from '#db/schema.ts'
 import { inJson } from '#db/sql.ts'
+import { shownSinceSQL, shownStateSQL } from '#library/source-states.ts'
 import type { Executor } from '#db/client.ts'
 import type { Page } from './records.ts'
 
@@ -37,13 +38,17 @@ export const readsAgain = (capture: { state: string; interrupted: boolean }) =>
   (capture.state === 'partial' && capture.interrupted)
 
 /**
- * A failed capture that saw what its collection is known to be, deleted or
- * suspended: it says so again, which is no anomaly and needs no retry.
- * `c` is the capture's table alias, `a` its collection's.
+ * A failed capture that saw what its collection is known to be (the post
+ * deleted, its account or author's account suspended or gone: see
+ * `library/source-states.ts`): it says so again, which is no anomaly and
+ * needs no retry. `c` is the capture's table alias, `a` its collection's.
  */
 export const knownGoneSQL = (c: string, a: string) =>
-  `(${c}.state = 'failed' AND ${a}.source_state IS NOT NULL
-    AND coalesce(${c}.finished_at, ${c}.created_at) >= ${a}.source_state_at)`
+  `(${c}.state = 'failed'
+    AND coalesce(${c}.finished_at, ${c}.created_at) >= ${shownSinceSQL(a)})`
+
+/** SQL: the collection aliased `a` shows no state: its source is there. */
+export const noStateSQL = (a: string) => `(${shownStateSQL(a)} IS NULL)`
 
 /** SQL: `readsAgain` of capture `c` beyond failing: its listing was cut short. */
 export const interruptedSQL = sql`(c.state = 'partial' AND c.interrupted)`

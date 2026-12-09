@@ -75,21 +75,6 @@ async function flipOrder(el: HTMLElement) {
   orderToggle(el)!.click()
   await nextTick()
 }
-/** A segmented control's choices, and picking one. */
-const segments = (el: HTMLElement, label: string) =>
-  [
-    ...el.querySelectorAll(
-      `[role="radiogroup"][aria-label="${CSS.escape(label)}"] label`,
-    ),
-  ].map((segment) => segment.textContent?.trim())
-const segment = (el: HTMLElement, label: string, value: string) =>
-  el.querySelector<HTMLInputElement>(
-    `[role="radiogroup"][aria-label="${CSS.escape(label)}"] input[value="${CSS.escape(value)}"]`,
-  )!
-async function pick(el: HTMLElement, label: string, value: string) {
-  segment(el, label, value).click()
-  await nextTick()
-}
 /** A chip of a group of filter chips, by its name. */
 const chipOf = (el: HTMLElement, group: string, name: string) =>
   [
@@ -367,13 +352,19 @@ it('offers the count orders behind a public link too', async () => {
 
 it('filters deleted posts and suspended accounts, behind a share too', async () => {
   const posts = await mount('')
-  // Short under the heading, which says the rest; in full in the summary.
-  expect(segments(posts.el, '原站状态')).toEqual([
+  // A picker as the date's, so each choice has its full name.
+  expect(options(posts.el, '原站状态')).toEqual([
     '全部',
-    '已删除',
+    '原站已删除',
     '作者被封禁',
+    '作者账号已不存在',
   ])
-  await pick(posts.el, '原站状态', 'deleted')
+  await choose(posts.el, '原站状态', 'author_deleted')
+  expect(posts.search).toHaveBeenLastCalledWith('source_state=author_deleted')
+  expect(posts.el.querySelector('.filter-summary')?.textContent).toBe(
+    '作者账号已不存在的动态',
+  )
+  await choose(posts.el, '原站状态', 'deleted')
   expect(posts.search).toHaveBeenLastCalledWith('source_state=deleted')
   expect(posts.el.querySelector('.filter-summary')?.textContent).toBe(
     '原站已删除的动态',
@@ -381,23 +372,23 @@ it('filters deleted posts and suspended accounts, behind a share too', async () 
   unmount()
 
   const accounts = await mount(ACCOUNTS)
-  expect(segments(accounts.el, '原站状态')).toEqual([
+  expect(options(accounts.el, '原站状态')).toEqual([
     '全部',
     '被封禁',
     '已不存在',
   ])
-  await pick(accounts.el, '原站状态', 'suspended')
+  await choose(accounts.el, '原站状态', 'suspended')
   expect(accounts.search).toHaveBeenLastCalledWith(
     `source_state=suspended&${ACCOUNTS}`,
   )
-  await pick(accounts.el, '原站状态', '')
+  await choose(accounts.el, '原站状态', '')
   expect(accounts.search).toHaveBeenLastCalledWith(ACCOUNTS)
   unmount()
 
   // Public on the platform, so a visitor can ask for it.
   shareSlug.value = 's'
   const shared = await mount('source_state=deleted')
-  expect(segment(shared.el, '原站状态', 'deleted').checked).toBe(true)
+  expect(select(shared.el, '原站状态').value).toBe('deleted')
 })
 
 it('shows excluded media as excluded chips, and excluded post types as the others', async () => {

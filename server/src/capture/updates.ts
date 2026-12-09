@@ -1,14 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  ne,
-  or,
-  sql,
-} from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, ne, or, sql } from 'drizzle-orm'
 import {
   assets,
   captures,
@@ -31,6 +21,7 @@ import {
   withOrigin,
   type Job as QueueJob,
 } from '#jobs/queue.ts'
+import { shownStatesOf, type ShownState } from '#library/source-states.ts'
 import { hasPublicSource } from '#platforms/registry.ts'
 import { memberAccounts } from './accounts.ts'
 import { identityRecords } from './identity.ts'
@@ -78,10 +69,11 @@ import {
   isRetryablePage,
   missingMedia,
   missingMediaSQL,
+  noStateSQL,
   pagesMissingMedia,
   readsAgain,
 } from './retry-units.ts'
-import { knownGoneSQL, type SourceState } from './source-state.ts'
+import { knownGoneSQL } from './source-state.ts'
 import { sourceFor, submit, type Job } from './submit.ts'
 import { hasOlder, itemKinds, olderPage, savedIds } from './update-start.ts'
 import type { Executor } from '#db/client.ts'
@@ -620,7 +612,7 @@ export interface ProfilePart {
   state: string
   error: string
   /** Its failed capture only said again what its source is known to be. */
-  sourceState?: SourceState
+  sourceState?: ShownState
   /** Its capture read its posts only in part, cut short by a failure. */
   interrupted?: boolean
   /** That capture, '' when there is none. */
@@ -808,7 +800,7 @@ function countMembersFull(db: Executor, g: Gathered) {
           ELSE c.state END AS state,
         c.created_at AS created, c.finished_at AS finished,
         max(src.added) AS added, max(src.item) AS item,
-        max((src.retry AND c.state = 'failed' AND a.source_state IS NULL)
+        max((src.retry AND c.state = 'failed' AND ${sql.raw(noStateSQL('a'))})
           OR (src.item AND src.retry AND ${interruptedSQL})
           OR ${missingMediaSQL}) AS retryable
       FROM src
@@ -1229,19 +1221,9 @@ function profileParts(db: Executor, g: Gathered): ProfilePart[] {
   })
 }
 
-/** Collections among these the source reported gone. */
+/** Collections among these that show a state: their source is gone. */
 export function goneIds(db: Executor, ids: string[]): Set<string> {
-  if (!ids.length) return new Set()
-  return new Set(
-    db
-      .select({ id: collections.id })
-      .from(collections)
-      .where(
-        and(inJson(collections.id, ids), isNotNull(collections.sourceState)),
-      )
-      .all()
-      .map((row) => row.id),
-  )
+  return new Set(shownStatesOf(db, ids).keys())
 }
 
 /**

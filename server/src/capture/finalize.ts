@@ -15,7 +15,6 @@ import {
 } from '#db/schema.ts'
 import { catalogCollections } from '#library/catalog.ts'
 import { PINNED_POSTS } from '#platforms/listing.ts'
-import { accountsBack } from './account-state.ts'
 import { storedPayload } from './graph-skeleton.ts'
 import { canonicalJson, sha256Hex } from './json.ts'
 import { keepKnown, keptPaths } from './kept-paths.ts'
@@ -521,9 +520,9 @@ export function runFinalize(ctx: CaptureContext, job: Job): void {
       .set({ observedAt: now, sourceState: null, sourceStateAt: null })
       .where(eq(collections.id, collection.id))
       .run()
-    endSourceStates(tx, [collection.id], now)
     catalogCollections(tx, [collection.id])
-    accountsBack(tx, [collection.id], now)
+    // After the catalog: a post read for the first time names its author.
+    endSourceStates(tx, [collection.id], now)
     // A refresh that turned out to be another collection (canonicalized).
     if (capture.refreshFrom && capture.refreshFrom !== collection.id) {
       unsaveIfEmpty(tx, capture.refreshFrom)

@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
+  accountStates,
   captures,
-  collections,
   collectionStates,
   entities,
   entityVersions,
   jobs,
 } from '#db/schema.ts'
+import { shownStatesOf } from '#library/source-states.ts'
 import { createXPlatform } from '#platforms/x/index.ts'
 import {
   fetchPublicProfile,
@@ -118,7 +119,9 @@ describe('profile lookups', () => {
     const { ctx } = setup(() => notFound)
     const job = await capture(ctx, { url: 'https://x.com/i/user/42' })
     expect(job).toMatchObject({ state: 'failed', error: '账号已不存在' })
-    expect(ctx.db.select().from(collectionStates).all()).toMatchObject([
+    // The account's, not the collection's.
+    expect(ctx.db.select().from(collectionStates).all()).toEqual([])
+    expect(ctx.db.select().from(accountStates).all()).toMatchObject([
       { state: 'deleted', confirmedAt: null },
     ])
     expect(
@@ -132,9 +135,9 @@ describe('profile lookups', () => {
     const first = await capture(ctx, { url: 'https://x.com/i/user/42' })
     expect(first.state).toBe('failed')
     expect(
-      ctx.db.select({ state: collections.sourceState }).from(collections).get(),
-    ).toEqual({ state: 'suspended' })
-    expect(ctx.db.select().from(collectionStates).all()).toMatchObject([
+      shownStatesOf(ctx.db, [first.collectionId]).get(first.collectionId),
+    ).toMatchObject({ state: 'suspended' })
+    expect(ctx.db.select().from(accountStates).all()).toMatchObject([
       { state: 'suspended', confirmedAt: expect.any(Date) },
     ])
     expect(

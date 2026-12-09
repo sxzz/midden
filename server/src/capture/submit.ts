@@ -13,6 +13,7 @@ import {
 } from '#db/schema.ts'
 import { AppError } from '#errors.ts'
 import { markRepostedBy } from '#library/catalog.ts'
+import { shownStatesOf } from '#library/source-states.ts'
 import {
   defaultProvider,
   provider as findProvider,
@@ -606,12 +607,12 @@ export function hydratesReferences(tx: Executor, parentId: string): boolean {
 
 /**
  * The failed capture that last saw what a collection is known to be on the
- * platform (`collections.source_state`), when it answers an automatic
- * request as well as asking again would: for a post confirmed deleted,
- * always (a deletion is not undone); for anything else gone (a suspended or
- * deleted account, a post whose author is suspended, which may come back),
- * while it is younger than the request's `refreshAfterSeconds`, as stored
- * content would be. A capture made later, or one that did not fail, ended
+ * platform (what it shows, `library/source-states.ts`), when it answers an
+ * automatic request as well as asking again would: for a post confirmed
+ * deleted, always (a deletion is not undone); for anything else gone (a
+ * suspended or deleted account, a post whose author is suspended or gone,
+ * which may come back), while it is younger than the request's
+ * `refreshAfterSeconds`, as stored content would be. A capture made later, or one that did not fail, ended
  * that state, so it answers nothing.
  */
 export function knownGoneCapture(
@@ -619,12 +620,8 @@ export function knownGoneCapture(
   collectionId: string,
   request: { collection: boolean; maxAge: number; now: number },
 ): string | undefined {
-  const known = tx
-    .select({ state: collections.sourceState, at: collections.sourceStateAt })
-    .from(collections)
-    .where(eq(collections.id, collectionId))
-    .get()
-  if (!known?.state || !known.at) return
+  const known = shownStatesOf(tx, [collectionId]).get(collectionId)
+  if (!known?.since) return
   const last = tx
     .select({
       id: captures.id,
@@ -640,7 +637,7 @@ export function knownGoneCapture(
     .get()
   if (last?.state !== 'failed') return
   const seen = (last.finishedAt ?? last.createdAt).getTime()
-  if (seen < known.at.getTime()) return
+  if (seen < known.since.getTime()) return
   if (known.state === 'deleted' && !request.collection) return last.id
   if (request.maxAge === 0 || seen > request.now - request.maxAge)
     return last.id

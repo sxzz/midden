@@ -110,16 +110,20 @@ const waitLabels: Record<NonNullable<CaptureRecord['waiting']>, string> = {
  * What a capture says that only found again what its source is known to be:
  * no failure, the archived content stays.
  */
-const sourceStateLabels: Record<'deleted' | 'suspended', string> = {
+/** What the source is known to be, as the server works it out. */
+type SourceState = NonNullable<CaptureMember['source_state']>
+
+const sourceStateLabels: Record<SourceState, string> = {
   deleted: '原站已删除',
   suspended: '账号已被封禁',
+  author_deleted: '作者账号已不存在',
 }
 
 /** The state of a single capture, such as one member of a collection. */
 export function stateStatus(
   state: CaptureRecord['state'],
   waiting?: CaptureRecord['waiting'],
-  sourceState?: 'deleted' | 'suspended',
+  sourceState?: SourceState,
 ): RecordStatus {
   if (sourceState) return { label: sourceStateLabels[sourceState], tone: 'ok' }
   if (state === 'queued' && waiting)

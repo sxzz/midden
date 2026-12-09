@@ -38,7 +38,12 @@
 // partial only, which are few. `verifyMembers` and `countMembersFull` count
 // from scratch to compare, in tests and in the worker's maintenance.
 import { sql } from 'drizzle-orm'
-import { interruptedSQL, knownGoneSQL, missingMediaSQL } from './retry-units.ts'
+import {
+  interruptedSQL,
+  knownGoneSQL,
+  missingMediaSQL,
+  noStateSQL,
+} from './retry-units.ts'
 import type { Executor } from '#db/client.ts'
 
 const MAX_DEPTH = 1000
@@ -464,7 +469,7 @@ export function keptCounts(
                 JOIN library l ON l.collection_id = i.collection_id
                 WHERE i.id = s.capture_id)
               ELSE p.retry END
-            AND ((c.state = 'failed' AND a.source_state IS NULL)
+            AND ((c.state = 'failed' AND ${sql.raw(noStateSQL('a'))})
               OR (s.update_id = ${id} AND ${interruptedSQL})))
           OR ${missingMediaSQL}) AS retryable
       FROM update_members m

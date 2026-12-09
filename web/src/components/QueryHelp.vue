@@ -134,7 +134,7 @@ const ALL_GROUPS: { title: string; rows: Row[] }[] = [
         example: 'state:deleted',
         text: '原站状态',
         insert: 'state:',
-        more: 'deleted、suspended',
+        more: 'deleted、suspended、author_deleted',
       },
       {
         example: 'type:profile',

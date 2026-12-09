@@ -223,25 +223,27 @@ test.describe('at 1280px', () => {
       'true',
     )
 
-    // The source state is segments, as the author's visibility, named short
-    // under its heading.
-    const state = card(page).getByRole('radiogroup', { name: '原站状态' })
-    await expect(state.locator('label')).toHaveText([
+    // The source state is a picker, as the date, with full names.
+    const state = card(page).getByRole('combobox', { name: '原站状态' })
+    await expect(state.locator('option')).toHaveText([
       '全部',
-      '已删除',
+      '原站已删除',
       '作者被封禁',
+      '作者账号已不存在',
     ])
-    await state.getByText('已删除').click()
+    await state.selectOption('author_deleted')
+    await expect.poll(param('source_state')).toBe('author_deleted')
+    await state.selectOption('deleted')
     await expect.poll(param('source_state')).toBe('deleted')
     await expect(box(page)).toHaveValue(
       '(platform:instagram OR platform:threads OR platform:telegram) state:deleted',
     )
     await page.screenshot({ path: 'test-results/filter-card-controls.png' })
-    await state.getByText('全部').click()
+    await state.selectOption('')
     await expect.poll(param('source_state')).toBeNull()
     await kindTab(page, '账号').click()
     await expect(
-      card(page).getByRole('radiogroup', { name: '原站状态' }).locator('label'),
+      card(page).getByRole('combobox', { name: '原站状态' }).locator('option'),
     ).toHaveText(['全部', '被封禁', '已不存在'])
   })
 

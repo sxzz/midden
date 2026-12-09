@@ -581,6 +581,9 @@ it('notes a source found gone', () => {
   expect(sourceStateNotice({ ...a, source_state: 'suspended' })).toBe(
     '作者已被封禁',
   )
+  expect(sourceStateNotice({ ...a, source_state: 'author_deleted' })).toBe(
+    '作者账号已不存在',
+  )
   // Since the first capture that saw it, read from a fixed day.
   const now = new Date(2026, 10, 24, 12)
   const since = new Date(2026, 10, 5, 9).toISOString()
@@ -594,6 +597,12 @@ it('notes a source found gone', () => {
       now,
     ),
   ).toBe('11-05 09:00起原帖已删除')
+  expect(
+    sourceStateNotice(
+      { ...a, source_state: 'author_deleted', source_state_at: since },
+      now,
+    ),
+  ).toBe('11-05 09:00起作者账号已不存在')
   const profile = collection({
     source_state: 'suspended',
     source_state_at: since,

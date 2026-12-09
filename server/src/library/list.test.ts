@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { collections, library } from '#db/schema.ts'
+import { accountStates, catalog, collections, library } from '#db/schema.ts'
 import {
   capture,
   entity,
@@ -663,8 +663,25 @@ test('deleted posts and suspended accounts, in lists, folders and counts', async
       .set({ sourceState: state, sourceStateAt: new Date() })
       .where(eq(collections.id, id))
       .run()
+  // An account's state is its own, kept once for the account.
+  const markAccount = (id: string, state: 'deleted' | 'suspended') =>
+    ctx.db
+      .insert(accountStates)
+      .values({
+        id: `s${id}`,
+        entityId: ctx.db
+          .select({ id: catalog.rootEntityId })
+          .from(catalog)
+          .where(eq(catalog.collectionId, id))
+          .get()!.id!,
+        state,
+        since: new Date(),
+        confirmedAt: new Date(),
+        seenAt: new Date(),
+      })
+      .run()
   mark(saved.p2!, 'deleted')
-  mark(saved['501']!, 'suspended')
+  markAccount(saved['501']!, 'suspended')
   expect(ids(all(ctx, { sourceState: 'deleted' }))).toEqual([saved.p2])
   expect(
     ids(all(ctx, { sourceState: 'suspended', entityType: 'fake.profile' })),

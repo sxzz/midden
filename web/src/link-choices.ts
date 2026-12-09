@@ -52,6 +52,8 @@ const root = (collection: Collection) =>
 /** Why the original no longer opens, as a refresh found it. */
 function gone(collection: Collection): string | undefined {
   if (collection.source_state === 'suspended') return '已封禁'
+  // The author's account is gone: the post no longer opens with it.
+  if (collection.source_state === 'author_deleted') return '账号不存在'
   if (collection.source_state === 'deleted')
     return isProfileEntity(root(collection)) ? '账号不存在' : '已删除'
 }

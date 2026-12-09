@@ -9,6 +9,11 @@ import { attachIncomingRelations, linkSavedEntities } from './entities.ts'
 import { attachLinkedAccount } from './linked-accounts.ts'
 import { attachPhotoTags } from './photo-tags.ts'
 import {
+  shownSinceSQL,
+  shownStateSQL,
+  type ShownState,
+} from './source-states.ts'
+import {
   applyMetrics,
   assetsByCapture,
   head,
@@ -73,7 +78,7 @@ interface RevisionRow {
   provider_id: string
   observed_at: number
   created_at: number
-  source_state: 'deleted' | 'suspended' | null
+  source_state: ShownState | null
   source_state_at: number | null
   saved_at: number | null
   revision_id: string
@@ -86,7 +91,8 @@ interface RevisionRow {
 // one: the catalog keeps no other, and a post or bio seldom changes
 // language.
 const REVISION_COLUMNS = `a.id, a.url, a.external_id, a.provider_id,
-  a.observed_at, a.created_at, a.source_state, a.source_state_at,
+  a.observed_at, a.created_at,
+  ${shownStateSQL('a')} AS source_state, ${shownSinceSQL('a')} AS source_state_at,
   l.created_at AS saved_at, r.id AS revision_id,
   r.payload, r.capture_id,
   (SELECT k.lang FROM catalog k WHERE k.collection_id = a.id) AS lang`

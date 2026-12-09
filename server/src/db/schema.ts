@@ -121,8 +121,10 @@ export const collections = sqliteTable(
     unreferencedAt: timestamp(),
     createdAt: createdAt(),
     observedAt: createdAt(),
-    // The confirmed state on the platform (see `collectionStates`), and
-    // since when: deleted post, suspended account, or nonexistent account.
+    // The post's own confirmed state on the platform (see
+    // `collectionStates`), and since when: a post deleted, or its author
+    // suspended while nothing names the author. What a known account is
+    // (suspended, gone) is the account's (`accountStates`).
     sourceState: text({ enum: sourceStates }),
     sourceStateAt: timestamp(),
   },
@@ -144,13 +146,13 @@ export const collections = sqliteTable(
 )
 
 /**
- * Each time a collection was found gone on its platform: deleted, or its
- * account suspended. A first answer that is not explicit waits for a second
- * one (`confirmedAt` empty) and is dropped when the content comes back
- * first; a confirmed one ends (`endedAt`) once the content is read again.
- * A suspension is the account's: found on its profile or any post by it, it
- * is recorded on all of them, and ends on all of them once any of them is
- * read again (`capture/account-state.ts`).
+ * Each time a post was found deleted on its platform, or found its author
+ * suspended while nothing named the author (a post never read; the row
+ * moves to the account once a read names it). A first answer that is not
+ * explicit waits for a second one (`confirmedAt` empty) and is dropped
+ * when the content comes back first; a confirmed one ends (`endedAt`) once
+ * the content is read again. Facts about a known account (a profile's
+ * own, a post's author's) are in `accountStates`.
  */
 export const collectionStates = sqliteTable(
   'collection_states',
@@ -169,6 +171,41 @@ export const collectionStates = sqliteTable(
     endedAt: timestamp(),
   },
   (t) => [index('collection_states_collection').on(t.collectionId, t.since)],
+)
+
+/**
+ * Each time an account was found suspended (`suspended`) or gone
+ * (`deleted`: deactivated, removed) on its platform, once per account
+ * whichever of its collections a capture found it on: its profile, or a
+ * post by it. Kept as `collectionStates` are (waiting, confirmed, ended);
+ * any normal read of the profile or of a post by it ends it. What a
+ * collection shows is worked out from it (`library/source-states.ts`).
+ */
+export const accountStates = sqliteTable(
+  'account_states',
+  {
+    id: text().primaryKey(),
+    // The account's entity: a profile's root, a post's author.
+    entityId: text()
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    // The collection whose capture saw it first, which a re-check reads.
+    collectionId: text().references(() => collections.id, {
+      onDelete: 'set null',
+    }),
+    state: text({ enum: sourceStates }).notNull(),
+    since: timestamp().notNull(),
+    confirmedAt: timestamp(),
+    seenAt: timestamp().notNull(),
+    endedAt: timestamp(),
+  },
+  (t) => [
+    index('account_states_entity').on(t.entityId, t.since),
+    // The accounts in each state now, which the library's filters read.
+    index('account_states_current')
+      .on(t.state, t.entityId)
+      .where(sql`${t.confirmedAt} IS NOT NULL AND ${t.endedAt} IS NULL`),
+  ],
 )
 
 /** An external id that a fetch revealed to be another name of a collection. */

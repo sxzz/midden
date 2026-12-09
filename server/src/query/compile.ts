@@ -1,21 +1,3 @@
-// A query of the query language as the library list runs it. One engine:
-// whatever the list's own filter (`CollectionFilter`) can say is said by
-// it, so a query made only of such conditions is the very SQL, and plan,
-// of the same structured parameters. The rest becomes SQL over the list's
-// `k` (catalog) and `l` (library), fully parameterised, added to the
-// filter's conditions (`QueryExtra`):
-//
-// - terms that name a set of catalog rows through an index (side tables,
-//   search, authors, tags, follows) become `k.id IN (…)`; an OR of such sets
-//   is their UNION, an AND inside one their INTERSECT;
-// - terms about the row itself (media, language, dates) are tests on it;
-// - a conjunction lists sets first, then the cheap tests, then the costly
-//   ones, so the indexes narrow before anything is read row by row;
-// - `-` is `NOT` (`NOT IN` for a set), null-safe.
-//
-// The keyword search: the bare words (and phrases) of the top level, not
-// negated, are one search as the `q` filter runs it, ranked; words under OR
-// or `-` are sets of what they find, without the fuzzy tier.
 import { and, eq, sql, type SQL } from 'drizzle-orm'
 import { folders, shares, tags } from '#db/schema.ts'
 import { followSetSQL, type FollowSet } from '#library/follows.ts'
@@ -36,6 +18,25 @@ import {
 import { isUUID } from '#library/read.ts'
 import { fold } from '#library/search-text.ts'
 import { notesHolding, searchHits } from '#library/search.ts'
+// A query of the query language as the library list runs it. One engine:
+// whatever the list's own filter (`CollectionFilter`) can say is said by
+// it, so a query made only of such conditions is the very SQL, and plan,
+// of the same structured parameters. The rest becomes SQL over the list's
+// `k` (catalog) and `l` (library), fully parameterised, added to the
+// filter's conditions (`QueryExtra`):
+//
+// - terms that name a set of catalog rows through an index (side tables,
+//   search, authors, tags, follows) become `k.id IN (…)`; an OR of such sets
+//   is their UNION, an AND inside one their INTERSECT;
+// - terms about the row itself (media, language, dates) are tests on it;
+// - a conjunction lists sets first, then the cheap tests, then the costly
+//   ones, so the indexes narrow before anything is read row by row;
+// - `-` is `NOT` (`NOT IN` for a set), null-safe.
+//
+// The keyword search: the bare words (and phrases) of the top level, not
+// negated, are one search as the `q` filter runs it, ranked; words under OR
+// or `-` are sets of what they find, without the fuzzy tier.
+import { stateFilterSQL } from '#library/source-states.ts'
 import { list } from '#library/views.ts'
 import { searchesNotes, sees, type Principal } from '#users/principal.ts'
 import {
@@ -670,8 +671,7 @@ class Compiler {
         }
       case 'state':
         return {
-          where: sql`k.collection_id IN (SELECT id FROM collections
-            WHERE source_state = ${value})`,
+          where: stateFilterSQL(value),
           cost: 2,
         }
       case 'quotes':

@@ -12,6 +12,7 @@ import type { Executor } from '#db/client.ts'
 import type { VideoVariant } from '#platforms/protocol.ts'
 import type { PlatformFacts } from '#platforms/registry.ts'
 import type { Principal } from '#users/principal.ts'
+import type { ShownState } from './source-states.ts'
 
 /** What reads need from the capture context. */
 export type Reader = Pick<CaptureContext, 'db' | 'blobs'>
@@ -249,7 +250,13 @@ export interface CollectionView {
   graph?: GraphView
   observed_at: string
   created_at: string
-  source_state?: 'deleted' | 'suspended'
+  /**
+   * What the platform says, as `library/source-states.ts` works it out: a
+   * post deleted (`deleted`), the account or a post's author suspended
+   * (`suspended`), the account gone (a profile's `deleted`, a post's
+   * `author_deleted`).
+   */
+  source_state?: ShownState
   source_state_at?: string
   saved_at?: string
   /**

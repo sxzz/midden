@@ -443,6 +443,10 @@ test('a capture that saw its source gone again reads as that, not as a failure',
     label: '原站已删除',
     tone: 'ok',
   })
+  expect(stateStatus('failed', undefined, 'author_deleted')).toEqual({
+    label: '作者账号已不存在',
+    tone: 'ok',
+  })
   expect(
     profilePartText({
       collection_id: 'p',

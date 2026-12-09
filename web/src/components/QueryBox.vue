@@ -150,6 +150,7 @@ const VALUE_TEXT: Record<string, string> = {
   profile: '账号',
   deleted: '原站已删除',
   suspended: '被封禁',
+  author_deleted: '作者账号已不存在',
   yes: '是',
   no: '否',
   ...PLATFORM_NAMES,

@@ -247,7 +247,11 @@ const choices: Partial<Record<Key, Record<string, string>>> = {
     article: 'article',
     poll: 'poll',
   },
-  state: { deleted: 'deleted', suspended: 'suspended' },
+  state: {
+    deleted: 'deleted',
+    suspended: 'suspended',
+    author_deleted: 'author_deleted',
+  },
   // What the asker brought into the pool (docs/design/multi-user.md §10.4):
   // only oneself, as nicknames change and are not unique (Q131).
   by: { me: 'me' },

@@ -11,6 +11,7 @@ import {
   jobs,
   submissions,
 } from '#db/schema.ts'
+import { shownStatesOf } from '#library/source-states.ts'
 import { Visibility } from '#platforms/protocol.ts'
 import { identifyHandle } from '#platforms/x/identify.ts'
 import { createXPlatform } from '#platforms/x/index.ts'
@@ -291,9 +292,12 @@ describe('submitting a profile by its handle', () => {
     )
     submit(ctx, { userId: adminId(ctx.db), url: 'https://x.com/gone' })
     await ctx.queue.drain()
-    expect(ctx.db.select().from(collections).all()).toMatchObject([
-      { externalId: '42', sourceState: 'suspended' },
-    ])
+    const saved = ctx.db.select().from(collections).all()
+    expect(saved).toMatchObject([{ externalId: '42' }])
+    expect(shownStatesOf(ctx.db, [saved[0]!.id]).get(saved[0]!.id)).toEqual({
+      state: 'suspended',
+      since: expect.any(Date),
+    })
   })
 
   test('one no lookup identifies stays a request, retried, then failed with why; no collection', async () => {

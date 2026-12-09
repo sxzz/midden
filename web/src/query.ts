@@ -807,7 +807,7 @@ export const KEY_VALUES: Partial<Record<string, string[]>> = {
   is: ['original', 'quote', 'repost'],
   has: ['image', 'video', 'media', 'link', 'article', 'poll'],
   type: ['post', 'profile'],
-  state: ['deleted', 'suspended'],
+  state: ['deleted', 'suspended', 'author_deleted'],
   by: ['me'],
   sensitive: ['yes', 'no'],
   protected: ['yes', 'no'],

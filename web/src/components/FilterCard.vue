@@ -356,13 +356,25 @@ const setRange = (event: Event) =>
           :options="sensitivities"
         />
       </div>
+      <!-- A picker as the date's, as in the column's panel. -->
       <div :class="GROUP">
         <span :class="LABEL" aria-hidden="true">原站状态</span>
-        <SegmentedControl
-          v-model="form.sourceState"
-          label="原站状态"
-          :options="sourceStateOptions"
-        />
+        <span :class="SELECT"
+          ><select
+            v-model="form.sourceState"
+            :class="FIELD"
+            aria-label="原站状态"
+          >
+            <option
+              v-for="option in sourceStateOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option></select
+          ><ChevronIcon
+            class="pointer-events-none right-2 top-1/2 absolute -translate-y-1/2"
+        /></span>
       </div>
       <!-- What one brought into the pool (Q129): only oneself. -->
       <div v-if="!shared" :class="GROUP">

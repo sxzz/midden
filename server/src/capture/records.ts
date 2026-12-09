@@ -29,6 +29,11 @@ import {
 import { inJson } from '#db/sql.ts'
 import { AppError } from '#errors.ts'
 import { readJobControl } from '#jobs/control.ts'
+import {
+  shownStatesOf,
+  shownStateSQL,
+  type ShownState,
+} from '#library/source-states.ts'
 import { hasPublicSource } from '#platforms/registry.ts'
 import { memberAccounts, type MemberAccount } from './accounts.ts'
 import {
@@ -57,16 +62,12 @@ import {
   isRetryablePage,
   missingMedia,
   missingMediaSQL,
+  noStateSQL,
   pagesMissingMedia,
   readsAgain,
   type FailedPage,
 } from './retry-units.ts'
-import {
-  knownGone,
-  knownGoneSQL,
-  RECHECK_KEY,
-  type SourceState,
-} from './source-state.ts'
+import { knownGone, knownGoneSQL, RECHECK_KEY } from './source-state.ts'
 import { requester, submit, type Job } from './submit.ts'
 import type { Executor } from '#db/client.ts'
 import type { RelationList } from '#platforms/platform.ts'
@@ -396,7 +397,7 @@ function memberCounts(
         CASE WHEN ${sql.raw(knownGoneSQL('c', 'a'))} THEN 'known'
           ELSE c.state END AS state,
         max((p.value ->> '$.retry' AND c.state = 'failed'
-          AND a.source_state IS NULL) OR ${missingMediaSQL}) AS retryable,
+          AND ${sql.raw(noStateSQL('a'))}) OR ${missingMediaSQL}) AS retryable,
         max(s.library_added) AS added
       FROM json_each(${JSON.stringify(pages)}) p
       JOIN submissions s ON s.parent_submission = p.value ->> '$.id'
@@ -696,7 +697,7 @@ export interface CaptureRecord {
   /** A record without members that saved its target: whether it was new. */
   added?: boolean
   /** Failed only by saying again what its target is known to be. */
-  sourceState?: SourceState
+  sourceState?: ShownState
   stopped?: boolean
   /** An update the owner paused (`pauseUpdate`). */
   paused?: boolean
@@ -817,6 +818,10 @@ export function toRecords(db: Executor, rows: RecordRow[]): CaptureRecord[] {
       .filter((row) => row.collection.kind === 'profile')
       .map((row) => row.collection.id),
   )
+  const shown = shownStatesOf(
+    db,
+    rows.map((row) => row.collection.id),
+  )
   return rows.map(({ submission, capture, collection, saved }) => {
     const { handle, name, lang } = accounts.get(collection.id) ?? {}
     const record: CaptureRecord = {
@@ -842,7 +847,7 @@ export function toRecords(db: Executor, rows: RecordRow[]): CaptureRecord[] {
     }
     const waiting = waits.get(capture.id)
     if (waiting) record.waiting = waiting
-    const known = knownGone(capture, collection)
+    const known = knownGone(capture, shown.get(collection.id))
     if (known) record.sourceState = known
     const progress = progresses.get(submission.id)
     if (progress) {
@@ -1083,7 +1088,7 @@ export interface CaptureMember {
   createdAt: Date
   gone: boolean
   /** Failed only by saying again what its source is known to be. */
-  sourceState?: SourceState
+  sourceState?: ShownState
   reasons: string[]
   /** Whether a retry would fetch it again (or its missing media). */
   retryable: boolean
@@ -1257,13 +1262,13 @@ export function knownCaptures(db: Executor, ids: string[]): Set<string> {
 export function knownStates(
   db: Executor,
   ids: string[],
-): Map<string, SourceState> {
+): Map<string, ShownState> {
   if (!ids.length) return new Map()
   return new Map(
     db
-      .all<{ id: string; state: SourceState }>(
+      .all<{ id: string; state: ShownState }>(
         sql`
-        SELECT c.id, a.source_state AS state FROM captures c
+        SELECT c.id, ${sql.raw(shownStateSQL('a'))} AS state FROM captures c
         JOIN collections a ON a.id = c.collection_id
         WHERE c.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
           AND ${sql.raw(knownGoneSQL('c', 'a'))}`,
@@ -1286,8 +1291,6 @@ function memberViews(
             id: collections.id,
             url: collections.url,
             kind: collections.kind,
-            sourceState: collections.sourceState,
-            sourceStateAt: collections.sourceStateAt,
             saved:
               sql<boolean>`EXISTS (SELECT 1 FROM ${library} WHERE ${library.collectionId} = ${collections.id})`.mapWith(
                 Boolean,
@@ -1320,11 +1323,12 @@ function memberViews(
   const waits = captureWaits(db, queuedIds(page))
   const missing = missingMedia(db, ids)
   const accounts = memberAccounts(db, [...targets.keys()])
+  const shown = shownStatesOf(db, [...targets.keys()])
   return page.map((capture): CaptureMember => {
     const collection = targets.get(capture.collectionId)!
     const waiting = waits.get(capture.id)
-    const gone = collection.sourceState !== null
-    const known = knownGone(capture, collection)
+    const gone = shown.has(collection.id)
+    const known = knownGone(capture, shown.get(collection.id))
     return {
       jobId: capture.id,
       collectionId: collection.id,

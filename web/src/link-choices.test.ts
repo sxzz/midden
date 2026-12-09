@@ -73,8 +73,10 @@ it('offers the Mini App’s link in a browser to someone with Telegram bound', (
 })
 
 it('keeps a gone original usable, saying why it no longer opens', () => {
-  const origin = (type: string, source_state: 'deleted' | 'suspended') =>
-    linkChoices(collection(type, { source_state }), { bot: false })[0]!
+  const origin = (
+    type: string,
+    source_state: 'deleted' | 'suspended' | 'author_deleted',
+  ) => linkChoices(collection(type, { source_state }), { bot: false })[0]!
   expect(origin('x.post', 'deleted')).toMatchObject({
     url: collection('x.post').url,
     reason: '已删除',
@@ -82,6 +84,7 @@ it('keeps a gone original usable, saying why it no longer opens', () => {
   expect(origin('x.post', 'suspended').url).toBe(collection('x.post').url)
   expect(origin('x.profile', 'deleted').reason).toBe('账号不存在')
   expect(origin('x.post', 'suspended').reason).toBe('已封禁')
+  expect(origin('x.post', 'author_deleted').reason).toBe('账号不存在')
 })
 
 it('opens the original and the public link, not this site’s or Telegram’s', () => {

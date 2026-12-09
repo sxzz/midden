@@ -1,8 +1,3 @@
-// The agent API's query parameters: read, checked with messages an agent
-// can act on, resolved (handles, tag names) and turned into the library's
-// own filter (`CollectionFilter`), which the web's list reads too. What was
-// applied is echoed back in a canonical form, and page cursors are bound to
-// the query they came from.
 import { eq, sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '#capture/json.ts'
 import { tags } from '#db/schema.ts'
@@ -20,6 +15,12 @@ import {
 } from '#library/list.ts'
 import { isUUID } from '#library/read.ts'
 import { fold } from '#library/search-text.ts'
+// The agent API's query parameters: read, checked with messages an agent
+// can act on, resolved (handles, tag names) and turned into the library's
+// own filter (`CollectionFilter`), which the web's list reads too. What was
+// applied is echoed back in a canonical form, and page cursors are bound to
+// the query they came from.
+import { shownStates } from '#library/source-states.ts'
 import { OWNER_LIMITS } from '#query/ast.ts'
 import { compileQuery, resolveAccounts } from '#query/compile.ts'
 import { describeQuery } from '#reads/slow.ts'
@@ -386,7 +387,7 @@ export function filterOf(
   const postTypes = values(params, 'post_type')
   for (const t of postTypes) oneOf('post_type', t, ['post', 'quote', 'repost'])
   const sourceState = single(params, 'source_state')
-  if (sourceState) oneOf('source_state', sourceState, ['deleted', 'suspended'])
+  if (sourceState) oneOf('source_state', sourceState, shownStates)
   const rel = single(params, 'rel')
   if (rel) oneOf('rel', rel, FOLLOW_SETS)
   const relOf = values(params, 'rel_of')

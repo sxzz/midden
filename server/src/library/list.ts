@@ -7,6 +7,7 @@ import { repostsItself } from './catalog.ts'
 import { FOLLOW_SETS, followSetSQL, type FollowSet } from './follows.ts'
 import { collectionsById, isUUID } from './read.ts'
 import { searchHits, type SearchHits } from './search.ts'
+import { shownStates, stateFilterSQL } from './source-states.ts'
 import { list, type CollectionView, type Page, type Reader } from './views.ts'
 import type { Executor } from '#db/client.ts'
 import type { Contradiction } from '@midden/shared'
@@ -269,7 +270,7 @@ function check(input: CollectionFilter): Checked {
     ]) ||
     !oneOf(filter.visibility, ['public', 'private']) ||
     !oneOf(filter.sensitive, ['contains', 'not_contains']) ||
-    !oneOf(filter.sourceState, ['deleted', 'suspended']) ||
+    !oneOf(filter.sourceState, shownStates) ||
     runes(filter.q) > MAX_QUERY ||
     values(filter.mediaType).some((m) => !MEDIA_TYPES.includes(m)) ||
     values(filter.entityType).some((t) => !ENTITY_NAME.test(t)) ||
@@ -716,12 +717,7 @@ function conditionsOf(
     )
   if (filter.postType)
     conditions.push(postTypeFilterSQL(values(filter.postType), related, whole))
-  // Few have one, so the partial index lists them all.
-  if (filter.sourceState)
-    conditions.push(
-      sql`k.collection_id IN (SELECT id FROM collections
-        WHERE source_state = ${filter.sourceState})`,
-    )
+  if (filter.sourceState) conditions.push(stateFilterSQL(filter.sourceState))
   return conditions
 }
 

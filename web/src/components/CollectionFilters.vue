@@ -202,7 +202,10 @@ function read(query: string) {
     notMedia: own.notMedia,
     visibility: params.get('visibility') || '',
     sensitive: params.get('sensitive') || '',
-    /** What the platform now says of it: `deleted` or `suspended`. */
+    /**
+     * What the platform now says of it: `deleted`, `suspended`, or a post's
+     * `author_deleted`.
+     */
     sourceState: params.get('source_state') || '',
     /** Who brought it in: `me` or `not_me`; it rides in `q`. */
     addedBy: shared ? '' : own.addedBy,
@@ -271,17 +274,22 @@ const sensitiveNames: Record<string, string> = {
  * full where it stands alone (the summary, a condition's chip), and short
  * under the control's heading 「原站状态」, which says the rest.
  */
-const sourceStateNames = computed<Record<string, string>>(() =>
+const sourceStateNames = computed((): Record<string, string> =>
   posts.value
-    ? { deleted: '原站已删除的动态', suspended: '作者被封禁的动态' }
+    ? {
+        deleted: '原站已删除的动态',
+        suspended: '作者被封禁的动态',
+        author_deleted: '作者账号已不存在的动态',
+      }
     : { suspended: '被封禁的账号', deleted: '已不存在的账号' },
 )
 const sourceStateOptions = computed(() => [
   { value: '', label: '全部' },
   ...(posts.value
     ? [
-        { value: 'deleted', label: '已删除' },
+        { value: 'deleted', label: '原站已删除' },
         { value: 'suspended', label: '作者被封禁' },
+        { value: 'author_deleted', label: '作者账号已不存在' },
       ]
     : [
         { value: 'suspended', label: '被封禁' },
@@ -1468,16 +1476,25 @@ const MODE_INPUT =
             :options="SENSITIVITIES"
           />
         </div>
-        <!-- Public on the platform, so a share filters by it too. -->
-        <div :class="OPTION">
-          <span :class="SEGMENTS_LABEL">原站状态</span
-          ><SegmentedControl
-            v-model="form.sourceState"
-            :class="SEGMENTS"
-            label="原站状态"
-            :options="sourceStateOptions"
-          />
-        </div>
+        <!-- Public on the platform, so a share filters by it too. A picker
+             as the date's: four choices with their full names would crowd
+             a row of segments. -->
+        <label :class="OPTION_BUTTON"
+          >原站状态<span :class="PICKER"
+            ><select
+              v-model="form.sourceState"
+              :class="PICKER_FIELD"
+              aria-label="原站状态"
+            >
+              <option
+                v-for="option in sourceStateOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </option></select
+            ><ChevronIcon :class="CHEVRON" /></span
+        ></label>
         <!-- What one brought into the pool (Q129): only oneself. -->
         <div v-if="!shared" :class="OPTION">
           <span :class="SEGMENTS_LABEL">添加者</span

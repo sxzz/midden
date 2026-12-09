@@ -236,7 +236,12 @@ export function sourceStateNotice(a: Collection, now = new Date()): string {
   const profile = isProfileEntity(root)
   const who = profile ? '账号' : '作者'
   const suspended = a.source_state === 'suspended'
-  const gone = profile ? '账号已不存在' : '原帖已删除'
+  const gone =
+    a.source_state === 'author_deleted'
+      ? '作者账号已不存在'
+      : profile
+        ? '账号已不存在'
+        : '原帖已删除'
   // Since the first capture that saw it; the archived content stays.
   const since = a.source_state_at ? new Date(a.source_state_at) : undefined
   if (!since || !Number.isFinite(since.getTime()))

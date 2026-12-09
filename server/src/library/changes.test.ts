@@ -1,6 +1,6 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { afterEach, expect, test, vi } from 'vitest'
-import { collectionStates, entities, entityVersions } from '#db/schema.ts'
+import { accountStates, catalog, entities, entityVersions } from '#db/schema.ts'
 import {
   capture,
   entity,
@@ -368,13 +368,19 @@ test('the account suspended and back, among the other changes', async () => {
   const first = await capture(ctx, profile)
   const id = first.collectionId
   const at = (ms: number) => new Date(first.finishedAt!.getTime() + ms)
-  // Confirmed history rows, as the capture pipeline writes them; one still
-  // waiting for its second answer is not shown.
+  // Confirmed history rows of the account, as the capture pipeline writes
+  // them; one still waiting for its second answer is not shown.
+  const entityId = ctx.db
+    .select({ id: catalog.rootEntityId })
+    .from(catalog)
+    .where(eq(catalog.collectionId, id))
+    .get()!.id!
   ctx.db
-    .insert(collectionStates)
+    .insert(accountStates)
     .values([
       {
         id: 's1',
+        entityId,
         collectionId: id,
         state: 'suspended',
         since: at(1000),
@@ -384,6 +390,7 @@ test('the account suspended and back, among the other changes', async () => {
       },
       {
         id: 's2',
+        entityId,
         collectionId: id,
         state: 'deleted',
         since: at(9000),

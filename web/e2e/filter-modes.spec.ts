@@ -179,7 +179,7 @@ test('articles and polls are chips beside the media', async ({ page }) => {
   await expect(chips).toHaveText(['文章', '非投票'])
 })
 
-test('the sort direction is a button; the source state segments', async ({
+test('the sort direction is a button; the source state a picker', async ({
   page,
 }) => {
   const queries = await mock(page)
@@ -191,13 +191,14 @@ test('the sort direction is a button; the source state segments', async ({
   await expect(order).toHaveAccessibleName('排序方向：从旧到新')
   await expect.poll(() => queries.at(-1)?.get('order')).toBe('asc')
   await page.getByRole('button', { name: /^筛选/ }).click()
-  const state = page.getByRole('radiogroup', { name: '原站状态' })
-  await expect(state.locator('label')).toHaveText([
+  const state = page.getByRole('combobox', { name: '原站状态' })
+  await expect(state.locator('option')).toHaveText([
     '全部',
-    '已删除',
+    '原站已删除',
     '作者被封禁',
+    '作者账号已不存在',
   ])
-  await state.getByText('作者被封禁').click()
+  await state.selectOption('suspended')
   await expect.poll(() => queries.at(-1)?.get('source_state')).toBe('suspended')
   // Alone, the condition's chip says it in full.
   await expect(page.locator('.condition-chips li')).toHaveText([
@@ -206,7 +207,7 @@ test('the sort direction is a button; the source state segments', async ({
   await state.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/filter-modes-panel.png' })
   await page.getByRole('button', { name: '移除条件：作者被封禁的动态' }).click()
-  await expect(state.getByRole('radio', { name: '全部' })).toBeChecked()
+  await expect(state).toHaveValue('')
   await expect.poll(() => queries.at(-1)?.get('source_state')).toBeNull()
 })
 

@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { afterEach, expect, test } from 'vitest'
 import {
+  accountStates,
   captures,
   collections,
   collectionStates,
@@ -8,6 +9,7 @@ import {
   submissions,
 } from '#db/schema.ts'
 import { RANK } from '#jobs/queue.ts'
+import { shownStatesOf } from '#library/source-states.ts'
 import { status } from '#platforms/rpc.ts'
 import { testContext } from '#testing/context.ts'
 import {
@@ -85,17 +87,20 @@ async function capture(c: CaptureContext, input: SubmitInput) {
   return c.db.select().from(captures).where(eq(captures.id, job.id)).get()!
 }
 
-const marked = (c: CaptureContext) =>
-  c.db
-    .select({ state: collections.sourceState, at: collections.sourceStateAt })
-    .from(collections)
-    .get()!
+/** What the one collection shows (`library/source-states.ts`). */
+const marked = (c: CaptureContext) => {
+  const { id } = c.db.select({ id: collections.id }).from(collections).get()!
+  const shown = shownStatesOf(c.db, [id]).get(id)
+  return { state: shown?.state ?? null, at: shown?.since ?? null }
+}
 const states = (c: CaptureContext) =>
   c.db
     .select()
     .from(collectionStates)
     .orderBy(asc(collectionStates.since))
     .all()
+const accountRows = (c: CaptureContext) =>
+  c.db.select().from(accountStates).orderBy(asc(accountStates.since)).all()
 
 test('one answer marks nothing; an agreeing one an hour later does', async () => {
   const { ctx, state, advance, now } = setup()
@@ -178,20 +183,20 @@ test('a normal capture ends the state, kept in the history', async () => {
   ])
 })
 
-test('another state, once confirmed, ends the one before', async () => {
+test('another state of an account, once confirmed, ends the one before', async () => {
   const { ctx, state, advance } = setup()
-  const { collectionId: id } = await capture(ctx, { url: post })
+  const { collectionId: id } = await capture(ctx, { url: profile })
   state.answer = 'explicit'
   await capture(ctx, { refreshId: id })
   advance(HOUR)
   state.answer = 'suspended'
   await capture(ctx, { refreshId: id })
-  // Not confirmed yet: still deleted.
+  // Not confirmed yet: still gone.
   expect(marked(ctx).state).toBe('deleted')
   advance(CONFIRM_GAP_MS)
   await capture(ctx, { refreshId: id })
   expect(marked(ctx).state).toBe('suspended')
-  expect(states(ctx).map((row) => [row.state, !!row.endedAt])).toEqual([
+  expect(accountRows(ctx).map((row) => [row.state, !!row.endedAt])).toEqual([
     ['deleted', true],
     ['suspended', false],
   ])
