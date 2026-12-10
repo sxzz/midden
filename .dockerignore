@@ -10,4 +10,4 @@ third_party/atmosphere/
 web/test-results/
 web/playwright-report/
 web/.worker-assets/
-web/.wrangler/
+web/.cloudflare/

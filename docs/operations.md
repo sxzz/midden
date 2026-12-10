@@ -100,11 +100,11 @@ networks:
 
 ### 网页单独部署
 
-生产环境的网页在 Cloudflare 静态托管（`pnpm --filter @midden/web run deploy`，`https://web.example.com/`），API 在另一个域名（`https://api.example.com`，反向代理或隧道转发到本服务）：
+生产环境的网页在 Cloudflare 静态托管（`pnpm --filter @midden/web run deploy`，`https://web.example.com/`；用 Cloudflare 的 `cf` CLI 把 `web/.worker-assets` 部署为只有静态资源的 Worker，配置在 `web/cloudflare.config.ts`），API 在另一个域名（`https://api.example.com`，反向代理或隧道转发到本服务）：
 
 - 构建时 `VITE_API_URL` 设为 API 的来源，网页的请求都发到那里，带上 API 域名的会话 Cookie（`credentials: 'include'`）；`scripts/prepare-web-assets.ts` 把它加进 CSP 的 `connect-src`、`img-src`、`media-src`；构建时还要设 `MIDDEN_MEDIA_URL` 为媒体的公开域名（`MEDIA_PUBLIC_URL` 的来源），没有设置时构建失败。
 - `WEB_APP_URL` 是网页的地址（`https://web.example.com/`）：API 只对它和「域名」中添加的来源回答 CORS。网页的域名与 API 必须是同一个站点（同一个注册域名，如这里的 `example.com`），否则阻止第三方 Cookie 的浏览器（Safari 等）不会把 Cookie 发给 API，网页无法登录。
-- 网页的地址是根下的普通路径（如 `/settings/jobs`），不是文件的路径都返回 `index.html`：Cloudflare 上由 `web/wrangler.json` 的 `not_found_handling: "single-page-application"` 回答，随部署生效，不需要在控制台另外设置。其他静态托管也需要同样的回退。
+- 网页的地址是根下的普通路径（如 `/settings/jobs`），不是文件的路径都返回 `index.html`：Cloudflare 上由 `web/cloudflare.config.ts` 的 `notFoundHandling: "single-page-application"` 回答，随部署生效，不需要在控制台另外设置。其他静态托管也需要同样的回退。
 - 以前的 `/app/…` 地址由 `_redirects`（`scripts/prepare-web-assets.ts`）永久重定向到根下同样的路径。网页域名上旧的 API 路径（`/v1/` 等）不再转发也不重定向：重定向到另一个来源时客户端会去掉 `Authorization`，调用的地方要改成 API 的域名。
 - 会话 Cookie 只属于 API 的域名，所以网页或 API 换了域名后要重新登录一次；通行密钥属于网页的域名（RP ID），网页域名不变就照常可用。
 - 添加到桌面（桌面导航栏底部深色模式按钮下方（带文字的导航栏中在右边）的图标按钮，手机上是设置列表中「深色模式」下面的一行）：Chrome、Edge 按 `web/public/manifest.webmanifest` 把网页安装为独立窗口的应用。iOS 的 Safari 没有安装提示，改为下载 `/midden.mobileconfig`：一个 Web Clip 描述文件，全屏打开 `https://<MIDDEN_WEB_HOSTNAME>/`，可以删除。它由 `scripts/prepare-web-assets.ts` 在构建时按环境变量 `MIDDEN_WEB_HOSTNAME`（网页的域名，如 `midden.example.com`；`web` 工作流传入同名的仓库变量，没有设置时构建失败）生成，标识符和 UUID 由域名派生，每次构建都一样，再次安装替换原来的；`_headers` 给它 `Content-Type: application/x-apple-aspen-config`。描述文件没有签名，iOS 显示「未验证」。从主屏幕打开的网页与 Safari 不共用 Cookie，第一次要再登录一次。服务端自己提供网页时没有这个文件。
@@ -195,7 +195,7 @@ docker compose exec -T midden midden token revoke smoke
 ## 发布
 
 - 镜像：`main` 上每次推送，`test` 工作流的 `image` 任务与检查、浏览器测试同时构建镜像：amd64 与 arm64 各在原生运行器上并行构建（不用 QEMU），按摘要推送并各自做健康检查；`manifest` 任务随即把两个摘要合成一个多架构清单 `ghcr.io/sxzz/midden:sha-<提交>`；全部通过后，`publish` 任务把 `ghcr.io/sxzz/midden:latest` 指向它（在镜像仓库中复制清单，不重新构建）。部署读的是 `latest`，所以没通过检查的提交不会部署。其他分支与 PR 只构建并做健康检查，不发布。服务器上用 `docker compose pull && docker compose up -d` 更新。构建阶段从 GitHub 下载 FxEmbed 固定提交的归档来生成 Atmosphere（`scripts/vendor-atmosphere.ts`，核对文件摘要后打补丁），所以构建镜像需要能访问 `codeload.github.com`。
-- 网页：`test` 在 `main` 上通过后，`web` 工作流把网页部署到 Cloudflare 静态托管（仓库变量 `MIDDEN_WEB_HOSTNAME` 指定域名，路由 `<域名>/*`；仓库变量 `MIDDEN_API_URL` 是构建进网页的 API 地址，`MIDDEN_MEDIA_URL` 是媒体的公开域名（与服务的 `MEDIA_PUBLIC_URL` 相同，写进网页的 CSP），任一没有设置时部署失败）。
+- 网页：`test` 在 `main` 上通过后，`web` 工作流把网页部署到 Cloudflare 静态托管（仓库变量 `MIDDEN_WEB_HOSTNAME` 指定域名，`web/cloudflare.config.ts` 按它给 Worker 设路由 `<域名>/*`；仓库密钥 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID` 是部署用的 token 和账户 ID；仓库变量 `MIDDEN_API_URL` 是构建进网页的 API 地址，`MIDDEN_MEDIA_URL` 是媒体的公开域名（与服务的 `MEDIA_PUBLIC_URL` 相同，写进网页的 CSP），任一没有设置时部署失败）。
 
 ## 日常操作
 
@@ -478,7 +478,14 @@ S3 密钥由 `CF_API_TOKEN` 派生（[Cloudflare 文档](https://developers.clou
 
 ### R2 的保护
 
-R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没有其他媒体备份。R2 提供存储桶锁（Bucket locks），可以作为一个选项，媒体的存储桶可以不配置（备份存储桶的快照建议配置一条，见「Litestream」）：一条规则让某个前缀（或整个存储桶）下的对象在一段时间内（按对象存在的时长、到某个日期或无限期）不能被删除或覆盖，对现有和以后的对象都生效，优先于生命周期规则。在 Cloudflare 的「R2 → 存储桶 → Settings → Bucket lock rules」中添加，或用 `npx wrangler r2 bucket lock add <存储桶>`。
+R2 没有对象版本，被删除或覆盖的对象不能恢复，这里也没有其他媒体备份。R2 提供存储桶锁（Bucket locks），可以作为一个选项，媒体的存储桶可以不配置（备份存储桶的快照建议配置一条，见「Litestream」）：一条规则让某个前缀（或整个存储桶）下的对象在一段时间内（按对象存在的时长、到某个日期或无限期）不能被删除或覆盖，对现有和以后的对象都生效，优先于生命周期规则。在 Cloudflare 的「R2 → 存储桶 → Settings → Bucket lock rules」中添加，或用 Cloudflare 的 `cf` CLI（`web` 的开发依赖，在 `web/` 中 `pnpm exec cf …`；需要 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，或先 `cf auth login`）。`replace` 用给出的列表替换这个存储桶的全部规则，不是追加一条，所以先读出现有的规则，把新的一条加进去再写回：
+
+```sh
+pnpm exec cf r2 buckets locks get <存储桶>
+pnpm exec cf r2 buckets locks replace <存储桶> --rules '[{"id":"snapshots-7d","enabled":true,"prefix":"db/0009/","condition":{"type":"Age","maxAgeSeconds":604800}}]'
+```
+
+`condition` 是 `{"type":"Age","maxAgeSeconds":<秒>}`（对象存在的时长）、`{"type":"Date","date":"<ISO 时间>"}` 或 `{"type":"Indefinite"}`；没有 `prefix` 时规则作用于整个存储桶。加 `--dry-run` 只打印将发出的请求，不检查规则的内容。
 
 启用前要知道：
 

@@ -38,7 +38,7 @@ await rm(target, { recursive: true, force: true })
 await mkdir(target, { recursive: true })
 // The app's addresses are plain paths at the root (/settings/admin): any
 // that is no file gets the app, which Cloudflare's single-page-application
-// handling (wrangler.json) serves from index.html.
+// handling (web/cloudflare.config.ts) serves from index.html.
 await cp(new URL('../web/dist/', import.meta.url), target, { recursive: true })
 // X's image and video CDNs: post media shows from them first, with ours as
 // the fallback (platform media in docs/architecture.md), as avatars already did.
@@ -60,7 +60,7 @@ const headers = `  X-Content-Type-Options: nosniff
 `
 await writeFile(new URL(PROFILE_PATH.slice(1), target), webClipProfile(ORIGIN))
 // Safari offers to install a profile only when it comes as one, a type
-// Wrangler need not know the extension of.
+// the deploy need not know the extension of.
 await writeFile(
   new URL('_headers', target),
   `/*\n${headers}${PROFILE_PATH}\n  Content-Type: ${PROFILE_TYPE}\n`,

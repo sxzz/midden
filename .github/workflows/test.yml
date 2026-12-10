@@ -16,7 +16,11 @@ jobs:
         env:
           MIDDEN_MEDIA_URL: https://media.example.com
           MIDDEN_WEB_HOSTNAME: web.example.com
-      - run: pnpm --filter @midden/web exec wrangler deploy --dry-run
+      # The host gives the Worker its route (web/cloudflare.config.ts), so
+      # the dry run checks that part of the config too.
+      - run: pnpm --filter @midden/web exec cf deploy --dry-run .worker-assets
+        env:
+          MIDDEN_WEB_HOSTNAME: web.example.com
   # The browser tests split across three runners: one ran 10 minutes for
   # 451 of 523 tests on 2 workers, and the deploy waits on the slowest job.
   e2e:
