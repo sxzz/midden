@@ -35,8 +35,9 @@ export class ProviderError extends Error {
   /** The public API answered with a protected author's post it may not keep. */
   protectedPost = false
   /**
-   * What the source said beyond the message, for the logs only: a GraphQL
-   * `__typename`, its error codes.
+   * What the source said beyond the message, for the logs: a GraphQL
+   * `__typename`, its error codes, the public API's HTTP status (which the
+   * timeline also reads, see `timelineDown`).
    */
   details: Record<string, unknown> = {}
   constructor(code: status, message: string, retrySeconds = 0) {

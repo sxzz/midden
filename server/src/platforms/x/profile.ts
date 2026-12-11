@@ -189,16 +189,20 @@ export function attachTimeline(
   timeline: any,
   prefetch?: (post: any) => Buffer | undefined,
   listing?: (post: any) => Listing | undefined,
+  keep?: (post: any) => boolean,
 ): void {
   if (timeline?.code !== 200 || !Array.isArray(timeline.results))
     throw new ProviderError(status.UNAVAILABLE, '平台返回的时间线无效')
   const ids = new Map<string, RelatedTarget>()
+  let statuses = 0
   for (const [index, post] of (timeline.results as any[]).entries()) {
     if (
       post?.type === 'status' &&
       typeof post.id === 'string' &&
       /^\d+$/.test(post.id)
     ) {
+      statuses++
+      if (keep && !keep(post)) continue
       const publishedAt = Number.isFinite(Date.parse(post.created_at))
         ? new Date(post.created_at).toISOString()
         : typeof post.created_timestamp === 'number'
@@ -267,8 +271,9 @@ export function attachTimeline(
   }
   if (ids.size > 200)
     throw new ProviderError(status.RESOURCE_EXHAUSTED, '时间线超出单次翻页上限')
+  // A page whose posts were all left out still goes on to the next one.
   result.nextPageCursor =
-    ids.size && typeof timeline.cursor?.bottom === 'string'
+    statuses && typeof timeline.cursor?.bottom === 'string'
       ? timeline.cursor.bottom
       : ''
   const targets = new Map(
@@ -288,7 +293,11 @@ async function publicJSON(
     signal,
     headers: { Accept: 'application/json', 'User-Agent': 'Monitor/0.4' },
   })
-  if (!response.ok) throw await upstreamError(response, 'profile')
+  if (!response.ok) {
+    const error = await upstreamError(response, 'profile')
+    error.details.httpStatus = response.status
+    throw error
+  }
   const data = await readJSON(response, (body) =>
     responses.push({
       body,
@@ -317,6 +326,8 @@ export async function collectTimeline(
     timeline: any
     prefetch?: (post: any) => Buffer | undefined
     listing?: (post: any) => Listing | undefined
+    /** Which listed posts to keep; the others still page on. */
+    keep?: (post: any) => boolean
   }>,
   cursor = '',
   pageSize = 0,
@@ -325,6 +336,7 @@ export async function collectTimeline(
   const target = Math.min(pageSize || 100, 100)
   const targets = new Map(result.relatedTargets.map((t) => [t.url, t]))
   const visited = new Set<string>()
+  const listed = new Set<string>()
   result.nextPageCursor = cursor
   let posts = 0
   while (posts < target) {
@@ -340,19 +352,25 @@ export async function collectTimeline(
     visited.add(cursor)
     const page = FetchResponse.fromPartial({ graph: result.graph })
     // Advance the checkpoint only after successfully parsing the entire page.
-    const { timeline, prefetch, listing } = await fetchPage(cursor)
-    attachTimeline(page, timeline, prefetch, listing)
+    const { timeline, prefetch, listing, keep } = await fetchPage(cursor)
+    attachTimeline(page, timeline, prefetch, listing, keep)
     for (const item of page.relatedTargets) targets.set(item.url, item)
     result.graph = page.graph
     result.relatedTargets = [...targets.values()]
-    const before = posts
     posts = result.relatedTargets.filter((item) =>
       item.url.includes('/status/'),
     ).length
+    let fresh = false
+    for (const post of timeline.results)
+      if (typeof post?.id === 'string' && !listed.has(post.id)) {
+        listed.add(post.id)
+        fresh = true
+      }
     const next = page.nextPageCursor
     // Past its end, UserTweets keeps returning a fresh cursor with only the
-    // pinned post. A page without a new post is the end of the timeline.
-    result.nextPageCursor = visited.has(next) || posts === before ? '' : next
+    // pinned post. A page listing no new post is the end of the timeline;
+    // one whose new posts were all left out is not.
+    result.nextPageCursor = visited.has(next) || !fresh ? '' : next
     if (!result.nextPageCursor) break
     // Past the date cutoff the rest is older still; the cursor stays, so a
     // later read can go on from here.
@@ -392,6 +410,24 @@ function interrupted(result: FetchResponse, error: unknown): void {
   recovered(error)
 }
 
+/**
+ * A public timeline is read with replies (UserTweetsAndReplies), so the
+ * account's replies are captured with its posts. That timeline also lists
+ * the posts replied to, by others, which are left out: they are not the
+ * account's. When it answers HTTP 500, as both timelines have done for
+ * many requests since 2026-12-10 (FxEmbed/FxEmbed#2850), a read that
+ * started at the top reads the plain timeline (UserTweets) from the top
+ * instead: no replies, but the posts. Each timeline's cursors mean nothing
+ * to the other, so they carry its prefix and a read resumed from one stays
+ * on its timeline; a cursor from before has none and was the plain one's.
+ */
+const cursorPrefix = { replies: 'replies:', plain: 'plain:' }
+const timelineDown = (error: unknown) =>
+  error instanceof ProviderError && error.details.httpStatus === 500
+/** The timeline with replies lists this post as the account's own. */
+const ownListing = (post: any, userId: string) =>
+  !!post.reposted_by || post.author?.id === userId
+
 export async function fetchPublicTimeline(
   result: FetchResponse,
   signal: AbortSignal,
@@ -401,26 +437,66 @@ export async function fetchPublicTimeline(
   since = '',
 ): Promise<void> {
   signal = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+  const userId = result.canonicalTarget!.externalId
+  const count = Math.min(pageSize || 100, 100)
+  let lastReplies = false
+  const read = async (next: string, replies: boolean) => {
+    const url = `https://api.fxtwitter.com/2/profile/id:${userId}/statuses?count=${count}${replies ? '&with_replies=1' : ''}${next ? `&cursor=${encodeURIComponent(next)}` : ''}`
+    const timeline = await publicJSON(
+      url,
+      signal,
+      result.sourceResponses,
+      fetcher,
+    )
+    return { url, timeline }
+  }
   try {
     await collectTimeline(
       result,
       async (next) => {
-        const url = `https://api.fxtwitter.com/2/profile/id:${result.canonicalTarget!.externalId}/statuses?count=${Math.min(pageSize || 100, 100)}${next ? `&cursor=${encodeURIComponent(next)}` : ''}`
-        const timeline = await publicJSON(
-          url,
-          signal,
-          result.sourceResponses,
-          fetcher,
-        )
+        let replies = !next || next.startsWith(cursorPrefix.replies)
+        for (const prefix of Object.values(cursorPrefix))
+          if (next.startsWith(prefix)) next = next.slice(prefix.length)
+        let page
+        try {
+          page = await read(next, replies)
+        } catch (error) {
+          if (!replies || cursor || !timelineDown(error)) throw error
+          // Expected while it lasts, so it is not logged as an error.
+          replies = false
+          page = await read('', replies)
+        }
+        lastReplies = replies
+        const { url, timeline } = page
+        if (typeof timeline.cursor?.bottom === 'string')
+          timeline.cursor.bottom =
+            cursorPrefix[replies ? 'replies' : 'plain'] + timeline.cursor.bottom
         return {
           timeline,
           prefetch: (post: any) => publicPrefetch(post, url),
+          ...(replies && { keep: (post: any) => ownListing(post, userId) }),
         }
       },
       cursor,
       pageSize,
       since,
     )
+    // The timeline with replies ends well before the plain one for some
+    // accounts, so its end is the timeline's only for a read of the latest
+    // posts. A read for older ones, or back to a date it did not reach,
+    // says it stopped; reading again would not get further.
+    if (
+      lastReplies &&
+      !result.nextPageCursor &&
+      (cursor || (since && !pastCutoff(result.relatedTargets, since)))
+    )
+      interrupted(
+        result,
+        new ProviderError(
+          status.FAILED_PRECONDITION,
+          'FxTwitter 带回复的时间线只能读到这里，更早的动态没有读到',
+        ),
+      )
   } catch (error) {
     interrupted(result, error)
   }

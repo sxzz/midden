@@ -188,7 +188,8 @@ test('public pagination sends opaque cursor and count 100 without credentials', 
     'next/+ =',
     1000,
   )
-  assert.equal(result.nextPageCursor, 'third')
+  // A cursor from before names no timeline: it was the plain one's.
+  assert.equal(result.nextPageCursor, 'plain:third')
   assert.equal(result.relatedTargets.length, 100)
   attachTimeline(result, {
     code: 200,
@@ -516,4 +517,211 @@ test('public timeline collection stops past the date cutoff, keeping the cursor'
     result.relatedTargets.find((t) => t.url.endsWith('/1'))!.pinned,
     true,
   )
+})
+
+// FxTwitter's plain timeline (UserTweets) has answered this for many
+// requests since 2026-12-10 (FxEmbed/FxEmbed#2850); the one with replies
+// can fail the same way.
+const timelineDown = () =>
+  Response.json(
+    { code: 500, results: [], cursor: { top: null, bottom: null } },
+    { status: 500 },
+  )
+const self = { id: user.id, screen_name: user.screen_name, name: user.name }
+const other = { id: '98765', screen_name: 'someone', name: 'Someone' }
+const post = (id: string, extra: Record<string, unknown> = {}) => ({
+  type: 'status',
+  id,
+  text: `post ${id}`,
+  created_at: `2026-10-${String(Number(id) % 28 || 1).padStart(2, '0')}T12:00:00.000Z`,
+  author: self,
+  replying_to: null,
+  ...extra,
+})
+const replyTo = (author: typeof self, status: string) => ({
+  replying_to: {
+    screen_name: author.screen_name,
+    status,
+    url: `https://x.com/${author.screen_name}/status/${status}`,
+    profile_url: `https://x.com/${author.screen_name}`,
+  },
+})
+const page = (results: unknown[], bottom?: string) => () =>
+  Response.json({
+    code: 200,
+    results,
+    cursor: { top: 'top', bottom: bottom ?? null },
+  })
+/** Requests as `<replies|plain> <cursor>`, answered from `pages`. */
+function timelineSource(pages: Record<string, () => Response>) {
+  const requests: string[] = []
+  const fetcher: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    const key =
+      `${url.searchParams.get('with_replies') === '1' ? 'replies' : 'plain'} ${url.searchParams.get('cursor') ?? ''}`.trim()
+    requests.push(key)
+    const answer = pages[key]
+    if (!answer) throw new Error(`unexpected request ${key}`)
+    return answer()
+  }
+  return { requests, fetcher }
+}
+const statusIds = (result: { relatedTargets: { url: string }[] }) =>
+  result.relatedTargets.map((t) => t.url.slice(t.url.indexOf('/status/') + 8))
+async function readTimeline(
+  fetcher: typeof fetch,
+  cursor = '',
+  size = 3,
+  since = '',
+) {
+  const { fetchPublicTimeline } = await import('./profile.ts')
+  const result = normalizeProfile(user, user.id, 'fxtwitter')
+  await fetchPublicTimeline(
+    result,
+    AbortSignal.timeout(1000),
+    fetcher,
+    cursor,
+    size,
+    since,
+  )
+  return result
+}
+
+test("a public timeline is read with replies, leaving out others' posts shown with them", async () => {
+  const { requests, fetcher } = timelineSource({
+    replies: page(
+      [
+        post('11'),
+        // A conversation shows the post replied to, by someone else.
+        post('12', { author: other }),
+        post('13', replyTo(other, '12')),
+        // A reply to the account's own post continues a thread.
+        post('14', replyTo(self, '11')),
+      ],
+      'r2',
+    ),
+    'replies r2': page(
+      [post('21', { author: other }), post('22', { author: other })],
+      'r3',
+    ),
+    'replies r3': page(
+      [
+        post('31', { author: other, reposted_by: self }),
+        post('32', { quote: post('33', { author: other }) }),
+      ],
+      'r4',
+    ),
+  })
+  const result = await readTimeline(fetcher, '', 5)
+  // A page of only others' posts does not end the timeline, and counts
+  // nothing toward the size.
+  assert.deepEqual(requests, ['replies', 'replies r2', 'replies r3'])
+  assert.deepEqual(statusIds(result), ['11', '13', '14', '31', '32'])
+  assert.deepEqual(
+    result.relatedTargets.map((t) => t.postType),
+    ['post', 'post', 'post', 'repost', 'quote'],
+  )
+  assert.equal(result.interrupted, false)
+  assert.deepEqual(result.warnings, [])
+
+  // Its cursor is read on with replies again.
+  const later = timelineSource({
+    'replies r4': page([post('41', replyTo(other, '40'))], 'r5'),
+  })
+  const next = await readTimeline(later.fetcher, result.nextPageCursor, 1)
+  assert.deepEqual(later.requests, ['replies r4'])
+  assert.deepEqual(statusIds(next), ['41'])
+})
+
+test('a timeline with replies answering 500 is read plain instead, and stays plain', async () => {
+  const { requests, fetcher } = timelineSource({
+    replies: timelineDown,
+    plain: page(
+      [post('11'), post('12', { author: other, reposted_by: self })],
+      'p2',
+    ),
+    'plain p2': page([post('21')], 'p3'),
+  })
+  const result = await readTimeline(fetcher, '', 3)
+  assert.deepEqual(requests, ['replies', 'plain', 'plain p2'])
+  assert.deepEqual(statusIds(result), ['11', '12', '21'])
+  assert.equal(result.interrupted, false)
+  assert.deepEqual(result.warnings, [])
+  const later = timelineSource({ 'plain p3': page([post('31')], 'p4') })
+  await readTimeline(later.fetcher, result.nextPageCursor, 1)
+  assert.deepEqual(later.requests, ['plain p3'])
+})
+
+test('a timeline with replies failing after its first page is read plain from the top', async () => {
+  const { requests, fetcher } = timelineSource({
+    replies: page([post('11'), post('12', replyTo(other, '10'))], 'r2'),
+    'replies r2': timelineDown,
+    plain: page([post('11'), post('13')], 'p2'),
+  })
+  const result = await readTimeline(fetcher, '', 3)
+  assert.deepEqual(requests, ['replies', 'replies r2', 'plain'])
+  assert.deepEqual(statusIds(result), ['11', '12', '13'])
+  assert.equal(result.interrupted, false)
+})
+
+test("cursors are read on in their own timeline only, and other failures don't switch", async () => {
+  for (const [cursor, key, answer] of [
+    // A cursor from before carries no mode: it was the plain timeline's.
+    ['p2', 'plain p2', page([post('21')])],
+    // Resumed with replies, it cannot go plain: the cursors differ.
+    ['replies:r2', 'replies r2', timelineDown],
+    ['', 'replies', () => new Response('unavailable', { status: 503 })],
+    [
+      '',
+      'replies',
+      () => Response.json({ code: 404, results: [] }, { status: 404 }),
+    ],
+  ] as const) {
+    const { requests, fetcher } = timelineSource({ [key]: answer })
+    const result = await readTimeline(fetcher, cursor, 1)
+    assert.deepEqual(requests, [key])
+    assert.equal(result.interrupted, key !== 'plain p2')
+  }
+})
+
+test('both timelines failing interrupts the read as before', async () => {
+  const { requests, fetcher } = timelineSource({
+    replies: timelineDown,
+    plain: timelineDown,
+  })
+  const result = await readTimeline(fetcher)
+  assert.deepEqual(requests, ['replies', 'plain'])
+  assert.equal(result.interrupted, true)
+  assert.equal(result.interruption?.message, '来源平台暂时不可用，请稍后重试')
+})
+
+test('the timeline with replies running out is its end only for a read of the latest posts', async () => {
+  // FxTwitter's timeline with replies ends well before the plain one for
+  // some accounts: an empty page repeating the cursor.
+  const source = () =>
+    timelineSource({
+      replies: page([post('20'), post('15')], 'r2'),
+      // The last page: it repeats its own cursor.
+      'replies r2': page([post('7'), post('5')], 'r2'),
+      'replies r9': page([post('9'), post('8')], 'r10'),
+      'replies r10': page([], 'r10'),
+      plain: timelineDown,
+    })
+  for (const [label, cursor, since, interrupted] of [
+    ['latest posts', '', '', false],
+    ['since a date it reached', '', '2026-10-10T00:00:00.000Z', false],
+    ['since a date it did not reach', '', '2026-10-01T00:00:00.000Z', true],
+    ['older posts', 'replies:r9', '', true],
+  ] as const) {
+    const { fetcher } = source()
+    const result = await readTimeline(fetcher, cursor, 5, since)
+    assert.equal(result.nextPageCursor, '', label)
+    assert.equal(result.interrupted, interrupted, label)
+    // Not a failure that passes: the job keeps what it read.
+    if (interrupted)
+      assert.equal(
+        (result.interruption as any).code,
+        status.FAILED_PRECONDITION,
+      )
+  }
 })

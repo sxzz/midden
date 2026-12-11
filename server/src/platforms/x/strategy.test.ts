@@ -413,6 +413,7 @@ test('public timeline always uses FxTwitter public instance with a selected acco
             results: Array.from({ length: 100 }, (_, i) => ({
               type: 'status',
               id: String(i + 1),
+              author: { id: '123', screen_name: 'fixture' },
             })),
             cursor: { bottom: 'next' },
           },
@@ -598,7 +599,12 @@ test('posts listed by a public timeline are captured without a request of their 
               ...listedPost,
               reposted_by: { id: '123', screen_name: 'fixture' },
             },
-            { ...listedPost, id: '43', article: {} },
+            {
+              ...listedPost,
+              id: '43',
+              author: { id: '123', screen_name: 'fixture' },
+              article: {},
+            },
           ],
           cursor: {},
         })
