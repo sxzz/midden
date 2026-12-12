@@ -573,9 +573,10 @@ async function readTimeline(
   cursor = '',
   size = 3,
   since = '',
+  profile: Record<string, unknown> = {},
 ) {
   const { fetchPublicTimeline } = await import('./profile.ts')
-  const result = normalizeProfile(user, user.id, 'fxtwitter')
+  const result = normalizeProfile({ ...user, ...profile }, user.id, 'fxtwitter')
   await fetchPublicTimeline(
     result,
     AbortSignal.timeout(1000),
@@ -723,5 +724,41 @@ test('the timeline with replies running out is its end only for a read of the la
         (result.interruption as any).code,
         status.FAILED_PRECONDITION,
       )
+  }
+})
+
+test('the timeline with replies running out is its end when it read every post the profile counts', async () => {
+  const source = () =>
+    timelineSource({
+      replies: page(
+        [
+          post('20'),
+          post('17', { author: other }),
+          post('15', replyTo(other, '17')),
+        ],
+        'r2',
+      ),
+      'replies r2': page(
+        [post('7', { author: other, reposted_by: self }), post('5')],
+        'r2',
+      ),
+      'replies r9': page([post('9'), post('8')], 'r10'),
+      'replies r10': page([], 'r10'),
+    })
+  const since = '2026-10-01T00:00:00.000Z'
+  // The profile counts the account's posts, replies and reposts: the four
+  // members here, not the post by someone else listed with them.
+  for (const [label, cursor, statuses, interrupted] of [
+    ['a small account, every post read', '', 4, false],
+    ['a count a little off', '', 7, false],
+    ['posts left to read', '', 8, true],
+    ['older posts, the rest read', 'replies:r9', 2, false],
+    ['older posts, more left', 'replies:r9', 40, true],
+  ] as const) {
+    const { fetcher } = source()
+    const result = await readTimeline(fetcher, cursor, 10, since, { statuses })
+    assert.equal(result.nextPageCursor, '', label)
+    assert.equal(result.interrupted, interrupted, label)
+    assert.equal(result.warnings.length, interrupted ? 1 : 0, label)
   }
 })

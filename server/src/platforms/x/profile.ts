@@ -428,6 +428,28 @@ const timelineDown = (error: unknown) =>
 const ownListing = (post: any, userId: string) =>
   !!post.reposted_by || post.author?.id === userId
 
+/**
+ * The posts read are all the account has: as many as its profile counts
+ * (`statuses`, X's count of its posts, replies and reposts, all of which
+ * the timeline keeps), give or take a few. X's count runs a little off
+ * the posts it lists (deleted or withheld ones, community posts), so a
+ * small account whose posts are all newer than a date cutoff is read
+ * whole. A read resumed from a cursor counts only its own posts, so it
+ * passes only if they alone make up the count.
+ */
+function readsWholeTimeline(result: FetchResponse): boolean {
+  const root = result.graph?.entities.find((e) => e.key === result.graph!.root)
+  if (!root) return false
+  const count = JSON.parse(Buffer.from(root.dataJson).toString()).metadata
+    ?.statuses
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
+    return false
+  const posts = result.relatedTargets.filter((t) =>
+    t.url.includes('/status/'),
+  ).length
+  return posts >= count - Math.max(3, Math.ceil(count * 0.05))
+}
+
 export async function fetchPublicTimeline(
   result: FetchResponse,
   signal: AbortSignal,
@@ -483,12 +505,14 @@ export async function fetchPublicTimeline(
     )
     // The timeline with replies ends well before the plain one for some
     // accounts, so its end is the timeline's only for a read of the latest
-    // posts. A read for older ones, or back to a date it did not reach,
-    // says it stopped; reading again would not get further.
+    // posts, or one that read every post the profile counts. A read for
+    // older ones, or back to a date it did not reach, says it stopped;
+    // reading again would not get further.
     if (
       lastReplies &&
       !result.nextPageCursor &&
-      (cursor || (since && !pastCutoff(result.relatedTargets, since)))
+      (cursor || (since && !pastCutoff(result.relatedTargets, since))) &&
+      !readsWholeTimeline(result)
     )
       interrupted(
         result,
